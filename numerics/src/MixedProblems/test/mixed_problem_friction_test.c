@@ -10,7 +10,8 @@
  *  - friction 2D and 3D blocks with several contacts (one block vs one block per contact);
  *  - rolling friction 2D and 3D blocks;
  *  - blocks of different dimensions (generic extraction of the diagonal blocks);
- *  - dense and sparse (NM_SPARSE) storage of M.
+ *  - dense and sparse (NM_SPARSE) storage of M;
+ *  - warm start: the input z is the initial guess.
  * The matrices are non-symmetric, diagonally dominant. Solutions are checked with the
  * natural-map residual of each element (unitary error functions of the single-model solvers),
  * w against M z + q, and against each other.
@@ -103,6 +104,45 @@ static int test_heterogeneous_blocks(void) {
   return failures;
 }
 
+/* Warm start: solving again from the solution stops at once (same solution); from a perturbed
+   solution, fewer iterations than from z = 0. */
+static int test_warm_start(void) {
+  printf("=== Warm start (Friction 3D + Friction 2D + Mohr-Coulomb) ===\n");
+  int n = 10;
+  double* M = test_matrix(n);
+  double q[10] = {-1., 0.6, -0.2, -0.9, 0.5, -1.1, -0.3, -1., -0.8, 0.3};
+  double mu3[1] = {0.4}, mu2[2] = {0.3, 0.5}, eta[1] = {0.5}, theta[1] = {0.2};
+  BlockSpec blocks[3] = {{MIXED_MODEL_FRICTION_3D, 0, 3, 1, mu3, NULL},
+                         {MIXED_MODEL_FRICTION_2D, 3, 2, 2, mu2, NULL},
+                         {MIXED_MODEL_DRUCKER_PRAGER, 7, 3, 1, eta, theta}};
+  double z[10] = {0.}, z_cold[10], w[10] = {0.};
+  int info = solve_mixed(n, M, q, 3, blocks, z, w, NM_DENSE);
+  int failures = check_solution("warm_start (cold)", info, n, M, q, 3, blocks, z, w, NULL, 0.);
+  int it_cold = mixed_last_iterations;
+  memcpy(z_cold, z, sizeof z);
+
+  info = solve_mixed(n, M, q, 3, blocks, z, w, NM_DENSE);
+  failures += check_solution("warm_start (from the solution)", info, n, M, q, 3, blocks, z, w,
+                             z_cold, 1e-10);
+  if (mixed_last_iterations > 2) {
+    printf("  FAILURE: %d iterations from the solution (expected <= 2)\n",
+           mixed_last_iterations);
+    failures++;
+  }
+
+  for (int i = 0; i < n; i++) z[i] = z_cold[i] * (1.0 + 1e-3 * sin(3.0 * i));
+  info = solve_mixed(n, M, q, 3, blocks, z, w, NM_DENSE);
+  failures += check_solution("warm_start (from a perturbed solution)", info, n, M, q, 3,
+                             blocks, z, w, z_cold, 1e-8);
+  if (mixed_last_iterations >= it_cold) {
+    printf("  FAILURE: %d iterations from a perturbed solution, %d from z = 0\n",
+           mixed_last_iterations, it_cold);
+    failures++;
+  }
+  free(M);
+  return failures;
+}
+
 /* Rolling friction 2D contact (dimension 3) coupled with a friction 2D contact. */
 static int test_rolling_friction2d(void) {
   printf("=== Rolling friction 2D + Friction 2D ===\n");
@@ -142,6 +182,7 @@ int main(void) {
   failures += test_friction2d_contacts();
   failures += test_friction3d_contacts();
   failures += test_heterogeneous_blocks();
+  failures += test_warm_start();
   failures += test_rolling_friction2d();
   failures += test_rolling_friction3d();
   printf("%d test(s) FAILED\n", failures);

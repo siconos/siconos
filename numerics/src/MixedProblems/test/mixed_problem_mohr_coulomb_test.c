@@ -56,7 +56,9 @@ static int solve_plasticity_reference(int nc, const double* M, const double* q,
       3, nc, NM_create_with_data(NM_DENSE, n, n, Mc), qc, model);
   double* w = (double*)calloc(n, sizeof(double));
   SolverOptions* options = solver_options_create(PLASTICITY_2D_NSGS);
-  options->dparam[SICONOS_DPARAM_TOL] = 1e-14;
+  /* relative error of the Plasticity NSGS (floor ~1e-14 on the footing problem): 1e-12 is
+   * enough for the comparisons (1e-7 on z) and avoids running to the iteration limit */
+  options->dparam[SICONOS_DPARAM_TOL] = 1e-12;
   options->iparam[SICONOS_IPARAM_MAX_ITER] = 100000;
   int info = plasticity_2d_driver(P, z, w, options);
   printf("  reference (Plasticity NSGS): info = %d, iterations = %d, error = %.3e\n", info,

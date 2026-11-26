@@ -293,8 +293,9 @@ const char* mixedModelType_to_string(MixedModelType model_type);
  * General driver for Mixed Problems.
  *
  * \param[in] problem the MixedProblem to solve
- * \param[in,out] z the solution vector (size: problem->total_dimension)
- * \param[in,out] w the auxiliary vector (size: problem->total_dimension)
+ * \param[in,out] z initial guess (warm start; z = 0 for a cold start) / solution
+ *   (size: problem->total_dimension)
+ * \param[out] w w = M z + q (size: problem->total_dimension)
  * \param[in,out] options solver options structure
  * \return 0 if successful, error code otherwise
  */

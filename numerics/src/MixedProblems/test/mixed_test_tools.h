@@ -136,8 +136,12 @@ static inline double mixed_residual(int n, const double* M, const double* q, int
   return sqrt(err);
 }
 
+/* number of iterations of the last solve_mixed */
+static int mixed_last_iterations = 0;
+
 /* Solve with the mixed NSGS; M dense column-major (not modified), given to the solver with
-   the storage `storage` (NM_DENSE or NM_SPARSE). Returns the info of the driver. */
+   the storage `storage` (NM_DENSE or NM_SPARSE). z is the initial guess (warm start). Returns
+   the info of the driver; the number of iterations is kept in mixed_last_iterations. */
 static inline int solve_mixed(int n, double* M, double* q, int nb, const BlockSpec* blocks,
                               double* z, double* w, NM_types storage) {
   NumericsMatrix* Md = NM_create_with_data(NM_DENSE, n, n, M); /* M is not owned */
@@ -181,6 +185,7 @@ static inline int solve_mixed(int n, double* M, double* q, int nb, const BlockSp
          storage == NM_SPARSE ? "sparse" : "dense", info,
          options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE],
          options->dparam[SICONOS_MIXED_DPARAM_RESIDU]);
+  mixed_last_iterations = options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE];
 
   solver_options_delete(options);
   mixedProblem_free(problem);

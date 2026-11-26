@@ -493,8 +493,8 @@ void mixedProblem_NSGS(MixedProblem* problem, double* z, double* w, int* info,
   int iter = 0;
   *info = 1;
 
-  /* Initial guess z = 0 */
-  for (int i = 0; i < total_dim; i++) z[i] = 0.0;
+  /* The initial guess is the input z (warm start, e.g. the solution of the previous time
+   * step); the caller sets z = 0 for a cold start. */
 
   /* Diagonal blocks of the rolling-friction blocks (solved block-wise) */
   for (int b = 0; b < num_blocks; b++) {

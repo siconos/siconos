@@ -46,12 +46,13 @@ extern "C" {
  *    (mixedProblem_compute_error) is computed and must be below tol;
  *  - FULL: full error every iparam[SICONOS_MIXED_IPARAM_ERROR_EVALUATION_FREQUENCY]
  *    iterations.
- * The initial guess is z = 0. On exit w = M z + q, dparam[SICONOS_MIXED_DPARAM_RESIDU] is the
- * last error and iparam[SICONOS_MIXED_IPARAM_ITER_DONE] the number of iterations.
- * See docs/devel/MIXED_PROBLEMS_NSGS.md.
+ * The initial guess is the input z (warm start; z = 0 for a cold start). On exit w = M z + q,
+ * dparam[SICONOS_MIXED_DPARAM_RESIDU] is the last error and
+ * iparam[SICONOS_MIXED_IPARAM_ITER_DONE] the number of iterations. See
+ * docs/devel/MIXED_PROBLEMS_NSGS.md.
  *
  * \param[in] problem the MixedProblem to solve
- * \param[out] z the solution vector (size: problem->total_dimension)
+ * \param[in,out] z initial guess / solution (size: problem->total_dimension)
  * \param[out] w w = M z + q (size: problem->total_dimension)
  * \param[out] info 0 if the stopping test is satisfied, 1 otherwise
  * \param[in,out] options solver options structure
