@@ -50,6 +50,9 @@ enum MIXED_SOLVER {
   /** Non-smooth Gauss-Seidel for MixedProblems */
   SICONOS_MIXED_NSGS = 700,
 
+  /** Global semi-smooth Newton method on the natural map (mixedProblem_NSN) */
+  SICONOS_MIXED_NSN = 701,
+
 }; /* end of enum MIXED_SOLVER */
 
 /* ===========================================================================

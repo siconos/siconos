@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "MixedProblem_NSGS.h"
+#include "MixedProblem_NSN.h"
 #include "natural_map_error.h"  // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
@@ -530,6 +531,10 @@ static int mixedProblem_driver_body(MixedProblem* problem, double* z, double* w,
       }
       mixedProblem_NSGS(problem, z, w, &info, options);
       mixedProblem_NSGS_free(problem, options);
+      break;
+
+    case SICONOS_MIXED_NSN:
+      mixedProblem_NSN(problem, z, w, &info, options);
       break;
 
     default: {

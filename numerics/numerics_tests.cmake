@@ -597,6 +597,9 @@ if(WITH_TESTING)
   # Plasticity blocks in Cartesian coordinates (Mandel, Voigt) and plane stress Von Mises:
   # change of variables of mixedProblem_driver, compared with plasticity_2d_driver.
   new_test(SOURCES mixed_problem_plasticity_coordinates_test.c)
+  # Global semi-smooth Newton (SICONOS_MIXED_NSN) vs the mixed NSGS and PLASTICITY_2D_NSN
+  new_test(SOURCES mixed_problem_nsn_test.c
+    COMPILE_DEFINITIONS "PLASTICITY_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/src/Plasticity/test/data\"")
 
   #===========================================
   # Generic mechanical tests

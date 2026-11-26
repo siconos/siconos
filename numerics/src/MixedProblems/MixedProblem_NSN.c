@@ -1,0 +1,492 @@
+// SPDX-FileCopyrightText: INRIA
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// Siconos is a program dedicated to modeling, simulation and control
+// of non smooth dynamical systems.
+
+/*!\file MixedProblem_NSN.c
+ * \brief Global semi-smooth Newton method for MixedProblem (SICONOS_MIXED_NSN), the
+ * generalization of plasticity_2d_nsn (PLASTICITY_2D_NSN) to the blocks of a mixed problem.
+ *
+ * For each element e (dimension 2 or 3), with w = M z + q,
+ *
+ *   Phi_e(z) = z_e - P_{K_e}(z_e - rho_e v_e(w_e)),
+ *
+ * - friction 2D (dimension 2): K the 2D Coulomb cone ||z_T|| <= mu z_N, v = w + mu |w_T| e_N
+ *   (De Saxce); computed as the Drucker-Prager cone embedded in R^3 (zero third component);
+ * - friction 3D: the Drucker-Prager cone with eta = theta = mu;
+ * - Drucker-Prager: K_eta with the dilatancy theta; cohesion c by the translated cone,
+ *   P_{K - a e_N}(y) = P_K(y + a e_N) - a e_N, a = c/eta;
+ * - Von Mises: cylinder or ball (plane stress blocks after the change of variables of
+ *   mixedProblem_driver).
+ * Rolling-friction blocks are not supported (use the NSGS).
+ *
+ * H = (I - J_P) + blockdiag(J_P R G) M (sparse, sparsity of M), Newton direction H d = -Phi
+ * (sparse LU). Globalization as in plasticity_2d_nsn (options PLASTICITY_NSN_*): full Newton
+ * steps with a watchdog, then a merit function (QP objective with projected arc search when
+ * all the elements are associated, i.e. Von Mises, Drucker-Prager with theta = 0 or friction
+ * with mu = 0, and M symmetric; 1/2 ||Phi||^2 with Armijo and Levenberg-Marquardt fallback
+ * otherwise). Stopping test: mixedProblem_compute_error.
+ */
+
+#include "MixedProblem_NSN.h"
+
+#include <float.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "MixedProblem.h"
+#include "MixedProblem_NSGS.h"
+#include "MixedProblems_options.h"
+#include "NumericsMatrix.h"
+#include "Plasticity_options.h"
+#include "SiconosBlas.h"
+#include "SolverOptions.h"
+#include "naming_conventions.h"
+#include "nonsmooth_newton_levenberg_marquardt.h"
+#include "numerics_errors.h"
+#include "numerics_verbose.h"
+#include "plasticity_2d_druckerprager.h"
+#include "plasticity_2d_local_newton.h"
+#include "plasticity_2d_vonmises.h"
+#include "projection_soc.h"
+
+typedef enum { ELEM_CONE, ELEM_VONMISES } ElementKind;
+
+/* one element of the problem */
+typedef struct {
+  int row, dim;
+  ElementKind kind;
+  double eta, theta, shift; /* cone: slope, dilatancy, cohesion translation a = c/eta */
+  double sigma_y;           /* Von Mises */
+  int ball;                 /* Von Mises: 1 ball, 0 cylinder */
+} Element;
+
+typedef struct {
+  MixedProblem* problem;
+  NumericsMatrix* M; /* sparse copy (or problem->M if already sparse) */
+  int n, ne;
+  Element* el;
+  double* rho; /* per element */
+  double* w;   /* work: M z + q */
+} NSNData;
+
+/* projection of the 3-vector y on the yield set of an element (cone translated by -shift);
+ * J (column-major 3x3, may be NULL): Jacobian of the projection */
+static void element_project(const Element* el, double y[3], double* J) {
+  if (el->kind == ELEM_CONE) {
+    y[0] += el->shift;
+    if (J) plasticity_2d_DruckerPrager_projection_jacobian(y, el->eta, J);
+    soc_projection_3d(y, el->eta);
+    y[0] -= el->shift;
+  } else {
+    if (J) plasticity_2d_vonMises_projection_jacobian(el->ball, y, el->sigma_y, J);
+    if (el->ball)
+      plasticity_2d_projectionOnVonMisesBall(y, el->sigma_y);
+    else
+      plasticity_2d_projectionOnVonMises(y, el->sigma_y);
+  }
+}
+
+/* Phi(z); if JP, JPRG are not NULL, the blocks J_P_e and J_P_e rho_e G_e (column-major,
+ * 9 values per element, the dim x dim part used); returns ||Phi|| */
+static double nsn_natural_map(NSNData* d, const double* z, double* Phi, double* JP,
+                              double* JPRG) {
+  cblas_dcopy(d->n, d->problem->q, 1, d->w, 1);
+  NM_gemv(1.0, d->M, (double*)z, 1.0, d->w);
+  double norm2 = 0.0;
+  for (int e = 0; e < d->ne; e++) {
+    const Element* el = &d->el[e];
+    int dim = el->dim;
+    const double* s = &z[el->row];
+    const double* w = &d->w[el->row];
+    double rho = d->rho[e];
+    /* embedded in R^3 (friction 2D: zero third component) */
+    double s3[3] = {s[0], s[1], dim == 3 ? s[2] : 0.0};
+    double w3[3] = {w[0], w[1], dim == 3 ? w[2] : 0.0};
+    double G[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}; /* dv/dw, column-major */
+    double y[3], J[9];
+    if (el->kind == ELEM_CONE) {
+      double nwT = sqrt(w3[1] * w3[1] + w3[2] * w3[2]);
+      y[0] = s3[0] - rho * (w3[0] + el->theta * nwT);
+      y[1] = s3[1] - rho * w3[1];
+      y[2] = s3[2] - rho * w3[2];
+      if (nwT > 0.0) {
+        G[3] = el->theta * w3[1] / nwT; /* row 0, column 1 */
+        G[6] = el->theta * w3[2] / nwT; /* row 0, column 2 */
+      }
+    } else
+      for (int i = 0; i < 3; i++) y[i] = s3[i] - rho * w3[i];
+    double P[3] = {y[0], y[1], y[2]};
+    element_project(el, P, JP ? J : NULL);
+    for (int i = 0; i < dim; i++) {
+      Phi[el->row + i] = s3[i] - P[i];
+      norm2 += Phi[el->row + i] * Phi[el->row + i];
+    }
+    if (JP) {
+      memcpy(&JP[9 * e], J, 9 * sizeof(double));
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+          double sum = 0.0;
+          for (int k = 0; k < 3; k++) sum += J[i + 3 * k] * G[k + 3 * j];
+          JPRG[9 * e + i + 3 * j] = rho * sum;
+        }
+    }
+  }
+  return sqrt(norm2);
+}
+
+/* H = (I - J_P) + blockdiag(J_P R G) M (new NM_SPARSE matrix) */
+static NumericsMatrix* nsn_jacobian(NSNData* d, const double* JP, const double* JPRG) {
+  int n = d->n;
+  NumericsMatrix* A = NM_create(NM_SPARSE, n, n); /* I - J_P */
+  NumericsMatrix* B = NM_create(NM_SPARSE, n, n); /* J_P R G */
+  NM_triplet_alloc(A, 9 * d->ne);
+  NM_triplet_alloc(B, 9 * d->ne);
+  for (int e = 0; e < d->ne; e++) {
+    const Element* el = &d->el[e];
+    for (int i = 0; i < el->dim; i++)
+      for (int j = 0; j < el->dim; j++) {
+        double a = (i == j ? 1.0 : 0.0) - JP[9 * e + i + 3 * j];
+        double b = JPRG[9 * e + i + 3 * j];
+        if (a != 0.0) NM_zentry(A, el->row + i, el->row + j, a, 0.0);
+        if (b != 0.0) NM_zentry(B, el->row + i, el->row + j, b, 0.0);
+      }
+  }
+  NumericsMatrix* BM = NM_multiply(B, d->M);
+  NumericsMatrix* H = NM_add(1.0, A, 1.0, BM);
+  NM_free(A);
+  NM_free(B);
+  NM_free(BM);
+  return H;
+}
+
+static void nsn_project(NSNData* d, double* x) {
+  for (int e = 0; e < d->ne; e++) {
+    const Element* el = &d->el[e];
+    double* s = &x[el->row];
+    double s3[3] = {s[0], s[1], el->dim == 3 ? s[2] : 0.0};
+    element_project(el, s3, NULL);
+    for (int i = 0; i < el->dim; i++) s[i] = s3[i];
+  }
+}
+
+/* f = 1/2 z^T M z + q^T z (w = M z + q left in d->w) */
+static double nsn_qp_objective(NSNData* d, const double* s) {
+  cblas_dcopy(d->n, d->problem->q, 1, d->w, 1);
+  NM_gemv(1.0, d->M, (double*)s, 1.0, d->w);
+  double f = 0.0;
+  for (int i = 0; i < d->n; i++) f += 0.5 * s[i] * (d->w[i] + d->problem->q[i]);
+  return f;
+}
+
+/* Armijo search along the projected arc s(t) = P_K(s + t dir) (see plasticity_2d_nsn) */
+static int nsn_arc_search(NSNData* d, const double* s, const double* dir, const double* w,
+                          double f0, double armijo, int max_iter, double* s_t) {
+  double t = 1.0;
+  for (int k = 0; k < max_iter; k++, t *= 0.5) {
+    for (int i = 0; i < d->n; i++) s_t[i] = s[i] + t * dir[i];
+    nsn_project(d, s_t);
+    double slope = 0.0;
+    for (int i = 0; i < d->n; i++) slope += w[i] * (s_t[i] - s[i]);
+    if (slope >= 0.0) continue;
+    if (nsn_qp_objective(d, s_t) <= f0 + armijo * slope + 16.0 * DBL_EPSILON * fabs(f0))
+      return 1;
+  }
+  return 0;
+}
+
+/* convex QP: all the elements associated (Von Mises, cones with theta = 0) and M symmetric */
+static int nsn_is_qp(NSNData* d) {
+  for (int e = 0; e < d->ne; e++)
+    if (d->el[e].kind == ELEM_CONE && d->el[e].theta != 0.0) return 0;
+  NumericsMatrix* Mt = NM_transpose(d->M);
+  NumericsMatrix* D = NM_add(1.0, d->M, -1.0, Mt);
+  double asym = NM_norm_inf(D), norm = NM_norm_inf(d->M);
+  NM_free(Mt);
+  NM_free(D);
+  return asym <= 1e-12 * norm;
+}
+
+/* largest singular value of a dim x dim column-major matrix (dim = 2 or 3) */
+static double spectral_norm(int dim, const double* A) {
+  if (dim == 3) return plasticity_2d_local_spectral_norm(A);
+  /* 2x2: sqrt of the largest eigenvalue of A^T A */
+  double a = A[0] * A[0] + A[1] * A[1], b = A[0] * A[2] + A[1] * A[3],
+         c = A[2] * A[2] + A[3] * A[3];
+  return sqrt(0.5 * (a + c) + sqrt(0.25 * (a - c) * (a - c) + b * b));
+}
+
+/* rho_e: ||M_ee^{-1}||_2 (INVERSE_SPECTRAL_NORM, default) or 1/||M_ee||_2 (see
+ * plasticity_2d_nsn) */
+static double element_rho(int dim, const double* M, int strategy) {
+  double n2 = spectral_norm(dim, M);
+  double rho_max = (n2 > 0.0) ? 1.0 / n2 : 1.0;
+  if (strategy == PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_SPECTRAL_NORM) return rho_max;
+  double inv[9];
+  if (dim == 2) {
+    double det = M[0] * M[3] - M[2] * M[1];
+    if (!(fabs(det) > DBL_EPSILON * n2 * n2)) return rho_max;
+    inv[0] = M[3] / det;
+    inv[1] = -M[1] / det;
+    inv[2] = -M[2] / det;
+    inv[3] = M[0] / det;
+    return spectral_norm(2, inv);
+  }
+  double det = M[0] * (M[4] * M[8] - M[7] * M[5]) - M[3] * (M[1] * M[8] - M[7] * M[2]) +
+               M[6] * (M[1] * M[5] - M[4] * M[2]);
+  if (!(fabs(det) > DBL_EPSILON * n2 * n2 * n2)) return rho_max;
+  inv[0] = (M[4] * M[8] - M[7] * M[5]) / det;
+  inv[3] = -(M[3] * M[8] - M[6] * M[5]) / det;
+  inv[6] = (M[3] * M[7] - M[6] * M[4]) / det;
+  inv[1] = -(M[1] * M[8] - M[7] * M[2]) / det;
+  inv[4] = (M[0] * M[8] - M[6] * M[2]) / det;
+  inv[7] = -(M[0] * M[7] - M[6] * M[1]) / det;
+  inv[2] = (M[1] * M[5] - M[4] * M[2]) / det;
+  inv[5] = -(M[0] * M[5] - M[3] * M[2]) / det;
+  inv[8] = (M[0] * M[4] - M[3] * M[1]) / det;
+  return spectral_norm(3, inv);
+}
+
+/* elements of the problem; returns 0, or 1 for an unsupported block */
+static int nsn_elements(MixedProblem* problem, Element** el_out, int* ne_out) {
+  int ne = 0;
+  for (int b = 0; b < problem->num_blocks; b++) ne += problem->blocks[b].num_elements;
+  Element* el = (Element*)calloc((size_t)(ne > 0 ? ne : 1), sizeof(Element));
+  int k = 0;
+  for (int b = 0; b < problem->num_blocks; b++) {
+    MixedProblemBlock* block = &problem->blocks[b];
+    for (int e = 0; e < block->num_elements; e++, k++) {
+      Element* x = &el[k];
+      x->row = block->start_index + block->dimension * e;
+      x->dim = block->dimension;
+      x->kind = ELEM_CONE;
+      switch (block->model_type) {
+        case MIXED_MODEL_FRICTION_2D:
+          x->eta = x->theta = block->model.friction2d->mu[e];
+          break;
+        case MIXED_MODEL_FRICTION_3D:
+          x->eta = x->theta = block->model.friction3d->mu[e];
+          break;
+        case MIXED_MODEL_DRUCKER_PRAGER: {
+          x->eta = block->model.drucker_prager->eta[e];
+          x->theta = block->model.drucker_prager->theta[e];
+          const double* c = block->model.drucker_prager->cohesion;
+          x->shift = (c && c[e] != 0.0) ? c[e] / x->eta : 0.0;
+          break;
+        }
+        case MIXED_MODEL_VON_MISES:
+          x->kind = ELEM_VONMISES;
+          x->sigma_y = block->model.von_mises->sigma_y[e];
+          x->ball = (block->model.von_mises->hypothesis == PLASTICITY_VONMISES_BALL);
+          break;
+        default:
+          free(el);
+          return 1;
+      }
+    }
+  }
+  *el_out = el;
+  *ne_out = ne;
+  return 0;
+}
+
+void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
+                      SolverOptions* options) {
+  *info = 1;
+  int n = problem->total_dimension;
+  if (mixedProblem_has_change_of_variables(problem)) {
+    *info = numerics_error("mixedProblem_NSN",
+                           "Cartesian stress coordinates or plane stress Von Mises: use "
+                           "mixedProblem_driver, which performs the change of variables");
+    return;
+  }
+  NSNData d;
+  d.problem = problem;
+  d.n = n;
+  if (nsn_elements(problem, &d.el, &d.ne)) {
+    *info = numerics_error("mixedProblem_NSN",
+                           "rolling-friction blocks are not supported (use the NSGS)");
+    return;
+  }
+  int ne = d.ne;
+  d.M =
+      (problem->M->storageType == NM_SPARSE) ? problem->M : NM_copy_to_sparse(problem->M, 0.0);
+  d.rho = (double*)malloc((size_t)(ne > 0 ? ne : 1) * sizeof(double));
+  d.w = (double*)malloc((size_t)n * sizeof(double));
+  int rho_strategy = options->iparam[PLASTICITY_NSN_RHO_STRATEGY];
+  double rho_factor = options->dparam[PLASTICITY_NSN_RHO_FACTOR] > 0.0
+                          ? options->dparam[PLASTICITY_NSN_RHO_FACTOR]
+                          : 1.0;
+  for (int e = 0; e < ne; e++) {
+    double block[9], *B = block;
+    NM_extract_diag_block(problem->M, e, (size_t)d.el[e].row, d.el[e].dim, &B);
+    d.rho[e] = element_rho(d.el[e].dim, B, rho_strategy);
+  }
+
+  double* Phi = (double*)malloc((size_t)n * sizeof(double));
+  double* Phi_t = (double*)malloc((size_t)n * sizeof(double));
+  double* dir = (double*)malloc((size_t)n * sizeof(double));
+  double* z_t = (double*)malloc((size_t)n * sizeof(double));
+  double* best_z = (double*)malloc((size_t)n * sizeof(double));
+  double* JP = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
+  double* JPRG = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
+
+  int max_iter = SOLVER_MAX_ITER(options);
+  double tolerance = SOLVER_TOL(options);
+  int ls_max_iter = options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER] > 0
+                        ? options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER]
+                        : 30;
+  int use_lm = options->iparam[PLASTICITY_NSN_LM_FALLBACK];
+  double lm_coef = options->dparam[PLASTICITY_NSN_LM_COEF] > 0.0
+                       ? options->dparam[PLASTICITY_NSN_LM_COEF]
+                       : 1.0;
+  const double armijo = 1e-4;
+  int globalization = options->iparam[PLASTICITY_NSN_GLOBALIZATION];
+  int full_step = (globalization != PLASTICITY_NSN_GLOBALIZATION_MERIT);
+  int qp_problem = nsn_is_qp(&d);
+  int qp = 0;
+  double best_error = INFINITY;
+  memcpy(best_z, z, (size_t)n * sizeof(double));
+
+  double error = INFINITY, previous_norm = INFINITY;
+  int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0;
+  if (full_step)
+    for (int e = 0; e < ne; e++) d.rho[e] *= rho_factor;
+  if (!full_step && qp_problem) {
+    qp = 1;
+    nsn_project(&d, z);
+  }
+  double normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
+  while (iter < max_iter) {
+    mixedProblem_compute_error(problem, z, w, tolerance, options, &error);
+    numerics_printf_verbose(1, "---- MIXED_NSN - iteration %d, |Phi| = %.3e, error = %.3e",
+                            iter, normPhi, error);
+    if (error <= tolerance) {
+      *info = 0;
+      break;
+    }
+    if (full_step && isfinite(error) && error < best_error) {
+      best_error = error;
+      memcpy(best_z, z, (size_t)n * sizeof(double));
+    }
+    if (full_step && globalization == PLASTICITY_NSN_GLOBALIZATION_WATCHDOG &&
+        (n_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS || !isfinite(error))) {
+      full_step = 0;
+      for (int e = 0; e < ne; e++) d.rho[e] /= rho_factor;
+      memcpy(z, best_z, (size_t)n * sizeof(double));
+      if (qp_problem) {
+        qp = 1;
+        nsn_project(&d, z);
+      }
+      normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
+      previous_norm = INFINITY;
+      numerics_printf_verbose(1, "---- MIXED_NSN - watchdog: switch to the %s merit",
+                              qp ? "QP objective" : "natural map");
+      continue;
+    }
+    iter++;
+
+    NumericsMatrix* H = nsn_jacobian(&d, JP, JPRG);
+    int lm_now = !qp && !full_step && use_lm &&
+                 nonsmooth_newton_lm_is_stalled(normPhi, previous_norm, &stalled);
+    int lu_info = 1;
+    for (int i = 0; i < n; i++) dir[i] = -Phi[i];
+    if (!lm_now) {
+      lu_info = NM_LU_solve(NM_preserve(H), dir, 1);
+      for (int i = 0; i < n && !lu_info; i++)
+        if (!isfinite(dir[i])) lu_info = 1;
+    }
+    if (lm_now || (lu_info && use_lm)) {
+      n_lm++;
+      for (int i = 0; i < n; i++) dir[i] = 0.0;
+      lu_info = nonsmooth_newton_lm_direction(NM_unpreserve(H), Phi, lm_coef * normPhi, dir);
+    }
+    NM_free(H);
+
+    int accepted = 0;
+    if (full_step) {
+      n_full++;
+      if (lu_info) {
+        if (globalization == PLASTICITY_NSN_GLOBALIZATION_NONE) break;
+        n_full = PLASTICITY_NSN_WATCHDOG_ITERATIONS;
+        continue;
+      }
+      for (int i = 0; i < n; i++) z_t[i] = z[i] + dir[i];
+    } else if (qp) {
+      double f0 = nsn_qp_objective(&d, z);
+      memcpy(Phi_t, d.w, (size_t)n * sizeof(double)); /* gradient at z */
+      if (!lu_info) accepted = nsn_arc_search(&d, z, dir, Phi_t, f0, armijo, ls_max_iter, z_t);
+      if (!accepted) {
+        n_gradient++;
+        for (int e = 0; e < ne; e++)
+          for (int i = 0; i < d.el[e].dim; i++)
+            dir[d.el[e].row + i] = -d.rho[e] * Phi_t[d.el[e].row + i];
+        accepted = nsn_arc_search(&d, z, dir, Phi_t, f0, armijo, 2 * ls_max_iter, z_t);
+      }
+      if (!accepted) {
+        numerics_printf_verbose(1, "---- MIXED_NSN - no descent step");
+        break;
+      }
+    } else {
+      if (lu_info) {
+        numerics_printf_verbose(1, "---- MIXED_NSN - singular Newton system");
+        break;
+      }
+      double psi = 0.5 * normPhi * normPhi, t = 1.0;
+      for (int ls = 0; ls < ls_max_iter; ls++) {
+        for (int i = 0; i < n; i++) z_t[i] = z[i] + t * dir[i];
+        double normPhi_t = nsn_natural_map(&d, z_t, Phi_t, NULL, NULL);
+        if (0.5 * normPhi_t * normPhi_t <= (1.0 - 2.0 * armijo * t) * psi) {
+          accepted = 1;
+          break;
+        }
+        t *= 0.5;
+      }
+    }
+    memcpy(z, z_t, (size_t)n * sizeof(double));
+    previous_norm = normPhi;
+    normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
+  }
+  if (*info && globalization == PLASTICITY_NSN_GLOBALIZATION_NONE && best_error < error)
+    memcpy(z, best_z, (size_t)n * sizeof(double));
+  mixedProblem_compute_error(problem, z, w, tolerance, options, &error); /* also w */
+  *info = (error <= tolerance) ? 0 : 1;
+  numerics_printf_verbose(1,
+                          "---- MIXED_NSN - end: info %d, %d iterations (%d full steps, %d "
+                          "Levenberg-Marquardt, %d projected gradient), error = %.3e",
+                          *info, iter, n_full, n_lm, n_gradient, error);
+  options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE] = iter;
+  options->dparam[SICONOS_MIXED_DPARAM_RESIDU] = error;
+
+  if (d.M != problem->M) NM_free(d.M);
+  free(d.el);
+  free(d.rho);
+  free(d.w);
+  free(Phi);
+  free(Phi_t);
+  free(dir);
+  free(z_t);
+  free(best_z);
+  free(JP);
+  free(JPRG);
+}
+
+void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,
+                                                 SolverOptions* options) {
+  /* common options of the mixed solvers (error, scaling), then those of the Newton method
+   * (as plasticity_2d_nsn_set_default) */
+  mixedProblem_NSGS_set_default_solver_options(problem, options);
+  options->solverId = SICONOS_MIXED_NSN;
+  options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = 100;
+  options->dparam[SICONOS_MIXED_DPARAM_TOL] = 1e-10;
+  options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER] = 30;
+  options->iparam[PLASTICITY_NSN_LM_FALLBACK] = 1;
+  options->iparam[PLASTICITY_NSN_GLOBALIZATION] = PLASTICITY_NSN_GLOBALIZATION_WATCHDOG;
+  options->iparam[PLASTICITY_NSN_RHO_STRATEGY] =
+      PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_INVERSE_SPECTRAL_NORM;
+  options->dparam[PLASTICITY_NSN_RHO_FACTOR] = 10.0;
+  options->dparam[PLASTICITY_NSN_LM_COEF] = 1.0;
+}

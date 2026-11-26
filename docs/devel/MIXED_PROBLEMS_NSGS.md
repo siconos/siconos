@@ -95,6 +95,44 @@ single contact (the coupling removes one SBM block).
 The initial guess is the input z (warm start, e.g. the previous time step; before
 2026-11-26 z was always reset to 0). Set z = 0 for a cold start.
 
+## Global semi-smooth Newton (`mixedProblem_NSN`, `SICONOS_MIXED_NSN`)
+
+The generalization of `PLASTICITY_2D_NSN` (`PLASTICITY.md`) to the blocks of a mixed problem
+(`MixedProblem_NSN.c`). For each element e (dimension 2 or 3), with w = M z + q:
+
+    Phi_e(z) = z_e − P_{K_e}(z_e − rho_e v_e(w_e))
+
+* friction 2D: the 2D Coulomb cone, with v = w + mu |w_T| e_N. It is computed as the
+  Drucker–Prager cone embedded in R³ (zero third component; the projection Jacobian is
+  restricted to 2×2);
+* friction 3D: the Drucker–Prager cone with eta = theta = mu (De Saxcé form);
+* Drucker–Prager: K_eta with the dilatancy theta. The cohesion is handled by the translated
+  cone, P_{K − a e_N}(y) = P_K(y + a e_N) − a e_N with a = c/eta, so M is not modified;
+* Von Mises: cylinder or ball (plane stress blocks after the change of variables);
+* rolling friction: not supported (use the NSGS).
+
+The generalized Jacobian is H = (I − J_P) + blockdiag(J_P R G) M, a sparse matrix with the
+sparsity of M, and the Newton direction is computed by a sparse LU. The globalization and
+the options are those of `PLASTICITY_2D_NSN` (`PLASTICITY_NSN_*`):
+
+* rho_e = 10 ||M_ee^{-1}||_2 for the full steps;
+* full Newton steps with a watchdog after 50 steps without convergence;
+* then a merit function: the QP objective when all the elements are associated (Von Mises,
+  Drucker–Prager with theta = 0, friction with mu = 0) and M is symmetric; 1/2 ||Phi||²
+  with Armijo and a Levenberg–Marquardt fallback otherwise.
+
+The stopping test is `mixedProblem_compute_error`. Defaults
+(`mixedProblem_NSN_set_default_solver_options`): 100 iterations, tolerance 1e-10.
+
+`mixed_problem_nsn_test`:
+
+| problem | Newton | reference | difference |
+|---|---|---|---|
+| friction 3D + friction 2D + Drucker–Prager + Von Mises, dense and sparse M | 5 iterations | mixed NSGS: 10 sweeps | ~6e-16 |
+| friction 2D + Von Mises plane stress (Voigt) + Drucker–Prager with cohesion (Mandel) | 5 iterations | mixed NSGS: 9 sweeps | 4e-14 |
+| FEM strip with a hole (Von Mises plane stress, 60 elements) | 6 iterations | `PLASTICITY_2D_NSN`: 7 | 1e-11 |
+| FEM footing (Drucker–Prager with cohesion, 639 elements) | 12 iterations, 0.2 s | `PLASTICITY_2D_NSN`: 12 | 1e-12 |
+
 ## Stopping test and error
 
 `iparam[SICONOS_MIXED_IPARAM_ERROR_EVALUATION]`:
