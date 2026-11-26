@@ -598,6 +598,8 @@ if(WITH_TESTING)
   # change of variables of mixedProblem_driver, compared with plasticity_2d_driver.
   new_test(SOURCES mixed_problem_plasticity_coordinates_test.c)
   # Global semi-smooth Newton (SICONOS_MIXED_NSN) vs the mixed NSGS and PLASTICITY_2D_NSN
+  # Coupled contact + plasticity problems with manufactured solutions (NSGS and Newton)
+  new_test(SOURCES mixed_problem_coupled_test.c)
   # Text files of MixedProblem (write / read, all the models)
   new_test(SOURCES mixed_problem_io_test.c)
   new_test(SOURCES mixed_problem_nsn_test.c

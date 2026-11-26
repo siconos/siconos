@@ -53,6 +53,9 @@
 #include "plasticity_2d_vonmises.h"
 #include "projection_soc.h"
 
+/* full Newton steps without a new best error before the watchdog switches to the merit */
+#define MIXED_NSN_NO_PROGRESS 10
+
 typedef enum { ELEM_CONE, ELEM_VONMISES } ElementKind;
 
 /* one element of the problem */
@@ -352,7 +355,7 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   memcpy(best_z, z, (size_t)n * sizeof(double));
 
   double error = INFINITY, previous_norm = INFINITY;
-  int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0;
+  int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, no_progress = 0;
   if (full_step)
     for (int e = 0; e < ne; e++) d.rho[e] *= rho_factor;
   if (!full_step && qp_problem) {
@@ -371,9 +374,15 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
     if (full_step && isfinite(error) && error < best_error) {
       best_error = error;
       memcpy(best_z, z, (size_t)n * sizeof(double));
-    }
+      no_progress = 0;
+    } else if (full_step)
+      no_progress++;
+    /* watchdog: the full steps may cycle between active sets (contacts coupled with
+     * plasticity, mixed_problem_coupled_test): stop them after MIXED_NSN_NO_PROGRESS steps
+     * without a new best error, not only after the watchdog budget */
     if (full_step && globalization == PLASTICITY_NSN_GLOBALIZATION_WATCHDOG &&
-        (n_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS || !isfinite(error))) {
+        (n_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS ||
+         no_progress >= MIXED_NSN_NO_PROGRESS || !isfinite(error))) {
       full_step = 0;
       for (int e = 0; e < ne; e++) d.rho[e] /= rho_factor;
       memcpy(z, best_z, (size_t)n * sizeof(double));

@@ -148,7 +148,13 @@ sparsity of M, and the Newton direction is computed by a sparse LU. The globaliz
 the options are those of `PLASTICITY_2D_NSN` (`PLASTICITY_NSN_*`):
 
 * rho_e = 10 ||M_ee^{-1}||_2 for the full steps;
-* full Newton steps with a watchdog after 50 steps without convergence;
+* full Newton steps, with rho multiplied by `PLASTICITY_NSN_RHO_FACTOR` (10). A watchdog
+  goes back to the best iterate and switches to the merit function after 50 full steps, or
+  after `MIXED_NSN_NO_PROGRESS` = 10 full steps without a new best error. With contacts
+  coupled to plasticity (`mixed_problem_coupled_test`), the full steps with factor 10 cycle
+  between active sets: 54 iterations before the no-progress test, 15 after it. With factor 1
+  they converge in 5. On the FEM plasticity problems factor 10 stays the best (footing: 12
+  iterations, against 15 with factor 1), so the default is kept;
 * then a merit function: the QP objective when all the elements are associated (Von Mises,
   Drucker–Prager with theta = 0, friction with mu = 0) and M is symmetric; 1/2 ||Phi||²
   with Armijo and a Levenberg–Marquardt fallback otherwise.
@@ -237,6 +243,11 @@ reached; on exit w = M z + q.
 ## Tests (`numerics/src/MixedProblems/test`)
 
 * `mixed_problem_simple_test`: M = I, friction 2D, Von Mises.
+* `mixed_problem_coupled_test`: manufactured solutions of a coupled problem, built from the
+  definitions of the laws: friction 2D/3D contacts (open, stick, slide), Drucker-Prager
+  (Mandel coordinates, dilatancy, cohesion; elastic or plastic) and plane stress Von Mises
+  (Voigt coordinates; uniaxial, equibiaxial, pure shear, elastic). It uses a non-symmetric M,
+  dense and sparse, and checks that NSGS and Newton recover z and w (relative 1e-10).
 * `mixed_problem_io_test`: write / read of a problem with all the models (dense and sparse
   M), same solution.
 * `mixed_problem_nsn_test`: global Newton vs NSGS and vs `PLASTICITY_2D_NSN` (see above).
