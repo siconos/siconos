@@ -16,7 +16,8 @@
  *     q = w - M sigma. With the manufactured sigma as input (choice among several solutions),
  *     the return mapping must give it back;
  *  2. random local problems: return mapping (residual), semi-smooth Newton without fallback
- *     (convergence, same solution as the return mapping for theta = eta and symmetric M);
+ *     (convergence, same solution as the return mapping for theta = 0 and symmetric M: convex
+ *     QP, unique solution);
  *  3. NSGS on the footing problems with all the Drucker-Prager local solvers: same solution
  *     (tolerance 1e-10: the error is absolute and |sigma| ~ 5e3, 1e-12 is at round-off).
  */
@@ -146,7 +147,7 @@ static void test_random_local(void) {
     nsn_fail += plasticity_2d_DruckerPrager_semismooth_newton(M, q, eta, theta, s_nsn, &p);
     it += p.iter_done;
     max_nsn = fmax(max_nsn, residual(M, q, eta, theta, s_nsn));
-    if (symmetric && theta == eta) { /* unique solution */
+    if (symmetric && theta == 0.0) { /* associated flow, symmetric M: unique solution */
       compared++;
       max_diff = fmax(max_diff, dist3(s_rm, s_nsn));
     }
@@ -157,7 +158,7 @@ static void test_random_local(void) {
   check(max_rm < 1e-14, "return mapping: natural-map residual", max_rm);
   check(nsn_fail <= n / 100, "semi-smooth Newton (no fallback): failures <= 1%",
         (double)nsn_fail);
-  check(max_diff < 1e-12, "theta = eta, M symmetric: Newton = return mapping", max_diff);
+  check(max_diff < 1e-12, "theta = 0, M symmetric: Newton = return mapping", max_diff);
   printf("  (%d failures of the Newton method without fallback, %d unique cases compared)\n",
          nsn_fail, compared);
   printf("\n");

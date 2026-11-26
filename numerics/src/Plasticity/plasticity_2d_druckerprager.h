@@ -130,10 +130,11 @@ void plasticity_2d_DruckerPrager_projection_jacobian(const double y[3], double e
  *    tan(phi/2) (solved by BIQUADROOTS); each root is polished by Newton's method on
  *    (sigma_N, lambda, phi).
  *  The candidates with a zero natural-map residual (up to round-off) are solutions. For a
- *  symmetric positive definite M and theta = eta (associated flow) the solution is unique
- *  (closest-point projection of the trial stress -M^{-1} q on K in the M-norm); otherwise
- *  the solution closest to the input stress is returned (continuity in the Gauss-Seidel
- *  iterations).
+ *  symmetric positive definite M and theta = 0 (associated flow, -w in N_K(sigma)) the
+ *  solution is unique (closest-point projection of the trial stress -M^{-1} q on K in the
+ *  M-norm); otherwise (theta != 0, e.g. theta = eta: De Saxce form, as Coulomb friction;
+ *  non-symmetric M) the solution closest to the input stress is returned (continuity in the
+ *  Gauss-Seidel iterations).
  *  \param M local matrix (3x3, column-major)
  *  \param q local vector
  *  \param eta cone coefficient

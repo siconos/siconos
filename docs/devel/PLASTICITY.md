@@ -216,10 +216,13 @@ solver enumerates the three possible cases:
 
 The solutions are the candidates with a zero natural-map residual (up to round-off).
 
-* For a symmetric positive definite M and theta = eta (associated flow), the solution is
-  unique: the closest-point projection of the trial stress −M^{-1} q on K in the M-norm.
-* Otherwise (non-associated flow, non-symmetric M) there may be several solutions. The one
+* For a symmetric positive definite M and theta = 0 (associated flow, −w ∈ N_K(sigma)), the
+  solution is unique: the closest-point projection of the trial stress −M^{-1} q on K in the
+  M-norm.
+* Otherwise there may be several solutions: non-associated flow (theta ≠ 0, e.g.
+  theta = eta, the De Saxcé form shared with Coulomb friction) or non-symmetric M. The one
   closest to the input stress is returned, for continuity of the Gauss–Seidel iterations.
+  (Before 2026-11-27 this note said theta = eta for the associated case, which was wrong.)
 
 ### Semi-smooth Newton (`plasticity_2d_DruckerPrager_semismooth_newton`)
 
@@ -773,7 +776,7 @@ problem and of a Drucker–Prager problem with cohesion in Mandel coordinates.
   * 2000 random local problems:
     * the return mapping has a residual < 4e-15;
     * the Newton method without fallback always converges (2.0 iterations);
-    * both agree where the solution is unique (theta = eta, M symmetric);
+    * both agree where the solution is unique (theta = 0, M symmetric);
   * NSGS on the three footing problems with five local solvers: same solution (see the
     timings above).
 * `plasticity_2d_compute_error_test`:
