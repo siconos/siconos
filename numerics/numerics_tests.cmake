@@ -594,6 +594,9 @@ if(WITH_TESTING)
   # Friction 2D/3D blocks with several contacts, rolling friction, blocks of different
   # dimensions, dense and sparse storage of M.
   new_test(SOURCES mixed_problem_friction_test.c)
+  # Plasticity blocks in Cartesian coordinates (Mandel, Voigt) and plane stress Von Mises:
+  # change of variables of mixedProblem_driver, compared with plasticity_2d_driver.
+  new_test(SOURCES mixed_problem_plasticity_coordinates_test.c)
 
   #===========================================
   # Generic mechanical tests

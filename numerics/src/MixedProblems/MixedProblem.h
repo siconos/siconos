@@ -18,6 +18,7 @@
 #include "MixedProblems_options.h"
 #include "NumericsFwd.h"
 #include "NumericsMatrix.h"
+#include "PlasticityProblem.h"  // PlasticityStressCoordinates, PlasticityVonMisesHypothesis
 #include "SiconosConfig.h"
 
 /**
@@ -69,10 +70,15 @@ struct Mixed_RollingFriction3D_model {
 typedef struct Mixed_RollingFriction3D_model Mixed_RollingFriction3D_model;
 
 /**
- * Structure for Von Mises plasticity model parameters.
+ * Structure for Von Mises plasticity model parameters (see Plasticity_VonMises_model):
+ * yield stress per element and hypothesis of the block (plane strain cylinder by default,
+ * plane stress ellipsoid, ball). The array is not owned by the MixedProblem.
  */
 struct Mixed_VonMises_model {
   double* sigma_y;
+  /** yield set (default PLASTICITY_VONMISES_PLANE_STRAIN); PLASTICITY_VONMISES_PLANE_STRESS
+      is rewritten as a ball by mixedProblem_driver (see PlasticityVonMisesHypothesis) */
+  PlasticityVonMisesHypothesis hypothesis;
 };
 typedef struct Mixed_VonMises_model Mixed_VonMises_model;
 
@@ -121,6 +127,12 @@ struct MixedProblemBlock {
 
   /** Model-specific parameters */
   MixedModelUnion model;
+
+  /** Coordinates of the stresses (and strain rates) of a plasticity block (Drucker-Prager,
+      Von Mises): cone coordinates (default) or Cartesian (Mandel, Voigt), see
+      PlasticityStressCoordinates. mixedProblem_driver writes the problem once in cone
+      coordinates. Ignored for the friction blocks. */
+  PlasticityStressCoordinates stress_coordinates;
 };
 typedef struct MixedProblemBlock MixedProblemBlock;
 
@@ -282,6 +294,65 @@ int mixedProblem_set_druckerprager_cohesion(MixedProblem* problem, int block_ind
                                             double* cohesion);
 
 /**
+ * Set the hypothesis of a Von Mises block (plane strain cylinder by default, plane stress
+ * ellipsoid, ball; see PlasticityVonMisesHypothesis).
+ *
+ * \param[in,out] problem the mixed problem
+ * \param[in] block_index index of the block (Von Mises model with parameters set)
+ * \param[in] hypothesis the hypothesis
+ * \return 0 if successful
+ */
+int mixedProblem_set_vonmises_hypothesis(MixedProblem* problem, int block_index,
+                                         PlasticityVonMisesHypothesis hypothesis);
+
+/**
+ * Set the coordinates of the stresses of a plasticity block (Drucker-Prager or Von Mises):
+ * cone coordinates (default) or Cartesian, Mandel or Voigt notation (see
+ * PlasticityStressCoordinates). The strain rates are in the dual coordinates.
+ *
+ * \param[in,out] problem the mixed problem
+ * \param[in] block_index index of the block
+ * \param[in] coordinates the coordinates
+ * \return 0 if successful
+ */
+int mixedProblem_set_stress_coordinates(MixedProblem* problem, int block_index,
+                                        PlasticityStressCoordinates coordinates);
+
+/**
+ * Change of variables of the elements of a block, s_e = T y_e (see
+ * plasticity_2d_change_of_variables): for a plasticity block in Cartesian coordinates and/or
+ * a Von Mises block in plane stress, y_e are the variables of the solvers (cone
+ * coordinates, ball). The same T for all the elements of the block.
+ *
+ * \param[in] block the block
+ * \param[out] T the 3x3 map (row-major)
+ * \param[out] Tinv its inverse (row-major)
+ * \return 1 if T != I, 0 otherwise (friction blocks, cone coordinates without plane stress)
+ */
+int mixedProblem_block_change_of_variables(const MixedProblemBlock* block, double T[9],
+                                           double Tinv[9]);
+
+/**
+ * \return 1 if some block of the problem needs a change of variables
+ * (mixedProblem_block_change_of_variables), 0 otherwise
+ */
+int mixedProblem_has_change_of_variables(MixedProblem* problem);
+
+/**
+ * Solve the problem written once in the variables of the solvers (see mixedProblem_driver):
+ * y = T^{-1} z (warm start), M_y = T^T M T, q_y = T^T q, then z = T y, w = T^{-T} w_y.
+ * Called by mixedProblem_driver.
+ *
+ * \param[in] problem the problem (blocks in Cartesian coordinates / plane stress)
+ * \param[in,out] z initial guess / solution, in the coordinates of the problem
+ * \param[out] w w = M z + q, in the coordinates of the problem
+ * \param[in,out] options solver options
+ * \return the info of the solver
+ */
+int mixedProblem_driver_change_of_variables(MixedProblem* problem, double* z, double* w,
+                                            SolverOptions* options);
+
+/**
  * Get the string representation of a model type.
  *
  * \param[in] model_type the model type
@@ -291,6 +362,12 @@ const char* mixedModelType_to_string(MixedModelType model_type);
 
 /**
  * General driver for Mixed Problems.
+ *
+ * Plasticity blocks in Cartesian coordinates and Von Mises blocks in plane stress are
+ * rewritten once in the variables of the solvers, y = T^{-1} s on each element of these
+ * blocks (T = I elsewhere): M_y = T^T M T, q_y = T^T q (storage of M kept), the problem is
+ * solved and the solution mapped back, s = T y, w = T^{-T} w_y (see
+ * mixedProblem_block_change_of_variables).
  *
  * \param[in] problem the MixedProblem to solve
  * \param[in,out] z initial guess (warm start; z = 0 for a cold start) / solution

@@ -391,7 +391,8 @@ int mixedProblem_set_vonmises_params(MixedProblem* problem, int block_index, dou
                           "Block is not a Von Mises model");
   }
 
-  Mixed_VonMises_model* model = (Mixed_VonMises_model*)malloc(sizeof(Mixed_VonMises_model));
+  Mixed_VonMises_model* model =
+      (Mixed_VonMises_model*)calloc(1, sizeof(Mixed_VonMises_model)); /* plane strain */
   if (model == NULL) {
     return numerics_error("mixedProblem_set_vonmises_params",
                           "Failed to allocate Von Mises model");
@@ -432,6 +433,31 @@ int mixedProblem_set_druckerprager_params(MixedProblem* problem, int block_index
   model->cohesion = NULL;
   block->model.drucker_prager = model;
 
+  return 0;
+}
+
+int mixedProblem_set_vonmises_hypothesis(MixedProblem* problem, int block_index,
+                                         PlasticityVonMisesHypothesis hypothesis) {
+  if (problem == NULL || block_index < 0 || block_index >= problem->num_blocks)
+    return numerics_error("mixedProblem_set_vonmises_hypothesis", "invalid problem or block");
+  MixedProblemBlock* block = &problem->blocks[block_index];
+  if (block->model_type != MIXED_MODEL_VON_MISES || !block->model.von_mises)
+    return numerics_error("mixedProblem_set_vonmises_hypothesis",
+                          "Block is not a Von Mises model with parameters set");
+  block->model.von_mises->hypothesis = hypothesis;
+  return 0;
+}
+
+int mixedProblem_set_stress_coordinates(MixedProblem* problem, int block_index,
+                                        PlasticityStressCoordinates coordinates) {
+  if (problem == NULL || block_index < 0 || block_index >= problem->num_blocks)
+    return numerics_error("mixedProblem_set_stress_coordinates", "invalid problem or block");
+  MixedProblemBlock* block = &problem->blocks[block_index];
+  if (block->model_type != MIXED_MODEL_VON_MISES &&
+      block->model_type != MIXED_MODEL_DRUCKER_PRAGER)
+    return numerics_error("mixedProblem_set_stress_coordinates",
+                          "Block is not a plasticity (Von Mises, Drucker-Prager) block");
+  block->stress_coordinates = coordinates;
   return 0;
 }
 
@@ -490,6 +516,10 @@ static int mixedProblem_driver_body(MixedProblem* problem, double* z, double* w,
   }
 
   int info = NUMERICS_OK;
+
+  /* Cartesian stress coordinates, plane stress Von Mises: change of variables once */
+  if (mixedProblem_has_change_of_variables(problem))
+    return mixedProblem_driver_change_of_variables(problem, z, w, options);
 
   /* Initialize based on solver ID */
   switch (options->solverId) {

@@ -47,6 +47,7 @@
 #include "plasticity_2d_compute_error.h"
 #include "plasticity_2d_druckerprager.h"
 #include "plasticity_2d_solvers.h"
+#include "plasticity_2d_stress_coordinates.h"
 #include "plasticity_2d_vonmises.h"
 #include "rolling_friction_2d_compute_error.h"
 #include "rolling_friction_3d_compute_error.h"
@@ -320,7 +321,11 @@ static int mixedProblem_solve_element(MixedProblemBlock* block, int e, double* M
       return info;
     }
     case MIXED_MODEL_VON_MISES:
-      /* exact solution of the one-element Von Mises (J2) problem */
+      /* exact solution of the one-element Von Mises (J2) problem: cylinder (plane strain) or
+       * ball (plane stress, after the change of variables of mixedProblem_driver) */
+      if (block->model.von_mises->hypothesis == PLASTICITY_VONMISES_BALL)
+        return (plasticity_2d_vonMises_ball_return_mapping(
+                    Me, qe, block->model.von_mises->sigma_y[e], ze) == 1);
       return (plasticity_2d_vonMises_return_mapping(Me, qe, block->model.von_mises->sigma_y[e],
                                                     ze) == 1);
     default:
@@ -481,6 +486,13 @@ void mixedProblem_NSGS(MixedProblem* problem, double* z, double* w, int* info,
   MixedProblemNSGSData* nsgs_data = (MixedProblemNSGSData*)options->solverData;
   if (!nsgs_data) {
     *info = numerics_error("mixedProblem_NSGS", "Solver data not initialized");
+    return;
+  }
+
+  if (mixedProblem_has_change_of_variables(problem)) {
+    *info = numerics_error("mixedProblem_NSGS",
+                           "Cartesian stress coordinates or plane stress Von Mises: use "
+                           "mixedProblem_driver, which performs the change of variables");
     return;
   }
 
@@ -704,11 +716,15 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
   assert(problem && z && w && error);
   int n = problem->total_dimension;
 
-  double* buffer = (double*)calloc(5 * (size_t)n + 1, sizeof(double));
+  const int change = mixedProblem_has_change_of_variables(problem);
+  double* buffer = (double*)calloc((change ? 6 : 5) * (size_t)n + 1, sizeof(double));
   if (!buffer) return numerics_error("mixedProblem_compute_error", "bad alloc");
-  /* w = M z + q, and its reference |Mz| + |q| for the scale of the error */
+  /* w = M z + q, and its reference |Mz| + |q| for the scale of the error (Mz kept for the
+   * blocks with a change of variables) */
   double* w_ref = buffer + 3 * n;
+  double* Mz = change ? buffer + 5 * n : NULL;
   NM_gemv(1.0, problem->M, z, 1.0, w_ref);
+  if (change) cblas_dcopy(n, w_ref, 1, Mz, 1);
   natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
   /* Scaled natural-map error on the product of the sets of the blocks (natural_map_error.h),
@@ -740,8 +756,44 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
         index[e] =
             (unsigned int)(problem->blocks[b].start_index + k * problem->blocks[b].dimension);
     index[nelements] = (unsigned int)n;
-    rho = natural_map_error_rho_cached(options, problem->M, nelements, 0, index,
-                                       scaling.rho_mode, rho_all);
+    if (!change)
+      rho = natural_map_error_rho_cached(options, problem->M, nelements, 0, index,
+                                         scaling.rho_mode, rho_all);
+    else {
+      /* rho_e = 1/||T^T M_ee T||_F on the blocks with a change of variables (diagonal block
+       * in the variables of the solvers, as plasticity_2d_compute_error_rho); not cached */
+      natural_map_error_rho(problem->M, nelements, 0, index, NATURAL_MAP_ERROR_RHO_BLOCK,
+                            rho_all);
+      for (int b = 0, elem = 0; b < problem->num_blocks; b++) {
+        const MixedProblemBlock* block = &problem->blocks[b];
+        double T[9], Tinv[9];
+        if (!mixedProblem_block_change_of_variables(block, T, Tinv)) {
+          elem += block->num_elements;
+          continue;
+        }
+        for (int k = 0; k < block->num_elements; k++, elem++) {
+          double bbuf[9];
+          const double* B =
+              mixedProblem_extract_diag_block(problem->M, elem, (size_t)index[elem], 3, bbuf);
+          double n2 = 0.0; /* T row-major, B column-major */
+          for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+              double sum = 0.0;
+              for (int kk = 0; kk < 3; kk++)
+                for (int l = 0; l < 3; l++)
+                  sum += T[3 * kk + i] * B[kk + 3 * l] * T[3 * l + j];
+              n2 += sum * sum;
+            }
+          rho_all[elem] = (n2 > 0.0) ? 1.0 / sqrt(n2) : 1.0;
+        }
+      }
+      if (scaling.rho_mode == NATURAL_MAP_ERROR_RHO_GLOBAL) {
+        double rho_min = INFINITY;
+        for (int e = 0; e < nelements; e++) rho_min = fmin(rho_min, rho_all[e]);
+        for (int e = 0; e < nelements; e++) rho_all[e] = rho_min;
+      }
+      rho = rho_all;
+    }
   }
   /* the sets of the blocks are built first (r, v modified in buffer), then the two passes of
    * the error: scales (relative safeguard), residuals */
@@ -758,8 +810,24 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
     double* r = buffer + start;
     double* v = buffer + n + start;
     double* radius = buffer + 2 * n + start; /* Von Mises radii (ne <= d ne entries) */
-    cblas_dcopy(d * ne, z + start, 1, r, 1);
-    cblas_dcopy(d * ne, w + start, 1, v, 1);
+    double* vref = w_ref + start;
+    /* plasticity blocks in Cartesian coordinates / plane stress: the error is computed in the
+     * variables of the solvers, y_e = T^{-1} z_e, w_y = T^T w_e, reference |T^T Mz| + |T^T q|
+     * (as plasticity_2d_compute_error; |.| does not commute with T) */
+    double T[9], Tinv[9];
+    if (mixedProblem_block_change_of_variables(block, T, Tinv)) {
+      plasticity_2d_block_map(Tinv, 0, ne, z + start, r);
+      plasticity_2d_block_map(T, 1, ne, w + start, v);
+      for (int e = 0; e < ne; e++) {
+        double vMz[3], vq[3];
+        plasticity_2d_block_map(T, 1, 1, Mz + start + 3 * e, vMz);
+        plasticity_2d_block_map(T, 1, 1, problem->q + start + 3 * e, vq);
+        for (int i = 0; i < 3; i++) vref[3 * e + i] = fabs(vMz[i]) + fabs(vq[i]);
+      }
+    } else {
+      cblas_dcopy(d * ne, z + start, 1, r, 1);
+      cblas_dcopy(d * ne, w + start, 1, v, 1);
+    }
     ConvexSet K;
     switch (block->model_type) {
       case MIXED_MODEL_FRICTION_2D: {
@@ -799,10 +867,14 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
         break;
       }
       case MIXED_MODEL_VON_MISES: {
-        /* Von Mises cylinder R x B(0, sqrt(2/3) sigma_y) */
+        /* Von Mises cylinder R x B(0, sqrt(2/3) sigma_y) in plane strain, ball B(0, sigma_y)
+         * otherwise (plane stress in the scaled variables, PLASTICITY_VONMISES_BALL) */
         const double* sigma_y = block->model.von_mises->sigma_y;
-        for (int e = 0; e < ne; e++) radius[e] = plasticity_2d_vonMises_radius(sigma_y[e]);
-        K = convex_set(CONVEX_SET_CYLINDER, 3, ne, radius, NULL);
+        if (block->model.von_mises->hypothesis == PLASTICITY_VONMISES_PLANE_STRAIN) {
+          for (int e = 0; e < ne; e++) radius[e] = plasticity_2d_vonMises_radius(sigma_y[e]);
+          K = convex_set(CONVEX_SET_CYLINDER, 3, ne, radius, NULL);
+        } else
+          K = convex_set(CONVEX_SET_BALL, 3, ne, sigma_y, NULL);
         break;
       }
       case MIXED_MODEL_DRUCKER_PRAGER: {

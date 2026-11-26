@@ -67,7 +67,9 @@ void wrap_mixed_problems(py::module_& m) {
                                    "Von Mises plasticity model parameters (yield stress)")
       .def(py::init<>())
       .def_readwrite("sigma_y", &Mixed_VonMises_model::sigma_y,
-                     "Yield stresses (pointer to array)");
+                     "Yield stresses (pointer to array)")
+      .def_readwrite("hypothesis", &Mixed_VonMises_model::hypothesis,
+                     "Yield set: plane strain cylinder (default), plane stress, ball");
 
   // Mixed_DruckerPrager_model
   py::class_<Mixed_DruckerPrager_model>(m, "Mixed_DruckerPrager_model",
@@ -88,7 +90,10 @@ void wrap_mixed_problems(py::module_& m) {
       .def_readwrite("num_elements", &MixedProblemBlock::num_elements,
                      "Number of elements in this block")
       .def_readwrite("model_type", &MixedProblemBlock::model_type, "Model type enum")
-      .def_readwrite("model", &MixedProblemBlock::model, "Model parameters union");
+      .def_readwrite("model", &MixedProblemBlock::model, "Model parameters union")
+      .def_readwrite(
+          "stress_coordinates", &MixedProblemBlock::stress_coordinates,
+          "Coordinates of the stresses of a plasticity block (cone, Mandel, Voigt)");
 
   // MixedProblem
   py::class_<MixedProblem>(
@@ -211,6 +216,13 @@ void wrap_mixed_problems(py::module_& m) {
       },
       py::arg("problem"), py::arg("block_index"), py::arg("sigma_y"),
       "Set Von Mises parameters for a block");
+
+  m.def("MixedProblem_set_vonmises_hypothesis", &mixedProblem_set_vonmises_hypothesis,
+        "Set the hypothesis of a Von Mises block (plane strain, plane stress, ball)",
+        py::arg("problem"), py::arg("block_index"), py::arg("hypothesis"));
+  m.def("MixedProblem_set_stress_coordinates", &mixedProblem_set_stress_coordinates,
+        "Set the stress coordinates of a plasticity block (cone, Cartesian Mandel / Voigt)",
+        py::arg("problem"), py::arg("block_index"), py::arg("coordinates"));
 
   // Helper function to set Drucker-Prager params
   m.def(
