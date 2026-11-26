@@ -1,4 +1,7 @@
-# MixedProblems: NSGS solver
+# MixedProblems
+
+Solvers: NSGS (`SICONOS_MIXED_NSGS`, `mixedProblem_NSGS`) and global semi-smooth Newton
+(`SICONOS_MIXED_NSN`, `mixedProblem_NSN`), called through `mixedProblem_driver`.
 
 `numerics/src/MixedProblems` solves problems that mix several nonsmooth models in one
 linear system
@@ -19,6 +22,35 @@ with, for each element e of a block,
 The conventions are those of the single-model solvers (fc2d, fc3d, rolling_friction,
 plasticity_2d); in particular the Drucker–Prager block is the `plasticity_2d` cone problem
 with the dilatancy coefficient theta.
+
+## Construction, ownership, files and Python
+
+* `mixedProblem_new_with_data(num_blocks, M, q)`, then for each block
+  `mixedProblem_set_block` and the parameter setters (`_set_friction2d_params`, ...,
+  `_set_druckerprager_cohesion`, `_set_vonmises_hypothesis`, `_set_stress_coordinates`).
+* **Ownership:** M, q and the parameter arrays belong to the caller unless
+  `MixedProblem::owns_data` = 1. In that case `mixedProblem_free` frees them; problems read
+  from a file and problems created from Python own their data. Setting the parameters of a
+  block again frees the previous model (and, when owned, its arrays).
+* **Text files:** `mixedProblem_printInFile[name]` and
+  `mixedProblem_newFromFile` / `_new_from_filename`. The format is `MIXED_PROBLEM 1`
+  (`MixedProblem_io.c`): the blocks (model, rows, coordinates, Von Mises hypothesis,
+  cohesion flag), M (`NM_write_in_file`), q and the parameters, written with `%.17g`, so the
+  round trip is exact. Test `mixed_problem_io_test`.
+* **Python** (`mixed_problems_pybind11.cpp`, test `numerics/python/tests/test_mixed_problems.py`):
+  * `MixedProblem_new_with_data(nb, M, q)`: copies M (converted to column-major storage) and
+    q; the problem owns its data;
+  * the setters copy the arrays and check their sizes;
+  * `MixedProblem_solver_options(problem, SICONOS_MIXED_NSGS | SICONOS_MIXED_NSN)`;
+  * `MixedProblem_driver(problem, z, w, options=None)`, with z and w modified in place;
+  * `MixedProblem_compute_error(problem, z, w, tol, options=None)`;
+  * `MixedProblem_new_from_filename`, `MixedProblem_printInFilename`;
+  * the problem is freed by `mixedProblem_free`.
+* **Fixed on 2026-11-27:**
+  * the Python binding copied M from C-ordered arrays, so a non-symmetric M was transposed;
+  * the problem was released with `delete` although it is allocated with `malloc`;
+  * the parameter copies leaked;
+  * the default options left `iSize` / `dSize` at 0, so Python saw empty `iparam` / `dparam`.
 
 ## Stress coordinates and Von Mises hypothesis
 
@@ -196,13 +228,18 @@ reached; on exit w = M z + q.
 
 ## Known problems
 
-* The Plasticity NSGS used to ignore the user tolerance (reset to 1e-4 by its registry
-  `init`); fixed, see `PLASTICITY.md`. The footing problem of the Plasticity tests
-  is still compared only through residuals in `mixed_problem_mohr_coulomb_test`.
+* Rolling-friction blocks: only the NSGS (block solved by the rolling-friction NSGS); not in
+  the global Newton, and no change of variables or scaling specific to them (their error
+  uses w scaled by rho_e).
+* With a sparse-block M, the SBM must have one diagonal block per element.
+* The parameter arrays of a problem that does not own its data must outlive it.
 
 ## Tests (`numerics/src/MixedProblems/test`)
 
 * `mixed_problem_simple_test`: M = I, friction 2D, Von Mises.
+* `mixed_problem_io_test`: write / read of a problem with all the models (dense and sparse
+  M), same solution.
+* `mixed_problem_nsn_test`: global Newton vs NSGS and vs `PLASTICITY_2D_NSN` (see above).
 * `mixed_problem_mohr_coulomb_test`: analytic solutions (M = I, theta = 0 and theta = eta),
   coupled non-symmetric cones (one block per cone / one block), footing problem of the
   Plasticity tests (100 cones), friction 2D + Mohr–Coulomb.

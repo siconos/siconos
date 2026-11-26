@@ -9,10 +9,50 @@
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
 #include "MixedProblem.h"
+#include "MixedProblem_NSGS.h"
+#include "MixedProblem_NSN.h"
+#include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
+#include "SolverOptions.h"
 
 namespace py = pybind11;
+
+namespace {
+struct MixedProblemDeleter {
+  void operator()(MixedProblem* problem) const { mixedProblem_free(problem); }
+};
+using MixedProblemPtr = std::unique_ptr<MixedProblem, MixedProblemDeleter>;
+
+/* malloc'ed copy of a vector (owned by the problem: owns_data = 1) */
+double* copy_vector(const py::array_t<double>& v, ssize_t expected, const char* name) {
+  auto a = py::array_t<double, py::array::c_style | py::array::forcecast>::ensure(v);
+  if (!a || (expected >= 0 && a.size() != expected))
+    throw std::invalid_argument(std::string(name) + " must have size " +
+                                std::to_string(expected));
+  double* data = (double*)malloc((size_t)(a.size() > 0 ? a.size() : 1) * sizeof(double));
+  std::memcpy(data, a.data(), (size_t)a.size() * sizeof(double));
+  return data;
+}
+
+ssize_t block_size(MixedProblem* problem, int block_index) {
+  if (!problem || block_index < 0 || block_index >= problem->num_blocks)
+    throw std::invalid_argument("invalid block index");
+  return problem->blocks[block_index].num_elements;
+}
+
+void require_owned(MixedProblem* problem) {
+  if (!problem->owns_data)
+    throw std::invalid_argument(
+        "the parameters copied from Python are owned by the problem: create it with "
+        "MixedProblem_new_with_data");
+}
+}  // namespace
 
 void wrap_mixed_problems(py::module_& m) {
   // MixedModelType enum
@@ -96,45 +136,46 @@ void wrap_mixed_problems(py::module_& m) {
           "Coordinates of the stresses of a plasticity block (cone, Mandel, Voigt)");
 
   // MixedProblem
-  py::class_<MixedProblem>(
+  py::class_<MixedProblem, py::smart_holder>(
       m, "MixedProblem",
       "Mixed problem structure combining friction-contact and plasticity models")
-      .def(py::init<>())
+      .def(py::init([]() { return MixedProblemPtr(mixedProblem_new()); }))
       .def_readwrite("total_dimension", &MixedProblem::total_dimension,
                      "Total dimension of the problem")
       .def_readwrite("num_blocks", &MixedProblem::num_blocks, "Number of blocks/sub-problems")
       .def_readwrite("blocks", &MixedProblem::blocks, "Array of blocks")
       .def_readwrite("M", &MixedProblem::M, "M matrix (shared)")
       .def_readwrite("q", &MixedProblem::q, "q vector (shared)")
+      .def_readonly("owns_data", &MixedProblem::owns_data,
+                    "1 if M, q and the parameters are freed with the problem")
       .def(
           "display", [](MixedProblem* problem) { mixedProblem_display(problem); },
           "Display the mixed problem");
 
-  // Factory function for creating an empty MixedProblem
-  m.def("MixedProblem_new", &mixedProblem_new, "Create an empty MixedProblem",
-        py::return_value_policy::take_ownership);
+  // Factory function for creating an empty MixedProblem (M, q not owned)
+  m.def(
+      "MixedProblem_new", []() { return MixedProblemPtr(mixedProblem_new()); },
+      "Create an empty MixedProblem");
 
-  // Factory function for creating MixedProblem with data
+  // Factory function for creating MixedProblem with data (copies, owned by the problem; M
+  // is converted to column-major storage)
   m.def(
       "MixedProblem_new_with_data",
       [](int num_blocks, py::array_t<double> M, py::array_t<double> q) {
-        py::buffer_info M_info = M.request();
-        py::buffer_info q_info = q.request();
-
-        // Create M matrix from numpy array
-        NumericsMatrix* M_matrix = NM_create(NM_DENSE, M_info.shape[0], M_info.shape[1]);
-        M_matrix->dense = (double*)malloc(M_info.shape[0] * M_info.shape[1] * sizeof(double));
-        std::memcpy(M_matrix->dense, M_info.ptr,
-                    M_info.shape[0] * M_info.shape[1] * sizeof(double));
-
-        // Copy q vector
-        double* q_vec = (double*)malloc(q_info.shape[0] * sizeof(double));
-        std::memcpy(q_vec, q_info.ptr, q_info.shape[0] * sizeof(double));
-
-        return mixedProblem_new_with_data(num_blocks, M_matrix, q_vec);
+        auto Mf = py::array_t<double, py::array::f_style | py::array::forcecast>::ensure(M);
+        if (!Mf || Mf.ndim() != 2 || Mf.shape(0) != Mf.shape(1) || Mf.shape(0) != q.size())
+          throw std::invalid_argument("M must be a square matrix of the size of q");
+        ssize_t n = Mf.shape(0);
+        double* data = (double*)malloc((size_t)(n * n) * sizeof(double));
+        std::memcpy(data, Mf.data(), (size_t)(n * n) * sizeof(double));
+        NumericsMatrix* M_matrix = NM_create_with_data(NM_DENSE, (int)n, (int)n, data);
+        MixedProblemPtr problem(
+            mixedProblem_new_with_data(num_blocks, M_matrix, copy_vector(q, n, "q")));
+        problem->owns_data = 1;
+        return problem;
       },
       py::arg("num_blocks"), py::arg("M"), py::arg("q"),
-      "Create a MixedProblem with shared M and q", py::return_value_policy::take_ownership);
+      "Create a MixedProblem (M and q are copied and owned by the problem)");
 
   // Function to set a block
   m.def("MixedProblem_set_block", &mixedProblem_set_block, "Set block information",
@@ -145,10 +186,9 @@ void wrap_mixed_problems(py::module_& m) {
   m.def(
       "MixedProblem_set_friction2d_params",
       [](MixedProblem* problem, int block_index, py::array_t<double> mu) {
-        py::buffer_info mu_info = mu.request();
-        double* mu_copy = (double*)malloc(mu_info.shape[0] * sizeof(double));
-        std::memcpy(mu_copy, mu_info.ptr, mu_info.shape[0] * sizeof(double));
-        return mixedProblem_set_friction2d_params(problem, block_index, mu_copy);
+        require_owned(problem);
+        return mixedProblem_set_friction2d_params(
+            problem, block_index, copy_vector(mu, block_size(problem, block_index), "mu"));
       },
       py::arg("problem"), py::arg("block_index"), py::arg("mu"),
       "Set Friction-Contact 2D parameters for a block");
@@ -157,10 +197,9 @@ void wrap_mixed_problems(py::module_& m) {
   m.def(
       "MixedProblem_set_friction3d_params",
       [](MixedProblem* problem, int block_index, py::array_t<double> mu) {
-        py::buffer_info mu_info = mu.request();
-        double* mu_copy = (double*)malloc(mu_info.shape[0] * sizeof(double));
-        std::memcpy(mu_copy, mu_info.ptr, mu_info.shape[0] * sizeof(double));
-        return mixedProblem_set_friction3d_params(problem, block_index, mu_copy);
+        require_owned(problem);
+        return mixedProblem_set_friction3d_params(
+            problem, block_index, copy_vector(mu, block_size(problem, block_index), "mu"));
       },
       py::arg("problem"), py::arg("block_index"), py::arg("mu"),
       "Set Friction-Contact 3D parameters for a block");
@@ -170,17 +209,10 @@ void wrap_mixed_problems(py::module_& m) {
       "MixedProblem_set_rolling_friction2d_params",
       [](MixedProblem* problem, int block_index, py::array_t<double> mu,
          py::array_t<double> mur) {
-        py::buffer_info mu_info = mu.request();
-        py::buffer_info mur_info = mur.request();
-
-        double* mu_copy = (double*)malloc(mu_info.shape[0] * sizeof(double));
-        double* mur_copy = (double*)malloc(mur_info.shape[0] * sizeof(double));
-
-        std::memcpy(mu_copy, mu_info.ptr, mu_info.shape[0] * sizeof(double));
-        std::memcpy(mur_copy, mur_info.ptr, mur_info.shape[0] * sizeof(double));
-
-        return mixedProblem_set_rolling_friction2d_params(problem, block_index, mu_copy,
-                                                          mur_copy);
+        require_owned(problem);
+        ssize_t ne = block_size(problem, block_index);
+        return mixedProblem_set_rolling_friction2d_params(
+            problem, block_index, copy_vector(mu, ne, "mu"), copy_vector(mur, ne, "mur"));
       },
       py::arg("problem"), py::arg("block_index"), py::arg("mu"), py::arg("mur"),
       "Set Rolling Friction-Contact 2D parameters for a block");
@@ -190,17 +222,10 @@ void wrap_mixed_problems(py::module_& m) {
       "MixedProblem_set_rolling_friction3d_params",
       [](MixedProblem* problem, int block_index, py::array_t<double> mu,
          py::array_t<double> mur) {
-        py::buffer_info mu_info = mu.request();
-        py::buffer_info mur_info = mur.request();
-
-        double* mu_copy = (double*)malloc(mu_info.shape[0] * sizeof(double));
-        double* mur_copy = (double*)malloc(mur_info.shape[0] * sizeof(double));
-
-        std::memcpy(mu_copy, mu_info.ptr, mu_info.shape[0] * sizeof(double));
-        std::memcpy(mur_copy, mur_info.ptr, mur_info.shape[0] * sizeof(double));
-
-        return mixedProblem_set_rolling_friction3d_params(problem, block_index, mu_copy,
-                                                          mur_copy);
+        require_owned(problem);
+        ssize_t ne = block_size(problem, block_index);
+        return mixedProblem_set_rolling_friction3d_params(
+            problem, block_index, copy_vector(mu, ne, "mu"), copy_vector(mur, ne, "mur"));
       },
       py::arg("problem"), py::arg("block_index"), py::arg("mu"), py::arg("mur"),
       "Set Rolling Friction-Contact 3D parameters for a block");
@@ -209,10 +234,10 @@ void wrap_mixed_problems(py::module_& m) {
   m.def(
       "MixedProblem_set_vonmises_params",
       [](MixedProblem* problem, int block_index, py::array_t<double> sigma_y) {
-        py::buffer_info sigma_y_info = sigma_y.request();
-        double* sigma_y_copy = (double*)malloc(sigma_y_info.shape[0] * sizeof(double));
-        std::memcpy(sigma_y_copy, sigma_y_info.ptr, sigma_y_info.shape[0] * sizeof(double));
-        return mixedProblem_set_vonmises_params(problem, block_index, sigma_y_copy);
+        require_owned(problem);
+        return mixedProblem_set_vonmises_params(
+            problem, block_index,
+            copy_vector(sigma_y, block_size(problem, block_index), "sigma_y"));
       },
       py::arg("problem"), py::arg("block_index"), py::arg("sigma_y"),
       "Set Von Mises parameters for a block");
@@ -229,20 +254,102 @@ void wrap_mixed_problems(py::module_& m) {
       "MixedProblem_set_druckerprager_params",
       [](MixedProblem* problem, int block_index, py::array_t<double> eta,
          py::array_t<double> theta) {
-        py::buffer_info eta_info = eta.request();
-        py::buffer_info theta_info = theta.request();
-
-        double* eta_copy = (double*)malloc(eta_info.shape[0] * sizeof(double));
-        double* theta_copy = (double*)malloc(theta_info.shape[0] * sizeof(double));
-
-        std::memcpy(eta_copy, eta_info.ptr, eta_info.shape[0] * sizeof(double));
-        std::memcpy(theta_copy, theta_info.ptr, theta_info.shape[0] * sizeof(double));
-
-        return mixedProblem_set_druckerprager_params(problem, block_index, eta_copy,
-                                                     theta_copy);
+        require_owned(problem);
+        ssize_t ne = block_size(problem, block_index);
+        return mixedProblem_set_druckerprager_params(problem, block_index,
+                                                     copy_vector(eta, ne, "eta"),
+                                                     copy_vector(theta, ne, "theta"));
       },
       py::arg("problem"), py::arg("block_index"), py::arg("eta"), py::arg("theta"),
       "Set Drucker-Prager parameters for a block");
+
+  m.def(
+      "MixedProblem_set_druckerprager_cohesion",
+      [](MixedProblem* problem, int block_index, py::array_t<double> cohesion) {
+        require_owned(problem);
+        double* c = copy_vector(cohesion, block_size(problem, block_index), "cohesion");
+        int info = mixedProblem_set_druckerprager_cohesion(problem, block_index, c);
+        if (info) free(c);
+        return info;
+      },
+      py::arg("problem"), py::arg("block_index"), py::arg("cohesion"),
+      "Set the cohesion of a Drucker-Prager block (K = {|z_T| <= eta z_N + c})");
+
+  // Solvers
+  m.attr("SICONOS_MIXED_NSGS") = (int)SICONOS_MIXED_NSGS;
+  m.attr("SICONOS_MIXED_NSN") = (int)SICONOS_MIXED_NSN;
+  m.attr("SICONOS_MIXED_IPARAM_ERROR_EVALUATION") = (int)SICONOS_MIXED_IPARAM_ERROR_EVALUATION;
+  m.attr("SICONOS_MIXED_IPARAM_SCALING_NORM") = (int)SICONOS_MIXED_IPARAM_SCALING_NORM;
+  m.attr("SICONOS_MIXED_IPARAM_SCALING_SCOPE") = (int)SICONOS_MIXED_IPARAM_SCALING_SCOPE;
+  m.attr("SICONOS_MIXED_IPARAM_SCALING_REDUCTION") =
+      (int)SICONOS_MIXED_IPARAM_SCALING_REDUCTION;
+  m.attr("SICONOS_MIXED_IPARAM_SCALING_RHO") = (int)SICONOS_MIXED_IPARAM_SCALING_RHO;
+  m.def(
+      "MixedProblem_solver_options",
+      [](MixedProblem* problem, int solver_id) {
+        SolverOptions* options = (SolverOptions*)malloc(sizeof(SolverOptions));
+        if (solver_id == SICONOS_MIXED_NSN)
+          mixedProblem_NSN_set_default_solver_options(problem, options);
+        else if (solver_id == SICONOS_MIXED_NSGS)
+          mixedProblem_NSGS_set_default_solver_options(problem, options);
+        else {
+          free(options);
+          throw std::invalid_argument("solver_id: SICONOS_MIXED_NSGS or SICONOS_MIXED_NSN");
+        }
+        return std::shared_ptr<SolverOptions>(options, [](SolverOptions* p) {
+          if (p) solver_options_delete(p);
+        });
+      },
+      py::arg("problem"), py::arg("solver_id") = (int)SICONOS_MIXED_NSGS,
+      "Default options of a mixed solver (SICONOS_MIXED_NSGS, SICONOS_MIXED_NSN)");
+  m.def(
+      "MixedProblem_driver",
+      [](MixedProblem* problem, py::array_t<double, py::array::c_style> z,
+         py::array_t<double, py::array::c_style> w, SolverOptions* options) {
+        if (z.size() != problem->total_dimension || w.size() != problem->total_dimension)
+          throw std::invalid_argument("z and w must have the size total_dimension");
+        SolverOptions* opts = options;
+        if (!opts) {
+          opts = (SolverOptions*)malloc(sizeof(SolverOptions));
+          mixedProblem_NSGS_set_default_solver_options(problem, opts);
+        }
+        int info = mixedProblem_driver(problem, z.mutable_data(), w.mutable_data(), opts);
+        if (!options) solver_options_delete(opts);
+        return info;
+      },
+      py::arg("problem"), py::arg("z"), py::arg("w"), py::arg("options") = nullptr,
+      "Solve the problem (default: NSGS). z (initial guess / solution) and w (M z + q), "
+      "float64 contiguous, are modified in place. Returns info (0: converged).");
+  m.def(
+      "MixedProblem_compute_error",
+      [](MixedProblem* problem, py::array_t<double, py::array::c_style> z,
+         py::array_t<double, py::array::c_style> w, double tolerance, SolverOptions* options) {
+        if (z.size() != problem->total_dimension || w.size() != problem->total_dimension)
+          throw std::invalid_argument("z and w must have the size total_dimension");
+        double error = 0.0;
+        int info = mixedProblem_compute_error(problem, z.mutable_data(), w.mutable_data(),
+                                              tolerance, options, &error);
+        return py::make_tuple(info, error);
+      },
+      py::arg("problem"), py::arg("z"), py::arg("w"), py::arg("tolerance"),
+      py::arg("options") = nullptr,
+      "Scaled natural-map error (see mixedProblem_compute_error); w is set to M z + q. "
+      "Returns (info, error).");
+  m.def(
+      "MixedProblem_new_from_filename",
+      [](const std::string& filename) {
+        MixedProblem* problem = mixedProblem_new_from_filename(filename.c_str());
+        if (!problem)
+          throw std::runtime_error("cannot read the MixedProblem file " + filename);
+        return MixedProblemPtr(problem);
+      },
+      py::arg("filename"), "Read a MixedProblem file (MIXED_PROBLEM 1 format)");
+  m.def(
+      "MixedProblem_printInFilename",
+      [](MixedProblem* problem, const std::string& filename) {
+        return mixedProblem_printInFilename(problem, filename.c_str());
+      },
+      py::arg("problem"), py::arg("filename"), "Write a MixedProblem file");
 
   // Utility function to get string representation of model type
   m.def("MixedModelType_to_string", &mixedModelType_to_string,

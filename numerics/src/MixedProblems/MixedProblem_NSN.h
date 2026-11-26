@@ -34,7 +34,7 @@ extern "C" {
  * mixedProblem_compute_error <= dparam[SICONOS_MIXED_DPARAM_TOL]. Rolling-friction blocks
  * are not supported. The problem must be in the variables of the solvers (called by
  * mixedProblem_driver, which performs the change of variables).
- * See docs/devel/MIXED_PROBLEMS_NSGS.md.
+ * See docs/devel/MIXED_PROBLEMS.md.
  *
  * \param[in] problem the MixedProblem
  * \param[in,out] z initial guess / solution

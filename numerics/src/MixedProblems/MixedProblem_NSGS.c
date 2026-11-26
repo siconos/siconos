@@ -768,6 +768,8 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
   options->internalSolvers = NULL;
   options->isSet = true;
 
+  options->iSize = OPTIONS_PARAM_SIZE; /* sizes were left to 0 before 2026-11-27 */
+  options->dSize = OPTIONS_PARAM_SIZE;
   options->iparam = (int*)calloc(OPTIONS_PARAM_SIZE, sizeof(int));
   options->dparam = (double*)calloc(OPTIONS_PARAM_SIZE, sizeof(double));
 

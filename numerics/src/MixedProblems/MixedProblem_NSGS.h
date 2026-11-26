@@ -33,7 +33,7 @@ extern "C" {
  *    (NM_extract_diag_block{2,3,5} or NM_extract_diag_block) and
  *    q_e + sum_{f != e} M_ef z_f (NM_row_prod_no_diag*), with the z_f already updated.
  *    Local solvers chosen per block by options->internalSolvers[b] (see
- *    docs/devel/MIXED_PROBLEMS_NSGS.md): friction 2D exact; friction 3D and Drucker-Prager
+ *    docs/devel/MIXED_PROBLEMS.md): friction 2D exact; friction 3D and Drucker-Prager
  *    semi-smooth Newton (default), return mapping or one projection step; Von Mises return
  *    mapping (default), fixed point, Newton or one projection step;
  *  - rolling-friction blocks: the block problem (dense diagonal block, q with the coupling to
@@ -50,7 +50,7 @@ extern "C" {
  * The initial guess is the input z (warm start; z = 0 for a cold start). On exit w = M z + q,
  * dparam[SICONOS_MIXED_DPARAM_RESIDU] is the last error and
  * iparam[SICONOS_MIXED_IPARAM_ITER_DONE] the number of iterations. See
- * docs/devel/MIXED_PROBLEMS_NSGS.md.
+ * docs/devel/MIXED_PROBLEMS.md.
  *
  * \param[in] problem the MixedProblem to solve
  * \param[in,out] z initial guess / solution (size: problem->total_dimension)

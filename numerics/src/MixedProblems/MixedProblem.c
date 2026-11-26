@@ -29,6 +29,7 @@ MixedProblem* mixedProblem_new(void) {
   problem->blocks = NULL;
   problem->M = NULL;
   problem->q = NULL;
+  problem->owns_data = 0;
 
   return problem;
 }
@@ -64,61 +65,58 @@ MixedProblem* mixedProblem_new_with_data(int num_blocks, NumericsMatrix* M, doub
   return problem;
 }
 
+/* free the model of a block (and its parameter arrays if the problem owns its data) */
+static void mixed_block_model_free(MixedProblem* problem, MixedProblemBlock* block) {
+  if (!block->model.generic) return;
+  int owns = problem->owns_data;
+  switch (block->model_type) {
+    case MIXED_MODEL_FRICTION_2D:
+      if (owns) free(block->model.friction2d->mu);
+      break;
+    case MIXED_MODEL_FRICTION_3D:
+      if (owns) free(block->model.friction3d->mu);
+      break;
+    case MIXED_MODEL_ROLLING_FRICTION_2D:
+      if (owns) {
+        free(block->model.rolling_friction2d->mu);
+        free(block->model.rolling_friction2d->mur);
+      }
+      break;
+    case MIXED_MODEL_ROLLING_FRICTION_3D:
+      if (owns) {
+        free(block->model.rolling_friction3d->mu);
+        free(block->model.rolling_friction3d->mur);
+      }
+      break;
+    case MIXED_MODEL_VON_MISES:
+      if (owns) free(block->model.von_mises->sigma_y);
+      break;
+    case MIXED_MODEL_DRUCKER_PRAGER:
+      if (owns) {
+        free(block->model.drucker_prager->eta);
+        free(block->model.drucker_prager->theta);
+        free(block->model.drucker_prager->cohesion);
+      }
+      break;
+    default:
+      break;
+  }
+  free(block->model.generic);
+  block->model.generic = NULL;
+}
+
 void mixedProblem_free(MixedProblem* problem) {
   if (problem == NULL) return;
-
   if (problem->blocks != NULL) {
-    /* Free model-specific data for each block */
-    for (int i = 0; i < problem->num_blocks; i++) {
-      MixedProblemBlock* block = &problem->blocks[i];
-
-      switch (block->model_type) {
-        case MIXED_MODEL_FRICTION_2D: {
-          if (block->model.friction2d != NULL) {
-            free(block->model.friction2d);
-          }
-          break;
-        }
-        case MIXED_MODEL_FRICTION_3D: {
-          if (block->model.friction3d != NULL) {
-            free(block->model.friction3d);
-          }
-          break;
-        }
-        case MIXED_MODEL_ROLLING_FRICTION_2D: {
-          if (block->model.rolling_friction2d != NULL) {
-            free(block->model.rolling_friction2d);
-          }
-          break;
-        }
-        case MIXED_MODEL_ROLLING_FRICTION_3D: {
-          if (block->model.rolling_friction3d != NULL) {
-            free(block->model.rolling_friction3d);
-          }
-          break;
-        }
-        case MIXED_MODEL_VON_MISES: {
-          if (block->model.von_mises != NULL) {
-            free(block->model.von_mises);
-          }
-          break;
-        }
-        case MIXED_MODEL_DRUCKER_PRAGER: {
-          if (block->model.drucker_prager != NULL) {
-            free(block->model.drucker_prager);
-          }
-          break;
-        }
-        default:
-          break;
-      }
-    }
-
+    for (int i = 0; i < problem->num_blocks; i++)
+      mixed_block_model_free(problem, &problem->blocks[i]);
     free(problem->blocks);
   }
-
-  /* Note: M and q are not freed here as they are typically shared/externally managed */
-
+  /* M and q belong to the caller unless the problem owns its data */
+  if (problem->owns_data) {
+    NM_free(problem->M);
+    free(problem->q);
+  }
   free(problem);
 }
 
@@ -278,6 +276,7 @@ int mixedProblem_set_friction2d_params(MixedProblem* problem, int block_index, d
   }
 
   model->mu = mu;
+  mixed_block_model_free(problem, block); /* parameters set again */
   block->model.friction2d = model;
 
   return 0;
@@ -307,6 +306,7 @@ int mixedProblem_set_friction3d_params(MixedProblem* problem, int block_index, d
   }
 
   model->mu = mu;
+  mixed_block_model_free(problem, block); /* parameters set again */
   block->model.friction3d = model;
 
   return 0;
@@ -339,6 +339,7 @@ int mixedProblem_set_rolling_friction2d_params(MixedProblem* problem, int block_
 
   model->mu = mu;
   model->mur = mur;
+  mixed_block_model_free(problem, block); /* parameters set again */
   block->model.rolling_friction2d = model;
 
   return 0;
@@ -371,6 +372,7 @@ int mixedProblem_set_rolling_friction3d_params(MixedProblem* problem, int block_
 
   model->mu = mu;
   model->mur = mur;
+  mixed_block_model_free(problem, block); /* parameters set again */
   block->model.rolling_friction3d = model;
 
   return 0;
@@ -400,6 +402,7 @@ int mixedProblem_set_vonmises_params(MixedProblem* problem, int block_index, dou
   }
 
   model->sigma_y = sigma_y;
+  mixed_block_model_free(problem, block); /* parameters set again */
   block->model.von_mises = model;
 
   return 0;
@@ -432,6 +435,7 @@ int mixedProblem_set_druckerprager_params(MixedProblem* problem, int block_index
   model->eta = eta;
   model->theta = theta;
   model->cohesion = NULL;
+  mixed_block_model_free(problem, block); /* parameters set again */
   block->model.drucker_prager = model;
 
   return 0;
@@ -481,6 +485,8 @@ int mixedProblem_set_druckerprager_cohesion(MixedProblem* problem, int block_ind
         return numerics_error("mixedProblem_set_druckerprager_cohesion",
                               "element %d: cohesion with eta <= 0", e);
   }
+  if (problem->owns_data && block->model.drucker_prager->cohesion != cohesion)
+    free(block->model.drucker_prager->cohesion); /* cohesion set again */
   block->model.drucker_prager->cohesion = cohesion;
   return 0;
 }

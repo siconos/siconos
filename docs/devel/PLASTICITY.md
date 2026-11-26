@@ -21,7 +21,7 @@ coordinates.
 | `Plasticity_options.h` | solver ids and options |
 | `test/plasticity_2d_{simple_solve,vonmises,cohesion,cartesian}_test.c` | tests (see below) |
 
-MixedProblems uses the same models per element (see `MIXED_PROBLEMS_NSGS.md`).
+MixedProblems uses the same models per element (see `MIXED_PROBLEMS.md`).
 
 ## Problem and cone coordinates
 

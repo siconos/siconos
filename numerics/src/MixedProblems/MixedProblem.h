@@ -163,6 +163,10 @@ struct MixedProblem {
    * Size: total_dimension
    */
   double* q;
+
+  /** 1: mixedProblem_free also frees M, q and the parameter arrays of the blocks (problems
+      read from a file, Python); 0 (default): they belong to the caller */
+  int owns_data;
 };
 typedef struct MixedProblem MixedProblem;
 
@@ -331,6 +335,32 @@ int mixedProblem_set_stress_coordinates(MixedProblem* problem, int block_index,
  */
 int mixedProblem_block_change_of_variables(const MixedProblemBlock* block, double T[9],
                                            double Tinv[9]);
+
+/**
+ * Write a MixedProblem in a text file (format "MIXED_PROBLEM 1", see MixedProblem_io.c):
+ * blocks (model, rows, coordinates, hypothesis, cohesion), M (NM_write_in_file), q and the
+ * parameters of the blocks, with %.17g.
+ *
+ * \param[in] problem the problem
+ * \param[in,out] file the file
+ * \return 0 if successful
+ */
+int mixedProblem_printInFile(MixedProblem* problem, FILE* file);
+
+/** mixedProblem_printInFile into a file given by its name. \return 0 if successful */
+int mixedProblem_printInFilename(MixedProblem* problem, const char* filename);
+
+/**
+ * Read a MixedProblem written by mixedProblem_printInFile. The problem owns its data
+ * (owns_data = 1: freed by mixedProblem_free).
+ *
+ * \param[in] file the file
+ * \return the problem, NULL on error
+ */
+MixedProblem* mixedProblem_newFromFile(FILE* file);
+
+/** mixedProblem_newFromFile from a file given by its name. \return the problem or NULL */
+MixedProblem* mixedProblem_new_from_filename(const char* filename);
 
 /**
  * \return 1 if some block of the problem needs a change of variables
