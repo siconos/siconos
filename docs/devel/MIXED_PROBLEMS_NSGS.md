@@ -63,13 +63,28 @@ One iteration is a Gauss–Seidel sweep over the blocks, in their order.
   M_ee is obtained with `NM_extract_diag_block{2,3,5}` when r = d·(element number) (all
   previous elements of the same dimension), otherwise with the generic
   `NM_extract_diag_block`; the coupling with `NM_row_prod_no_diag{1x1,2,3}` /
-  `NM_row_prod_no_diag`. Local solvers:
-  - friction 2D: `fc2d_nsgs_local_solve` (exact enumeration of the 2D cases);
-  - friction 3D: `fc3d_projectionOnCone_solve` (one projection step, rho = 1/M_ee(0,0));
-  - Drucker–Prager: `plasticity_2d_projectionOnCone_solve` (one projection step on K_eta
-    with the dilatancy term);
-  - Von Mises: `plasticity_2d_vonMises_return_mapping` (exact, cylinder) or
-    `plasticity_2d_vonMises_ball_return_mapping` (exact, ball: plane stress).
+  `NM_row_prod_no_diag`. The local solver of block b is chosen by
+  `options->internalSolvers[b]` (optional; `numberOfInternalSolvers` = number of blocks,
+  NULL entries for the defaults):
+
+  | block | local solver ids | default |
+  |---|---|---|
+  | friction 2D | (none) | `fc2d_nsgs_local_solve`, exact enumeration of the 2D cases |
+  | friction 3D | `PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN`, `..._DRUCKERPRAGER_RETURN_MAPPING`, `SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone` (one step, rho = 1/M_ee(0,0)) | Newton |
+  | Drucker–Prager | `PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN`, `..._DRUCKERPRAGER_RETURN_MAPPING`, `PLASTICITY_2D_ONECONE_ProjectionOnCone` (one step) | Newton |
+  | Von Mises | `PLASTICITY_2D_ONECONE_VONMISES_RETURN_MAPPING`, `..._VONMISES_FP`, `..._VONMISES_NSN`, `PLASTICITY_2D_ONECONE_ProjectionOnCone` (one step) | return mapping |
+
+  * **Friction 3D:** the De Saxcé form of Coulomb friction,
+    r ∈ K_mu ⊥ u + mu ||u_T|| e_N ∈ K_mu*, is the Drucker–Prager cone problem with
+    eta = theta = mu. Its blocks therefore use the Drucker–Prager one-cone solvers
+    (`plasticity_2d_DruckerPrager_semismooth_newton` / `_return_mapping`); before
+    2026-11-27, only one projection step was done.
+  * **Drucker–Prager:** before 2026-11-27, one projection step.
+  * **Von Mises:** the solvers work on the cylinder, or on the ball for the plane stress
+    blocks after the change of variables.
+  * **Options:** the options of the Newton and fixed point (tolerance, line search, rho)
+    are those of the Plasticity local solvers.
+
 * **Rolling-friction blocks**: the block problem (dense diagonal block of M, q plus the
   coupling with the other blocks) is solved by `rolling_friction_{2,3}d_nsgs`.
 

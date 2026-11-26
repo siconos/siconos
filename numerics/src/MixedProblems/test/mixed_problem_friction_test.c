@@ -11,12 +11,15 @@
  *  - rolling friction 2D and 3D blocks;
  *  - blocks of different dimensions (generic extraction of the diagonal blocks);
  *  - dense and sparse (NM_SPARSE) storage of M;
- *  - warm start: the input z is the initial guess.
+ *  - warm start: the input z is the initial guess;
+ *  - local solvers chosen per block (options->internalSolvers[b]).
  * The matrices are non-symmetric, diagonally dominant. Solutions are checked with the
  * natural-map residual of each element (unitary error functions of the single-model solvers),
  * w against M z + q, and against each other.
  */
 
+#include "FrictionContact_options.h"
+#include "Plasticity_options.h"
 #include "mixed_test_tools.h"
 
 /* Non-symmetric diagonally dominant n x n matrix (dense, column-major). */
@@ -143,6 +146,50 @@ static int test_warm_start(void) {
   return failures;
 }
 
+/* Local solvers chosen per block: friction 3D and Drucker-Prager (Newton, return mapping,
+   one projection step), Von Mises (return mapping, fixed point, Newton, one projection
+   step); same solution as with the default local solvers. */
+static int test_local_solvers(void) {
+  printf(
+      "=== Local solvers per block (Friction 3D + Friction 2D + Mohr-Coulomb + Von Mises) "
+      "===\n");
+  int n = 13;
+  double* M = test_matrix(n);
+  double q[13] = {-1., 0.6, -0.2, -0.9, 0.5, -1.1, -0.3, -1., -0.8, 0.3, 0.9, -1.2, 0.4};
+  double mu3[1] = {0.4}, mu2[2] = {0.3, 0.5}, eta[1] = {0.5}, theta[1] = {0.2},
+         sigma_y[1] = {0.3};
+  BlockSpec blocks[4] = {{MIXED_MODEL_FRICTION_3D, 0, 3, 1, mu3, NULL},
+                         {MIXED_MODEL_FRICTION_2D, 3, 2, 2, mu2, NULL},
+                         {MIXED_MODEL_DRUCKER_PRAGER, 7, 3, 1, eta, theta},
+                         {MIXED_MODEL_VON_MISES, 10, 3, 1, sigma_y, NULL}};
+  const int choices[5][4] = {
+      {0, 0, 0, 0}, /* defaults */
+      {PLASTICITY_2D_ONECONE_DRUCKERPRAGER_RETURN_MAPPING, 0,
+       PLASTICITY_2D_ONECONE_DRUCKERPRAGER_RETURN_MAPPING,
+       PLASTICITY_2D_ONECONE_VONMISES_RETURN_MAPPING},
+      {SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone, 0,
+       PLASTICITY_2D_ONECONE_ProjectionOnCone, PLASTICITY_2D_ONECONE_ProjectionOnCone},
+      {PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN, 0, PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN,
+       PLASTICITY_2D_ONECONE_VONMISES_NSN},
+      {0, 0, 0, PLASTICITY_2D_ONECONE_VONMISES_FP}};
+  const char* names[5] = {"defaults", "return mappings", "projection steps", "Newton",
+                          "Von Mises fixed point"};
+  double z_ref[13], z[13], w[13];
+  int failures = 0;
+  for (int k = 0; k < 5; k++) {
+    char name[128];
+    snprintf(name, sizeof name, "local_solvers (%s)", names[k]);
+    memset(z, 0, sizeof z);
+    mixed_local_solver_ids = choices[k];
+    int info = solve_mixed(n, M, q, 4, blocks, z, w, NM_DENSE);
+    failures += check_solution(name, info, n, M, q, 4, blocks, z, w, k ? z_ref : NULL, 1e-8);
+    if (!k) memcpy(z_ref, z, sizeof z);
+  }
+  mixed_local_solver_ids = NULL;
+  free(M);
+  return failures;
+}
+
 /* Rolling friction 2D contact (dimension 3) coupled with a friction 2D contact. */
 static int test_rolling_friction2d(void) {
   printf("=== Rolling friction 2D + Friction 2D ===\n");
@@ -183,6 +230,7 @@ int main(void) {
   failures += test_friction3d_contacts();
   failures += test_heterogeneous_blocks();
   failures += test_warm_start();
+  failures += test_local_solvers();
   failures += test_rolling_friction2d();
   failures += test_rolling_friction3d();
   printf("%d test(s) FAILED\n", failures);

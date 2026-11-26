@@ -22,6 +22,7 @@
 #include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
+#include "naming_conventions.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 
@@ -162,8 +163,19 @@ static int mixedProblem_local_solver_init(MixedProblem* problem, int block_index
     case MIXED_MODEL_FRICTION_3D:
     case MIXED_MODEL_VON_MISES:
     case MIXED_MODEL_DRUCKER_PRAGER:
-      /* element-wise Gauss-Seidel on the global problem: no local problem */
+      /* element-wise Gauss-Seidel on the global problem: no local problem. Default local
+       * solvers (mixedProblem_solve_element): friction 3D and Drucker-Prager, semi-smooth
+       * Newton on the natural map of the cone; Von Mises, return mapping; friction 2D, exact
+       * enumeration (no options) */
       solver_data->local_problem = NULL;
+      if (!solver_data->local_options && block->model_type != MIXED_MODEL_FRICTION_2D) {
+        solver_data->local_options =
+            solver_options_create(block->model_type == MIXED_MODEL_VON_MISES
+                                      ? PLASTICITY_2D_ONECONE_VONMISES_RETURN_MAPPING
+                                      : PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN);
+        if (!solver_data->local_options) return NUMERICS_ERR_MEMORY;
+        solver_data->owns_local_options = 1;
+      }
       break;
 
     default: {
@@ -276,19 +288,99 @@ static void mixedProblem_update_global_block(MixedProblem* problem, int block_in
   }
 }
 
+/* parameters of the iterative one-element solvers from the local solver options */
+static void mixed_local_parameters(SolverOptions* options, int ball,
+                                   Plasticity2DLocalParameters* p) {
+  p->max_iter = SOLVER_MAX_ITER(options);
+  p->tol = SOLVER_TOL(options);
+  p->rho_strategy = options->iparam[PLASTICITY_NSN_RHO_STRATEGY];
+  p->rho = options->dparam[PLASTICITY_NSN_RHO];
+  p->linesearch = options->iparam[PLASTICITY_NSN_LINESEARCH];
+  p->linesearch_max_iter = options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER];
+  p->hybrid =
+      (options->iparam[PLASTICITY_NSN_HYBRID_STRATEGY] != PLASTICITY_NSN_HYBRID_STRATEGY_NO);
+  p->ball = ball;
+  p->iter_done = 0;
+  p->residual = 0.0;
+}
+
+/* Cone K = {||z_T|| <= eta z_N} with the modified rate w + theta ||w_T|| e_N (Drucker-Prager;
+ * friction 3D with eta = theta = mu, De Saxce form): local solver chosen by options->solverId.
+ *  - PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN (default): semi-smooth Newton, fallback to the
+ *    return mapping;
+ *  - PLASTICITY_2D_ONECONE_DRUCKERPRAGER_RETURN_MAPPING: exact (enumeration);
+ *  - PLASTICITY_2D_ONECONE_ProjectionOnCone, SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone:
+ *    one projection step, rho = 1/M_NN. */
+static int mixed_cone_solve(double* Me, double* qe, double eta, double theta, double* ze,
+                            SolverOptions* options) {
+  switch (options ? options->solverId : PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN) {
+    case PLASTICITY_2D_ONECONE_DRUCKERPRAGER_RETURN_MAPPING:
+    case PLASTICITY_2D_ONECONE_VONMISES_RETURN_MAPPING:
+      return plasticity_2d_DruckerPrager_return_mapping(Me, qe, eta, theta, ze);
+    case PLASTICITY_2D_ONECONE_ProjectionOnCone:
+    case SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone: {
+      double w[3], rho = 1.0 / Me[0];
+      for (int i = 0; i < 3; i++)
+        w[i] = qe[i] + Me[i] * ze[0] + Me[i + 3] * ze[1] + Me[i + 6] * ze[2];
+      ze[0] -= rho * (w[0] + theta * sqrt(w[1] * w[1] + w[2] * w[2]));
+      ze[1] -= rho * w[1];
+      ze[2] -= rho * w[2];
+      soc_projection_3d(ze, eta);
+      return 0;
+    }
+    default: {
+      Plasticity2DLocalParameters p;
+      if (options)
+        mixed_local_parameters(options, 0, &p);
+      else
+        p = (Plasticity2DLocalParameters){.max_iter = 50, .tol = 1e-14, .hybrid = 1};
+      return plasticity_2d_DruckerPrager_semismooth_newton(Me, qe, eta, theta, ze, &p);
+    }
+  }
+}
+
+/* Von Mises element (cylinder, or ball after the change of variables of the plane stress
+ * blocks): local solver chosen by options->solverId.
+ *  - PLASTICITY_2D_ONECONE_VONMISES_RETURN_MAPPING (default): exact;
+ *  - PLASTICITY_2D_ONECONE_VONMISES_FP: fixed point on the natural map;
+ *  - PLASTICITY_2D_ONECONE_VONMISES_NSN (and the Drucker-Prager Newton ids): semi-smooth
+ *    Newton, fallback to the return mapping;
+ *  - PLASTICITY_2D_ONECONE_ProjectionOnCone: one projection step, rho = 1/M_NN. */
+static int mixed_vonmises_solve(double* Me, double* qe, double sigma_y, int ball, double* ze,
+                                SolverOptions* options) {
+  Plasticity2DLocalParameters p;
+  switch (options ? options->solverId : PLASTICITY_2D_ONECONE_VONMISES_RETURN_MAPPING) {
+    case PLASTICITY_2D_ONECONE_VONMISES_FP:
+    case PLASTICITY_2D_ONECONE_ProjectionOnConeWithLocalIteration:
+      mixed_local_parameters(options, ball, &p);
+      return plasticity_2d_vonMises_fixed_point(Me, qe, sigma_y, ze, &p);
+    case PLASTICITY_2D_ONECONE_VONMISES_NSN:
+    case PLASTICITY_2D_ONECONE_DRUCKERPRAGER_NSN:
+    case PLASTICITY_2D_ONECONE_NSN:
+      mixed_local_parameters(options, ball, &p);
+      return plasticity_2d_vonMises_semismooth_newton(Me, qe, sigma_y, ze, &p);
+    case PLASTICITY_2D_ONECONE_ProjectionOnCone: {
+      double w[3], rho = 1.0 / Me[0];
+      for (int i = 0; i < 3; i++)
+        w[i] = qe[i] + Me[i] * ze[0] + Me[i + 3] * ze[1] + Me[i + 6] * ze[2];
+      for (int i = 0; i < 3; i++) ze[i] -= rho * w[i];
+      if (ball)
+        plasticity_2d_projectionOnVonMisesBall(ze, sigma_y);
+      else
+        plasticity_2d_projectionOnVonMises(ze, sigma_y);
+      return 0;
+    }
+    default:
+      if (ball) return (plasticity_2d_vonMises_ball_return_mapping(Me, qe, sigma_y, ze) == 1);
+      return (plasticity_2d_vonMises_return_mapping(Me, qe, sigma_y, ze) == 1);
+  }
+}
+
 /* Solve the one-element problem (dimension dim) of element e of a block:
  *   w_e = Me z_e + qe,  Me (dim x dim, dense, column-major) the diagonal block of element e.
- * z_e is updated in place. */
+ * z_e is updated in place; options: the local solver options of the block (may be NULL). */
 static int mixedProblem_solve_element(MixedProblemBlock* block, int e, double* Me, double* qe,
                                       double* ze, SolverOptions* options) {
-  int dim = block->dimension;
-  NumericsMatrix Me_nm;
-  NM_null(&Me_nm);
-  Me_nm.storageType = NM_DENSE;
-  Me_nm.size0 = dim;
-  Me_nm.size1 = dim;
-  Me_nm.dense = Me;
-
   switch (block->model_type) {
     case MIXED_MODEL_FRICTION_2D: {
       /* exact solution of the 2D one-contact problem (enumeration of the cases) */
@@ -297,37 +389,27 @@ static int mixedProblem_solve_element(MixedProblemBlock* block, int e, double* M
       return 0;
     }
     case MIXED_MODEL_FRICTION_3D: {
-      FrictionContactProblem contact = {3, 1, &Me_nm, qe, &block->model.friction3d->mu[e]};
-      return fc3d_projectionOnCone_solve(&contact, ze, options);
+      /* De Saxce form of Coulomb friction: the Drucker-Prager cone with eta = theta = mu */
+      double mu = block->model.friction3d->mu[e];
+      return mixed_cone_solve(Me, qe, mu, mu, ze, options);
     }
     case MIXED_MODEL_DRUCKER_PRAGER: {
-      Plasticity_DruckerPrager_model dp = {&block->model.drucker_prager->eta[e],
-                                           &block->model.drucker_prager->theta[e], NULL};
       /* cohesion c: the element problem is solved for sigma~ = sigma + a e_N, a = c / eta,
        * with q~ = qe - M_ee a e_N (cone without cohesion) */
+      double eta = block->model.drucker_prager->eta[e];
       const double* c = block->model.drucker_prager->cohesion;
-      double a = (c && c[e] != 0.0) ? c[e] / block->model.drucker_prager->eta[e] : 0.0;
+      double a = (c && c[e] != 0.0) ? c[e] / eta : 0.0;
       double qt[3] = {qe[0] - Me[0] * a, qe[1] - Me[1] * a, qe[2] - Me[2] * a};
-      PlasticityProblem cone;
-      cone.dimension = 3;
-      cone.numberOfCones = 1;
-      cone.M = &Me_nm;
-      cone.q = qt;
-      cone.model_type = PLASTICITY_MODEL_DRUCKER_PRAGER;
-      cone.model.drucker_prager = &dp;
       ze[0] += a;
-      int info = plasticity_2d_projectionOnCone_solve(&cone, ze, options);
+      int info =
+          mixed_cone_solve(Me, qt, eta, block->model.drucker_prager->theta[e], ze, options);
       ze[0] -= a;
       return info;
     }
     case MIXED_MODEL_VON_MISES:
-      /* exact solution of the one-element Von Mises (J2) problem: cylinder (plane strain) or
-       * ball (plane stress, after the change of variables of mixedProblem_driver) */
-      if (block->model.von_mises->hypothesis == PLASTICITY_VONMISES_BALL)
-        return (plasticity_2d_vonMises_ball_return_mapping(
-                    Me, qe, block->model.von_mises->sigma_y[e], ze) == 1);
-      return (plasticity_2d_vonMises_return_mapping(Me, qe, block->model.von_mises->sigma_y[e],
-                                                    ze) == 1);
+      return mixed_vonmises_solve(
+          Me, qe, block->model.von_mises->sigma_y[e],
+          block->model.von_mises->hypothesis == PLASTICITY_VONMISES_BALL, ze, options);
     default:
       return NUMERICS_ERR_INVALID_ARGUMENT;
   }
@@ -379,17 +461,17 @@ static void mixedProblem_element_q(MixedProblem* problem, int elem, size_t row, 
  * global problem w = M z + q (any storage of M). For element e (rows r..r+dim-1):
  *   M_ee z_e + q_e + sum_{f != e} M_ef z_f
  * with the z_f already updated (previous elements of this block and previous blocks), solved
- * in place by mixedProblem_solve_element:
+ * in place by mixedProblem_solve_element, with the local solver options of the block:
  *  - Friction 2D: fc2d_nsgs_local_solve (exact);
- *  - Friction 3D: fc3d_projectionOnCone_solve (one projection step);
- *  - Drucker-Prager (Mohr-Coulomb): plasticity_2d_projectionOnCone_solve (one projection step
- *    on K_eta with the dilatancy term theta);
- *  - Von Mises: plasticity_2d_vonMises_return_mapping (exact).
+ *  - Friction 3D (Drucker-Prager cone with eta = theta = mu) and Drucker-Prager: semi-smooth
+ *    Newton (default), return mapping, or one projection step;
+ *  - Von Mises: return mapping (default, cylinder or ball), fixed point, semi-smooth Newton,
+ *    or one projection step.
  * first_elem is the global number of the first element of the block (block row number of a
  * sparse-block M, which must have one diagonal block per element).
  */
 static int mixedProblem_block_sweep(MixedProblem* problem, int block_index, int first_elem,
-                                    double* z, SolverOptions* options) {
+                                    double* z, SolverOptions* local_options) {
   enum { DIM_MAX = 5 };
   MixedProblemBlock* block = &problem->blocks[block_index];
   int dim = block->dimension;
@@ -402,7 +484,7 @@ static int mixedProblem_block_sweep(MixedProblem* problem, int block_index, int 
     int elem = first_elem + e;
     double* Me = mixedProblem_extract_diag_block(problem->M, elem, row, dim, Me_buffer);
     mixedProblem_element_q(problem, elem, row, dim, z, qe);
-    info |= mixedProblem_solve_element(block, e, Me, qe, z + row, options);
+    info |= mixedProblem_solve_element(block, e, Me, qe, z + row, local_options);
   }
   return info;
 }
@@ -530,7 +612,8 @@ void mixedProblem_NSGS(MixedProblem* problem, double* z, double* w, int* info,
         local_info = mixedProblem_solve_rolling_block(problem, b, first_elem, solver_data, z);
         mixedProblem_update_global_block(problem, b, z, w, solver_data);
       } else {
-        local_info = mixedProblem_block_sweep(problem, b, first_elem, z, options);
+        local_info =
+            mixedProblem_block_sweep(problem, b, first_elem, z, solver_data->local_options);
       }
       if (local_info != 0 && verbose > 0)
         printf("MixedProblem_NSGS: local solver failed for block %d\n", b);
@@ -704,11 +787,9 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
   options->iparam[NATURAL_MAP_ERROR_IPARAM_REDUCTION] = NATURAL_MAP_ERROR_REDUCTION_MIXED;
   options->dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA] = 1.0;
 
-  /* Note: We use direct local solvers that don't need internal solver options.
-   * For FC2D: fc2d_nsgs_local_solve (direct, no options needed)
-   * For FC3D: fc3d_projectionOnCone_solve (direct, no options needed)
-   * For plasticity: direct projection functions (no options needed)
-   */
+  /* Local solvers: options->internalSolvers[b] (one per block, optional) chooses the local
+   * solver of block b (see mixedProblem_solve_element); without them, the defaults of
+   * mixedProblem_local_solver_init are used. */
 }
 
 int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, double tolerance,

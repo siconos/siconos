@@ -139,6 +139,10 @@ static inline double mixed_residual(int n, const double* M, const double* q, int
 /* number of iterations of the last solve_mixed */
 static int mixed_last_iterations = 0;
 
+/* local solver id of each block used by solve_mixed (0: default local solver of the block);
+   NULL: defaults for all the blocks */
+static const int* mixed_local_solver_ids = NULL;
+
 /* Solve with the mixed NSGS; M dense column-major (not modified), given to the solver with
    the storage `storage` (NM_DENSE or NM_SPARSE). z is the initial guess (warm start). Returns
    the info of the driver; the number of iterations is kept in mixed_last_iterations. */
@@ -179,6 +183,13 @@ static inline int solve_mixed(int n, double* M, double* q, int nb, const BlockSp
   mixedProblem_NSGS_set_default_solver_options(problem, options);
   options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = MIXED_MAX_ITER;
   options->dparam[SICONOS_MIXED_DPARAM_TOL] = MIXED_TOL;
+  if (mixed_local_solver_ids) {
+    options->numberOfInternalSolvers = (size_t)nb;
+    options->internalSolvers = (SolverOptions**)calloc((size_t)nb, sizeof(SolverOptions*));
+    for (int b = 0; b < nb; b++)
+      if (mixed_local_solver_ids[b])
+        options->internalSolvers[b] = solver_options_create(mixed_local_solver_ids[b]);
+  }
 
   int info = mixedProblem_driver(problem, z, w, options);
   printf("  mixed NSGS (%s M): info = %d, iterations = %d, error = %.3e\n",
