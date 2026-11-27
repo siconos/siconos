@@ -390,7 +390,77 @@ after 2e4 sweeps on one of these problems. Tutorial:
 `siconos-tutorials/examples/mechanics/FEM/Plasticity/Footing`; numerics test data
 `plasticity_2d_druckerprager_footing_fem_40.dat`, `..._psi10_40.dat`.
 
-## 9. Open points
+## 9. Plasticity with frictional contacts (MixedProblem)
+
+`fem::nonsmooth_formulations::Plasticity` also accepts frictional contacts:
+`NewtonImpactFrictionNSL` interactions of size 2 or 3, all of the same size, acting on the
+velocities.
+
+**Notation.**
+- The columns of H are split into contact columns k and plasticity columns p:
+  H = [H_k, H_p].
+- As in §7, c denotes the rows of x constrained by the plasticity interactions (the
+  constrained stresses) and r the other rows (velocities, unconstrained stresses).
+- The contacts must act only on the rows r: H_k,c = 0 (checked).
+
+**Elimination.** The contact reactions r are kept and x_r is eliminated, with
+X = W_rr⁻¹ H_k,r:
+
+    x_r = W_rr⁻¹ (q_r + H_k,r r − W_rc x_c),   x_c = H_c⁻ᵀ (y − b_p),
+
+    u   = H_k,rᵀ X r − H_k,rᵀ W_rr⁻¹ W_rc H_c⁻ᵀ y + q_k,
+    z_p = H_c⁻¹ W_cr X r + M_p y + q_p,
+
+with
+
+    q_k = H_k,rᵀ W_rr⁻¹ (q_r + W_rc H_c⁻ᵀ b_p) + b_k,
+
+and M_p, q_p as in §7. The result is a numerics `MixedProblem` (`docs/devel/MIXED_PROBLEMS.md`):
+
+    w = [u; z_p] = M [r; y] + q,
+
+with a FRICTION_2D (or FRICTION_3D) block for the contacts, then the VON_MISES or
+DRUCKER_PRAGER block in Mandel coordinates.
+
+**Properties of M.**
+- For a symmetric W_rr the off-diagonal blocks are opposite transposes. Hence M is
+  non-symmetric, with a symmetric part equal to that of blockdiag(H_k,rᵀ X, M_p).
+- The default solver is the global semi-smooth Newton `SICONOS_MIXED_NSN` (constructor
+  argument `mixedSolverId`). The tolerance and the maximum number of iterations are taken
+  from `numericsSolverOptions()`, and the iterations and error are copied back into them.
+- The plasticity part of the condensation is reused while the plasticity interactions are
+  unchanged.
+- The contact part (H_k, X, M, q) is rebuilt at each step, because the active contacts
+  change.
+- `setProblemDump` writes the `MixedProblem` (`mixedProblem_printInFile`).
+
+**Kernel fix.** `GlobalFrictionContact::postCompute` copied the multipliers with a stride of
+`_contactProblemDim`. It now uses the `absolute_position` of each interaction, which is
+needed when interactions of different sizes are mixed (2D contacts and 3-component stresses).
+
+**Example.** Tutorial `mechanics/FEM/Plasticity/BlockOnRoughFloor`: a Mohr–Coulomb block
+compressed onto a rough floor, with μ = 0.3 and 256 T3 elements. It converges at every step
+(30 steps in 2.4 s).
+- In the elastic regime, μ = 0 reproduces a roller bottom edge (plasticity-only path,
+  `PLASTICITY_2D_NSN`) to 1e-9, and μ = 10 reproduces a clamped edge to 5e-10.
+- Contacts on a flat floor use a linear relation, y = (u_y, u_x).
+- `NodeFem2d2DR` measures the distance to a fixed contact point. Without
+  `fem::ContactDetection` updating that point, a sliding node gets the gap ±|u_x| and is
+  deactivated.
+- A closed contact needs a positive activation threshold
+  (`setConstraintActivationThreshold`): with a zero threshold, round-off of the normal
+  velocity opens it.
+
+**Limitations seen on this example.**
+- At the collapse load of a perfectly plastic block (frictionless or clamped base), the
+  one-step problems become very ill-conditioned: `PLASTICITY_2D_NSN` and `MIXED_NSN` stall
+  near 1e-3, because their full Newton steps diverge before the watchdog.
+- Plane strain Von Mises with T3 elements locks (isochoric flow).
+
+## 10. Open points
+
+- Plasticity with contacts: no no-progress watchdog in `PLASTICITY_2D_NSN` (added to
+  `MIXED_NSN`); behaviour of both near the collapse load.
 
 - The non-global `MoreauJeanOSI` path with stress interactions is untested.
 - φ (Mohr–Coulomb cone) is not used.

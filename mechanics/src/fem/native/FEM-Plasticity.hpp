@@ -17,7 +17,8 @@
 #include <vector>
 
 #include "FEM-GlobalFrictionContact.hpp"
-#include "Plasticity_options.h"  // for PLASTICITY_2D_NSN
+#include "MixedProblems_options.h"  // for SICONOS_MIXED_NSN
+#include "Plasticity_options.h"     // for PLASTICITY_2D_NSN
 
 namespace siconos::mechanics::fem::nonsmooth_formulations {
 
@@ -61,6 +62,26 @@ struct PlasticityCondensation;
    physical stress when C is the selection of the element stresses divided by sqrt(area *
    thickness) (see SolidLinearTIDS::elementStressSelection).
 
+    **Frictional contacts** (NewtonImpactFrictionNSL interactions of size 2 or 3, all of the
+    same size, acting on the velocities, e.g. LagrangianLinearTIR on the nodes) can be added.
+    H = [H_k, H_p] (contact and plasticity columns). The contacts act only on the rows r
+    (H_k,c = 0). The contact reactions \f$ r \f$ are kept, with
+    \f$ X = W_{rr}^{-1} H_{k,r} \f$:
+
+    \f[ \begin{bmatrix} u \\ z_p \end{bmatrix} =
+        \begin{bmatrix} H_{k,r}^T X & -H_{k,r}^T W_{rr}^{-1} W_{rc} H_c^{-T} \\
+                        H_c^{-1} W_{cr} X & M_p \end{bmatrix}
+        \begin{bmatrix} r \\ y \end{bmatrix} + \begin{bmatrix} q_k \\ q_p \end{bmatrix},\f]
+
+    \f$ q_k = H_{k,r}^T W_{rr}^{-1}(q_r + W_{rc} H_c^{-T} b_p) + b_k \f$, with \f$ q_p \f$
+    as above. This is a numerics MixedProblem: FRICTION_2D/3D block (u: local velocity,
+    r in the Coulomb cone), then the plasticity block (Mandel coordinates). It is solved by
+    the mixed solver given to the constructor (default SICONOS_MIXED_NSN), with the
+    tolerance and the maximum number of iterations of numericsSolverOptions(). The matrix is
+    non-symmetric (skew coupling of the contacts and the stresses). The plasticity part of
+    the condensation is built once; the contact part is rebuilt at each step (the active
+    contacts change).
+
     See docs/devel/FEM_PLASTICITY_SCHEME.md.
 */
 class Plasticity : public GlobalFrictionContact {
@@ -90,6 +111,15 @@ class Plasticity : public GlobalFrictionContact {
   /** calls of compute (1, 2, ...) whose problem is dumped (all if empty) */
   std::vector<unsigned int> _dump_steps{};
 
+  /** options of the numerics mixed solver (problems with contacts) */
+  std::shared_ptr<SolverOptions> _mixed_solver_options{nullptr};
+
+  /** solve the problem with contacts (MixedProblem) */
+  int solve_mixed();
+
+  /** build the contact part of the condensation (each step) */
+  void assemble_contacts();
+
  public:
   /** constructor
    *  \param numericsSolverId id of the numerics plasticity solver: PLASTICITY_2D_NSN
@@ -97,7 +127,12 @@ class Plasticity : public GlobalFrictionContact {
    *  the condensed matrix) or PLASTICITY_2D_NSGS (cost O(cond) sweeps in quasi-static
    *  regimes)
    */
-  Plasticity(int numericsSolverId = PLASTICITY_2D_NSN);
+  Plasticity(int numericsSolverId = PLASTICITY_2D_NSN, int mixedSolverId = SICONOS_MIXED_NSN);
+
+  /** options of the numerics mixed solver used when there are contacts (SICONOS_MIXED_NSN
+   *  or SICONOS_MIXED_NSGS); the tolerance and the maximum number of iterations are taken
+   *  from numericsSolverOptions() at each solve */
+  std::shared_ptr<SolverOptions> mixedSolverOptions() { return _mixed_solver_options; }
 
   /** destructor */
   virtual ~Plasticity() noexcept;
@@ -110,7 +145,8 @@ class Plasticity : public GlobalFrictionContact {
   bool preCompute(double time) override;
 
   /** write the numerics PlasticityProblem passed to plasticity_2d_driver (numerics .dat
-   *  format, plasticity_printInFile) into <prefix>_<n>.dat, n being the number of the call
+   *  format, plasticity_printInFile), or the MixedProblem with contacts
+   *  (mixedProblem_printInFile), into <prefix>_<n>.dat, n being the number of the call
    *  of compute (1 for the first time step)
    *  \param prefix prefix of the file names (empty: no dump)
    *  \param steps the calls whose problem is written (all if empty)
