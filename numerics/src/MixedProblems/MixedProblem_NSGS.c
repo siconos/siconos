@@ -27,11 +27,13 @@
 
 /* Include friction contact solvers */
 #include "FrictionContactProblem.h"
+#include "convex_set.h"  // for ConvexSet
 #include "fc2d_Solvers.h"
 #include "fc2d_compute_error.h"
 #include "fc3d_Solvers.h"
 #include "fc3d_compute_error.h"
 #include "fc3d_projection.h"
+#include "natural_map_error.h"  // for natural_map_error_add
 #include "projection_soc.h"
 
 /* Include rolling friction contact solvers */
@@ -684,6 +686,11 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
 
   options->dparam[SICONOS_MIXED_DPARAM_TOL] = 1e-6;
   options->dparam[SICONOS_MIXED_DPARAM_RESIDU] = 0.0;
+  /* scaling of the error (mixedProblem_compute_error) */
+  options->iparam[NATURAL_MAP_ERROR_IPARAM_NORM] = NATURAL_MAP_ERROR_NORM_EUCLIDEAN;
+  options->iparam[NATURAL_MAP_ERROR_IPARAM_SCOPE] = NATURAL_MAP_ERROR_SCOPE_PER_BLOCK;
+  options->iparam[NATURAL_MAP_ERROR_IPARAM_REDUCTION] = NATURAL_MAP_ERROR_REDUCTION_MAX;
+  options->dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA] = 1.0;
 
   /* Note: We use direct local solvers that don't need internal solver options.
    * For FC2D: fc2d_nsgs_local_solve (direct, no options needed)
@@ -695,68 +702,126 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
 int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, double tolerance,
                                SolverOptions* options, double* error) {
   assert(problem && z && w && error);
-  (void)options;
   int n = problem->total_dimension;
 
-  /* w = M z + q */
-  cblas_dcopy(n, problem->q, 1, w, 1);
-  NM_gemv(1.0, problem->M, z, 1.0, w);
+  double* buffer = (double*)calloc(5 * (size_t)n + 1, sizeof(double));
+  if (!buffer) return numerics_error("mixedProblem_compute_error", "bad alloc");
+  /* w = M z + q, and its reference |Mz| + |q| for the scale of the error */
+  double* w_ref = buffer + 3 * n;
+  NM_gemv(1.0, problem->M, z, 1.0, w_ref);
+  natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
-  /* Sum over the elements of the squared natural-map residuals, with the same convention as
-   * the single-model solvers (fc2d/fc3d/rolling/plasticity compute_error):
-   *   z_e - P_K(z_e - (w_e + De Saxce/dilatancy term)) */
-  double err = 0.0, worktmp[5];
-  for (int b = 0; b < problem->num_blocks; b++) {
-    MixedProblemBlock* block = &problem->blocks[b];
-    for (int e = 0; e < block->num_elements; e++) {
-      int idx = block->start_index + e * block->dimension;
-      double* ze = z + idx;
-      double* we = w + idx;
-      switch (block->model_type) {
-        case MIXED_MODEL_FRICTION_2D:
-          fc2d_unitary_compute_and_add_error(ze, we, block->model.friction2d->mu[e], &err,
-                                             worktmp);
-          break;
-        case MIXED_MODEL_FRICTION_3D:
-          fc3d_unitary_compute_and_add_error(ze, we, block->model.friction3d->mu[e], &err,
-                                             worktmp);
-          break;
-        case MIXED_MODEL_ROLLING_FRICTION_2D:
-          rolling_friction_2d_unitary_compute_and_add_error(
-              ze, we, block->model.rolling_friction2d->mu[e],
-              block->model.rolling_friction2d->mur[e], &err, worktmp);
-          break;
-        case MIXED_MODEL_ROLLING_FRICTION_3D:
-          rolling_friction_3d_unitary_compute_and_add_error(
-              ze, we, block->model.rolling_friction3d->mu[e],
-              block->model.rolling_friction3d->mur[e], &err, worktmp);
-          break;
-        case MIXED_MODEL_VON_MISES:
-          /* z - P_C(z - w), C the Von Mises cylinder */
-          plasticity_2d_vonmises_unitary_compute_and_add_error(
-              ze, we, block->model.von_mises->sigma_y[e], &err, worktmp);
-          break;
-        case MIXED_MODEL_DRUCKER_PRAGER: {
-          /* cohesion c: error for sigma + c/eta e_N (cone without cohesion) */
-          const double* c = block->model.drucker_prager->cohesion;
-          double eta = block->model.drucker_prager->eta[e];
-          double r[3] = {ze[0], ze[1], ze[2]};
-          if (c && c[e] != 0.0) r[0] += c[e] / eta;
-          plasticity_2d_unitary_compute_and_add_error(
-              r, we, eta, block->model.drucker_prager->theta[e], &err, worktmp);
-          break;
-        }
-        default:
-          return numerics_error("mixedProblem_compute_error", "unknown model type %d",
-                                block->model_type);
-      }
+  /* Scaled natural-map error on the product of the sets of the blocks (natural_map_error.h),
+   * with the same conventions as the single-model errors (fc2d/fc3d/rolling/plasticity):
+   * r_e = z_e (shifted by c/eta e_N for a Drucker-Prager cohesion), v_e = w_e + De Saxce /
+   * dilatancy term, F_e = r_e - P_K(r_e - v_e). Options: iparam[NATURAL_MAP_ERROR_IPARAM_*],
+   * dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA] (default: Euclidean norm, per block, max). */
+  const NaturalMapErrorScaling defaults = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
+
+  /* balance of the units per element: rho_e = 1/||M_ee||_F (blocks = elements, in order) */
+  double* rho_all = buffer + 4 * n; /* one per element (<= n) */
+  unsigned int* index = NULL;
+  int nelements = 0;
+  for (int b = 0; b < problem->num_blocks; b++) nelements += problem->blocks[b].num_elements;
+  const double* rho = NULL;
+  if (scaling.rho_mode != NATURAL_MAP_ERROR_RHO_ONE && nelements > 0) {
+    index = (unsigned int*)malloc((size_t)(nelements + 1) * sizeof(unsigned int));
+    if (!index) {
+      free(buffer);
+      return numerics_error("mixedProblem_compute_error", "bad alloc");
     }
+    int e = 0;
+    for (int b = 0; b < problem->num_blocks; b++)
+      for (int k = 0; k < problem->blocks[b].num_elements; k++, e++)
+        index[e] =
+            (unsigned int)(problem->blocks[b].start_index + k * problem->blocks[b].dimension);
+    index[nelements] = (unsigned int)n;
+    rho = natural_map_error_rho(problem->M, nelements, 0, index, scaling.rho_mode, rho_all);
   }
-  err = sqrt(err);
-
-  /* relative error (|q| scaling, as in fc3d_compute_error) */
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
-  if (norm_q > DBL_EPSILON) err /= norm_q;
-  *error = err;
-  return (err > tolerance);
+  int first_element = 0;
+  NaturalMapErrorSum sum;
+  natural_map_error_init(&sum);
+  int info = 0;
+  for (int b = 0; b < problem->num_blocks && !info; b++) {
+    MixedProblemBlock* block = &problem->blocks[b];
+    const int d = block->dimension, ne = block->num_elements, start = block->start_index;
+    double* r = buffer + start;
+    double* v = buffer + n + start;
+    double* radius = buffer + 2 * n + start; /* Von Mises radii (ne <= d ne entries) */
+    cblas_dcopy(d * ne, z + start, 1, r, 1);
+    cblas_dcopy(d * ne, w + start, 1, v, 1);
+    ConvexSet K;
+    switch (block->model_type) {
+      case MIXED_MODEL_FRICTION_2D: {
+        const double* mu = block->model.friction2d->mu;
+        for (int e = 0; e < ne; e++) v[2 * e] += mu[e] * fabs(v[2 * e + 1]);
+        K = convex_set(CONVEX_SET_SOC, 2, ne, mu, NULL);
+        break;
+      }
+      case MIXED_MODEL_FRICTION_3D: {
+        const double* mu = block->model.friction3d->mu;
+        for (int e = 0; e < ne; e++) {
+          double* ve = v + 3 * e;
+          ve[0] += mu[e] * sqrt(ve[1] * ve[1] + ve[2] * ve[2]);
+        }
+        K = convex_set(CONVEX_SET_SOC, 3, ne, mu, NULL);
+        break;
+      }
+      case MIXED_MODEL_ROLLING_FRICTION_2D: {
+        const double* mu = block->model.rolling_friction2d->mu;
+        const double* mur = block->model.rolling_friction2d->mur;
+        for (int e = 0; e < ne; e++) {
+          double* ve = v + 3 * e;
+          ve[0] += mu[e] * fabs(ve[1]) + mur[e] * fabs(ve[2]);
+        }
+        K = convex_set(CONVEX_SET_ROLLING_CONE, 3, ne, mu, mur);
+        break;
+      }
+      case MIXED_MODEL_ROLLING_FRICTION_3D: {
+        const double* mu = block->model.rolling_friction3d->mu;
+        const double* mur = block->model.rolling_friction3d->mur;
+        for (int e = 0; e < ne; e++) {
+          double* ve = v + 5 * e;
+          ve[0] += mu[e] * sqrt(ve[1] * ve[1] + ve[2] * ve[2]) +
+                   mur[e] * sqrt(ve[3] * ve[3] + ve[4] * ve[4]);
+        }
+        K = convex_set(CONVEX_SET_ROLLING_CONE, 5, ne, mu, mur);
+        break;
+      }
+      case MIXED_MODEL_VON_MISES: {
+        /* Von Mises cylinder R x B(0, sqrt(2/3) sigma_y) */
+        const double* sigma_y = block->model.von_mises->sigma_y;
+        for (int e = 0; e < ne; e++) radius[e] = plasticity_2d_vonMises_radius(sigma_y[e]);
+        K = convex_set(CONVEX_SET_CYLINDER, 3, ne, radius, NULL);
+        break;
+      }
+      case MIXED_MODEL_DRUCKER_PRAGER: {
+        /* cohesion c: error for sigma + c/eta e_N (cone without cohesion) */
+        const Mixed_DruckerPrager_model* dp = block->model.drucker_prager;
+        for (int e = 0; e < ne; e++) {
+          double* re = r + 3 * e;
+          double* ve = v + 3 * e;
+          if (dp->cohesion && dp->cohesion[e] != 0.0) re[0] += dp->cohesion[e] / dp->eta[e];
+          ve[0] += dp->theta[e] * sqrt(ve[1] * ve[1] + ve[2] * ve[2]);
+        }
+        K = convex_set(CONVEX_SET_SOC, 3, ne, dp->eta, NULL);
+        break;
+      }
+      default:
+        info = numerics_error("mixedProblem_compute_error", "unknown model type %d",
+                              block->model_type);
+        continue;
+    }
+    natural_map_error_add(&scaling, &K, r, v, w_ref + start, rho ? rho + first_element : NULL,
+                          &sum);
+    first_element += ne;
+  }
+  free(buffer);
+  free(index);
+  if (info) return info;
+  *error = natural_map_error_value(&scaling, &sum);
+  return (*error > tolerance);
 }

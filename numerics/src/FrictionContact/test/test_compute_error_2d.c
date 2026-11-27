@@ -215,8 +215,9 @@ int main(void) {
                  reduction_names[ir]);
         fprintf(stderr, "  scaling %s\n", label);
 
-        double err_vec = fc2d_compute_complementarity_error(
-            nc, r, u, mu, norms[in], scopes[is], reductions[ir], /*alpha=*/2.0, work, tmp);
+        double err_vec =
+            fc2d_compute_complementarity_error(nc, r, u, NULL, NULL, mu, norms[in], scopes[is],
+                                               reductions[ir], /*alpha=*/2.0, work, tmp);
         double err_ref = scalar_complementarity_error(nc, r, u, mu, norms[in], scopes[is],
                                                       reductions[ir], /*alpha=*/2.0);
         double rd = rel_diff(err_vec, err_ref);
@@ -235,9 +236,9 @@ int main(void) {
             r_scaled[k] = lambda * r[k];
             u_scaled[k] = lambda * u[k];
           }
-          double err_scaled =
-              fc2d_compute_complementarity_error(nc, r_scaled, u_scaled, mu, norms[in],
-                                                 scopes[is], reductions[ir], 2.0, work, tmp);
+          double err_scaled = fc2d_compute_complementarity_error(
+              nc, r_scaled, u_scaled, NULL, NULL, mu, norms[in], scopes[is], reductions[ir],
+              2.0, work, tmp);
           double rd_scale = rel_diff(err_vec, err_scaled);
           printf("fc2d %-40s scale invariance = %e\n", label, rd_scale);
           if (rd_scale > 1e-12) {

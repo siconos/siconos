@@ -102,23 +102,31 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   /* we re-compute local velocity */
   /* the error in the equation u = H^T v +b is then accurate at the machine precision */
 
-  friction_error_toolkit_recompute_local_velocity(H, problem->b, globalVelocity, m, velocity);
+  /* u = H^T v + b and its reference |H^T v| + |b| for the scale of the error */
+  double* velocity_ref = (double*)malloc((size_t)(m + nc + 1) * sizeof(double)); /* + rho */
+  if (!velocity_ref) return numerics_error("gfc3d_compute_error", "bad alloc");
+  friction_error_toolkit_local_velocity_with_reference(H, problem->b, globalVelocity, m,
+                                                       velocity, velocity_ref);
   DEBUG_PRINTF("norm of velocity %e\n", cblas_dnrm2(m, velocity, 1));
 
-  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
-                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
-                                           SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0};
+  const NaturalMapErrorScaling defaults = {
+      SICONOS_FRICTION_3D_SCALING_EUCLIDEAN, SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+      SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   double* comp_work = NULL;
   double* comp_tmp = NULL;
   if (error_compute_alloc_pair(nc, m, &comp_work, &comp_tmp)) {
+    free(velocity_ref);
     return numerics_error("gfc3d_compute_error", "bad alloc");
   }
-  error_complementarity =
-      fc3d_compute_complementarity_error(nc, reaction, velocity, mu, sc.norm, sc.scope,
-                                         sc.reduction, sc.alpha, comp_work, comp_tmp);
+  const double* rho =
+      globalFrictionContact_compute_error_rho(problem, sc.rho_mode, velocity_ref + m);
+  error_complementarity = fc3d_compute_complementarity_error(
+      nc, reaction, velocity, velocity_ref, rho, mu, sc.norm, sc.scope, sc.reduction, sc.alpha,
+      comp_work, comp_tmp);
   free(comp_work);
   free(comp_tmp);
+  free(velocity_ref);
 
   DEBUG_PRINTF("scaled error in complementarity= %e\n", error_complementarity);
 

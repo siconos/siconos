@@ -44,6 +44,10 @@ void fc2d_compute_modified_local_velocity(int nc, const double* u, const double*
     \param[in] nc         number of contacts
     \param[in] r          reaction vector of length 2*nc
     \param[in] u          velocity vector of length 2*nc
+    \param[in] u_ref      reference of u, |Mz| + |q| component-wise (may be NULL),
+                          see natural_map_error_add()
+    \param[in] rho         balance of the units per contact, may be NULL
+   (natural_map_error_rho())
     \param[in] mu         friction coefficients, array of length nc
     \param[in] norm       scaling norm (see SICONOS_FRICTION_2D_SCALING)
     \param[in] scope      scaling scope (see SICONOS_FRICTION_2D_SCALING_SCOPE)
@@ -54,6 +58,7 @@ void fc2d_compute_modified_local_velocity(int nc, const double* u, const double*
     \return the scaled complementarity error
  */
 double fc2d_compute_complementarity_error(int nc, const double* r, const double* u,
+                                          const double* u_ref, const double* rho,
                                           const double* mu, int norm, int scope, int reduction,
                                           double alpha, double* work, double* tmp);
 

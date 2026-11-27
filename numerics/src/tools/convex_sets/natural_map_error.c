@@ -9,8 +9,11 @@
 
 #include <math.h>    // for sqrt, fabs
 #include <stddef.h>  // for NULL
+#include <stdlib.h>  // for malloc, free
 
-#include "SolverOptions.h"  // for SolverOptions
+#include "NumericsMatrix.h"     // for NM_extract_diag_block, NM_get_value
+#include "SolverOptions.h"      // for SolverOptions
+#include "SparseBlockMatrix.h"  // for SparseBlockStructuredMatrix
 
 static inline double safeguard(double s) { return (s > 1.0) ? s : 1.0; }
 
@@ -73,6 +76,9 @@ NaturalMapErrorScaling natural_map_error_scaling(const SolverOptions* options,
   s.scope = options->iparam[NATURAL_MAP_ERROR_IPARAM_SCOPE];
   s.reduction = options->iparam[NATURAL_MAP_ERROR_IPARAM_REDUCTION];
   s.alpha = options->dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA];
+  s.rho_mode = (options->iSize > NATURAL_MAP_ERROR_IPARAM_RHO)
+                   ? options->iparam[NATURAL_MAP_ERROR_IPARAM_RHO]
+                   : defaults.rho_mode;
   return s;
 }
 
@@ -97,6 +103,7 @@ void natural_map_error_init(NaturalMapErrorSum* sum) {
   sum->F2 = 0.0;
   sum->nr = 0.0;
   sum->nv = 0.0;
+  sum->nvref = 0.0;
 }
 
 /* ||r - P_K(r - v)||^2 for a cone of R^3, inlined (hot path of fc3d, gfc3d, Drucker-Prager):
@@ -122,35 +129,53 @@ static inline double soc3_natural_map_F2(const double* r, const double* v, doubl
 
 /* Loop over the blocks; F2_BLOCK(i, ri, vi) gives ||F_i||^2. Written as a macro so that the
    SOC 3D loop is compiled with the inlined projection and the generic one with the call. */
-#define NATURAL_MAP_ERROR_LOOP(F2_BLOCK, DIM)                                                 \
-  for (int i = 0; i < K->nblocks; i++) {                                                      \
-    const double* ri = r + i * (DIM);                                                         \
-    const double* vi = v + i * (DIM);                                                         \
-    double F2 = F2_BLOCK(i, ri, vi);                                                          \
-    if (scaled) {                                                                             \
-      const double mu = cone_coefficient(K, i);                                               \
-      const double tr = block_norm_term(norm, ri, (DIM), mu, s->alpha);                       \
-      const double tv = block_norm_term(norm, vi, (DIM), mu, s->alpha);                       \
-      if (per_block) {                                                                        \
-        const double sc = reduce(s->reduction, finish_norm(norm, tr), finish_norm(norm, tv)); \
-        F2 /= sc * sc;                                                                        \
-      } else {                                                                                \
-        sum->nr += tr;                                                                        \
-        sum->nv += tv;                                                                        \
-      }                                                                                       \
-    }                                                                                         \
-    sum->F2 += F2;                                                                            \
+#define NATURAL_MAP_ERROR_LOOP(F2_BLOCK, DIM)                                               \
+  for (int i = 0; i < K->nblocks; i++) {                                                    \
+    const double* ri = r + i * (DIM);                                                       \
+    const double* vi = v + i * (DIM);                                                       \
+    const double* vrefi = vref ? vref + i * (DIM) : NULL;                                   \
+    if (rho) { /* v and vref in the units of r */                                           \
+      for (int k = 0; k < (DIM); k++) vbuf[k] = rho[i] * vi[k];                             \
+      vi = vbuf;                                                                            \
+      if (vrefi) {                                                                          \
+        for (int k = 0; k < (DIM); k++) vrefbuf[k] = rho[i] * vrefi[k];                     \
+        vrefi = vrefbuf;                                                                    \
+      }                                                                                     \
+    }                                                                                       \
+    double F2 = F2_BLOCK(i, ri, vi);                                                        \
+    if (scaled) {                                                                           \
+      const double mu = cone_coefficient(K, i);                                             \
+      const double tr = block_norm_term(norm, ri, (DIM), mu, s->alpha);                     \
+      const double tv = block_norm_term(norm, vi, (DIM), mu, s->alpha);                     \
+      const double tvref = vrefi ? block_norm_term(norm, vrefi, (DIM), mu, s->alpha) : 0.0; \
+      if (per_block) {                                                                      \
+        const double nv = fmax(finish_norm(norm, tv), finish_norm(norm, tvref));            \
+        const double sc = reduce(s->reduction, finish_norm(norm, tr), nv);                  \
+        F2 /= sc * sc;                                                                      \
+      } else {                                                                              \
+        sum->nr += tr;                                                                      \
+        sum->nv += tv;                                                                      \
+        sum->nvref += tvref;                                                                \
+      }                                                                                     \
+    }                                                                                       \
+    sum->F2 += F2;                                                                          \
   }
 
 #define SOC3_F2(i, ri, vi) soc3_natural_map_F2(ri, vi, K->p1[i])
 #define GENERIC_F2(i, ri, vi) convex_set_natural_map_block(K, i, ri, vi, NULL)
 
 void natural_map_error_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
-                           const double* r, const double* v, NaturalMapErrorSum* sum) {
+                           const double* r, const double* v, const double* vref,
+                           const double* rho, NaturalMapErrorSum* sum) {
   const int dim = K->dim;
   const int norm = s->norm;
   const int scaled = (norm != NATURAL_MAP_ERROR_NORM_NO);
   const int per_block = scaled && (s->scope == NATURAL_MAP_ERROR_SCOPE_PER_BLOCK);
+  /* buffers for rho v and rho vref (rho != NULL) */
+  double vbuf_stack[2 * CONVEX_SET_STACK_DIM];
+  const int heap = (rho && dim > CONVEX_SET_STACK_DIM);
+  double* vbuf = heap ? (double*)malloc(2 * (size_t)dim * sizeof(double)) : vbuf_stack;
+  double* vrefbuf = vbuf + (heap ? dim : CONVEX_SET_STACK_DIM);
 
   if (K->type == CONVEX_SET_SOC && dim == 3) {
     /* literal dimension: the norm loops are unrolled */
@@ -158,6 +183,7 @@ void natural_map_error_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
   } else {
     NATURAL_MAP_ERROR_LOOP(GENERIC_F2, dim)
   }
+  if (heap) free(vbuf);
 }
 
 #undef SOC3_F2
@@ -168,14 +194,64 @@ double natural_map_error_value(const NaturalMapErrorScaling* s,
                                const NaturalMapErrorSum* sum) {
   double e = sqrt(sum->F2);
   if (s->norm != NATURAL_MAP_ERROR_NORM_NO && s->scope == NATURAL_MAP_ERROR_SCOPE_PER_VECTOR)
-    e /= reduce(s->reduction, finish_norm(s->norm, sum->nr), finish_norm(s->norm, sum->nv));
+    e /= reduce(s->reduction, finish_norm(s->norm, sum->nr),
+                fmax(finish_norm(s->norm, sum->nv), finish_norm(s->norm, sum->nvref)));
   return e;
 }
 
 double natural_map_error(const NaturalMapErrorScaling* s, const ConvexSet* K, const double* r,
-                         const double* v) {
+                         const double* v, const double* vref, const double* rho) {
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
-  natural_map_error_add(s, K, r, v, &sum);
+  natural_map_error_add(s, K, r, v, vref, rho, &sum);
   return natural_map_error_value(s, &sum);
+}
+
+void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* w) {
+  for (int k = 0; k < n; k++) {
+    w[k] = Mz[k] + q[k];
+    Mz[k] = fabs(Mz[k]) + fabs(q[k]);
+  }
+}
+
+const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
+                                    const unsigned int* index, int rho_mode, double* rho) {
+  if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nblocks <= 0) return NULL;
+  /* the block rows of a sparse-block matrix must be the blocks */
+  const int sbm = (M->storageType == NM_SPARSE_BLOCK);
+  double buffer[CONVEX_SET_STACK_DIM * CONVEX_SET_STACK_DIM];
+  for (int i = 0; i < nblocks; i++) {
+    const int start = index ? (int)index[i] : i * dim;
+    const int size = index ? (int)(index[i + 1] - index[i]) : dim;
+    double n2 = 0.0;
+    int extract = (size > 1 && size <= CONVEX_SET_STACK_DIM);
+    if (extract && sbm) {
+      /* aligned block row (cumulated sizes in blocksize0) */
+      const SparseBlockStructuredMatrix* B = M->sparse_block;
+      const int s0 = (i == 0) ? 0 : (int)B->blocksize0[i - 1];
+      extract =
+          (i < (int)B->blocknumber0 && s0 == start && (int)B->blocksize0[i] - s0 == size);
+    }
+    if (extract) {
+      double* B = buffer;
+      if (NM_extract_diag_block(M, i, (size_t)start, size, &B) == 0)
+        for (int k = 0; k < size * size; k++) n2 += B[k] * B[k];
+      else
+        extract = 0;
+    }
+    if (!extract) {
+      for (int a = 0; a < size; a++)
+        for (int b = 0; b < size; b++) {
+          const double x = NM_get_value(M, start + a, start + b);
+          n2 += x * x;
+        }
+    }
+    rho[i] = (n2 > 0.0) ? 1.0 / sqrt(n2) : 1.0;
+  }
+  if (rho_mode == NATURAL_MAP_ERROR_RHO_GLOBAL) {
+    double rmin = rho[0];
+    for (int i = 1; i < nblocks; i++) rmin = fmin(rmin, rho[i]);
+    for (int i = 0; i < nblocks; i++) rho[i] = rmin;
+  }
+  return rho;
 }

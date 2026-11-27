@@ -59,14 +59,15 @@ void fc2d_compute_modified_local_velocity(int nc, const double* u, const double*
 }
 
 double fc2d_compute_complementarity_error(int nc, const double* r, const double* u,
+                                          const double* u_ref, const double* rho,
                                           const double* mu, int norm, int scope, int reduction,
                                           double alpha, double* work, double* tmp) {
   /* modified local velocity u_mod in tmp, then the scaled natural-map error on the stack of
      2D friction cones (natural_map_error.h) */
   fc2d_compute_modified_local_velocity(nc, u, mu, tmp, work);
-  NaturalMapErrorScaling s = {norm, scope, reduction, alpha};
+  NaturalMapErrorScaling s = {norm, scope, reduction, alpha, NATURAL_MAP_ERROR_RHO_BLOCK};
   ConvexSet K = convex_set(CONVEX_SET_SOC, 2, nc, mu, NULL);
-  return natural_map_error(&s, &K, r, tmp);
+  return natural_map_error(&s, &K, r, tmp, u_ref, rho);
 }
 
 int fc2d_compute_error(FrictionContactProblem* problem, double* z, double* w, double tolerance,
@@ -86,30 +87,36 @@ int fc2d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
 
   double* mu = problem->mu;
 
-  cblas_dcopy(n, problem->q, 1, w, 1);  // w <-q
-  NM_gemv(1.0, problem->M, z, 1.0,
-          w);  // w = W z +q is assumed to be compute at machine accuracy.
+  /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
+  double* w_ref = (double*)calloc((size_t)(n + nc + 1), sizeof(double)); /* + rho */
+  if (!w_ref) return numerics_error("fc2d_compute_error", "bad alloc");
+  NM_gemv(1.0, problem->M, z, 1.0, w_ref);  // w_ref = Mz
+  natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
   if (nc == 0) {
+    free(w_ref);
     *error = 0.0;
     return 0;
   }
 
-  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_2D_SCALING_EUCLIDEAN,
-                                           SICONOS_FRICTION_2D_SCALING_SCOPE_PER_CONE,
-                                           SICONOS_FRICTION_2D_SCALING_REDUCTION_MAX, 1.0};
+  const NaturalMapErrorScaling defaults = {
+      SICONOS_FRICTION_2D_SCALING_EUCLIDEAN, SICONOS_FRICTION_2D_SCALING_SCOPE_PER_CONE,
+      SICONOS_FRICTION_2D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   int norm = sc.norm;
 
   double* comp_work = NULL;
   double* comp_tmp = NULL;
   if (error_compute_alloc_pair(nc, n, &comp_work, &comp_tmp)) {
+    free(w_ref);
     return numerics_error("fc2d_compute_error", "bad alloc");
   }
-  *error = fc2d_compute_complementarity_error(nc, z, w, mu, sc.norm, sc.scope, sc.reduction,
-                                              sc.alpha, comp_work, comp_tmp);
+  const double* rho = natural_map_error_rho(problem->M, nc, 2, NULL, sc.rho_mode, w_ref + n);
+  *error = fc2d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, sc.norm, sc.scope,
+                                              sc.reduction, sc.alpha, comp_work, comp_tmp);
   free(comp_work);
   free(comp_tmp);
+  free(w_ref);
 
   /* Explicit no-scaling request: preserve the historical FC2D error
      definition error / max(norm_r, norm_w, norm_q). */

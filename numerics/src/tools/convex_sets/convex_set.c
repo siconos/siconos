@@ -9,9 +9,6 @@
 
 #include <stdlib.h>  // for malloc, free
 
-/* blocks up to this size use a buffer on the stack */
-#define CONVEX_SET_STACK_DIM 16
-
 double convex_set_natural_map_block(const ConvexSet* K, int i, const double* r,
                                     const double* v, double* F) {
   const int dim = K->dim;

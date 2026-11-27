@@ -8,6 +8,7 @@
 #include <float.h>   // for DBL_EPSILON
 #include <math.h>    // for fabs, fmax, pow, sqrt
 #include <stddef.h>  // for NULL
+#include <stdlib.h>  // for calloc, free
 
 #include "LCP_Solvers.h"                   // for lcp_compute_error, lcp_com...
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
@@ -23,8 +24,9 @@ void lcp_compute_error_only(unsigned int n, const double* restrict z, const doub
                             double* restrict error) {
   /* natural map z - P_{R^n_+}(z - w) = z - max(0, z - w) */
   ConvexSet K = convex_set(CONVEX_SET_ORTHANT, 1, (int)n, NULL, NULL);
-  const NaturalMapErrorScaling no_scaling = {NATURAL_MAP_ERROR_NORM_NO, 0, 0, 0.0};
-  *error = natural_map_error(&no_scaling, &K, z, w);
+  const NaturalMapErrorScaling no_scaling = {NATURAL_MAP_ERROR_NORM_NO, 0, 0, 0.0,
+                                             NATURAL_MAP_ERROR_RHO_BLOCK};
+  *error = natural_map_error(&no_scaling, &K, z, w, NULL, NULL);
 }
 
 int lcp_compute_error(LinearComplementarityProblem* problem, double* z, double* w,
@@ -40,12 +42,24 @@ int lcp_compute_error(LinearComplementarityProblem* problem, double* z, double* 
   /* Computes w = Mz + q */
   int incx = 1, incy = 1;
   unsigned int n = problem->size;
-  cblas_dcopy(n, problem->q, incx, w, incy);  // w <-q
-  NM_gemv(1.0, problem->M, z, 1.0, w);
-  double norm_q = cblas_dnrm2(n, problem->q, incx);
-  lcp_compute_error_only(n, z, w, error);
-
-  if (fabs(norm_q) > DBL_EPSILON) *error /= norm_q;
+  /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
+  (void)incx;
+  (void)incy;
+  double* w_ref = (double*)calloc((size_t)(2 * n + 1), sizeof(double)); /* + rho */
+  if (!w_ref) return numerics_error("lcp_compute_error", "bad alloc");
+  NM_gemv(1.0, problem->M, z, 1.0, w_ref);
+  natural_map_error_affine_terms((int)n, w_ref, problem->q, w);
+  /* Scaled natural-map error z - max(0, z - w) on the orthant (natural_map_error.h):
+     Euclidean norm, per component, max reduction, as fc3d_compute_error */
+  const NaturalMapErrorScaling scaling = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  ConvexSet K = convex_set(CONVEX_SET_ORTHANT, 1, (int)n, NULL, NULL);
+  /* balance of the units: rho_i = 1/|M_ii| */
+  const double* rho =
+      natural_map_error_rho(problem->M, (int)n, 1, NULL, scaling.rho_mode, w_ref + n);
+  *error = natural_map_error(&scaling, &K, z, w, w_ref, rho);
+  free(w_ref);
 
   if (*error > tolerance) {
     numerics_printf("lcp_compute_error : error = %g > tolerance = %g.", *error, tolerance);

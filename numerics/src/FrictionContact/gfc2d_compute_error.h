@@ -21,8 +21,10 @@ extern "C" {
 /**
  * \brief Compute a relative error for the 2D global friction contact problem.
  *
- * The error measures the violation of the dynamics equation
- * \f$M v - H r - q = 0\f$.
+ * As gfc3d_compute_error: the relative residual of the dynamics equation
+ * \f$\|M v - H r - q\| / \max(\|q\|, \|M v\|, \|H r\|)\f$ plus the scaled
+ * natural-map error of the 2D cone complementarity (fc2d_compute_complementarity_error,
+ * scaling options SICONOS_FRICTION_2D_SCALING_*; absolute with the NO norm).
  *
  * \param[in] problem the global friction contact problem
  * \param[in] reaction contact reaction (size: 2 * numberOfContacts)

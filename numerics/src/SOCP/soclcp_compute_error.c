@@ -16,11 +16,13 @@
 #include "SecondOrderConeLinearComplementarityProblem.h"  // for SecondOrder...
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
-#include "NSSTools.h"     // for max
-#include "SiconosBlas.h"  // for cblas_dcopy
+#include "NSSTools.h"           // for max
+#include "SiconosBlas.h"        // for cblas_dcopy
+#include "convex_set.h"         // for ConvexSet
+#include "natural_map_error.h"  // for natural_map_error
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
-#include "projection_soc.h"  // for projectionO...
+#include "projection_soc.h"  // for soc_projection
 #include "siconos_debug.h"   // for DEBUG_PRINTF
 
 void soclcp_unitary_compute_and_add_error(double z[3], double w[3], unsigned int dim,
@@ -59,9 +61,13 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
   double* mu = problem->tau;
   int n = problem->n;
 
-  cblas_dcopy(n, problem->q, incx, w, incy);  // w <-q
-  // Compute the current velocity
-  NM_gemv(1.0, problem->M, z, 1.0, w);
+  /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
+  (void)incx;
+  (void)incy;
+  double* w_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  if (!w_ref) return numerics_error("soclcp_compute_error", "bad alloc");
+  NM_gemv(1.0, problem->M, z, 1.0, w_ref);
+  natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
   /* for (int i=0; i < n ; i++ ) */
   /* { */
@@ -70,33 +76,27 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
   /* } */
   /* printf("\n"); */
 
-  *error = 0.;
-
-  int ic;
-  int dim;
-  unsigned int dim_max = 0;
-  for (int i = 0; i < nc; i++) {
-    dim_max = max(dim_max, problem->coneIndex[i + 1] - problem->coneIndex[i]);
+  /* Scaled natural-map error z - P_K(z - w) on the cones K_i of coefficient tau_i and
+     dimension coneIndex[i+1] - coneIndex[i] (natural_map_error.h); scaling read from
+     options->iparam[NATURAL_MAP_ERROR_IPARAM_*] (default: Euclidean norm, per cone, max
+     reduction, as fc3d_compute_error) */
+  const NaturalMapErrorScaling defaults = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
+  const double* rho = natural_map_error_rho(problem->M, nc, 0, problem->coneIndex,
+                                            scaling.rho_mode, w_ref + n);
+  NaturalMapErrorSum sum;
+  natural_map_error_init(&sum);
+  for (int ic = 0; ic < nc; ic++) {
+    const int start = problem->coneIndex[ic];
+    ConvexSet K =
+        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &mu[ic], NULL);
+    natural_map_error_add(&scaling, &K, z + start, w + start, w_ref + start,
+                          rho ? rho + ic : NULL, &sum);
   }
-  double* worktmp = (double*)calloc(dim_max, sizeof(double));
-
-  for (ic = 0; ic < nc; ic++) {
-    dim = problem->coneIndex[ic + 1] - problem->coneIndex[ic];
-    soclcp_unitary_compute_and_add_error(
-        z + problem->coneIndex[ic], w + problem->coneIndex[ic], dim, mu[ic], error, worktmp);
-    /* for (int i=0; i < dim; i++ ) */
-    /* { */
-    /*   printf("-- w[%i]=%e\t\t\t",i,(w + problem->coneIndex[ic])[i]); */
-    /*   printf("z[%i]=%e\n",i,(z + problem->coneIndex[ic])[i]); */
-    /* } */
-  }
-  free(worktmp);
-  *error = sqrt(*error);
-
-  /* Computes error */
-  double norm_q = cblas_dnrm2(n, problem->q, incx);
-  DEBUG_PRINTF("norm_q = %12.8e\n", norm_q);
-  *error = *error / (norm_q + 1.0);
+  *error = natural_map_error_value(&scaling, &sum);
+  free(w_ref);
 
   if (*error > tolerance) {
     if (verbose > 1)
@@ -121,33 +121,36 @@ int soclcp_compute_error_v(SecondOrderConeLinearComplementarityProblem* problem,
   double* mu = problem->tau;
 
   double invmu = 0.0;
-  cblas_dcopy(n, problem->q, incx, z, incy);  // z <-q
+  /* z = Mw + q, and its reference |Mw| + |q| for the scale of the error */
+  (void)incx;
+  (void)incy;
+  double* z_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  if (!z_ref) return numerics_error("soclcp_compute_error_v", "bad alloc");
+  NM_gemv(1.0, problem->M, w, 1.0, z_ref);
+  natural_map_error_affine_terms(n, z_ref, problem->q, z);
 
-  // Compute the current reaction
-  NM_gemv(1.0, problem->M, w, 1.0, z);
-
-  *error = 0.;
-  double rho = 1.0;
+  /* Scaled natural-map error in velocity, w - P_{K*}(w - z), K*_i the dual cone of
+     coefficient 1/tau_i (same scaling as soclcp_compute_error) */
+  (void)invmu;
+  const NaturalMapErrorScaling defaults = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
+  const double* rho = natural_map_error_rho(problem->M, nc, 0, problem->coneIndex,
+                                            scaling.rho_mode, z_ref + n);
+  NaturalMapErrorSum sum;
+  natural_map_error_init(&sum);
   for (int ic = 0; ic < nc; ic++) {
-    int dim = problem->coneIndex[ic + 1] - problem->coneIndex[ic];
-    double* worktmp = (double*)malloc(dim * sizeof(double));
-    int nic = problem->coneIndex[ic];
-    for (int i = 0; i < dim; i++) {
-      worktmp[i] = w[nic + i] - rho * z[nic + i];
-    }
-    invmu = 1.0 / mu[ic];
-    soc_projection(worktmp, invmu, dim);
-    for (int i = 0; i < dim; i++) {
-      worktmp[i] = w[nic + i] - worktmp[i];
-      *error += worktmp[i] * worktmp[i];
-    }
-    free(worktmp);
+    const int start = problem->coneIndex[ic];
+    const double inv = 1.0 / mu[ic];
+    ConvexSet K =
+        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &inv, NULL);
+    natural_map_error_add(&scaling, &K, w + start, z + start, z_ref + start,
+                          rho ? rho + ic : NULL, &sum);
   }
-  *error = sqrt(*error);
+  *error = natural_map_error_value(&scaling, &sum);
+  free(z_ref);
 
-  /* Computes error */
-  double norm_q = cblas_dnrm2(n, problem->q, incx);
-  *error = *error / (norm_q + 1.0);
   if (*error > tolerance) {
     /*      if (verbose > 0) printf(" Numerics - soclcp_compute_error_velocity failed: error =
      * %g > tolerance = %g.\n",*error, tolerance); */

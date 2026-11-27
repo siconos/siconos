@@ -215,8 +215,9 @@ static int test_fc3d_compute_error_scaling(void) {
         snprintf(label, sizeof(label), "%s_%s_%s", norm_names[in], scope_names[is],
                  reduction_names[ir]);
         fprintf(stderr, "  scaling %s\n", label);
-        double err_vec = fc3d_compute_complementarity_error(
-            nc, r, u, mu, norms[in], scopes[is], reductions[ir], /*alpha=*/2.0, work, tmp);
+        double err_vec =
+            fc3d_compute_complementarity_error(nc, r, u, NULL, NULL, mu, norms[in], scopes[is],
+                                               reductions[ir], /*alpha=*/2.0, work, tmp);
         double err_ref =
             scalar_complementarity_error(nc, r, u, mu, norms[in], scopes[is], reductions[ir],
                                          /*alpha=*/2.0, norm_q);
@@ -449,9 +450,10 @@ static int test_scaling_invariance(void) {
       for (int ir = 0; ir < nreductions; ++ir) {
         double norm_q = cblas_dnrm2(n, r, 1);
         double err_base = fc3d_compute_complementarity_error(
-            nc, r, u, mu, norms[in], scopes[is], reductions[ir], 2.0, work, tmp);
-        double err_scaled = fc3d_compute_complementarity_error(
-            nc, r_scaled, u_scaled, mu, norms[in], scopes[is], reductions[ir], 2.0, work, tmp);
+            nc, r, u, NULL, NULL, mu, norms[in], scopes[is], reductions[ir], 2.0, work, tmp);
+        double err_scaled = fc3d_compute_complementarity_error(nc, r_scaled, u_scaled, NULL,
+                                                               NULL, mu, norms[in], scopes[is],
+                                                               reductions[ir], 2.0, work, tmp);
         double rd = rel_diff(err_base, err_scaled);
         char label[64];
         snprintf(label, sizeof(label), "%s_%s_%s", norm_names[in], scope_names[is],

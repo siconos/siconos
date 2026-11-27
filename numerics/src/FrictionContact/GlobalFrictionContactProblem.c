@@ -10,6 +10,7 @@
 #include <assert.h>  // for assert
 #include <errno.h>   // for errno
 #include <float.h>   // for DBL_EPSILON
+#include <math.h>    // for sqrt, fmin
 #include <stdlib.h>  // for free, malloc, exit, EXIT_FAILURE
 #include <string.h>  // for memcpy
 
@@ -21,6 +22,7 @@
 #include "fc3d_compute_rho.h"          // for compute_rho_split_spectral_norm
 #include "fc3d_local_problem_tools.h"  // for fc3d_local_problem_allocate
 #include "io_tools.h"
+#include "natural_map_error.h"  // for NATURAL_MAP_ERROR_RHO
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for check_io
 #include "safe_casts.h"
@@ -375,6 +377,67 @@ static CS_INT globalFrictionContact_csc_find_row(const CS_INT* rows, CS_INT star
       hi = mid - 1;
   }
   return -1;
+}
+
+const double* globalFrictionContact_compute_error_rho(GlobalFrictionContactProblem* problem,
+                                                      int rho_mode, double* rho) {
+  const int nc = problem->numberOfContacts;
+  const int dim = problem->dimension;
+  if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nc <= 0) return NULL;
+  const size_t n = to_size_t(problem->M->size0);
+
+  double* Dinv = (double*)calloc(n, sizeof(double));
+  double* x = (double*)calloc(n, sizeof(double));
+  NumericsMatrix* H_copy = NULL;
+  NumericsMatrix* H_work = problem->H;
+  if (!Dinv || !x || globalFrictionContact_extract_diagonal_inverse(problem->M, Dinv)) {
+    free(Dinv);
+    free(x);
+    return NULL;
+  }
+  if (H_work->storageType != NM_SPARSE) {
+    H_copy = NM_copy_to_sparse(H_work, DBL_EPSILON);
+    H_work = H_copy;
+  }
+  CSparseMatrix* csc = H_work ? NM_csc(H_work) : NULL;
+  if (!csc) {
+    free(Dinv);
+    free(x);
+    if (H_copy) {
+      NM_clear(H_copy);
+      free(H_copy);
+    }
+    return NULL;
+  }
+  /* W_cc[a][b] = sum_i H_ia H_ib / M_ii, columns a, b of contact c */
+  for (int c = 0; c < nc; c++) {
+    double n2 = 0.0;
+    for (int b = 0; b < dim; b++) {
+      const CS_INT jb = c * dim + b;
+      for (CS_INT k = csc->p[jb]; k < csc->p[jb + 1]; k++)
+        x[csc->i[k]] = csc->x[k] * Dinv[csc->i[k]];
+      for (int a = 0; a < dim; a++) {
+        const CS_INT ja = c * dim + a;
+        double w = 0.0;
+        for (CS_INT k = csc->p[ja]; k < csc->p[ja + 1]; k++) w += csc->x[k] * x[csc->i[k]];
+        n2 += w * w;
+      }
+      for (CS_INT k = csc->p[jb]; k < csc->p[jb + 1]; k++) x[csc->i[k]] = 0.0;
+    }
+    rho[c] = (n2 > 0.0) ? 1.0 / sqrt(n2) : 1.0;
+  }
+  if (rho_mode == NATURAL_MAP_ERROR_RHO_GLOBAL) {
+    double rmin = rho[0];
+    for (int c = 1; c < nc; c++) rmin = fmin(rmin, rho[c]);
+    for (int c = 0; c < nc; c++) rho[c] = rmin;
+  }
+  free(Dinv);
+  free(x);
+  if (H_copy) {
+    NM_clear(H_copy);
+    free(H_copy);
+  }
+  return rho;
 }
 
 int globalFrictionContact_compute_rho_from_diagonal_approximation(

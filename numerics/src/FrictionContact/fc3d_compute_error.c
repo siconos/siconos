@@ -69,14 +69,15 @@ void fc3d_compute_modified_local_velocity(int nc, const double* u, const double*
 }
 
 double fc3d_compute_complementarity_error(int nc, const double* r, const double* u,
+                                          const double* u_ref, const double* rho,
                                           const double* mu, int norm, int scope, int reduction,
                                           double alpha, double* work, double* tmp) {
   /* modified local velocity u_mod in tmp, then the scaled natural-map error on the stack of
      friction cones (natural_map_error.h) */
   fc3d_compute_modified_local_velocity(nc, u, mu, tmp, work);
-  NaturalMapErrorScaling s = {norm, scope, reduction, alpha};
+  NaturalMapErrorScaling s = {norm, scope, reduction, alpha, NATURAL_MAP_ERROR_RHO_BLOCK};
   ConvexSet K = convex_set(CONVEX_SET_SOC, 3, nc, mu, NULL);
-  return natural_map_error(&s, &K, r, tmp);
+  return natural_map_error(&s, &K, r, tmp, u_ref, rho);
 }
 
 void fc3d_unitary_compute_dual_and_add_error(double* restrict r, double* restrict u, double mu,
@@ -107,26 +108,31 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
   int n = nc * 3;
   double* mu = problem->mu;
 
-  /* Compute the current velocity */
-  cblas_dcopy(n, problem->q, 1, w, 1);     // w <- q
-  NM_prod_mv_3x3(n, n, problem->M, z, w);  // w = Mz + q
+  /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
+  double* w_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  if (!w_ref) return numerics_error("fc3d_compute_error", "bad alloc");
+  NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
+  natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
   DEBUG_PRINTF("norm of the reaction %e\n", cblas_dnrm2(n, z, 1));
   DEBUG_PRINTF("norm of the velocity %e\n", cblas_dnrm2(n, w, 1));
 
-  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
-                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
-                                           SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0};
+  const NaturalMapErrorScaling defaults = {
+      SICONOS_FRICTION_3D_SCALING_EUCLIDEAN, SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+      SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   double* comp_work = NULL;
   double* comp_tmp = NULL;
   if (error_compute_alloc_pair(nc, n, &comp_work, &comp_tmp)) {
+    free(w_ref);
     return numerics_error("fc3d_compute_error", "bad alloc");
   }
-  *error = fc3d_compute_complementarity_error(nc, z, w, mu, sc.norm, sc.scope, sc.reduction,
-                                              sc.alpha, comp_work, comp_tmp);
+  const double* rho = natural_map_error_rho(problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
+  *error = fc3d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, sc.norm, sc.scope,
+                                              sc.reduction, sc.alpha, comp_work, comp_tmp);
   free(comp_work);
   free(comp_tmp);
+  free(w_ref);
   DEBUG_PRINTF("scaled error in complementarity = %12.8e\n", *error);
 
   DEBUG_END("fc3d_compute_error(...)\n");
@@ -238,32 +244,23 @@ int fc3d_Tresca_compute_error(FrictionContactProblem* problem, double* z, double
                           "null input for problem and/or z and/or w");
 
   /* Computes w = Mz + q */
-  int incx = 1, incy = 1;
   int nc = problem->numberOfContacts;
   int n = nc * 3;
-  double R;
-  cblas_dcopy(n, problem->q, incx, w, incy);  // w <-q
-  // Compute the current velocity
-  /* NM_gemv(1.0, problem->M, z, 1.0, w); */
-  NM_prod_mv_3x3(n, n, problem->M, z, w);
-  *error = 0.;
-  int ic, ic3;
-  double worktmp[3];
-  for (ic = 0, ic3 = 0; ic < nc; ic++, ic3 += 3) {
-    R = (options->dWork[ic]);
-    fc3d_Tresca_unitary_compute_and_add_error(z + ic3, w + ic3, R, error, worktmp);
-  }
-  *error = sqrt(*error);
+  double* w_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  if (!w_ref) return numerics_error("fc3d_Tresca_compute_error", "bad alloc");
+  NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
+  natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
-  /* Computes error */
-  double norm = cblas_dnrm2(n, problem->q, incx);
-  DEBUG_PRINTF("norm = %12.8e\n", norm);
-  if (fabs(norm) > DBL_EPSILON) *error /= norm;
+  /* Scaled natural-map error z - P_C(z - w) on the Tresca cylinders C = R+ x B(0, R_i),
+     R_i = options->dWork[i] (natural_map_error.h, scaling of fc3d_compute_error) */
+  const NaturalMapErrorScaling defaults = {
+      SICONOS_FRICTION_3D_SCALING_EUCLIDEAN, SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+      SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
+  ConvexSet K = convex_set(CONVEX_SET_POSITIVE_CYLINDER, 3, nc, options->dWork, NULL);
+  const double* rho = natural_map_error_rho(problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
+  *error = natural_map_error(&sc, &K, z, w, w_ref, rho);
+  free(w_ref);
 
-  if (*error > tolerance) {
-    /* if (verbose > 0) printf(" Numerics - fc3d_Tresca_compute_error failed: error = %g >
-     * tolerance = %g.\n",*error, tolerance);  */
-    return 1;
-  } else
-    return 0;
+  return (*error > tolerance) ? 1 : 0;
 }

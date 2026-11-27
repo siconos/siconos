@@ -50,9 +50,9 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   const int m = nc * dim;
   double* mu = problem->mu;
 
-  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_2D_SCALING_EUCLIDEAN,
-                                           SICONOS_FRICTION_2D_SCALING_SCOPE_PER_CONE,
-                                           SICONOS_FRICTION_2D_SCALING_REDUCTION_MAX, 1.0};
+  const NaturalMapErrorScaling defaults = {
+      SICONOS_FRICTION_2D_SCALING_EUCLIDEAN, SICONOS_FRICTION_2D_SCALING_SCOPE_PER_CONE,
+      SICONOS_FRICTION_2D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
 
   if (!options->dWork || options->dWorkSize < 2 * n) {
@@ -73,14 +73,19 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
                                                          reaction, globalVelocity, n, nc > 0,
                                                          tmp, rhs, &norm_Hr, &norm_Mv);
 
+  /* relative primal residual |-M v + H r + q| / max(|q|, |M v|, |H r|), as in gfc3d */
   const double relative_scaling = fmax(norm_q, fmax(norm_Mv, norm_Hr));
+  if (fabs(relative_scaling) > MIN_RELATIVE_SCALING) *error /= relative_scaling;
   DEBUG_PRINTF("absolute error  of -M v + H R + q = %e\n", *error);
 
   /* we re-compute local velocity */
   /* the error in the equation u = H^T v +b is then accurate at the machine precision */
 
-  friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity, m,
-                                                  velocity);
+  /* u = H^T v + b and its reference |H^T v| + |b| for the scale of the error */
+  double* velocity_ref = (double*)malloc((size_t)(m + nc + 1) * sizeof(double)); /* + rho */
+  if (!velocity_ref) return numerics_error("gfc2d_compute_error", "bad alloc");
+  friction_error_toolkit_local_velocity_with_reference(problem->H, problem->b, globalVelocity,
+                                                       m, velocity, velocity_ref);
   DEBUG_PRINTF("norm of velocity %e\n", cblas_dnrm2(m, velocity, 1));
 
   double error_complementarity = 0.0;
@@ -89,22 +94,23 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
     double* comp_work = NULL;
     double* comp_tmp = NULL;
     if (error_compute_alloc_pair(nc, m, &comp_work, &comp_tmp)) {
+      free(velocity_ref);
       return numerics_error("gfc2d_compute_error", "bad alloc");
     }
-    error_complementarity =
-        fc2d_compute_complementarity_error(nc, reaction, velocity, mu, sc.norm, sc.scope,
-                                           sc.reduction, sc.alpha, comp_work, comp_tmp);
+    const double* rho =
+        globalFrictionContact_compute_error_rho(problem, sc.rho_mode, velocity_ref + m);
+    error_complementarity = fc2d_compute_complementarity_error(
+        nc, reaction, velocity, velocity_ref, rho, mu, sc.norm, sc.scope, sc.reduction,
+        sc.alpha, comp_work, comp_tmp);
     free(comp_work);
     free(comp_tmp);
   }
+  free(velocity_ref);
 
   DEBUG_PRINTF("absolute error in cone  complementarity= %e\n", error_complementarity);
 
+  /* plus the scaled complementarity error (already relative: not divided again) */
   *error += error_complementarity;
-  DEBUG_PRINTF("gfc2d_compute_error: absolute error = %e\n", *error);
-  if (fabs(relative_scaling) > MIN_RELATIVE_SCALING) {
-    *error = *error / relative_scaling;
-  }
 
   DEBUG_PRINTF("gfc2d_compute_error: relative error = %e\n", *error);
 

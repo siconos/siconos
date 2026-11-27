@@ -10,12 +10,15 @@
 #include <assert.h>
 #include <float.h>
 #include <math.h>
+#include <stdlib.h>  // for malloc, free
 
 #include "CohesiveFrictionContact_options.h"
 #include "NumericsMatrix.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
-#include "fc3d_compute_error.h"
+#include "convex_set.h"          // for ConvexSet
+#include "fc3d_compute_error.h"  // for fc3d_compute_modified_local_velocity
+#include "natural_map_error.h"   // for natural_map_error
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "projection_ball.h"
@@ -68,8 +71,13 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
   int incx = 1, incy = 1;
 
   /* Compute the current velocity */
-  cblas_dcopy(n, problem->q, incx, velocity, incy);      // w <-q
-  NM_prod_mv_3x3(n, n, problem->M, reaction, velocity);  // w = Mz +q
+  /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
+  (void)incx;
+  (void)incy;
+  double* w_ref = (double*)calloc((size_t)(n + nc + ncoh), sizeof(double)); /* + rho */
+  if (!w_ref) return numerics_error("cohesive_friction_3d_compute_error", "bad alloc");
+  NM_prod_mv_3x3(n, n, problem->M, reaction, w_ref);  // w_ref = Mz
+  natural_map_error_affine_terms(n, w_ref, problem->q, velocity);
 
   /* Compliance: w += epsilon D z (see SICONOS_COHESIVE_FRICTION_COMPLIANCE) */
   if (options) {
@@ -78,35 +86,56 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
     if (compliance != SICONOS_COHESIVE_FRICTION_COMPLIANCE_NO && eps != 0.0) {
       const int start =
           (compliance == SICONOS_COHESIVE_FRICTION_COMPLIANCE_ALL) ? 0 : dim * nc;
-      for (int i = start; i < n; i++) velocity[i] += eps * reaction[i];
+      for (int i = start; i < n; i++) {
+        velocity[i] += eps * reaction[i];
+        w_ref[i] += fabs(eps * reaction[i]);
+      }
     }
   }
 
-  /* Loop over all contacts and accumulate error */
-  for (int ic = 0, ic3 = 0; ic < nc; ic++, ic3 += dim) {
-    fc3d_unitary_compute_and_add_error(reaction + ic3, velocity + ic3, mu[ic], error, worktmp);
+  /* Scaled natural-map error (natural_map_error.h) on the product of the sets:
+   *  - contacts: r - P_K(r - v), K the friction cone, v = u + mu ||u_T|| e_N;
+   *  - cohesive points: tangential part only, r_T - P_B(r_T - u_T), B the disk of radius
+   *    c_t (the normal component is not measured, as before).
+   * Scaling read from options->iparam[NATURAL_MAP_ERROR_IPARAM_*] (default: Euclidean norm,
+   * per point, max reduction, as fc3d_compute_error). The argument norm is no longer used. */
+  (void)norm;
+  (void)worktmp;
+  const NaturalMapErrorScaling defaults = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
+  double* buffer = (double*)malloc((size_t)(3 * nc + 6 * ncoh + 1) * sizeof(double));
+  if (!buffer) {
+    free(w_ref);
+    return numerics_error("cohesive_friction_3d_compute_error", "bad alloc");
   }
-  /* Loop over all cohesive points and accumulate error */
-  for (int ic = nc, ic3 = 3 * nc; ic < nc + ncoh; ic++, ic3 += dim) {
-    cohesive_friction_3d_unitary_compute_and_add_error(reaction + ic3, velocity + ic3,
-                                                       problem->c_t[ic - nc], error, worktmp);
+  double* v = buffer;             /* modified velocity of the contacts, 3 nc */
+  double* rt = buffer + 3 * nc;   /* tangential reactions of the cohesive points, 2 ncoh */
+  double* ut = rt + 2 * ncoh;     /* tangential velocities of the cohesive points */
+  double* ut_ref = ut + 2 * ncoh; /* their references */
+  fc3d_compute_modified_local_velocity(nc, velocity, mu, v, NULL);
+  for (int ic = 0; ic < ncoh; ic++) {
+    const int pos = 3 * (nc + ic);
+    rt[2 * ic] = reaction[pos + 1];
+    rt[2 * ic + 1] = reaction[pos + 2];
+    ut[2 * ic] = velocity[pos + 1];
+    ut[2 * ic + 1] = velocity[pos + 2];
+    ut_ref[2 * ic] = w_ref[pos + 1];
+    ut_ref[2 * ic + 1] = w_ref[pos + 2];
   }
-
-  *error = sqrt(*error);
-  DEBUG_PRINTF("absolute error = %12.8e\n", *error);
-
-  /* Compute relative error with proper normalization */
-  double norm_r = cblas_dnrm2(n, reaction, 1);
-  double norm_u = cblas_dnrm2(n, velocity, 1);
-
-  /* DEBUG_PRINTF("norm_r = %2.4e\n", norm_r); */
-  /* DEBUG_PRINTF("norm_u = %2.4e\n", norm_u); */
-
-  double relative_scaling = fmax(norm, fmax(norm_r, norm_u));
-
-  if (fabs(relative_scaling) > DBL_EPSILON) {
-    *error /= relative_scaling;
-  }
+  /* balance of the units per point (contacts, then cohesive points: blocks of 3) */
+  const double* rho =
+      natural_map_error_rho(problem->M, nc + ncoh, 3, NULL, scaling.rho_mode, w_ref + n);
+  NaturalMapErrorSum sum;
+  natural_map_error_init(&sum);
+  ConvexSet Kc = convex_set(CONVEX_SET_SOC, 3, nc, mu, NULL);
+  natural_map_error_add(&scaling, &Kc, reaction, v, w_ref, rho, &sum);
+  ConvexSet Kt = convex_set(CONVEX_SET_BALL, 2, ncoh, problem->c_t, NULL);
+  natural_map_error_add(&scaling, &Kt, rt, ut, ut_ref, rho ? rho + nc : NULL, &sum);
+  *error = natural_map_error_value(&scaling, &sum);
+  free(buffer);
+  free(w_ref);
 
   DEBUG_PRINTF("relative error = %12.8e\n", *error);
   DEBUG_END("cohesive_friction_3d_compute_error(...)\n");

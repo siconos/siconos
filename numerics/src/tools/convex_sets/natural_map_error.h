@@ -28,6 +28,13 @@
   - MEAN: \f$ \sqrt{\max(1, \|r\|) \max(1, \|v\|)} \f$;
   - MIXED: \f$ \max(1, \|r\| + \|v\|) \f$.
 
+  When a reference \f$ v_{ref} \f$ of v is given, \f$ \|v\| \f$ is replaced by
+  \f$ \max(\|v\|, \|v_{ref}\|) \f$. For \f$ v = Mz + q \f$ the reference is
+  \f$ |Mz| + |q| \f$: v is computed with an absolute error of order
+  \f$ \epsilon (|Mz| + |q|) \f$ and tends to 0 at a solution, so that without the
+  reference the error would be absolute in v (not reachable for large or ill-conditioned
+  data). All the compute_error functions of numerics pass it.
+
   The norms of a block \f$ x = (x_N, x_T) \f$ are
   - EUCLIDEAN: \f$ \|x\|_2 \f$;
   - CONE (spectral norm of the Jordan algebra of the second-order cone):
@@ -46,7 +53,7 @@
   ..., dparam[::NATURAL_MAP_ERROR_DPARAM_ALPHA].
 */
 
-#include "NumericsFwd.h"  // for SolverOptions
+#include "NumericsFwd.h"  // for SolverOptions, NumericsMatrix
 #include "convex_set.h"   // for ConvexSet
 
 /** Norm used in the scale of the error */
@@ -90,7 +97,23 @@ enum NATURAL_MAP_ERROR_OPTIONS {
   /** iparam: reduction (::NATURAL_MAP_ERROR_REDUCTION) */
   NATURAL_MAP_ERROR_IPARAM_REDUCTION = 26,
   /** dparam: weight alpha of ::NATURAL_MAP_ERROR_NORM_CONE_WEIGHTED */
-  NATURAL_MAP_ERROR_DPARAM_ALPHA = 5
+  NATURAL_MAP_ERROR_DPARAM_ALPHA = 5,
+  /** iparam: balance of the units of r and v (::NATURAL_MAP_ERROR_RHO) */
+  NATURAL_MAP_ERROR_IPARAM_RHO = 30
+};
+
+/** Balance of the units of r and v: v is replaced by rho_i v_i in the natural map and in the
+    scale, rho_i = 1/||M_ii||_F, M_ii the diagonal block of block i of the matrix that gives v
+    (M for v = Mz + q, the Delassus matrix W = H^T M^{-1} H, approximated by
+    H^T diag(M)^{-1} H, for the global problems). Without it, F = r - P_K(r - v) mixes the
+    units of r and v and an interior block (F_i = v_i) is compared with the scale of r. */
+enum NATURAL_MAP_ERROR_RHO {
+  /** rho_i = 1/||M_ii||_F per block (default: value 0 of zero-initialized options) */
+  NATURAL_MAP_ERROR_RHO_BLOCK = 0,
+  /** rho = 1 (no balance) */
+  NATURAL_MAP_ERROR_RHO_ONE = 1,
+  /** rho = min_i 1/||M_ii||_F for all the blocks */
+  NATURAL_MAP_ERROR_RHO_GLOBAL = 2
 };
 
 /** Scaling of the error */
@@ -103,6 +126,8 @@ typedef struct {
   int reduction;
   /** weight of ::NATURAL_MAP_ERROR_NORM_CONE_WEIGHTED */
   double alpha;
+  /** balance of the units (::NATURAL_MAP_ERROR_RHO) */
+  int rho_mode;
 } NaturalMapErrorScaling;
 
 /** Partial sums of an error over several stacks of sets (product of sets of different
@@ -114,6 +139,8 @@ typedef struct {
   double nr;
   /** accumulated norm of v */
   double nv;
+  /** accumulated norm of the reference of v (see natural_map_error_add()) */
+  double nvref;
 } NaturalMapErrorSum;
 
 #if defined(__cplusplus)
@@ -171,10 +198,20 @@ void natural_map_error_init(NaturalMapErrorSum* sum);
     \param K the stack of sets
     \param r primal variable, size K->dim * K->nblocks
     \param v dual variable (modified, multiplied by rho), same size
+    \param vref reference of v, same size, may be NULL: the norm of v in the scale is
+           \f$ \max(\|v\|, \|v_{ref}\|) \f$. For \f$ v = Mz + q \f$ (before the
+           problem-specific terms) use \f$ |Mz| + |q| \f$ component-wise
+           (natural_map_error_affine_terms()), transformed as v (rho, change of variables):
+           v is computed with an absolute error of order \f$ \epsilon (|Mz| + |q|) \f$ and
+           is close to 0 at a solution, so that \f$ \max(1, \|v\|) \f$ alone would make
+           the error absolute in v.
+    \param rho balance of the units per block (see ::NATURAL_MAP_ERROR_RHO): v and vref are
+           multiplied by rho[i] for block i; may be NULL (rho = 1), see natural_map_error_rho()
     \param[in,out] sum the error sum
 */
 void natural_map_error_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
-                           const double* r, const double* v, NaturalMapErrorSum* sum);
+                           const double* r, const double* v, const double* vref,
+                           const double* rho, NaturalMapErrorSum* sum);
 
 /** Error from an error sum.
 
@@ -191,10 +228,40 @@ double natural_map_error_value(const NaturalMapErrorScaling* s, const NaturalMap
     \param K the stack of sets
     \param r primal variable, size K->dim * K->nblocks
     \param v dual variable (modified, multiplied by rho), same size
+    \param vref reference of v (see natural_map_error_add()), may be NULL
+    \param rho balance of the units per block (see natural_map_error_add()), may be NULL
     \return the error
 */
 double natural_map_error(const NaturalMapErrorScaling* s, const ConvexSet* K, const double* r,
-                         const double* v);
+                         const double* v, const double* vref, const double* rho);
+
+/** Balance of the units per block (::NATURAL_MAP_ERROR_RHO): rho_i = 1/||M_ii||_F
+    (1/|M_ii| for blocks of size 1, 1 if the block is zero), M_ii the diagonal block of
+    block i, or their minimum (::NATURAL_MAP_ERROR_RHO_GLOBAL).
+
+    \param M the matrix (v = M z + q)
+    \param nblocks number of blocks
+    \param dim size of the blocks if index is NULL
+    \param index start of the blocks (size nblocks + 1, block i is rows index[i] ..
+           index[i+1]-1), may be NULL (blocks of size dim). For a sparse-block M, the block
+           rows of M must be the blocks.
+    \param rho_mode ::NATURAL_MAP_ERROR_RHO
+    \param[out] rho the values, size nblocks
+    \return a pointer to rho, or NULL for ::NATURAL_MAP_ERROR_RHO_ONE (pass it to
+            natural_map_error_add())
+*/
+const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
+                                    const unsigned int* index, int rho_mode, double* rho);
+
+/** Affine terms of \f$ w = Mz + q \f$: on input Mz, on output w and the reference
+    \f$ |Mz| + |q| \f$ (component-wise) of the scaled error (natural_map_error_add()).
+
+    \param n size
+    \param[in,out] Mz on input \f$ Mz \f$, on output \f$ |Mz| + |q| \f$
+    \param q the vector q
+    \param[out] w \f$ Mz + q \f$
+*/
+void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* w);
 
 #if defined(__cplusplus)
 }

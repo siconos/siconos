@@ -85,18 +85,23 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
                                                   SolverOptions* options);
 
 /**
- * Full error of a MixedProblem: w = M z + q is computed, then
- *   error = sqrt(sum_e |z_e - P_{K_e}(z_e - (w_e + correction_e))|^2) / |q|
- * (no division if |q| <= DBL_EPSILON), with the unitary error functions of the
- * single-model solvers: fc2d/fc3d (De Saxce term mu |w_T|), rolling friction 2D/3D,
- * plasticity_2d (Drucker-Prager, dilatancy term theta |w_T|); for Von Mises,
- * z_e - P_C(z_e - w_e), C the Von Mises domain.
+ * Full error of a MixedProblem: w = M z + q is computed, then the scaled natural-map error
+ * (natural_map_error.h) on the product of the sets of the blocks,
+ *   F_e = r_e - P_{K_e}(r_e - v_e),  v_e = w_e + correction_e,
+ * with the conventions of the single-model errors: fc2d/fc3d (cone K_mu, De Saxce term
+ * mu |w_T|), rolling friction 2D/3D (rolling cone, mu |w_T| + mu_r |w_R|), Drucker-Prager
+ * (cone K_eta, dilatancy theta |w_T|, r_e = z_e + c/eta e_N with a cohesion c), Von Mises
+ * (cylinder R x B(0, sqrt(2/3) sigma_y), no correction). The scaling is read from
+ * iparam[NATURAL_MAP_ERROR_IPARAM_NORM/SCOPE/REDUCTION] and
+ * dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA]; default (options NULL or set by
+ * mixedProblem_NSGS_set_default_solver_options): Euclidean norm, per block, max reduction,
+ * as fc3d_compute_error.
  *
  * \param[in] problem the MixedProblem
  * \param[in] z the solution vector
  * \param[out] w w = M z + q
  * \param[in] tolerance error tolerance
- * \param[in,out] options solver options (unused)
+ * \param[in] options solver options (scaling of the error), may be NULL
  * \param[out] error the computed error
  * \return 0 if error <= tolerance, 1 otherwise (or a numerics error code)
  */

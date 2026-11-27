@@ -12,9 +12,10 @@
  * \brief Shared helpers for friction contact error computations.
  */
 
-#include "NumericsMatrix.h"  // for NumericsMatrix, NM_gemv, NM_tgemv
-#include "SiconosBlas.h"     // for cblas_dcopy, cblas_dnrm2, cblas_daxpy
-#include "sanitizer.h"       // for cblas_dcopy_msan
+#include "NumericsMatrix.h"
+#include "SiconosBlas.h"  // for cblas_dcopy, cblas_dnrm2, cblas_daxpy
+#include "natural_map_error.h"  // for natural_map_error_affine_terms  // for NumericsMatrix, NM_gemv, NM_tgemv
+#include "sanitizer.h"  // for cblas_dcopy_msan
 
 /** Recompute the local velocity from the global one.
  *
@@ -31,6 +32,24 @@ static inline void friction_error_toolkit_recompute_local_velocity(
     double* velocity) {
   cblas_dcopy(m, b, 1, velocity, 1);
   NM_tgemv(1, H, globalVelocity, 1.0, velocity);
+}
+
+/** Local velocity u = H^T v + b and its reference |H^T v| + |b| (component-wise) for the
+ *  scaled natural-map error (natural_map_error_add()).
+ *
+ * \param[in] H localization matrix
+ * \param[in] b local right-hand side (size m)
+ * \param[in] globalVelocity global velocity v
+ * \param[in] m local dimension
+ * \param[out] velocity u (size m)
+ * \param[out] velocity_ref |H^T v| + |b| (size m)
+ */
+static inline void friction_error_toolkit_local_velocity_with_reference(
+    NumericsMatrix* H, const double* b, const double* globalVelocity, int m, double* velocity,
+    double* velocity_ref) {
+  for (int k = 0; k < m; k++) velocity_ref[k] = 0.0;
+  NM_tgemv(1, H, globalVelocity, 1.0, velocity_ref);
+  natural_map_error_affine_terms(m, velocity_ref, b, velocity);
 }
 
 /** Compute the global primal residual for a global friction contact problem.

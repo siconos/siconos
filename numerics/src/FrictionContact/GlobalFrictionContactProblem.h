@@ -182,6 +182,21 @@ int globalFrictionContact_computeGlobalVelocity(GlobalFrictionContactProblem* pr
 int globalFrictionContact_compute_rho_from_diagonal_approximation(
     GlobalFrictionContactProblem* problem, double* rho);
 
+/** Balance of the units of the scaled natural-map error of a global friction-contact
+ *  problem (natural_map_error.h, ::NATURAL_MAP_ERROR_RHO): per contact c,
+ *  \f$\rho_c = 1/\|W_{cc}\|_F\f$ with \f$W \approx H^T \mathrm{diag}(M)^{-1} H\f$ the
+ *  approximated Delassus matrix (as in
+ *  globalFrictionContact_compute_rho_from_diagonal_approximation()), 1 if the block is zero,
+ *  or the minimum over the contacts (::NATURAL_MAP_ERROR_RHO_GLOBAL).
+ *
+ *  \param[in] problem the global friction-contact problem
+ *  \param[in] rho_mode ::NATURAL_MAP_ERROR_RHO
+ *  \param[out] rho values per contact, size problem->numberOfContacts
+ *  \return rho, or NULL for ::NATURAL_MAP_ERROR_RHO_ONE or on failure (then rho = 1)
+ */
+const double* globalFrictionContact_compute_error_rho(GlobalFrictionContactProblem* problem,
+                                                      int rho_mode, double* rho);
+
 /** Reduce the global friction-contact problem to a local FrictionContactProblem.
  *
  *  This eliminates the global velocity by computing the reduced matrix and

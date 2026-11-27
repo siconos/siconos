@@ -112,6 +112,10 @@ void fc3d_compute_modified_local_velocity(int nc, const double* u, const double*
     \param[in] nc          number of contacts
     \param[in] r           reaction vector of length 3*nc
     \param[in] u           local velocity vector of length 3*nc
+    \param[in] u_ref       reference of u, |Mz| + |q| component-wise (may be NULL),
+                           see natural_map_error_add()
+    \param[in] rho         balance of the units per contact, may be NULL
+   (natural_map_error_rho())
     \param[in] mu          friction coefficients, array of length nc
     \param[in] norm        norm used for the scale (see SICONOS_FRICTION_3D_SCALING)
     \param[in] scope       per-cone or whole-vector scope
@@ -122,6 +126,7 @@ void fc3d_compute_modified_local_velocity(int nc, const double* u, const double*
     \return the scaled complementarity error (Euclidean norm)
  */
 double fc3d_compute_complementarity_error(int nc, const double* r, const double* u,
+                                          const double* u_ref, const double* rho,
                                           const double* mu, int norm, int scope, int reduction,
                                           double alpha, double* work, double* tmp);
 

@@ -8,6 +8,7 @@
 #include <math.h>    // for fmax, pow, sqrt
 #include <stddef.h>  // for NULL
 
+#include "LCP_Solvers.h"                  // for lcp_compute_error_only
 #include "MCP_Solvers.h"                  // for mcp_compute_error, mcp_old_...
 #include "MixedComplementarityProblem.h"  // for MixedComplementarityProblem
 #include "NumericsFwd.h"                  // for MixedComplementarityProblem
@@ -25,12 +26,9 @@ int mcp_compute_error(MixedComplementarityProblem* problem, double* z, double* w
   /* Computes w = F(z) */
   problem->compute_Fmcp(problem->env, size, z, w);
 
-  *error = 0.0;
-  /* compute the error of the inequality constraints */
-  for (int i = problem->n1; i < size; i++) {
-    *error += pow(z[i] - fmax(0, (z[i] - w[i])), 2);
-  }
-  *error = sqrt(*error);
+  /* error of the inequality constraints (rows n1..n1+n2-1): natural map on the orthant,
+     z - max(0, z - w) */
+  lcp_compute_error_only(problem->n2, z + problem->n1, w + problem->n1, error);
   /* add the error of the equality constraints */
   *error += cblas_dnrm2(problem->n1, w, 1);
 
@@ -55,12 +53,10 @@ int mcp_old_compute_error(MixedComplementarityProblem_old* problem, double* z, d
   /* Computes w = F(z) */
   problem->computeFmcp(size, z, w);
 
-  *error = 0.0;
-  /* compute the error of the inequality constraints */
-  for (int i = problem->sizeInequalities; i < size; i++) {
-    *error += pow(z[i] - fmax(0, (z[i] - w[i])), 2);
-  }
-  *error = sqrt(*error);
+  /* error of the inequality constraints (rows sizeEqualities..size-1; the loop started at
+     sizeInequalities before) */
+  lcp_compute_error_only(problem->sizeInequalities, z + problem->sizeEqualities,
+                         w + problem->sizeEqualities, error);
   /* add the error of the equality constraints */
   *error += cblas_dnrm2(problem->sizeEqualities, w, 1);
 

@@ -10,12 +10,15 @@
 #include <assert.h>  // for assert
 #include <float.h>   // for DBL_EPSILON
 #include <math.h>    // for sqrt, fabs
+#include <stdlib.h>  // for malloc, free
 
 #include "NumericsMatrix.h"                 // for NM_gemv
 #include "RollingFrictionContactProblem.h"  // for RollingFrictionContactPro...
 #include "SiconosBlas.h"                    // for cblas_dcopy
 #include "convex_set.h"                     // for ConvexSet, convex_set_natural_map_block
+#include "natural_map_error.h"              // for natural_map_error
 #include "numerics_errors.h"
+#include "numerics_verbose.h"  // for numerics_error
 
 // #define DEBUG_MESSAGES                                       //
 #include "siconos_debug.h"  // for DEBUG_EXPR, DEBUG_PRINTF
@@ -51,30 +54,42 @@ int rolling_friction_3d_compute_error(RollingFrictionContactProblem* problem, do
   double* mu = problem->mu;
   double* mur = problem->mu_r;
 
-  cblas_dcopy(n, problem->q, incx, velocity, incy);  // velocity <-q
-  // Compute the current velocity
-  NM_gemv(1.0, problem->M, reaction, 1.0, velocity);
+  /* velocity = M reaction + q, and its reference |M reaction| + |q| for the scale */
+  (void)incx;
+  (void)incy;
+  double* w_ref = (double*)calloc((size_t)(n + nc + 1), sizeof(double)); /* + rho */
+  if (!w_ref) return numerics_error("rolling_friction_3d_compute_error", "bad alloc");
+  NM_gemv(1.0, problem->M, reaction, 1.0, w_ref);
+  natural_map_error_affine_terms(n, w_ref, problem->q, velocity);
   DEBUG_EXPR(NV_display(problem->q, n););
   DEBUG_EXPR(NV_display(velocity, n););
   DEBUG_EXPR(NV_display(reaction, n););
 
-  *error = 0.;
-  int ic, ic5;
-  double worktmp[5];
-  for (ic = 0, ic5 = 0; ic < nc; ic++, ic5 += 5) {
-    rolling_friction_3d_unitary_compute_and_add_error(reaction + ic5, velocity + ic5, mu[ic],
-                                                      mur[ic], error, worktmp);
-    DEBUG_PRINTF("squared absolute error = %12.8e contact =%i nc= %i\n", *error, ic, nc);
+  /* Scaled natural-map error (natural_map_error.h): r - P_K(r - v), K the rolling cones,
+     v = u + (mu ||u_T|| + mu_r ||u_R||) e_N the modified velocity; scaling read from
+     options->iparam[NATURAL_MAP_ERROR_IPARAM_*] (default: Euclidean norm, per contact, max
+     reduction, as fc3d_compute_error). The argument norm is no longer used. */
+  (void)norm;
+  double* v = (double*)malloc((size_t)n * sizeof(double));
+  if (!v) {
+    free(w_ref);
+    return numerics_error("rolling_friction_3d_compute_error", "bad alloc");
   }
-  *error = sqrt(*error);
-  DEBUG_PRINTF("absolute error = %12.8e\n", *error);
-  /* Compute relative error with respect to norm */
-  DEBUG_PRINTF("norm = %12.8e\n", norm);
-
-  norm = fmax(norm, cblas_dnrm2(n, reaction, 1));
-  norm = fmax(norm, cblas_dnrm2(n, velocity, 1));
-  if (fabs(norm) > DBL_EPSILON) *error /= norm;
-  /* *error = *error / (norm + 1.0); old version */
+  cblas_dcopy(n, velocity, 1, v, 1);
+  for (int ic = 0, ic5 = 0; ic < nc; ic++, ic5 += 5) {
+    v[ic5] += mu[ic] * sqrt(v[ic5 + 1] * v[ic5 + 1] + v[ic5 + 2] * v[ic5 + 2]) +
+              mur[ic] * sqrt(v[ic5 + 3] * v[ic5 + 3] + v[ic5 + 4] * v[ic5 + 4]);
+  }
+  const NaturalMapErrorScaling defaults = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
+  ConvexSet K = convex_set(CONVEX_SET_ROLLING_CONE, 5, nc, mu, mur);
+  const double* rho =
+      natural_map_error_rho(problem->M, nc, 5, NULL, scaling.rho_mode, w_ref + n);
+  *error = natural_map_error(&scaling, &K, reaction, v, w_ref, rho);
+  free(v);
+  free(w_ref);
   DEBUG_PRINTF("relative error = %12.8e\n", *error);
 
   DEBUG_END("rolling_friction_3d_compute_error(...)\n");

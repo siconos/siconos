@@ -47,6 +47,9 @@
 #include "projection_rolling_cone.h"
 #include "projection_soc.h"
 
+/** blocks up to this size use buffers on the stack */
+#define CONVEX_SET_STACK_DIM 16
+
 /** Type of the sets of a ::ConvexSet stack */
 typedef enum {
   /** whole space: no constraint (equality rows) */

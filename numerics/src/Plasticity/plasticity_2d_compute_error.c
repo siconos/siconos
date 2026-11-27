@@ -52,8 +52,12 @@ int plasticity_2d_DruckerPrager_zero_is_solution(const double q[3], double eta, 
 double plasticity_2d_DruckerPrager_local_scaled_error(const double M[9], const double q[3],
                                                       double eta, double theta,
                                                       const double r[3]) {
-  double w[3], v[3];
-  for (int i = 0; i < 3; i++) w[i] = q[i] + M[i] * r[0] + M[i + 3] * r[1] + M[i + 6] * r[2];
+  double w[3], v[3], vref[3];
+  for (int i = 0; i < 3; i++) {
+    const double Mr = M[i] * r[0] + M[i + 3] * r[1] + M[i + 6] * r[2];
+    w[i] = q[i] + Mr;
+    vref[i] = fabs(Mr) + fabs(q[i]);
+  }
   double nM = 0.0; /* Frobenius norm: cheap, within a factor sqrt(3) of ||M||_2 */
   for (int i = 0; i < 9; i++) nM += M[i] * M[i];
   nM = sqrt(nM);
@@ -61,12 +65,13 @@ double plasticity_2d_DruckerPrager_local_scaled_error(const double M[9], const d
   v[0] = rho * (w[0] + theta * sqrt(w[1] * w[1] + w[2] * w[2]));
   v[1] = rho * w[1];
   v[2] = rho * w[2];
-  /* ||r - P_K(r - v)|| / max(1, ||r|| + ||v||) */
-  const NaturalMapErrorScaling s = {NATURAL_MAP_ERROR_NORM_EUCLIDEAN,
-                                    NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-                                    NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0};
+  for (int i = 0; i < 3; i++) vref[i] *= rho;
+  /* ||r - P_K(r - v)|| / max(1, ||r|| + max(||v||, ||vref||)), vref = rho (|Mr| + |q|) */
+  const NaturalMapErrorScaling s = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
   ConvexSet K = convex_set(CONVEX_SET_SOC, 3, 1, &eta, NULL);
-  return natural_map_error(&s, &K, r, v);
+  return natural_map_error(&s, &K, r, v, vref, NULL); /* rho already in v */
 }
 
 int plasticity_2d_compute_error_rho(PlasticityProblem* problem, double* rho) {
@@ -119,14 +124,18 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
   }
 
   /* Computes w = Mz + q */
-  int incx = 1, incy = 1;
   int nc = problem->numberOfCones;
   int n = nc * 3;
   int drucker_prager = (problem->model_type == PLASTICITY_MODEL_DRUCKER_PRAGER);
 
   /* Compute the current velocity */
-  cblas_dcopy(n, problem->q, incx, w, incy);  // w <-q
-  NM_prod_mv_3x3(n, n, problem->M, z, w);     // w = Mz +q
+  /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error (stored after r, v) */
+  double* rv = (double*)malloc((size_t)(10 * nc) * sizeof(double));
+  if (!rv) return numerics_error("plasticity_2d_compute_error", "bad alloc");
+  double* w_ref = rv + 7 * nc; /* 3 nc */
+  for (int k = 0; k < n; k++) w_ref[k] = 0.0;
+  NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
+  natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
   DEBUG_PRINTF("norm of the reaction %e\n", cblas_dnrm2(n, z, 1));
   DEBUG_PRINTF("norm of the velocity %e\n", cblas_dnrm2(n, w, 1));
@@ -139,9 +148,9 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
    * of each element (PER_CONE) or of the whole vector (PER_VECTOR) is divided by a scale
    * combining the norms of r and v (each safeguarded by max(1, .)). */
   /* defaults (options == NULL): as in plasticity_2d_nsgs_set_default */
-  const NaturalMapErrorScaling defaults = {PLASTICITY_SCALING_EUCLIDEAN,
-                                           PLASTICITY_SCALING_SCOPE_PER_CONE,
-                                           PLASTICITY_SCALING_REDUCTION_MIXED, 1.0};
+  const NaturalMapErrorScaling defaults = {
+      PLASTICITY_SCALING_EUCLIDEAN, PLASTICITY_SCALING_SCOPE_PER_CONE,
+      PLASTICITY_SCALING_REDUCTION_MIXED, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
   int rho_mode =
       options ? options->iparam[PLASTICITY_SCALING_RHO] : PLASTICITY_SCALING_RHO_ELEMENT;
@@ -155,7 +164,10 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
       rho = rho_element; /* precomputed once per solve by the caller */
     else {
       rho_alloc = (double*)malloc((size_t)nc * sizeof(double));
-      if (!rho_alloc) return numerics_error("plasticity_2d_compute_error", "bad alloc");
+      if (!rho_alloc) {
+        free(rv);
+        return numerics_error("plasticity_2d_compute_error", "bad alloc");
+      }
       plasticity_2d_compute_error_rho(problem, rho_alloc);
       rho = rho_alloc;
     }
@@ -171,11 +183,6 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
    * cones of coefficient eta (Drucker-Prager), cylinders R x B(0, sqrt(2/3) sigma_y) (Von
    * Mises plane strain) or balls B(0, sigma_y) (Von Mises plane stress in scaled variables,
    * ball hypothesis). */
-  double* rv = (double*)malloc((size_t)(6 * nc + nc) * sizeof(double));
-  if (!rv) {
-    free(rho_alloc);
-    return numerics_error("plasticity_2d_compute_error", "bad alloc");
-  }
   double* r_all = rv;           /* 3 nc */
   double* v_all = rv + 3 * nc;  /* 3 nc */
   double* radius = rv + 6 * nc; /* Von Mises radii, nc */
@@ -187,6 +194,11 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
     double* v = v_all + ic3;
     plasticity_2d_stress_to_cone(coordinates, 1, z + ic3, r);
     plasticity_2d_strainrate_to_cone(coordinates, 1, w + ic3, v);
+    /* reference of v: same change of variables (in place, w_ref is not used afterwards) */
+    double vr[3];
+    plasticity_2d_strainrate_to_cone(coordinates, 1, w_ref + ic3, vr);
+    for (int i = 0; i < 3; i++) w_ref[ic3 + i] = vr[i];
+    double* vref = w_ref + ic3;
     if (drucker_prager) {
       /* with a cohesion c, the error is computed for sigma + c/eta e_N (cone without
        * cohesion, see Plasticity_DruckerPrager_model) */
@@ -206,6 +218,9 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
         v[0] *= M_SQRT2;
         v[1] *= cc;
         v[2] *= cc;
+        vref[0] *= M_SQRT2;
+        vref[1] *= cc;
+        vref[2] *= cc;
       }
       /* cylinder R x B(0, sqrt(2/3) sigma_y) in plane strain, ball B(0, sigma_y) otherwise
        * (plane stress in the scaled variables, PLASTICITY_VONMISES_BALL) */
@@ -214,7 +229,10 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
                        : sigma_y;
     }
     if (rho)
-      for (int i = 0; i < 3; i++) v[i] *= RHO_E(ic);
+      for (int i = 0; i < 3; i++) {
+        v[i] *= RHO_E(ic);
+        vref[i] *= RHO_E(ic);
+      }
   }
 
   ConvexSet K;
@@ -225,7 +243,8 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
   else
     K = convex_set(CONVEX_SET_BALL, 3, nc, radius, NULL);
   /* the CONE_ETA norm uses eta for the cones, 1 for the Von Mises sets */
-  *error = natural_map_error(&scaling, &K, r_all, v_all);
+  /* rho_e (PLASTICITY_SCALING_RHO, in the variables of the solvers) is already in v */
+  *error = natural_map_error(&scaling, &K, r_all, v_all, w_ref, NULL);
 
   free(rho_alloc);
 #undef RHO_E
