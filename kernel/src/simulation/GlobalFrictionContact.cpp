@@ -412,12 +412,12 @@ void siconos::nonsmooth_formulations::GlobalFrictionContact::postCompute() {
   // y and lambda vectors
   //   // === Loop through "active" Interactions (ie present in indexSets[1]) ===
 
-  siconos::algebra::Index pos = 0;
-
   siconos::graphs::InteractionsGraph::VIterator ui, uiend;
-  for (std::tie(ui, uiend) = indexSet.vertices(); ui != uiend;
-       ++ui, pos += _contactProblemDim) {
+  for (std::tie(ui, uiend) = indexSet.vertices(); ui != uiend; ++ui) {
     auto& inter = *indexSet.bundle(*ui);
+    // position of the interaction in z (interactions of different sizes, e.g. 2D contacts
+    // and plasticity interactions in fem::nonsmooth_formulations::Plasticity)
+    auto pos = indexSet.properties(*ui).absolute_position;
     // Get Y and Lambda for the current Interaction
     auto y = inter.y(inputOutputLevel());
     auto lambda = inter.lambda(inputOutputLevel());
