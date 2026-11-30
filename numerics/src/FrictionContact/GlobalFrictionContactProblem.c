@@ -440,6 +440,18 @@ const double* globalFrictionContact_compute_error_rho(GlobalFrictionContactProbl
   return rho;
 }
 
+const double* globalFrictionContact_compute_error_rho_cached(
+    SolverOptions* options, GlobalFrictionContactProblem* problem, int rho_mode,
+    double* work) {
+  const int nc = problem->numberOfContacts;
+  if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nc <= 0) return NULL;
+  const double* cached =
+      natural_map_error_cache_lookup(options, problem->M, problem->H, nc, rho_mode);
+  if (cached) return cached;
+  const double* rho = globalFrictionContact_compute_error_rho(problem, rho_mode, work);
+  return natural_map_error_cache_store(options, problem->M, problem->H, nc, rho_mode, rho);
+}
+
 int globalFrictionContact_compute_rho_from_diagonal_approximation(
     GlobalFrictionContactProblem* problem, double* rho) {
   assert(problem);

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "MixedProblem_NSGS.h"
+#include "natural_map_error.h"  // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 
@@ -482,7 +483,8 @@ const char* mixedModelType_to_string(MixedModelType model_type) {
  * Driver for Mixed Problems
  * =========================================================================== */
 
-int mixedProblem_driver(MixedProblem* problem, double* z, double* w, SolverOptions* options) {
+static int mixedProblem_driver_body(MixedProblem* problem, double* z, double* w,
+                                    SolverOptions* options) {
   if (problem == NULL || z == NULL || w == NULL || options == NULL) {
     return numerics_error("mixedProblem_driver", "NULL pointer argument");
   }
@@ -507,5 +509,14 @@ int mixedProblem_driver(MixedProblem* problem, double* z, double* w, SolverOptio
       return NUMERICS_ERR_INVALID_SOLVER;
   }
 
+  return info;
+}
+
+/* The driver call opens the cache of the error (rho computed once per solve, see
+ * natural_map_error_cache_begin). */
+int mixedProblem_driver(MixedProblem* problem, double* z, double* w, SolverOptions* options) {
+  natural_map_error_cache_begin(options);
+  int info = mixedProblem_driver_body(problem, z, w, options);
+  natural_map_error_cache_end(options);
   return info;
 }

@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "rolling_fc_Solvers.h"
@@ -48,8 +49,9 @@ int rolling_friction_2d_checkTrivialCase(RollingFrictionContactProblem* problem,
  * Registration-Based Driver
  * =========================================================================== */
 
-int rolling_friction_2d_driver(RollingFrictionContactProblem* problem, double* reaction,
-                               double* velocity, SolverOptions* options) {
+static int rolling_friction_2d_driver_body(RollingFrictionContactProblem* problem,
+                                           double* reaction, double* velocity,
+                                           SolverOptions* options) {
   /* Input validation */
   if (!problem || !reaction || !velocity || !options) {
     numerics_error_log("rolling_friction_2d_driver", "null input argument");
@@ -119,4 +121,14 @@ int rolling_friction_2d_driver(RollingFrictionContactProblem* problem, double* r
   }
 
   return solve_status;
+}
+
+/* The driver call opens the cache of the error (rho computed once per solve, see
+ * natural_map_error_cache_begin). */
+int rolling_friction_2d_driver(RollingFrictionContactProblem* problem, double* reaction,
+                               double* velocity, SolverOptions* options) {
+  natural_map_error_cache_begin(options);
+  int info = rolling_friction_2d_driver_body(problem, reaction, velocity, options);
+  natural_map_error_cache_end(options);
+  return info;
 }

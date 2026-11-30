@@ -197,6 +197,18 @@ int globalFrictionContact_compute_rho_from_diagonal_approximation(
 const double* globalFrictionContact_compute_error_rho(GlobalFrictionContactProblem* problem,
                                                       int rho_mode, double* rho);
 
+/** globalFrictionContact_compute_error_rho() through the cache of the options
+ *  (natural_map_error_cache_begin()): computed once per driver call.
+ *
+ *  \param[in,out] options the options (may be NULL: no cache)
+ *  \param[in] problem the global friction-contact problem
+ *  \param[in] rho_mode ::NATURAL_MAP_ERROR_RHO
+ *  \param[out] work array of size problem->numberOfContacts used when there is no cache
+ *  \return rho, or NULL for ::NATURAL_MAP_ERROR_RHO_ONE or on failure (then rho = 1)
+ */
+const double* globalFrictionContact_compute_error_rho_cached(
+    SolverOptions* options, GlobalFrictionContactProblem* problem, int rho_mode, double* work);
+
 /** Reduce the global friction-contact problem to a local FrictionContactProblem.
  *
  *  This eliminates the global velocity by computing the reduced matrix and

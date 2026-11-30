@@ -38,6 +38,9 @@ Changes since 2026-11:
 	  negative for the former absolute safeguard); OPTIONS_PARAM_SIZE = 32;
 	  fc3d/fc2d_compute_complementarity_error take the reference, rho and a
 	  NaturalMapErrorScaling
+	* [numerics] The unit balance rho of the errors is computed once per
+	  driver call and stored in the options (SolverOptions.errorData); for
+	  NM_SPARSE the diagonal blocks extracted by the solver are reused
 	* [numerics] Fixed: NaN error when all the blocks vanish; error of
 	  mcp_old_compute_error on the inequality rows
 

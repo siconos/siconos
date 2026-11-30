@@ -114,7 +114,8 @@ int fc2d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
     free(w_ref);
     return numerics_error("fc2d_compute_error", "bad alloc");
   }
-  const double* rho = natural_map_error_rho(problem->M, nc, 2, NULL, sc.rho_mode, w_ref + n);
+  const double* rho =
+      natural_map_error_rho_cached(options, problem->M, nc, 2, NULL, sc.rho_mode, w_ref + n);
   *error =
       fc2d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, &sc, comp_work, comp_tmp);
   free(comp_work);

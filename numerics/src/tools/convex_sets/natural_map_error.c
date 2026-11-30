@@ -11,6 +11,7 @@
 #include <math.h>    // for sqrt, fabs
 #include <stddef.h>  // for NULL
 #include <stdlib.h>  // for malloc, free
+#include <string.h>  // for memcpy
 
 #include "CSparseMatrix.h"      // for CSparseMatrix
 #include "NumericsMatrix.h"     // for NM_extract_diag_block, NM_get_value
@@ -256,6 +257,29 @@ void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* 
 const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
                                     const unsigned int* index, int rho_mode, double* rho) {
   if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nblocks <= 0) return NULL;
+  if (M->storageType == NM_SPARSE && M->sparse_block &&
+      (int)M->sparse_block->blocknumber0 == nblocks) {
+    /* the diagonal blocks already extracted by the solver (NM_extract_diagonal_blocks, built
+       once per solve by the NSGS solvers): read them if they are the blocks of the error */
+    const SparseBlockStructuredMatrix* B = M->sparse_block;
+    int aligned = 1;
+    for (int i = 0; i < nblocks && aligned; i++) {
+      const int start = index ? (int)index[i] : i * dim;
+      const int size = index ? (int)(index[i + 1] - index[i]) : dim;
+      const int s0 = (i == 0) ? 0 : (int)B->blocksize0[i - 1];
+      aligned = (s0 == start && (int)B->blocksize0[i] - s0 == size);
+    }
+    if (aligned) {
+      for (int i = 0; i < nblocks; i++) {
+        const int size = (int)B->blocksize0[i] - ((i == 0) ? 0 : (int)B->blocksize0[i - 1]);
+        const double* Bi = B->block[SBM_diagonal_block_index(M->sparse_block, (size_t)i)];
+        double n2 = 0.0;
+        for (int k = 0; k < size * size; k++) n2 += Bi[k] * Bi[k];
+        rho[i] = (n2 > 0.0) ? 1.0 / sqrt(n2) : 1.0;
+      }
+      goto global;
+    }
+  }
   if (M->storageType == NM_SPARSE) {
     /* one pass over the compressed columns: squared Frobenius norms of the diagonal blocks
        (O(nnz), instead of one block extraction per block) */
@@ -319,4 +343,77 @@ global:
     for (int i = 0; i < nblocks; i++) rho[i] = rmin;
   }
   return rho;
+}
+
+/* cache of rho in SolverOptions.errorData */
+typedef struct {
+  int depth;        /* nesting of the driver calls */
+  const void* key1; /* matrix M */
+  const void* key2; /* matrix H (global problems) or NULL */
+  int nblocks;
+  int rho_mode;
+  double* rho; /* NULL: empty */
+} NaturalMapErrorCache;
+
+void natural_map_error_cache_begin(SolverOptions* options) {
+  if (!options) return;
+  NaturalMapErrorCache* c = (NaturalMapErrorCache*)options->errorData;
+  if (!c) {
+    c = (NaturalMapErrorCache*)calloc(1, sizeof(NaturalMapErrorCache));
+    if (!c) return;
+    options->errorData = c;
+  }
+  c->depth++;
+}
+
+void natural_map_error_cache_free(SolverOptions* options) {
+  if (!options || !options->errorData) return;
+  NaturalMapErrorCache* c = (NaturalMapErrorCache*)options->errorData;
+  free(c->rho);
+  free(c);
+  options->errorData = NULL;
+}
+
+void natural_map_error_cache_end(SolverOptions* options) {
+  if (!options || !options->errorData) return;
+  NaturalMapErrorCache* c = (NaturalMapErrorCache*)options->errorData;
+  if (--c->depth <= 0) natural_map_error_cache_free(options);
+}
+
+const double* natural_map_error_cache_lookup(const SolverOptions* options, const void* key1,
+                                             const void* key2, int nblocks, int rho_mode) {
+  if (!options || !options->errorData) return NULL;
+  const NaturalMapErrorCache* c = (const NaturalMapErrorCache*)options->errorData;
+  if (c->rho && c->key1 == key1 && c->key2 == key2 && c->nblocks == nblocks &&
+      c->rho_mode == rho_mode)
+    return c->rho;
+  return NULL;
+}
+
+const double* natural_map_error_cache_store(SolverOptions* options, const void* key1,
+                                            const void* key2, int nblocks, int rho_mode,
+                                            const double* rho) {
+  if (!options || !options->errorData || !rho || nblocks <= 0) return rho;
+  NaturalMapErrorCache* c = (NaturalMapErrorCache*)options->errorData;
+  if (c->nblocks != nblocks || !c->rho) {
+    free(c->rho);
+    c->rho = (double*)malloc((size_t)nblocks * sizeof(double));
+    if (!c->rho) return rho;
+  }
+  memcpy(c->rho, rho, (size_t)nblocks * sizeof(double));
+  c->key1 = key1;
+  c->key2 = key2;
+  c->nblocks = nblocks;
+  c->rho_mode = rho_mode;
+  return c->rho;
+}
+
+const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatrix* M,
+                                           int nblocks, int dim, const unsigned int* index,
+                                           int rho_mode, double* work) {
+  if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nblocks <= 0) return NULL;
+  const double* cached = natural_map_error_cache_lookup(options, M, NULL, nblocks, rho_mode);
+  if (cached) return cached;
+  const double* rho = natural_map_error_rho(M, nblocks, dim, index, rho_mode, work);
+  return natural_map_error_cache_store(options, M, NULL, nblocks, rho_mode, rho);
 }

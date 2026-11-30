@@ -126,8 +126,8 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
     ut_ref[2 * ic + 1] = w_ref[pos + 2];
   }
   /* balance of the units per point (contacts, then cohesive points: blocks of 3) */
-  const double* rho =
-      natural_map_error_rho(problem->M, nc + ncoh, 3, NULL, scaling.rho_mode, w_ref + n);
+  const double* rho = natural_map_error_rho_cached(options, problem->M, nc + ncoh, 3, NULL,
+                                                   scaling.rho_mode, w_ref + n);
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
   ConvexSet Kc = convex_set(CONVEX_SET_SOC, 3, nc, mu, NULL);

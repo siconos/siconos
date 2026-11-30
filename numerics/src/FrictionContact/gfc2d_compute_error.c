@@ -100,8 +100,8 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
       free(velocity_ref);
       return numerics_error("gfc2d_compute_error", "bad alloc");
     }
-    const double* rho =
-        globalFrictionContact_compute_error_rho(problem, sc.rho_mode, velocity_ref + m);
+    const double* rho = globalFrictionContact_compute_error_rho_cached(
+        options, problem, sc.rho_mode, velocity_ref + m);
     error_complementarity = fc2d_compute_complementarity_error(
         nc, reaction, velocity, velocity_ref, rho, mu, &sc, comp_work, comp_tmp);
     free(comp_work);

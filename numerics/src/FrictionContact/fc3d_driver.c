@@ -29,6 +29,7 @@
 #include "Friction_tools.h"
 #include "fc3d_Solvers.h"
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "solver_registry.h"
@@ -63,8 +64,8 @@ int fc3d_checkTrivialCase(FrictionContactProblem* problem, double* velocity, dou
  * Main Driver - Registration-Based
  * =========================================================================== */
 
-int fc3d_driver(FrictionContactProblem* problem, double* reaction, double* velocity,
-                SolverOptions* options) {
+static int fc3d_driver_body(FrictionContactProblem* problem, double* reaction,
+                            double* velocity, SolverOptions* options) {
   /* Input validation using standardized macros */
   CHECK_NULL(problem);
   CHECK_NULL(reaction);
@@ -248,4 +249,14 @@ void fc3d_print_solver_info(solver_id_t solver_id) {
   printf("  Free:   %s\n", solver->free ? "Yes" : "No");
   printf("  Error:  %s\n", solver->error ? "Yes" : "No");
   printf("\n");
+}
+
+/* The driver call opens the cache of the error (rho computed once per solve, see
+ * natural_map_error_cache_begin). */
+int fc3d_driver(FrictionContactProblem* problem, double* reaction, double* velocity,
+                SolverOptions* options) {
+  natural_map_error_cache_begin(options);
+  int info = fc3d_driver_body(problem, reaction, velocity, options);
+  natural_map_error_cache_end(options);
+  return info;
 }

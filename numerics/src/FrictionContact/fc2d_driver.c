@@ -15,6 +15,7 @@
 #include "FrictionContact_options.h"
 #include "fc2d_Solvers.h"
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "solver_registry.h"
@@ -23,8 +24,8 @@
  * Registration-Based Driver
  * =========================================================================== */
 
-int fc2d_driver(FrictionContactProblem* problem, double* reaction, double* velocity,
-                SolverOptions* options) {
+static int fc2d_driver_body(FrictionContactProblem* problem, double* reaction,
+                            double* velocity, SolverOptions* options) {
   /* Input validation using standardized macros */
   CHECK_NULL(problem);
   CHECK_NULL(reaction);
@@ -206,4 +207,14 @@ void fc2d_print_solver_info(solver_id_t solver_id) {
   printf("Max iterations: %d\n", solver->default_max_iter);
   printf("Tolerance: %.2e\n", solver->default_tol);
   printf("\n");
+}
+
+/* The driver call opens the cache of the error (rho computed once per solve, see
+ * natural_map_error_cache_begin). */
+int fc2d_driver(FrictionContactProblem* problem, double* reaction, double* velocity,
+                SolverOptions* options) {
+  natural_map_error_cache_begin(options);
+  int info = fc2d_driver_body(problem, reaction, velocity, options);
+  natural_map_error_cache_end(options);
+  return info;
 }

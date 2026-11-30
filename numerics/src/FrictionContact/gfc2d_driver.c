@@ -17,6 +17,7 @@
 #include "gfc2d_VI_ExtraGradient.h"               // for gfc2d_VI_ExtraGradient
 #include "gfc2d_VI_FixedPointProjection.h"        // for gfc2d_VI_FixedPointProjection
 #include "gfc2d_nonsmooth_Newton_AlartCurnier.h"  // for gfc2d_nonsmooth_Newton_AlartCurnier
+#include "natural_map_error.h"                    // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "siconos_debug.h"  // for DEBUG_EXPR
@@ -75,8 +76,9 @@ static int fccounter = 0;
 static int fccounter = 0;
 #endif
 
-int gfc2d_driver(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
-                 double* globalVelocity, SolverOptions* options) {
+static int gfc2d_driver_body(GlobalFrictionContactProblem* problem, double* reaction,
+                             double* velocity, double* globalVelocity,
+                             SolverOptions* options) {
   assert(options->isSet);
   DEBUG_EXPR(NV_display(globalVelocity, problem->M->size0););
 
@@ -208,3 +210,13 @@ int gfc2d_driver(GlobalFrictionContactProblem* problem, double* reaction, double
 /*   /\*     } *\/ */
 /*   return info; */
 /* } */
+
+/* The driver call opens the cache of the error (rho computed once per solve, see
+ * natural_map_error_cache_begin). */
+int gfc2d_driver(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
+                 double* globalVelocity, SolverOptions* options) {
+  natural_map_error_cache_begin(options);
+  int info = gfc2d_driver_body(problem, reaction, velocity, globalVelocity, options);
+  natural_map_error_cache_end(options);
+  return info;
+}

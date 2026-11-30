@@ -84,6 +84,49 @@ static int check(int ok, const char* what, double value) {
   return ok ? 0 : 1;
 }
 
+/* cache of rho in the options (natural_map_error_cache_begin): reused inside a driver call,
+ * recomputed after it, nested calls keep it */
+static int test_cache(void) {
+  int failures = 0;
+  srand(5);
+  double* q = (double*)malloc(N * sizeof(double));
+  double* mu = (double*)malloc(NC * sizeof(double));
+  double z[N], w[N];
+  for (int i = 0; i < N; i++) q[i] = uniform();
+  for (int i = 0; i < N; i++) z[i] = (i % 3 == 0 ? 1.0 + uniform() : 0.5 * uniform());
+  for (int e = 0; e < NC; e++) mu[e] = 0.3 + 0.1 * e;
+  FrictionContactProblem* p =
+      frictionContactProblem_new_with_data(3, NC, random_matrix(N, 1.0), q, mu);
+  SolverOptions* options = solver_options_create(SICONOS_FRICTION_3D_NSGS);
+  double e_fresh, e1, e2, e3;
+  fc3d_compute_error(p, z, w, 0.0, options, &e_fresh);
+  natural_map_error_cache_begin(options);
+  natural_map_error_cache_begin(options); /* nested driver call */
+  fc3d_compute_error(p, z, w, 0.0, options, &e1);
+  natural_map_error_cache_end(options);
+  failures += check(options->errorData != NULL, "cache kept by the outer call", 0.0);
+  /* change the diagonal blocks: inside the call, the cached rho is used */
+  for (int i = 0; i < N; i++) p->M->dense[i + i * N] *= 4.0;
+  fc3d_compute_error(p, z, w, 0.0, options, &e2);
+  natural_map_error_cache_end(options);
+  failures += check(options->errorData == NULL, "cache freed by the outermost end", 0.0);
+  natural_map_error_cache_begin(options);
+  fc3d_compute_error(p, z, w, 0.0, options, &e3);
+  natural_map_error_cache_end(options);
+  double e_new;
+  fc3d_compute_error(p, z, w, 0.0, NULL, &e_new);
+  failures += check(fabs(e1 / e_fresh - 1.0) < 1e-14, "cached error = error without cache",
+                    e1 / e_fresh - 1.0);
+  /* reference: error of the modified problem with the rho of the original one */
+  failures += check(fabs(e2 / e_new - 1.0) > 1e-3, "inside the call: rho not recomputed",
+                    e2 / e_new - 1.0);
+  failures +=
+      check(fabs(e3 / e_new - 1.0) < 1e-14, "next call: rho recomputed", e3 / e_new - 1.0);
+  solver_options_delete(options);
+  frictionContactProblem_free(p);
+  return failures;
+}
+
 int main(void) {
   int failures = 0;
   const double mixed = NATURAL_MAP_ERROR_REDUCTION_MIXED;
@@ -122,6 +165,7 @@ int main(void) {
     snprintf(what, sizeof(what), "lcp (kappa M, kappa q), kappa = %g", kappas[k]);
     failures += check(fabs(lk / l - 1.0) < 1e-10, what, lk / l - 1.0);
   }
+  failures += test_cache();
   printf("failures: %d\n", failures);
   return failures;
 }

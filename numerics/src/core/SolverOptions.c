@@ -14,6 +14,8 @@
 #include <stdlib.h>  // for free, calloc, malloc
 #include <string.h>  // for strcmp
 
+#include "natural_map_error.h"  // for natural_map_error_cache_free
+
 /* Solver registration system (NEW) */
 #include "numerics_verbose.h"
 #include "solver_registry.h"
@@ -77,6 +79,7 @@ static SolverOptions* solver_options_initialize(int solver_id, int iter_max, dou
   // }
   options->solverData = NULL;
   options->solverParameters = NULL;
+  options->errorData = NULL;
 
   options->isSet = true;
   return options;
@@ -173,6 +176,8 @@ void solver_options_delete(SolverOptions* op) {
 
     if (op->solverData) free(op->solverData);
     op->solverData = NULL;
+
+    natural_map_error_cache_free(op);
 
     // Clear callback
     if (op->callback) free(op->callback);

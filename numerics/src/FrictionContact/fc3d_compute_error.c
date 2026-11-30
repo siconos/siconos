@@ -130,7 +130,8 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
     free(w_ref);
     return numerics_error("fc3d_compute_error", "bad alloc");
   }
-  const double* rho = natural_map_error_rho(problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
+  const double* rho =
+      natural_map_error_rho_cached(options, problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
   *error =
       fc3d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, &sc, comp_work, comp_tmp);
   free(comp_work);
@@ -264,7 +265,8 @@ int fc3d_Tresca_compute_error(FrictionContactProblem* problem, double* z, double
                                            0.0};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   ConvexSet K = convex_set(CONVEX_SET_POSITIVE_CYLINDER, 3, nc, options->dWork, NULL);
-  const double* rho = natural_map_error_rho(problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
+  const double* rho =
+      natural_map_error_rho_cached(options, problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
   *error = natural_map_error(&sc, &K, z, w, w_ref, rho);
   free(w_ref);
 

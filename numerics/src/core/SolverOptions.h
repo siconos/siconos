@@ -78,6 +78,9 @@ struct SolverOptions {
   void* solverParameters;                 /**< additional parameters specific to the solver
                                              (GAMS and NewtonMethod only) */
   void* solverData;                       /**< additional data specific to the solver */
+  void* errorData;                        /**< cache of the error computation (balance rho of
+                                             natural_map_error.h), valid during a driver call; owned, freed by
+                                             solver_options_delete, not copied by solver_options_copy */
 };
 
 /** Some value for iparam index */

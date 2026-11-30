@@ -7,6 +7,8 @@
 
 #include <assert.h>  // for assert
 #include <stdio.h>   // for NULL, fprintf, stderr
+
+#include "natural_map_error.h"  // for natural_map_error_cache_begin
 // #include <stdlib.h>  // for exit, EXIT_FAILURE
 // #include <string.h>
 // #include <time.h>
@@ -64,8 +66,9 @@ static int gfc3d_balancing_check_drift(GlobalFrictionContactProblem* balanced_pr
   return 0;
 }
 
-int gfc3d_driver(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
-                 double* globalVelocity, SolverOptions* options) {
+static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reaction,
+                             double* velocity, double* globalVelocity,
+                             SolverOptions* options) {
   // verbose = 1;
 
   /* Input validation using standardized macros */
@@ -308,5 +311,15 @@ int gfc3d_checkTrivialCaseGlobal(int n, double* q, double* velocity, double* rea
   /*       if(iparam[1]>0) */
   /*  printf("fc3d driver, norm(q) = 0, trivial solution reaction = 0, velocity = q.\n"); */
   /*     } */
+  return info;
+}
+
+/* The driver call opens the cache of the error (rho computed once per solve, see
+ * natural_map_error_cache_begin). */
+int gfc3d_driver(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
+                 double* globalVelocity, SolverOptions* options) {
+  natural_map_error_cache_begin(options);
+  int info = gfc3d_driver_body(problem, reaction, velocity, globalVelocity, options);
+  natural_map_error_cache_end(options);
   return info;
 }

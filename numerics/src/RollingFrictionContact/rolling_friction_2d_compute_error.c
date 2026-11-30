@@ -89,8 +89,8 @@ int rolling_friction_2d_compute_error(RollingFrictionContactProblem* problem, do
       NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
   ConvexSet K = convex_set(CONVEX_SET_ROLLING_CONE, 3, nc, mu, mur);
-  const double* rho =
-      natural_map_error_rho(problem->M, nc, 3, NULL, scaling.rho_mode, w_ref + n);
+  const double* rho = natural_map_error_rho_cached(options, problem->M, nc, 3, NULL,
+                                                   scaling.rho_mode, w_ref + n);
   *error = natural_map_error(&scaling, &K, reaction, v, w_ref, rho);
   free(v);
   free(w_ref);

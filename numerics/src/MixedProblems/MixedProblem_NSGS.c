@@ -740,7 +740,8 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
         index[e] =
             (unsigned int)(problem->blocks[b].start_index + k * problem->blocks[b].dimension);
     index[nelements] = (unsigned int)n;
-    rho = natural_map_error_rho(problem->M, nelements, 0, index, scaling.rho_mode, rho_all);
+    rho = natural_map_error_rho_cached(options, problem->M, nelements, 0, index,
+                                       scaling.rho_mode, rho_all);
   }
   /* the sets of the blocks are built first (r, v modified in buffer), then the two passes of
    * the error: scales (relative safeguard), residuals */

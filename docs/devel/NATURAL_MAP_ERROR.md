@@ -115,6 +115,10 @@ const double* rho = natural_map_error_rho(M, nblocks, dim, index, scaling.rho_mo
 double e = natural_map_error(&scaling, &K, r, v, vref, rho); /* both passes */
 ```
 
+In a `compute_error` with options, use `natural_map_error_rho_cached(options, M, ...)` (or
+`globalFrictionContact_compute_error_rho_cached`) so that rho is computed once per driver
+call.
+
 `fc3d_compute_complementarity_error(nc, r, u, u_ref, rho, mu, &scaling, work, tmp)` (and the
 fc2d one) take the reference, rho and the scaling.
 
@@ -201,10 +205,14 @@ Not changed: MLCP (not a natural map: sum of `z_i w_i` and negative parts relati
 Fixed while doing it: 0/0 (NaN) when all the blocks vanish (s_min underflowed; MultiBodyTest
 aborted at its first step).
 
-**Cost:** per evaluation, the error costs 1.2–2 matrix-vector products with dense or
-sparse-block storage, ~4 with compressed (NM_SPARSE) storage (one O(nnz) pass for rho); the
-kernel per contact is 10–18 ns (old: 4–17 ns, the first pass of the safeguard). A cache of rho
-per solve is a follow-up.
+**Cost:** rho depends only on the matrix: it is computed once per driver call and stored in
+the options (`SolverOptions.errorData`, `natural_map_error_cache_begin/_end` called by the
+drivers fc3d, fc2d, gfc3d, gfc2d, soclcp, rolling 2D/3D, cohesive, mixed; keyed by M, H and
+the number of blocks; nested driver calls share it; a solver called directly, or LCP/Relay
+whose `compute_error` has no options, computes it at each evaluation). For NM_SPARSE the
+diagonal blocks already extracted by the solver (`M->sparse_block`, NSGS) are read; otherwise
+one O(nnz) pass over the CSC. With the cache the error costs 1.1–2.7 matrix-vector products
+(1.1–2.2 with rho = 1; 4–5 for NM_SPARSE when rho was recomputed at each evaluation).
 
 ## 5. Adding a set
 

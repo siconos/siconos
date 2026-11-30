@@ -307,6 +307,65 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
 */
 void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* w);
 
+/** \name Cache of the balance rho during a solve
+
+    rho (natural_map_error_rho(), globalFrictionContact_compute_error_rho()) depends only on
+   the matrix of the problem. The drivers open a cache in their options
+    (natural_map_error_cache_begin() / natural_map_error_cache_end(), nested calls allowed):
+    rho is computed at the first error evaluation and reused by the following ones of the same
+    driver call. Outside a driver call (solver called directly) rho is computed at each
+    evaluation. The cache is keyed by the matrices and the number of blocks, so that a solver
+    working on a rescaled copy of the problem gets its own values. */
+/**@{*/
+
+/** Open the cache of the error in the options (nested calls: counted).
+    \param options the options of the driver call, may be NULL */
+void natural_map_error_cache_begin(SolverOptions* options);
+
+/** Close the cache opened by natural_map_error_cache_begin(); the outermost call frees it.
+    \param options the options of the driver call, may be NULL */
+void natural_map_error_cache_end(SolverOptions* options);
+
+/** Free the cache whatever its state (solver_options_delete()).
+    \param options the options, may be NULL */
+void natural_map_error_cache_free(SolverOptions* options);
+
+/** rho stored in the cache for the keys, or NULL.
+    \param options the options (may be NULL)
+    \param key1 first key (the matrix M)
+    \param key2 second key (H for the global problems, NULL otherwise)
+    \param nblocks number of blocks
+    \param rho_mode ::NATURAL_MAP_ERROR_RHO
+    \return the stored values (nblocks), or NULL if absent or no cache is open */
+const double* natural_map_error_cache_lookup(const SolverOptions* options, const void* key1,
+                                             const void* key2, int nblocks, int rho_mode);
+
+/** Store rho in the cache (if one is open), replacing the previous values.
+    \param options the options (may be NULL)
+    \param key1 first key
+    \param key2 second key
+    \param nblocks number of blocks
+    \param rho_mode ::NATURAL_MAP_ERROR_RHO
+    \param rho the values (nblocks)
+    \return the stored copy, or rho if no cache is open */
+const double* natural_map_error_cache_store(SolverOptions* options, const void* key1,
+                                            const void* key2, int nblocks, int rho_mode,
+                                            const double* rho);
+
+/** natural_map_error_rho() through the cache of the options: computed once per driver call.
+    \param options the options (may be NULL: no cache)
+    \param M the matrix
+    \param nblocks number of blocks
+    \param dim size of the blocks if index is NULL
+    \param index start of the blocks, may be NULL
+    \param rho_mode ::NATURAL_MAP_ERROR_RHO
+    \param[out] work array of size nblocks used when there is no cache
+    \return rho (cache or work), or NULL for ::NATURAL_MAP_ERROR_RHO_ONE */
+const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatrix* M,
+                                           int nblocks, int dim, const unsigned int* index,
+                                           int rho_mode, double* work);
+/**@}*/
+
 #if defined(__cplusplus)
 }
 #endif

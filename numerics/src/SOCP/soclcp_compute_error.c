@@ -85,8 +85,8 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
       NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
       NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
-  const double* rho = natural_map_error_rho(problem->M, nc, 0, problem->coneIndex,
-                                            scaling.rho_mode, w_ref + n);
+  const double* rho = natural_map_error_rho_cached(
+      options, problem->M, nc, 0, problem->coneIndex, scaling.rho_mode, w_ref + n);
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
   for (int ic = 0; ic < nc; ic++) {
@@ -145,8 +145,8 @@ int soclcp_compute_error_v(SecondOrderConeLinearComplementarityProblem* problem,
       NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
       NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
-  const double* rho = natural_map_error_rho(problem->M, nc, 0, problem->coneIndex,
-                                            scaling.rho_mode, z_ref + n);
+  const double* rho = natural_map_error_rho_cached(
+      options, problem->M, nc, 0, problem->coneIndex, scaling.rho_mode, z_ref + n);
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
   for (int ic = 0; ic < nc; ic++) {

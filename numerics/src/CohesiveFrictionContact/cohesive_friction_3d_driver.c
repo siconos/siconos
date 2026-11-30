@@ -37,6 +37,7 @@
 #include "cohesive_friction_3d_nsgs.h"
 #include "cohesive_friction_3d_projection.h"
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "solver_registry.h"
@@ -76,8 +77,9 @@ int cohesive_friction_3d_checkTrivialCase(CohesiveFrictionContactProblem* proble
  * Main Driver - Registration-Based
  * =========================================================================== */
 
-int cohesive_friction_3d_driver(CohesiveFrictionContactProblem* problem, double* reaction,
-                                double* velocity, SolverOptions* options) {
+static int cohesive_friction_3d_driver_body(CohesiveFrictionContactProblem* problem,
+                                            double* reaction, double* velocity,
+                                            SolverOptions* options) {
   /* Input validation using standardized macros */
   CHECK_NULL(problem);
   CHECK_NULL(reaction);
@@ -276,4 +278,14 @@ void cohesive_friction_3d_print_solver_info(solver_id_t solver_id) {
   printf("  Free:   %s\n", solver->free ? "Yes" : "No");
   printf("  Error:  %s\n", solver->error ? "Yes" : "No");
   printf("\n");
+}
+
+/* The driver call opens the cache of the error (rho computed once per solve, see
+ * natural_map_error_cache_begin). */
+int cohesive_friction_3d_driver(CohesiveFrictionContactProblem* problem, double* reaction,
+                                double* velocity, SolverOptions* options) {
+  natural_map_error_cache_begin(options);
+  int info = cohesive_friction_3d_driver_body(problem, reaction, velocity, options);
+  natural_map_error_cache_end(options);
+  return info;
 }
