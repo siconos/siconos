@@ -1,0 +1,1132 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{hyperref}
+
+\geometry{margin=1in}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+\newtheorem{definition}{Definition}
+\newtheorem{corollary}{Corollary}
+
+\DeclareMathOperator{\Proj}{Proj}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\interior}{int}
+\DeclareMathOperator{\sign}{sign}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\cK}{\mathcal{K}}
+\newcommand{\cKc}{\mathcal{K}^{\circ}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\abs}[1]{\left\lvert #1 \right\rvert}
+\newcommand{\inner}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Relative Error Measurement for Second-Order Cone\\ Complementarity Problems via Normalization and Scaling}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Setup and Notation}
+
+Let $\cK \subset \R^n$ be the \emph{second-order cone} (SOC)
+\begin{equation}
+\cK = \bigl\{ x = (x_0, \bar{x}) \in \R \times \R^{n-1} : \norm{\bar{x}} \le x_0 \bigr\},
+\end{equation}
+where $\norm{\cdot}$ denotes the Euclidean norm. The SOC is \emph{self-dual}, so its polar cone is
+\begin{equation}
+\cKc = -\cK^{*} = -\cK.
+\end{equation}
+
+Given a map $F : \R^n \to \R^n$, the \emph{second-order cone complementarity problem} (SOCCP) is to find $x \in \R^n$ such that
+\begin{equation}
+\cK \ni x \;\perp\; y \in \cKc, \qquad y = F(x),
+\end{equation}
+i.e., $x \in \cK$, $y \in \cKc$, and $\inner{x}{y} = 0$.
+
+\subsection{Projection onto the SOC}
+
+For $z = (z_0, \bar{z}) \in \R \times \R^{n-1}$, the projection onto $\cK$ is
+\begin{equation}
+\Pi_{\cK}(z) =
+\begin{cases}
+z, & \norm{\bar{z}} \le z_0, \\[6pt]
+0, & \norm{\bar{z}} \le -z_0, \\[6pt]
+\dfrac{z_0 + \norm{\bar{z}}}{2 \norm{\bar{z}}}
+\begin{pmatrix} \norm{\bar{z}} \\ \bar{z} \end{pmatrix}, & \text{otherwise.}
+\end{cases}
+\label{eq:proj}
+\end{equation}
+The projection onto the polar cone is $\Pi_{\cKc}(z) = -\Pi_{\cK}(-z)$.
+
+\subsection{Natural Map}
+
+The \emph{natural map} (natural residual) associated with \eqref{eq:proj} is
+\begin{equation}
+\phi(x) = x - \Pi_{\cK}\bigl(x - y\bigr), \qquad y = F(x).
+\label{eq:naturalmap}
+\end{equation}
+The function $x \mapsto \norm{\phi(x)}$ is a merit function: $\norm{\phi(x)} = 0$ if and only if $x$ solves \eqref{eq:naturalmap}.
+
+\section{Motivation for a Relative Error}
+
+The plain norm $\norm{\phi(x)}$ is \emph{not scale-invariant}: replacing $(x, y)$ by $(\lambda x, \lambda y)$ with $\lambda > 0$ rescales $\norm{\phi(x)}$ by $\lambda$. A genuine \emph{relative error} should satisfy
+\begin{equation}
+\mathrm{err}(\lambda x, \lambda y) = \mathrm{err}(x, y), \qquad \forall\, \lambda > 0.
+\end{equation}
+Such an error is obtained by \emph{normalizing} or, equivalently, \emph{rescaling} the data before evaluating the natural map.
+
+Scale invariance is only one of the properties a stopping error should have. The goals are
+stated in Section~\ref{sec:goals}; Sections~\ref{sec:at-solution}--\ref{sec:recommended}
+show that the per-variable maximum of Section~\ref{sec:per-variable-relative}, studied on
+iterates far from a solution, does not meet them at a solution, and how the balance of the
+units ($\rho$) and the accuracy of $y$ lead to the recommended error.
+
+\section{Cone Norms and Scaling}
+
+\subsection{The Jordan-algebraic (spectral) norm}
+
+For $z = (z_0, \bar{z}) \in \R \times \R^{n-1}$, the \emph{spectral values} with respect to the SOC are
+\begin{equation}
+\lambda_{1}(z) = z_0 + \norm{\bar{z}}, \qquad \lambda_{2}(z) = z_0 - \norm{\bar{z}}.
+\end{equation}
+The \emph{Jordan-algebraic} (or spectral) norm is
+\begin{equation}
+\norm{z}_{\cK} = \max\bigl(\abs{\lambda_1(z)}, \abs{\lambda_2(z)}\bigr) = \abs{z_0} + \norm{\bar{z}}.
+\label{eq:conenorm}
+\end{equation}
+This norm is the natural one for the SOC: it is submultiplicative with respect to the Jordan product and satisfies $\norm{z}_{\cK} = \norm{z}$ whenever $z \in \cK \cup (-\cK)$.
+
+\subsection{Cone-preserving scalings}
+
+A linear map $T : \R^n \to \R^n$ preserves $\cK$ (i.e., $T \cK = \cK$) if and only if
+\begin{equation}
+T = \lambda \, \diag(1, Q), \qquad \lambda > 0, \quad Q \in \R^{(n-1) \times (n-1)} \text{ orthogonal}.
+\label{eq:coneaut}
+\end{equation}
+
+\begin{remark}
+The orthogonal block $Q$ rotates the vector part and leaves $\norm{\bar{z}}$ invariant, hence does not affect any norm-based error. Consequently, the only \emph{effective} cone-preserving rescalings are scalar multiplications $z \mapsto \lambda z$ with $\lambda > 0$.
+\end{remark}
+
+\section{Normalized Natural Map}
+
+\begin{definition}[Relative error via normalization]
+Let $\sigma : \R^n \times \R^n \to (0, \infty)$ be a scale function. The \emph{normalized natural map} and the associated \emph{relative error} are
+\begin{equation}
+\tilde{\phi}(x) = \frac{1}{\sigma(x, y)} \, \phi(x), \qquad
+\mathrm{err}_{\sigma}(x) = \norm{\tilde{\phi}(x)} = \frac{\norm{\phi(x)}}{\sigma(x, y)}.
+\label{eq:relerr}
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Scale invariance]
+If $\sigma$ is positively homogeneous of degree one in $(x, y)$, i.e., $\sigma(\lambda x, \lambda y) = \lambda \, \sigma(x, y)$ for all $\lambda > 0$, then $\mathrm{err}_{\sigma}$ is scale-invariant.
+\end{proposition}
+
+\begin{proof}
+By \eqref{eq:naturalmap}, $\phi(\lambda x) = \lambda \, \phi(x)$ since $\Pi_{\cK}$ is positively homogeneous. Hence
+\begin{equation}
+\mathrm{err}_{\sigma}(\lambda x)
+= \frac{\norm{\phi(\lambda x)}}{\sigma(\lambda x, \lambda y)}
+= \frac{\lambda \norm{\phi(x)}}{\lambda \, \sigma(x, y)}
+= \mathrm{err}_{\sigma}(x). \qedhere
+\end{equation}
+\end{proof}
+
+\subsection{Choice of scale function}
+
+Three natural choices are:
+
+\begin{enumerate}
+\item \textbf{Euclidean scale.}
+\begin{equation}
+\sigma_{\mathrm{E}}(x, y) = \norm{x} + \norm{y}.
+\end{equation}
+
+\item \textbf{Cone (spectral) scale.}
+\begin{equation}
+\sigma_{\cK}(x, y) = \norm{x}_{\cK} + \norm{y}_{\cK}
+= \abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}}.
+\end{equation}
+
+\item \textbf{Weighted cone scale.} For $\alpha > 0$,
+\begin{equation}
+\norm{z}_{\cK, \alpha} = \sqrt{z_0^{2} + \alpha \norm{\bar{z}}^{2}}, \qquad
+\sigma_{\cK, \alpha}(x, y) = \norm{x}_{\cK, \alpha} + \norm{y}_{\cK, \alpha}.
+\end{equation}
+\end{enumerate}
+
+The cone scale $\sigma_{\cK}$ is preferred because the four quantities $x_0, \bar{x}, y_0, \bar{y}$ are exactly the terms entering the natural map in every regime (see Section~\ref{sec:regimes}).
+
+\subsection{Safeguarded relative error}
+
+To avoid division by zero when $(x, y) \to (0, 0)$, we define the \emph{safeguarded} relative error
+\begin{equation}
+\boxed{\;
+\mathrm{err}_{\cK}^{\mathrm{safe}}(x) =
+\frac{\norm{\phi(x)}}{\max\bigl(1, \; \sigma_{\cK}(x, y)\bigr)}.
+\;}
+\label{eq:safe}
+\end{equation}
+This equals the plain relative error when $\sigma_{\cK} \ge 1$ and reduces to the absolute residual otherwise.
+
+\section{Rescaling Formulation}
+
+The normalization \eqref{eq:relerr} is equivalent to the following two-step procedure:
+\begin{enumerate}
+\item \textbf{Rescale:} set
+\begin{equation}
+\tilde{x} = \frac{x}{\sigma(x, y)}, \qquad \tilde{y} = \frac{y}{\sigma(x, y)}.
+\end{equation}
+\item \textbf{Evaluate:} compute
+\begin{equation}
+\tilde{\phi}(\tilde{x}) = \tilde{x} - \Pi_{\cK}(\tilde{x} - \tilde{y}),
+\qquad \mathrm{err}_{\sigma}(x) = \norm{\tilde{\phi}(\tilde{x})}.
+\end{equation}
+\end{enumerate}
+By positive homogeneity of $\Pi_{\cK}$,
+\begin{equation}
+\tilde{\phi}(\tilde{x}) = \frac{1}{\sigma(x, y)} \, \phi(x),
+\end{equation}
+so the two formulations coincide.
+
+\section{Closed-Form Relative Error by Regime}
+\label{sec:regimes}
+
+Let $u = x - y = (u_0, \bar{u}) \in \R \times \R^{n-1}$ and $r = \norm{\bar{u}}$. The natural map admits the following piecewise closed form.
+
+\subsection{Case 1: $u \in \cK$}
+This covers $x \in \cK$, $y \in \cKc$ (all subcases). Then $\Pi_{\cK}(u) = u$ and
+\begin{equation}
+\phi(x) = y.
+\end{equation}
+Hence
+\begin{equation}
+\mathrm{err}_{\cK}(x)
+= \frac{\norm{y}}{\abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}} + 1}.
+\end{equation}
+
+\subsection{Case 2: $u \in \cKc$}
+This covers $x \in \cKc$, $y \in \cK$. Then $\Pi_{\cK}(u) = 0$ and
+\begin{equation}
+\phi(x) = x.
+\end{equation}
+Hence
+\begin{equation}
+\mathrm{err}_{\cK}(x)
+= \frac{\norm{x}}{\abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}} + 1}.
+\end{equation}
+
+\subsection{Case 3: lateral region}
+If $\abs{u_0} < r$, then with
+\begin{equation}
+\theta = \frac{u_0 + r}{2 r} \in (0, 1),
+\end{equation}
+we have
+\begin{equation}
+\Pi_{\cK}(u) = \theta \begin{pmatrix} r \\ \bar{u} \end{pmatrix},
+\qquad
+\phi(x) =
+\begin{pmatrix}
+x_0 - \theta \, r \\[4pt]
+\bar{x} - \theta \, \bar{u}
+\end{pmatrix}.
+\end{equation}
+Therefore
+\begin{equation}
+\boxed{\;
+\mathrm{err}_{\cK}(x)
+= \frac{\sqrt{\bigl(x_0 - \theta r\bigr)^{2} + \norm{\bar{x} - \theta \bar{u}}^{2}}}
+{\abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}} + 1}.
+\;}
+\end{equation}
+
+\section{Summary Table}
+
+\begin{table}[h]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Regime & $\phi(x)$ & $\mathrm{err}_{\cK}(x)$ \\
+\midrule
+$u \in \cK$ & $y$ & $\dfrac{\norm{y}}{\sigma_{\cK} + 1}$ \\[10pt]
+$u \in \cKc$ & $x$ & $\dfrac{\norm{x}}{\sigma_{\cK} + 1}$ \\[10pt]
+lateral & $\begin{pmatrix} x_0 - \theta r \\ \bar{x} - \theta \bar{u} \end{pmatrix}$
+& $\dfrac{\sqrt{(x_0 - \theta r)^2 + \norm{\bar{x} - \theta \bar{u}}^2}}{\sigma_{\cK} + 1}$ \\
+\bottomrule
+\end{tabular}
+\caption{Closed-form relative error in each regime, with $\sigma_{\cK} = \abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}}$, $u = x - y$, $r = \norm{\bar{u}}$, and $\theta = (u_0 + r)/(2r)$.}
+\end{table}
+
+\section{Properties}
+
+\begin{proposition}[Boundedness]
+For all $(x, y)$ with $x \ne 0$ or $y \ne 0$,
+\begin{equation}
+0 \le \mathrm{err}_{\cK}(x) \le 1.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+In Cases 1 and 2, $\norm{\phi(x)} \in \{\norm{x}, \norm{y}\}$ and the denominator dominates the numerator. In Case 3, $\phi(x) = x - \Pi_{\cK}(u)$ with $\Pi_{\cK}(u)$ a convex combination of $0$ and $u$ lying on the boundary of $\cK$; a direct computation gives $\norm{\phi(x)} \le \norm{x} + \norm{y} \le \sigma_{\cK}$. \end{proof}
+
+\begin{proposition}[Vanishing at solutions]
+$\mathrm{err}_{\cK}(x) = 0$ if and only if $x$ solves the SOCCP, i.e., $x \in \cK$, $y \in \cKc$, and $\inner{x}{y} = 0$.
+\end{proposition}
+
+\begin{proof}
+$\mathrm{err}_{\cK}(x) = 0 \iff \phi(x) = 0 \iff x = \Pi_{\cK}(x - y)$. The latter is equivalent to $x \in \cK$, $y \in \cKc$, and $\inner{x}{y} = 0$ (standard characterization of the projection onto a closed convex cone via the Moreau decomposition). \end{proof}
+
+\section{Practical Stopping Criterion}
+
+Given a tolerance $\tau_{\mathrm{rel}} \in (0, 1)$, terminate when
+\begin{equation}
+\mathrm{err}_{\cK}^{\mathrm{safe}}(x) \le \tau_{\mathrm{rel}}.
+\end{equation}
+Typical values are $\tau_{\mathrm{rel}} \in [10^{-8}, 10^{-6}]$.
+
+\begin{remark}[Choice of safeguard]
+The $+1$ in the denominator is not arbitrary: it is the smallest constant that ensures $\mathrm{err}_{\cK}$ remains finite as $(x, y) \to (0, 0)$ while preserving scale invariance for $\sigma_{\cK} \gg 1$. Alternatives such as $\max(1, \sigma_{\cK})$ produce the same asymptotic behaviour and are numerically equivalent.
+
+The constant $1$ is, however, expressed in the units of $x$ and $y$: scale invariance is lost
+when $\sigma_{\cK} < 1$, and the error then becomes absolute. A safeguard relative to the
+scale of the whole problem is discussed in Section~\ref{sec:recommended}.
+\end{remark}
+\section{Specialization to $\cK_\mu \subset \R^3$}
+
+Let $\mu > 0$ and
+\begin{equation}
+\cK_\mu = \bigl\{ x = (x_0, \bar{x}) \in \R \times \R^{2} :
+\norm{\bar{x}} \le \mu \, x_0 \bigr\}.
+\end{equation}
+Setting $D_\mu = \diag(1, \mu, \mu)$ gives $\cK_\mu = D_\mu^{-1} \cK$,
+hence
+\begin{equation}
+\Pi_{\cK_\mu}(z) = D_\mu^{-1} \, \Pi_{\cK}(D_\mu z),
+\qquad
+\norm{z}_{\cK_\mu} = \abs{z_0} + \mu \norm{\bar{z}}.
+\end{equation}
+
+For $u = x - y$ and $r_\mu = \mu \norm{\bar{u}}$, the natural map is
+\begin{equation}
+\phi(x) =
+\begin{cases}
+y, & r_\mu \le u_0, \\[4pt]
+x, & r_\mu \le -u_0, \\[4pt]
+\begin{pmatrix} x_0 - \theta_\mu \norm{\bar{u}} \\
+\bar{x} - \theta_\mu \bar{u} \end{pmatrix},
+& \abs{u_0} < r_\mu,
+\end{cases}
+\qquad
+\theta_\mu = \frac{u_0 + r_\mu}{2 r_\mu}.
+\end{equation}
+
+The relative error is
+\begin{equation}
+\mathrm{err}_{\cK_\mu}(x) =
+\frac{\norm{\phi(x)}}
+{\max\bigl(1,\; \abs{x_0} + \mu \norm{\bar{x}} + \abs{y_0} + \mu \norm{\bar{y}}\bigr)}.
+\end{equation}
+
+
+\section{Equivalence of Rescaling Before and After the Natural Map}
+\label{sec:rescale-equivalence}
+
+In the construction of relative error measures for the SOCCP, one may
+proceed in two apparently different ways: rescale the data first and then
+evaluate the natural map, or evaluate the natural map first and then
+rescale the result. We show that the two procedures coincide precisely
+when the rescaling is \emph{scalar} (or, more generally, when it is a
+cone automorphism), and that they differ otherwise.
+
+\subsubsection*{The two procedures}
+
+Let $x \in \R^n$, $y = F(x)$, let $\cK \subset \R^n$ be a closed convex
+cone, and let $\sigma(x, y) > 0$ be a scale function.
+
+\paragraph{Procedure A (rescale first, then map).}
+Set
+\begin{equation}
+\tilde{x} = \frac{x}{\sigma}, \qquad \tilde{y} = \frac{y}{\sigma},
+\end{equation}
+and evaluate
+\begin{equation}
+\phi_A := \tilde{x} - \Pi_{\cK}\bigl(\tilde{x} - \tilde{y}\bigr),
+\qquad
+\mathrm{err}_A := \norm{\phi_A}.
+\label{eq:procA}
+\end{equation}
+
+\paragraph{Procedure B (map first, then rescale).}
+Evaluate the natural map on the original data,
+\begin{equation}
+\phi(x) := x - \Pi_{\cK}\bigl(x - y\bigr),
+\qquad
+\mathrm{err}_B := \frac{\norm{\phi(x)}}{\sigma}.
+\label{eq:procB}
+\end{equation}
+
+\subsubsection*{Equivalence for scalar rescaling}
+
+\begin{proposition}[Scalar rescaling commutes with the projection]
+\label{prop:scalar-equivalence}
+Let $\sigma > 0$ be a scalar that may depend on $(x, y)$ but not on
+the cone decomposition of $\R^n$. Then
+\begin{equation}
+\phi_A = \frac{1}{\sigma}\,\phi(x),
+\qquad\text{and hence}\qquad
+\mathrm{err}_A = \mathrm{err}_B.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+The projection onto a closed convex cone is positively homogeneous of
+degree one:
+\begin{equation}
+\Pi_{\cK}(\lambda z) = \lambda \, \Pi_{\cK}(z),
+\qquad \forall\, \lambda > 0, \;\; \forall\, z \in \R^n.
+\label{eq:homog}
+\end{equation}
+Applying \eqref{eq:homog} with $\lambda = 1/\sigma$ and $z = x - y$
+yields
+\begin{equation}
+\Pi_{\cK}\!\left(\frac{x - y}{\sigma}\right)
+= \frac{1}{\sigma}\,\Pi_{\cK}(x - y).
+\end{equation}
+Substituting into \eqref{eq:procA},
+\begin{equation}
+\phi_A
+= \frac{x}{\sigma} - \frac{1}{\sigma}\,\Pi_{\cK}(x - y)
+= \frac{1}{\sigma}\bigl[x - \Pi_{\cK}(x - y)\bigr]
+= \frac{1}{\sigma}\,\phi(x).
+\end{equation}
+Taking norms gives $\mathrm{err}_A = \mathrm{err}_B$.
+\end{proof}
+
+\begin{corollary}
+The equivalence of Proposition~\ref{prop:scalar-equivalence} holds in
+particular for all scalar scale functions considered in this work:
+\begin{align}
+\sigma_{\mathrm{E}}(x, y) &= \norm{x} + \norm{y},
+\\
+\sigma_{\cK}(x, y) &= \abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}},
+\\
+\sigma_{\cK}^{\mathrm{safe}}(x, y) &= \max\bigl(1, \sigma_{\cK}(x, y)\bigr),
+\\
+\sigma_{\cK_\mu}(x, y) &= \abs{x_0} + \mu \norm{\bar{x}}
++ \abs{y_0} + \mu \norm{\bar{y}}.
+\end{align}
+\end{corollary}
+
+\subsubsection*{Non-equivalence for anisotropic rescaling}
+
+The situation changes if the rescaling acts differently on the scalar
+and vector parts of the cone. Consider the diagonal map
+\begin{equation}
+D = \diag(1, \alpha, \dots, \alpha) \in \R^{n \times n},
+\qquad \alpha > 0, \;\; \alpha \neq 1,
+\end{equation}
+and define the rescaled pair
+\begin{equation}
+\tilde{x} = D x, \qquad \tilde{y} = D y.
+\end{equation}
+
+\paragraph{Procedure A.}
+\begin{equation}
+\phi_A = D x - \Pi_{\cK}\bigl(D(x - y)\bigr)
+= D x - \Pi_{\cK}(D z), \qquad z := x - y.
+\end{equation}
+
+\paragraph{Procedure B.}
+\begin{equation}
+\phi_B = D\bigl[x - \Pi_{\cK}(x - y)\bigr]
+= D x - D\,\Pi_{\cK}(z).
+\end{equation}
+
+The two agree if and only if
+\begin{equation}
+\Pi_{\cK}(D z) = D\,\Pi_{\cK}(z),
+\qquad \forall\, z \in \R^n.
+\label{eq:commute}
+\end{equation}
+
+\begin{proposition}[Commutation characterizes cone automorphisms]
+\label{prop:commute}
+Condition \eqref{eq:commute} holds if and only if $D\cK = \cK$,
+i.e., $D$ is a cone automorphism. In particular, for the standard
+second-order cone $\cK$, a diagonal map $D = \diag(1, \alpha, \dots,
+\alpha)$ satisfies \eqref{eq:commute} if and only if $\alpha = 1$.
+\end{proposition}
+
+\begin{proof}
+If $D\cK = \cK$, then for any $z \in \R^n$ the Moreau decomposition
+$z = \Pi_{\cK}(z) - \Pi_{\cK^{\circ}}(-z)$ and the fact that $D$
+preserves both $\cK$ and $\cK^{\circ}$ give \eqref{eq:commute}.
+
+Conversely, if \eqref{eq:commute} holds, then for $z \in \cK$ we have
+$\Pi_{\cK}(z) = z$, so $\Pi_{\cK}(Dz) = Dz$, whence $Dz \in \cK$.
+Thus $D\cK \subseteq \cK$, and by the same argument applied to
+$D^{-1}$ we obtain $D\cK = \cK$.
+
+For the standard SOC, $D = \diag(1, \alpha, \dots, \alpha)$ preserves
+$\cK$ if and only if $\alpha \norm{\bar{z}} \le z_0$ for every
+$(z_0, \bar{z})$ with $\norm{\bar{z}} \le z_0$, which forces
+$\alpha \le 1$; applying the same to $D^{-1}$ forces
+$\alpha \ge 1$. Hence $\alpha = 1$.
+\end{proof}
+
+\begin{remark}
+Proposition~\ref{prop:commute} shows that for the standard SOC the
+only effective cone-preserving diagonal rescalings are scalar
+multiplications. Rotations of the vector part,
+$D = \lambda \diag(1, Q)$ with $Q$ orthogonal, also preserve $\cK$
+but leave $\norm{\bar{z}}$ invariant and therefore do not affect any
+norm-based error measure. Consequently, for the SOC the two procedures
+\eqref{eq:procA}--\eqref{eq:procB} are equivalent for every rescaling
+that is useful in practice.
+\end{remark}
+
+\subsubsection*{The $\cK_\mu$ case}
+
+For the scaled cone
+\begin{equation}
+\cK_\mu = \bigl\{ x = (x_0, \bar{x}) \in \R \times \R^{n-1} :
+\norm{\bar{x}} \le \mu \, x_0 \bigr\},
+\qquad \mu > 0,
+\end{equation}
+the isomorphism $D_\mu = \diag(1, \mu, \dots, \mu)$ satisfies
+$\cK_\mu = D_\mu^{-1}\cK$ and therefore commutes with the projection
+onto $\cK_\mu$ by construction:
+\begin{equation}
+\Pi_{\cK_\mu} = D_\mu^{-1} \, \Pi_{\cK} \, D_\mu.
+\end{equation}
+Hence the $\mu$-weighting enters through the \emph{cone} and its
+associated norm, not through an anisotropic rescaling of the data.
+The scalar normalization by $\sigma_{\cK_\mu}$ in
+\eqref{eq:procB} is therefore equivalent to the rescale-first
+procedure \eqref{eq:procA} applied to $\cK_\mu$.
+
+\subsubsection*{Summary}
+
+\begin{table}[h]
+\centering
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}llc@{}}
+\toprule
+Rescaling type & Commutes with $\Pi_{\cK}$? & Procedures A and B equivalent? \\
+\midrule
+Scalar $\sigma > 0$ & Yes (1-homogeneity) & Yes \\
+Cone automorphism $D = \lambda \diag(1, Q)$ & Yes ($D\cK = \cK$) & Yes \\
+Isomorphism $D_\mu : \cK_\mu \to \cK$ & Yes (by construction) & Yes \\
+Anisotropic $D = \diag(1, \alpha, \dots, \alpha)$, $\alpha \neq 1$ & No & No \\
+\bottomrule
+\end{tabular}
+\caption{Equivalence of rescaling before versus after the natural map,
+according to the type of rescaling.}
+\label{tab:rescale-equivalence}
+\end{table}
+
+\paragraph{Practical rule.}
+Rescale first and then project onto the \emph{correct} cone is always
+valid. Mapping first and then rescaling is valid if and only if the
+rescaling is scalar or, more generally, a cone automorphism. For every
+scale function used in this work, the rescaling is scalar, so the two
+procedures are interchangeable.
+
+\clearpage
+\section{Per-Variable Relative Error for Mismatched Scales}
+\label{sec:per-variable-relative}
+
+\paragraph{Motivation.}
+The mixed scale $\sigma(x, y) = \norm{x} + \norm{y}$ is dominated by the
+larger of the two variables, so the relative error of the smaller
+variable is systematically underestimated. When $x$ and $y$ have
+different orders of magnitude, one must normalize each variable by its
+own scale.
+
+\paragraph{Symmetric form of the natural map.}
+Using the Moreau decomposition $u = \Pi_{\cK}(u) - \Pi_{\cK^{\circ}}(-u)$
+with $u = x - y$, the natural map admits the two equivalent expressions
+\begin{equation}
+\phi(x) = \underbrace{x - \Pi_{\cK}(x - y)}_{=:\, r_x}
+        = \underbrace{y - \Pi_{\cK^{\circ}}(y - x)}_{=:\, r_y},
+\end{equation}
+with $r_x = r_y = \phi(x)$. The primal residual $r_x$ is naturally
+scaled by $\norm{x}_{\cK}$, and the dual residual $r_y$ by
+$\norm{y}_{\cK}$.
+
+\paragraph{Per-variable relative errors.}
+Define
+\begin{equation}
+\mathrm{err}_x^{\mathrm{rel}}(x) :=
+\frac{\norm{\phi(x)}}{\max\bigl(1, \norm{x}_{\cK}\bigr)},
+\qquad
+\mathrm{err}_y^{\mathrm{rel}}(x) :=
+\frac{\norm{\phi(x)}}{\max\bigl(1, \norm{y}_{\cK}\bigr)}.
+\label{eq:per-variable}
+\end{equation}
+
+\paragraph{Combination.}
+The recommended combined relative error is the worst case,
+\begin{equation}
+\boxed{\;
+\mathrm{err}^{\max}(x) :=
+\max\bigl(\mathrm{err}_x^{\mathrm{rel}}, \mathrm{err}_y^{\mathrm{rel}}\bigr)
+=
+\frac{\norm{\phi(x)}}
+{\min\bigl(\max(1, \norm{x}_{\cK}), \max(1, \norm{y}_{\cK})\bigr)}.
+\;}
+\label{eq:errmax}
+\end{equation}
+The stopping criterion $\mathrm{err}^{\max}(x) \le \tau_{\mathrm{rel}}$
+is equivalent to requiring
+$\mathrm{err}_x^{\mathrm{rel}} \le \tau_{\mathrm{rel}}$ \emph{and}
+$\mathrm{err}_y^{\mathrm{rel}} \le \tau_{\mathrm{rel}}$, which is the
+correct interpretation of a relative stopping test.
+
+\begin{proposition}[Properties of $\mathrm{err}^{\max}$]
+\label{prop:errmax-properties}
+The error \eqref{eq:errmax} satisfies:
+\begin{enumerate}
+\item \emph{Scale invariance:}
+$\mathrm{err}^{\max}(\lambda x, \lambda y) = \mathrm{err}^{\max}(x, y)$
+for all $\lambda > 0$.
+\item \emph{Vanishing:} $\mathrm{err}^{\max}(x) = 0$ iff $\phi(x) = 0$,
+i.e., iff $x$ solves the SOCCP.
+\item \emph{Boundedness:} $\mathrm{err}^{\max}(x) \le \norm{\phi(x)}$.
+\item \emph{Symmetry:} swapping $(x, \cK) \leftrightarrow (y, \cK^{\circ})$
+leaves $\mathrm{err}^{\max}$ unchanged.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(i) Both $\phi$ and the cone norm $\norm{\cdot}_{\cK}$ are positively
+homogeneous of degree one. (ii) Clear from $\phi(x) = 0$. (iii) The
+denominator is $\ge 1$. (iv) The two expressions in
+\eqref{eq:per-variable} are exchanged under the swap.
+\end{proof}
+
+\paragraph{Alternative combinations.}
+If a less conservative measure is desired, one may use the geometric
+mean
+\begin{equation}
+\mathrm{err}^{\mathrm{geo}}(x) =
+\frac{\norm{\phi(x)}}
+{\sqrt{\max(1, \norm{x}_{\cK}) \cdot \max(1, \norm{y}_{\cK})}},
+\end{equation}
+which averages the two relative errors rather than taking their
+worst case.
+
+\clearpage
+\section{Worked Examples Across Magnitude Regimes}
+\label{sec:worked-examples}
+
+We illustrate the behavior of the per-variable relative error
+\eqref{eq:errmax} across the nine combinations of geometric case and
+magnitude regime. Throughout we take $n = 3$, the standard second-order
+cone $\cK$ ($\mu = 1$), so that
+\begin{equation}
+\norm{z}_{\cK} = \abs{z_0} + \norm{\bar{z}},
+\qquad
+z = (z_0, \bar{z}) \in \R \times \R^{2}.
+\end{equation}
+For each example we report $u = x - y$, the geometric case, the natural
+map $\phi(x)$, and the per-variable errors
+\begin{equation}
+\mathrm{err}_x = \frac{\norm{\phi(x)}}{\max(1, \norm{x}_{\cK})},
+\qquad
+\mathrm{err}_y = \frac{\norm{\phi(x)}}{\max(1, \norm{y}_{\cK})},
+\end{equation}
+together with the combined error
+\begin{equation}
+\mathrm{err}^{\max} = \max(\mathrm{err}_x, \mathrm{err}_y)
+= \frac{\norm{\phi(x)}}{\min(\max(1, \norm{x}_{\cK}), \max(1, \norm{y}_{\cK}))}.
+\end{equation}
+For comparison we also list the mixed-scale error
+\begin{equation}
+\mathrm{err}^{\mathrm{mix}} = \frac{\norm{\phi(x)}}{\norm{x}_{\cK} + \norm{y}_{\cK} + 1}.
+\end{equation}
+
+\subsection{Example 1: balanced, moderate ($\norm{x} \sim \norm{y} \sim 1$)}
+
+Take
+\begin{equation}
+x = (1, 0.5, 0), \qquad y = (1, -0.5, 0).
+\end{equation}
+$u = (0, 1, 0)$, so $u_0 = 0$, $r = 1$: lateral (Case 3). With
+$\theta = 1/2$,
+\begin{equation}
+\phi(x) = (0.5, 0, 0), \qquad \norm{\phi(x)} = 0.5.
+\end{equation}
+$\norm{x}_{\cK} = 1.5$, $\norm{y}_{\cK} = 1.5$. Hence
+\begin{equation}
+\mathrm{err}_x = \mathrm{err}_y = \mathrm{err}^{\max}
+= \frac{0.5}{1.5} \approx 0.333,
+\qquad
+\mathrm{err}^{\mathrm{mix}} \approx 0.333.
+\end{equation}
+Balanced magnitudes give balanced errors; the mixed scale agrees.
+
+\subsection{Example 2: $x$ moderate, $y$ large ($\norm{x} \sim 1$, $\norm{y} \gg 1$)}
+
+Take
+\begin{equation}
+x = (1, 0, 0), \qquad y = (1000, 0, 0).
+\end{equation}
+$u = (-999, 0, 0)$, so $r = 0 \le -u_0$: Case 2 with $\phi(x) = x$.
+$\norm{\phi(x)} = 1$, $\norm{x}_{\cK} = 1$, $\norm{y}_{\cK} = 1000$.
+\begin{equation}
+\mathrm{err}_x = 1, \qquad \mathrm{err}_y = 10^{-3},
+\qquad \mathrm{err}^{\max} = 1,
+\qquad \mathrm{err}^{\mathrm{mix}} \approx 10^{-3}.
+\end{equation}
+The mixed scale is dominated by $y$ and reports a deceptively small
+error. The per-variable max correctly flags non-convergence of $x$
+relative to its own scale.
+
+\subsection{Example 3: $x$ large, $y$ moderate ($\norm{x} \gg 1$, $\norm{y} \sim 1$)}
+
+Take
+\begin{equation}
+x = (1000, 0, 0), \qquad y = (1, 0, 0).
+\end{equation}
+$u = (999, 0, 0)$, so $r = 0 \le u_0$: Case 1 with $\phi(x) = y$.
+$\norm{\phi(x)} = 1$, $\norm{x}_{\cK} = 1000$, $\norm{y}_{\cK} = 1$.
+\begin{equation}
+\mathrm{err}_x = 10^{-3}, \qquad \mathrm{err}_y = 1,
+\qquad \mathrm{err}^{\max} = 1,
+\qquad \mathrm{err}^{\mathrm{mix}} \approx 10^{-3}.
+\end{equation}
+Symmetric to Example 2: the mixed scale hides the non-convergence of
+$y$.
+
+\subsection{Example 4: both large and comparable ($\norm{x}, \norm{y} \gg 1$)}
+
+Take
+\begin{equation}
+x = (1000, 0, 0), \qquad y = (800, 0, 0).
+\end{equation}
+$u = (200, 0, 0)$, so $r = 0 \le u_0$: Case 1 with $\phi(x) = y$.
+$\norm{\phi(x)} = 800$, $\norm{x}_{\cK} = 1000$, $\norm{y}_{\cK} = 800$.
+\begin{equation}
+\mathrm{err}_x = 0.8, \qquad \mathrm{err}_y = 1,
+\qquad \mathrm{err}^{\max} = 1,
+\qquad \mathrm{err}^{\mathrm{mix}} \approx 0.44.
+\end{equation}
+Both variables are large, but the residual $y$ is the entire dual
+variable, so $\mathrm{err}_y = 1$: the iterate is far from
+complementarity.
+
+\subsection{Example 5: extreme imbalance, $x$ huge, $y$ tiny}
+\label{ex:extreme-xy}
+
+Take
+\begin{equation}
+x = (1000, 0, 0), \qquad y = (10^{-3}, 0, 0).
+\end{equation}
+$u = (999.999, 0, 0)$, so $r = 0 \le u_0$: Case 1 with $\phi(x) = y$.
+$\norm{\phi(x)} = 10^{-3}$, $\norm{x}_{\cK} = 1000$,
+$\norm{y}_{\cK} = 10^{-3}$.
+\begin{equation}
+\mathrm{err}_x = 10^{-6}, \qquad \mathrm{err}_y = 10^{-3},
+\qquad \mathrm{err}^{\max} = 10^{-3},
+\qquad \mathrm{err}^{\mathrm{mix}} \approx 10^{-6}.
+\end{equation}
+This is the canonical mismatch case. The mixed scale reports
+$10^{-6}$, suggesting excellent convergence, while the per-variable
+max reports $10^{-3}$ because $y$ has not shrunk relative to its own
+scale. If the tolerance is $10^{-6}$, only the per-variable error
+correctly rejects the iterate.
+
+\subsection{Example 6: extreme imbalance, $x$ tiny, $y$ huge}
+
+Take
+\begin{equation}
+x = (10^{-3}, 0, 0), \qquad y = (1000, 0, 0).
+\end{equation}
+$u = (-999.999, 0, 0)$, so $r = 0 \le -u_0$: Case 2 with
+$\phi(x) = x$. $\norm{\phi(x)} = 10^{-3}$, $\norm{x}_{\cK} = 10^{-3}$,
+$\norm{y}_{\cK} = 1000$.
+\begin{equation}
+\mathrm{err}_x = 10^{-3}, \qquad \mathrm{err}_y = 10^{-6},
+\qquad \mathrm{err}^{\max} = 10^{-3},
+\qquad \mathrm{err}^{\mathrm{mix}} \approx 10^{-6}.
+\end{equation}
+Symmetric to Example 5.
+
+\subsection{Example 7: $x$ moderate, $y$ tiny}
+
+Take
+\begin{equation}
+x = (1, 0.5, 0), \qquad y = (10^{-3}, 0, 0).
+\end{equation}
+$u \approx (1, 0.5, 0)$, so $r = 0.5 \le u_0 \approx 1$: Case 1 with
+$\phi(x) = y$. $\norm{\phi(x)} = 10^{-3}$, $\norm{x}_{\cK} = 1.5$,
+$\norm{y}_{\cK} = 10^{-3}$.
+\begin{equation}
+\mathrm{err}_x \approx 6.7 \times 10^{-4}, \qquad
+\mathrm{err}_y = 10^{-3}, \qquad
+\mathrm{err}^{\max} = 10^{-3}, \qquad
+\mathrm{err}^{\mathrm{mix}} \approx 4 \times 10^{-4}.
+\end{equation}
+The small variable dictates the error; the mixed scale underestimates
+by a factor $\approx 2.5$.
+
+\subsection{Example 8: $x$ tiny, $y$ moderate}
+
+Take
+\begin{equation}
+x = (10^{-3}, 0, 0), \qquad y = (1, 0.5, 0).
+\end{equation}
+$u \approx (-1, -0.5, 0)$, so $r = 0.5 \le -u_0 \approx 1$: Case 2
+with $\phi(x) = x$. $\norm{\phi(x)} = 10^{-3}$,
+$\norm{x}_{\cK} = 10^{-3}$, $\norm{y}_{\cK} = 1.5$.
+\begin{equation}
+\mathrm{err}_x = 10^{-3}, \qquad
+\mathrm{err}_y \approx 6.7 \times 10^{-4}, \qquad
+\mathrm{err}^{\max} = 10^{-3}, \qquad
+\mathrm{err}^{\mathrm{mix}} \approx 4 \times 10^{-4}.
+\end{equation}
+Symmetric to Example 7.
+
+\subsection{Example 9: both tiny}
+
+Take
+\begin{equation}
+x = (10^{-4}, 0, 0), \qquad y = (10^{-6}, 0, 0).
+\end{equation}
+$u = (10^{-4} - 10^{-6}, 0, 0)$, so $r = 0 \le u_0$: Case 1 with
+$\phi(x) = y$. $\norm{\phi(x)} = 10^{-6}$,
+$\norm{x}_{\cK} = 10^{-4}$, $\norm{y}_{\cK} = 10^{-6}$.
+\begin{equation}
+\mathrm{err}_x = \mathrm{err}_y = \mathrm{err}^{\max} = 10^{-6},
+\qquad
+\mathrm{err}^{\mathrm{mix}} \approx 10^{-6}.
+\end{equation}
+The safeguard $\max(1, \cdot)$ activates for both variables, so the
+per-variable error reduces to the absolute residual. This is the
+correct behavior near the origin.
+
+\subsection{Summary table}
+
+\begin{table}[h]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabular}{@{}clllcccc@{}}
+\toprule
+\# & Regime & Case & $\norm{\phi}$ & $\mathrm{err}_x$ & $\mathrm{err}_y$
+& $\mathrm{err}^{\max}$ & $\mathrm{err}^{\mathrm{mix}}$ \\
+\midrule
+1 & $\sim 1 / \sim 1$ & 3 & $0.5$ & $0.333$ & $0.333$ & $0.333$ & $0.333$ \\
+2 & $\sim 1 / \gg 1$ & 2 & $1$ & $1$ & $10^{-3}$ & $1$ & $10^{-3}$ \\
+3 & $\gg 1 / \sim 1$ & 1 & $1$ & $10^{-3}$ & $1$ & $1$ & $10^{-3}$ \\
+4 & $\gg 1 / \gg 1$ & 1 & $800$ & $0.8$ & $1$ & $1$ & $0.44$ \\
+5 & $\gg 1 / \ll 1$ & 1 & $10^{-3}$ & $10^{-6}$ & $10^{-3}$ & $10^{-3}$ & $10^{-6}$ \\
+6 & $\ll 1 / \gg 1$ & 2 & $10^{-3}$ & $10^{-3}$ & $10^{-6}$ & $10^{-3}$ & $10^{-6}$ \\
+7 & $\sim 1 / \ll 1$ & 1 & $10^{-3}$ & $6.7\times10^{-4}$ & $10^{-3}$ & $10^{-3}$ & $4\times10^{-4}$ \\
+8 & $\ll 1 / \sim 1$ & 2 & $10^{-3}$ & $10^{-3}$ & $6.7\times10^{-4}$ & $10^{-3}$ & $4\times10^{-4}$ \\
+9 & $\ll 1 / \ll 1$ & 1 & $10^{-6}$ & $10^{-6}$ & $10^{-6}$ & $10^{-6}$ & $10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\caption{Nine combinations of geometric case and magnitude regime. The
+mixed scale $\mathrm{err}^{\mathrm{mix}}$ systematically underestimates
+the error whenever the two variables have different orders of
+magnitude (rows 2, 3, 5, 6, 7, 8), while the per-variable max
+$\mathrm{err}^{\max}$ correctly reports the worst-case relative error.}
+\label{tab:examples}
+\end{table}
+
+\subsection{Observations}
+
+\begin{enumerate}
+\item \textbf{The mixed scale fails under imbalance.} In every
+off-diagonal row of Table~\ref{tab:examples}, the mixed error is
+smaller than $\mathrm{err}^{\max}$ by a factor of order
+$\min(\norm{x}_{\cK}, \norm{y}_{\cK})^{-1}$ or larger.
+\item \textbf{The safeguard handles the small-scale regime.} When both
+variables are below $1$ in cone norm (row 9), both the per-variable
+and the mixed errors reduce to the absolute residual.
+\item \textbf{The geometric case does not affect the normalizer's
+behavior.} In every row, $\mathrm{err}^{\max}$ is obtained by
+normalizing by the smaller scale; the geometric case only determines
+what $\phi$ is.
+\item \textbf{The per-variable max is conservative.} It equals the
+larger of $\mathrm{err}_x$ and $\mathrm{err}_y$, which corresponds to
+the smaller variable's scale. This is the correct behavior for a
+stopping test, since it never declares convergence prematurely.
+\end{enumerate}
+
+\paragraph{Caveat.} All the examples are iterates \emph{away} from a solution, and $x$ and $y$
+are expressed in the same unit. At a solution, complementarity makes one of the two variables
+of each block vanish, so that ``the smaller variable'' is small because the iterate is
+converged, not because it is not; and in the applications $x$ (a reaction, a stress) and $y$
+(a velocity, a strain rate) have different units. Section~\ref{sec:at-solution} shows that
+the per-variable maximum then reduces to an absolute error that cannot be reached in floating
+point, and Sections~\ref{sec:units}--\ref{sec:recommended} revise the conclusions.
+
+\clearpage
+\section{Goals of a Stopping Error}
+\label{sec:goals}
+
+In the applications, the problem is, for each block $i$ (contact, element),
+\begin{equation}
+\cK_i \ni r_i \;\perp\; v_i \in \cK_i^{*}, \qquad v = W r + q,
+\label{eq:lcp-form}
+\end{equation}
+where $v$ already contains the problem-specific terms (De Saxc\'e shift
+$\mu \norm{\bar{u}} e_N$, dilatancy), $W$ is the Delassus (or compliance) matrix, and $r$ and
+$v$ have different physical units (force and velocity, stress and strain rate). With the
+natural map \eqref{eq:naturalmap}, $y = v$: $\phi(x) = x - \Pi_{\cK}(x - y)$ vanishes iff
+$x \in \cK$, $y \in \cK^{*}$, $\inner{x}{y} = 0$ (for the self-dual SOC, $\cK^{*} = \cK =
+-\cKc$; Section~1 writes the dual variable in $\cKc$, i.e.\ $-y$). An error $e(r)$ is compared with a tolerance
+$\tau$; it should satisfy:
+\begin{description}
+\item[(G1) Consistency.] $e(r) = 0$ if and only if $r$ solves \eqref{eq:lcp-form}.
+\item[(G2) Invariance to the scale of the data.] $(W, q) \mapsto (W, \lambda q)$, $\lambda >
+  0$, multiplies the solution by $\lambda$ and leaves $e$ unchanged (Section~\ref{sec:regimes}).
+\item[(G3) Invariance to the units.] $(W, q) \mapsto (\kappa W, \kappa q)$, $\kappa > 0$
+  (velocities in another unit), does not change the solution $r$ and should not change $e$.
+\item[(G4) Attainability.] At the floating-point solution, $e$ is of order of the machine
+  precision $\epsilon$ (times a moderate factor), so that any $\tau \gg \epsilon$ can be
+  reached. Each quantity must be compared with the size of the terms it is computed from,
+  not with its own size, which may vanish.
+\item[(G5) Reliability.] $e \le \tau$ implies that $r$ and $v$ are accurate to $\tau$
+  relative to their natural scale, in every block: no premature acceptance.
+\item[(G6) Comparability.] A tolerance has the same meaning for all the problems
+  (FrictionContact, Plasticity, MixedProblem, LCP...), for their local and global
+  formulations, and for the local solvers of the Gauss--Seidel methods.
+\item[(G7) Cost.] $O(n)$ operations, no factorization.
+\end{description}
+The plain natural map satisfies (G1) only. The safeguarded scalings of the previous sections
+add (G2) (for data of norm larger than 1). The per-variable maximum aims at (G5).
+
+\section{Behaviour at a Solution}
+\label{sec:at-solution}
+
+\paragraph{One variable vanishes in each block.}
+At a solution, block $i$ is in one of the three regimes of Section~\ref{sec:regimes}:
+\begin{itemize}
+\item $r_i \in \interior \cK_i$ (sticking contact, elastic element): $v_i = 0$,
+  $\phi_i = v_i$;
+\item $v_i \in \interior \cK_i^{*}$ (separation, apex): $r_i = 0$, $\phi_i = r_i$;
+\item both on the boundary (sliding, plastic flow): both nonzero.
+\end{itemize}
+In the first two regimes one variable is zero. Its own safeguarded scale is
+$\max(1, 0) = 1$, and the per-variable maximum \eqref{eq:errmax} of the block is
+\begin{equation}
+\mathrm{err}^{\max}_i = \frac{\norm{\phi_i}}{\min\bigl(\max(1, \norm{r_i}),
+\max(1, \norm{v_i})\bigr)} = \norm{\phi_i},
+\end{equation}
+an \emph{absolute} error, in the units of the vanishing variable. This contradicts (G2) and
+(G3).
+
+\paragraph{The floor of the absolute error.}
+In floating point, $v = W r + q$ is computed with an error of order
+\begin{equation}
+\epsilon \, \bigl( \abs{W} \abs{r} + \abs{q} \bigr) \quad \text{(component-wise)},
+\end{equation}
+which does not vanish when $v_i$ does. In the sticking regime $\phi_i = v_i$, so that the
+floor of $\mathrm{err}^{\max}_i$ is $\epsilon \, (\norm{(W r)_i} + \norm{q_i})$: it is larger
+than the tolerance as soon as the data are large, and (G4) fails.
+
+\paragraph{Examples.}
+\begin{itemize}
+\item Relay problem \texttt{relay1} ($n = 15$, $\norm{W} \approx 10^{7}$, $\abs{r_i} \le
+  0.1$): LEMKE gives $\abs{v_i} \approx 10^{-8}$ in the interior of the box, pure round-off
+  of $\abs{(W r)_i} \approx 13$. The per-component maximum is $8.6 \times 10^{-8}$, above the
+  tolerance of the test, for an exact pivoting solver.
+\item Drucker--Prager footing (\texttt{docs/devel/PLASTICITY.md}): $\abs{\sigma_e} \sim
+  10^{3}$, $\abs{w_e} < 4 \times 10^{-4}$. The maximum stalls at $2 \times 10^{-12}$ (or $4
+  \times 10^{-12}$ with the balance of Section~\ref{sec:units}), whereas the mixed scale
+  reaches $10^{-15}$.
+\end{itemize}
+
+\paragraph{Conclusion.}
+The ``smaller variable'' of Section~\ref{sec:per-variable-relative} is, at a solution, the one
+that vanishes by complementarity. Its own norm is not a scale: its accuracy is limited by the
+size of the terms it is computed from. The per-variable maximum remains a useful
+\emph{diagnostic} on iterates (Examples 2--8), but it is not attainable as a stopping test.
+
+\section{Units: the Balance $\rho$}
+\label{sec:units}
+
+\paragraph{Natural map with $\rho$.}
+For $\rho_i > 0$,
+\begin{equation}
+\phi_{\rho}(r)_i = r_i - \Pi_{\cK_i}\bigl(r_i - \rho_i v_i\bigr)
+\end{equation}
+has the same zeros as $\phi$ for any choice of $\rho_i > 0$: $\cK_i^{*}$ is a cone, so
+$\rho_i v_i \in \cK_i^{*} \iff v_i \in \cK_i^{*}$ and $\inner{r_i}{\rho_i v_i} = 0 \iff
+\inner{r_i}{v_i} = 0$. With $\rho = 1$, $\phi$ subtracts a velocity from a reaction; any
+scale built from $\norm{r}$ and $\norm{v}$ depends on the units, and (G3) fails.
+
+\paragraph{Choice of $\rho_i$.}
+With
+\begin{equation}
+\rho_i = \frac{1}{\norm{W_{ii}}}, \qquad W_{ii} \text{ the diagonal block of block } i,
+\label{eq:rho}
+\end{equation}
+$\rho_i v_i$ is invariant under $(W, q) \mapsto (\kappa W, \kappa q)$: it is the reaction that
+produces the velocity $v_i$ through the diagonal block ($\norm{\rho_i W_{ii}} = 1$). Then $r_i$
+and $\rho_i v_i$ have the same unit, and (G3) holds for any scale built from them. This is the
+classical parameter of the projection and semi-smooth Newton methods ($\rho \sim
+1/\norm{W_{ii}}$). In practice the Frobenius norm is used (cheap, within a factor
+$\sqrt{\dim}$ of the spectral norm); for the global problems $W = H^T M^{-1} H$ is
+approximated by $H^T \diag(M)^{-1} H$.
+
+\paragraph{Consequence for the mixed scale.}
+The objection to the mixed scale $\norm{x} + \norm{y}$ (Section~\ref{sec:per-variable-relative},
+Examples 2--8) is that it is dominated by the larger variable. After the balance, both
+variables are in the same unit and the larger one \emph{is} the scale of the block: in the
+sticking regime $\norm{r_i} + \rho_i \norm{v_i} \approx \norm{r_i}$, and a velocity error
+$\rho_i \norm{v_i} \le \tau \norm{r_i}$ means that $v_i$ is accurate to $\tau$ relative to
+$\norm{W_{ii}} \norm{r_i}$, the velocity produced by the reaction of the block. This is the
+natural accuracy of $v_i$ (compare (G5)).
+
+\section{Attainable Accuracy: the Reference of $v$}
+\label{sec:reference}
+
+Even with $\rho$, a block with small $r_i$ and $v_i$ (a lightly loaded contact) coupled to
+heavily loaded blocks has $\norm{(W r)_i} \gg \norm{v_i}$, and the floor $\epsilon \rho_i
+(\norm{(W r)_i} + \norm{q_i})$ may exceed $\tau (\norm{r_i} + \rho_i \norm{v_i})$. The scale of
+$v_i$ is therefore taken as
+\begin{equation}
+\norm{v_i}_{\mathrm{ref}} = \max\bigl(\norm{v_i}, \; \norm{\abs{(W r)_i} + \abs{q_i}}\bigr),
+\label{eq:vref}
+\end{equation}
+the size of the terms $v_i$ is computed from (for the global problems,
+$\abs{H^T u} + \abs{b}$ for the local velocity $H^T u + b$). The floor of $\phi_i$ relative to
+the scale is then of order $\epsilon$, and (G4) holds.
+
+On \texttt{relay1}, $\rho_i = 1/\abs{W_{ii}}$ and \eqref{eq:vref} give $4.7 \times 10^{-11}$
+for the solution of LEMKE, instead of $8.6 \times 10^{-8}$.
+
+\section{Rescaling the Problem Versus Balancing in the Error}
+\label{sec:rescaling}
+
+\paragraph{Equivalence.}
+Let $D = \diag(\rho_i I_{d_i})$ (one positive scalar per block). The problem
+$(D W, D q)$ has the same solutions $r$ (each $\cK_i^{*}$ is a cone, the scalar $\rho_i$ is a
+cone automorphism, Section~\ref{sec:rescale-equivalence}), its velocity is $\hat{v} = D v$, and
+its natural map with $\rho = 1$ is $\phi_\rho$. Measuring the error with $\rho$ is therefore
+the same as rescaling the rows of the problem by $D$ and measuring with $\rho = 1$.
+
+\paragraph{Different roles.}
+\begin{itemize}
+\item Rescaling the problem \emph{before} the solve (row and column balancing of $W$,
+  \texttt{SICONOS\_FRICTION\_3D\_RESCALING}) changes the conditioning seen by the solver and
+  thus its iterates and its speed. It is a solver option.
+\item The balance $\rho$ in the \emph{error} only changes the stopping test. It must be
+  computed from the original $W$, so that the same tolerance has the same meaning whatever
+  the solver and its internal scaling (G6). A solver that rescales internally must measure
+  the error on the original problem (or with the corresponding $\rho$).
+\item Only block-scalar rescalings are allowed for the comparison: an anisotropic scaling of
+  a block (normal versus tangential components, $\diag(1, \alpha, \alpha)$) does not commute
+  with the projection (Proposition~\ref{prop:commute}); it changes the cone ($\mu \to \mu /
+  \alpha$), and the error must then be computed on the original problem.
+\item A symmetric (column) rescaling $D W D$ also changes the unit of $r$
+  ($\hat{r} = D^{-1} r$). With block-scalar $D$ it preserves the cones, but the scale of the
+  error changes with the unit of $r$: again, the error is to be measured on the original
+  problem.
+\end{itemize}
+Rescaling before the solve is thus not ``better'' than $\rho$ in the error: the first one is
+for the solver, the second one for the stopping test, and they are complementary.
+
+\section{Recommended Error}
+\label{sec:recommended}
+
+Combining the previous sections, the recommended error is, per block,
+\begin{equation}
+\boxed{\;
+e = \sqrt{\sum_i \frac{\norm{\phi_\rho(r)_i}^2}{s_i^2}}, \qquad
+s_i = \max\Bigl(s_{\min}, \; \norm{r_i} + \rho_i \norm{v_i}_{\mathrm{ref}}\Bigr),
+\;}
+\label{eq:recommended}
+\end{equation}
+with $\rho_i$ given by \eqref{eq:rho} and $\norm{v_i}_{\mathrm{ref}}$ by \eqref{eq:vref}
+(mixed reduction, per block). Its properties:
+\begin{itemize}
+\item (G1): $e = 0 \iff \phi_\rho(r) = 0$.
+\item (G2), (G3): $\phi_\rho$, $\norm{r_i}$ and $\rho_i \norm{v_i}_{\mathrm{ref}}$ are all
+  multiplied by $\lambda$ under $(W, \lambda q)$ and unchanged under $(\kappa W, \kappa q)$,
+  as long as $s_i > s_{\min}$.
+\item (G4): the floor is of order $\epsilon$ (Section~\ref{sec:reference}).
+\item (G5): in each block, $r_i$ and $\rho_i v_i$ are accurate to $\tau$ relative to the size
+  of the block in a common unit. A block much smaller than the others is still measured
+  relative to its own size (per block scope).
+\item (G6): the same definition for all the cones and sets (orthant, box, ball, cylinder,
+  second-order and rolling cones), only $\cK_i$ and $v$ change.
+\end{itemize}
+
+\paragraph{The safeguard $s_{\min}$.}
+$s_{\min} = 1$ (the former choice) is in the unit of $r$, and breaks (G2) for small data. A
+choice consistent with (G2)--(G3) is a fraction of the scale of the whole problem,
+\begin{equation}
+s_{\min} = \delta \, \max_j \Bigl(\norm{r_j} + \rho_j \norm{v_j}_{\mathrm{ref}}\Bigr),
+\label{eq:smin}
+\end{equation}
+with an absolute floor $\sqrt{\texttt{DBL\_MIN}}$ (so that $s_i^2$ does not underflow; a
+zero residual contributes 0). The choice of $\delta$ is a trade-off:
+\begin{itemize}
+\item a small $\delta$ measures every block relative to its own size, even a contact that
+  carries $10^{-6}$ of the largest force (strongest (G5));
+\item but the round-off of order $\epsilon \max_j s_j$ that reaches a nearly unloaded block
+  (back-transformations of $r$, cohesion shifts...) is divided by at least $\delta \max_j
+  s_j$: the floor of the error on such blocks is $\epsilon / \delta$, and (G4) holds only
+  down to it.
+\end{itemize}
+The default is the strict $\delta = 10^{-8}$ (floor $\approx 2 \times 10^{-8}$ on blocks lighter
+than $10^{-8}$ of the largest, $\epsilon$ elsewhere). On the FEM footing (639 elements), the
+semi-smooth Newton solution measured in the variables of the solver gives $2 \times 10^{-15}$,
+and $2 \times 10^{-9}$ once transformed back to the original stress coordinates
+($2 \times 10^{-14}$ with $\delta = 10^{-3}$). On Capsules-i122-1617 (forces $< 10^{-1}$,
+43/296 contacts below $10^{-3}$ of the largest force) the same NSGS iterate gives
+$2.8 \times 10^{-5}$ with $\delta = 10^{-8}$, $5 \times 10^{-6}$ with $\delta = 10^{-3}$ and
+$6.6 \times 10^{-9}$ per vector: the lightly loaded contacts are the slowest to converge.
+
+\paragraph{The reductions.}
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lccl@{}}
+\toprule
+reduction & (G4) attainable & (G5) reliable & use \\
+\midrule
+MAX $\min(\max(1, \norm{r_i}), \max(1, \rho_i\norm{v_i}))$ & no (absolute when a variable vanishes) & yes & diagnostic of iterates \\
+MEAN $\sqrt{\max(1,\norm{r_i}) \max(1, \rho_i \norm{v_i})}$ & partly (floor $\sqrt{\cdot}$) & yes & --- \\
+MIXED $\norm{r_i} + \rho_i \norm{v_i}_{\mathrm{ref}}$ & yes & yes, with $\rho$ & stopping test \\
+\bottomrule
+\end{tabular}
+\end{center}
+The per-vector scope ($\norm{\phi_\rho} / s$ with the norms of the whole vectors) is cheaper
+to interpret but lets small blocks be inaccurate relative to their own size; it is
+attainable and invariant as well.
+
+\paragraph{Implementation (2026-11-30).}
+\eqref{eq:recommended} with \eqref{eq:smin}, $\delta = 10^{-8}$, is the default of all the
+natural-map errors of numerics (\texttt{natural\_map\_error.h}; MIXED is the value 0 of the
+reduction option, so that zero-initialized options give it). MAX, MEAN, the per-vector scope,
+$\rho = 1$ and the former absolute safeguard ($\delta < 0$) remain options. The invariances
+(G2)--(G3) are checked by \texttt{tools\_natural\_map\_error\_properties}, down to data of
+size $10^{-6}$.
+
+\paragraph{Open points.}
+\begin{itemize}
+\item The local solvers of the Gauss--Seidel methods should use the same definition on their
+  one-block problem (G6), as the Drucker--Prager local solvers already do.
+\item The quality of $\rho$ for the global problems depends on the approximation
+  $H^T \diag(M)^{-1} H$ of $W$.
+\item Cost: $\rho$ is recomputed at each evaluation (one pass over the matrix for compressed
+  storage); a cache per solve would remove it.
+\end{itemize}
+\end{document}
+%%% Local Variables:
+%%% mode: LaTeX
+%%% TeX-master: t
+%%% End:

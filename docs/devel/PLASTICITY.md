@@ -424,12 +424,15 @@ The error is then:
 * scope `PLASTICITY_SCALING_SCOPE_PER_VECTOR`: ||F|| / s, where s is computed from the whole
   vectors.
 
-The scale combines the norms of r and v, each safeguarded by max(1, ·):
+The scale combines the norms of r and v (v with its reference |T M z| + |T q|, see
+`docs/devel/NATURAL_MAP_ERROR.md`), safeguarded by s_min = delta max_e s_e (relative to the
+problem, delta = 1e-8, `dparam[NATURAL_MAP_ERROR_DPARAM_SAFEGUARD]` (30); a negative value gives
+the former max(1, ·)):
 
 | option | values |
 |---|---|
 | `iparam[PLASTICITY_SCALING_NORM]` (24) | `EUCLIDEAN` (default); `NO` (no scaling); `CONE` \|x_N\| + \|\|x_T\|\|; `CONE_ETA` \|x_N\| + eta \|\|x_T\|\| (Von Mises: eta = 1); `CONE_WEIGHTED` sqrt(x_N² + alpha \|\|x_T\|\|²) |
-| `iparam[PLASTICITY_SCALING_REDUCTION]` (26) | `MIXED` (default): \|r\| + \|v\|; `MAX`: min(max(1, \|r\|), max(1, \|v\|)), named as in fc3d (its default); `MEAN`: geometric mean |
+| `iparam[PLASTICITY_SCALING_REDUCTION]` (26) | `MIXED` (default, value 0 since 2026-11-30): \|r\| + \|v\|; `MEAN` (1): geometric mean; `MAX` (2): min(max(s_min, \|r\|), max(s_min, \|v\|)) |
 | `iparam[PLASTICITY_SCALING_SCOPE]` (25) | `PER_CONE` (default), `PER_VECTOR` |
 | `iparam[PLASTICITY_SCALING_RHO]` (27) | `ELEMENT` (default): rho_e = 1/\|\|M_ee\|\|_2; `GLOBAL`: rho = 1/max_e \|\|M_ee\|\|_2; `ONE`: rho = 1 (as in fc3d) |
 | `dparam[PLASTICITY_SCALING_ALPHA]` (5) | alpha of `CONE_WEIGHTED` |
@@ -439,8 +442,10 @@ The scale combines the norms of r and v, each safeguarded by max(1, ·):
 `options == NULL` gives the same defaults. The error is then relative to the stress of each
 element, and it does not depend on the units of the strain rate. The NSGS passes its options
 to the error, so these options are set on the NSGS options. The enum values are those of
-fc3d: options created for another solver (zero-initialized) give the fc3d scaling (`MAX`,
-rho = 1). `NO` with `ONE` gives the former absolute error. Python: `sn.params.PLASTICITY_SCALING_*`, and
+fc3d (`natural_map_error.h`): options created for another solver (zero-initialized) give
+`EUCLIDEAN`, `PER_CONE`, `MIXED`, but rho = 1 (`PLASTICITY_SCALING_RHO_ONE` is the value 0 of
+the plasticity rho option, which is computed in the variables of the solvers and distinct from
+the generic `NATURAL_MAP_ERROR_IPARAM_RHO`). `NO` with `ONE` gives the former absolute error. Python: `sn.params.PLASTICITY_SCALING_*`, and
 `plasticity_2d_compute_error(problem, stress, w, tol, options=None)`.
 
 **Scaling on the footing problems.** There, |sigma_e| ~ 3e2–5e3 while |w_e| < 4e-4 (M is a

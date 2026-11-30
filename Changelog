@@ -12,6 +12,36 @@ of the file were added first, and each subsequent addition is placed on a line
 
 
 --------------------------------------------------------------------------------
+  devel
+--------------------------------------------------------------------------------
+
+Changes since 2026-11:
+	* [numerics] Relative errors harmonized (docs/devel/Error_SOC_natural_map.tex,
+	  "Goals" to "Recommended Error", and docs/devel/NATURAL_MAP_ERROR.md): all
+	  the natural-map errors (LCP, Relay, SOCLCP, MixedProblem, friction local,
+	  global, rolling, cohesive and Tresca, plasticity) use by default, per
+	  block, r_i - P_K(r_i - rho_i v_i) scaled by
+	  ||r_i|| + rho_i max(||v_i||, || |Mz| + |q| ||_i): unit balance
+	  rho_i = 1/||M_ii||_F, reference |Mz| + |q| of v, safeguard relative to
+	  the problem (1e-8 times the largest block scale) instead of 1. Invariant
+	  under the scale of the data and the units of the velocities, reachable at
+	  a solution (floor ~eps/1e-8 on blocks lighter than 1e-8 of the largest).
+	  It replaces the |q|, |q| + 1 and max(|q|, |r|, |u|) normalizations, which
+	  were absolute for forces below 1 and accepted iterates far from a
+	  solution (rolling ADMM, Capsules, sphere piles); GFC2D no longer divides
+	  the complementarity twice; MCP on the orthant code. Stopping tests are
+	  stricter on lightly loaded contacts: some solvers need more iterations
+	  (test expectations updated)
+	* [numerics] Breaking: reduction values of the error scaling renumbered
+	  (MIXED = 0, the default, MEAN = 1, MAX = 2: set them by name); new
+	  options iparam 30 (unit balance rho) and dparam 30 (safeguard delta,
+	  negative for the former absolute safeguard); OPTIONS_PARAM_SIZE = 32;
+	  fc3d/fc2d_compute_complementarity_error take the reference, rho and a
+	  NaturalMapErrorScaling
+	* [numerics] Fixed: NaN error when all the blocks vanish; error of
+	  mcp_old_compute_error on the inequality rows
+
+--------------------------------------------------------------------------------
   v 2026-11
 --------------------------------------------------------------------------------
 
