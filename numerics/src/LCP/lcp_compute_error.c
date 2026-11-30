@@ -24,8 +24,8 @@ void lcp_compute_error_only(unsigned int n, const double* restrict z, const doub
                             double* restrict error) {
   /* natural map z - P_{R^n_+}(z - w) = z - max(0, z - w) */
   ConvexSet K = convex_set(CONVEX_SET_ORTHANT, 1, (int)n, NULL, NULL);
-  const NaturalMapErrorScaling no_scaling = {NATURAL_MAP_ERROR_NORM_NO, 0, 0, 0.0,
-                                             NATURAL_MAP_ERROR_RHO_BLOCK};
+  const NaturalMapErrorScaling no_scaling = {NATURAL_MAP_ERROR_NORM_NO,   0,  0, 0.0,
+                                             NATURAL_MAP_ERROR_RHO_BLOCK, 0.0};
   *error = natural_map_error(&no_scaling, &K, z, w, NULL, NULL);
 }
 
@@ -52,8 +52,9 @@ int lcp_compute_error(LinearComplementarityProblem* problem, double* z, double* 
   /* Scaled natural-map error z - max(0, z - w) on the orthant (natural_map_error.h):
      Euclidean norm, per component, max reduction, as fc3d_compute_error */
   const NaturalMapErrorScaling scaling = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   ConvexSet K = convex_set(CONVEX_SET_ORTHANT, 1, (int)n, NULL, NULL);
   /* balance of the units: rho_i = 1/|M_ii| */
   const double* rho =

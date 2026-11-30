@@ -13,8 +13,9 @@
 
 */
 
-#include "NumericsFwd.h"    // for FrictionContactProblem
-#include "SolverOptions.h"  // for SolverOptions
+#include "NumericsFwd.h"        // for FrictionContactProblem
+#include "SolverOptions.h"      // for SolverOptions
+#include "natural_map_error.h"  // for NaturalMapErrorScaling
 #if defined(__cplusplus)
 extern "C" {
 #endif
@@ -49,18 +50,16 @@ void fc2d_compute_modified_local_velocity(int nc, const double* u, const double*
     \param[in] rho         balance of the units per contact, may be NULL
    (natural_map_error_rho())
     \param[in] mu         friction coefficients, array of length nc
-    \param[in] norm       scaling norm (see SICONOS_FRICTION_2D_SCALING)
-    \param[in] scope      scaling scope (see SICONOS_FRICTION_2D_SCALING_SCOPE)
-    \param[in] reduction  reduction type (see SICONOS_FRICTION_2D_SCALING_REDUCTION)
-    \param[in] alpha      weight for the weighted cone norm
+    \param[in] scaling     scaling of the error (natural_map_error.h)
     \param[in] work       scratch array of length nc
     \param[in,out] tmp    working vector of length 2*nc
     \return the scaled complementarity error
  */
 double fc2d_compute_complementarity_error(int nc, const double* r, const double* u,
                                           const double* u_ref, const double* rho,
-                                          const double* mu, int norm, int scope, int reduction,
-                                          double alpha, double* work, double* tmp);
+                                          const double* mu,
+                                          const NaturalMapErrorScaling* scaling, double* work,
+                                          double* tmp);
 
 /** Error computation for friction-contact 2D problem
     \param problem the structure which defines the friction-contact problem

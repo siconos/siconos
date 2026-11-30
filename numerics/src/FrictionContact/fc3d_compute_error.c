@@ -70,14 +70,14 @@ void fc3d_compute_modified_local_velocity(int nc, const double* u, const double*
 
 double fc3d_compute_complementarity_error(int nc, const double* r, const double* u,
                                           const double* u_ref, const double* rho,
-                                          const double* mu, int norm, int scope, int reduction,
-                                          double alpha, double* work, double* tmp) {
+                                          const double* mu,
+                                          const NaturalMapErrorScaling* scaling, double* work,
+                                          double* tmp) {
   /* modified local velocity u_mod in tmp, then the scaled natural-map error on the stack of
      friction cones (natural_map_error.h) */
   fc3d_compute_modified_local_velocity(nc, u, mu, tmp, work);
-  NaturalMapErrorScaling s = {norm, scope, reduction, alpha, NATURAL_MAP_ERROR_RHO_BLOCK};
   ConvexSet K = convex_set(CONVEX_SET_SOC, 3, nc, mu, NULL);
-  return natural_map_error(&s, &K, r, tmp, u_ref, rho);
+  return natural_map_error(scaling, &K, r, tmp, u_ref, rho);
 }
 
 void fc3d_unitary_compute_dual_and_add_error(double* restrict r, double* restrict u, double mu,
@@ -117,9 +117,12 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
   DEBUG_PRINTF("norm of the reaction %e\n", cblas_dnrm2(n, z, 1));
   DEBUG_PRINTF("norm of the velocity %e\n", cblas_dnrm2(n, w, 1));
 
-  const NaturalMapErrorScaling defaults = {
-      SICONOS_FRICTION_3D_SCALING_EUCLIDEAN, SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
-      SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
+                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+                                           SICONOS_FRICTION_3D_SCALING_REDUCTION_MIXED,
+                                           1.0,
+                                           NATURAL_MAP_ERROR_RHO_BLOCK,
+                                           0.0};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   double* comp_work = NULL;
   double* comp_tmp = NULL;
@@ -128,8 +131,8 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
     return numerics_error("fc3d_compute_error", "bad alloc");
   }
   const double* rho = natural_map_error_rho(problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
-  *error = fc3d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, sc.norm, sc.scope,
-                                              sc.reduction, sc.alpha, comp_work, comp_tmp);
+  *error =
+      fc3d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, &sc, comp_work, comp_tmp);
   free(comp_work);
   free(comp_tmp);
   free(w_ref);
@@ -253,9 +256,12 @@ int fc3d_Tresca_compute_error(FrictionContactProblem* problem, double* z, double
 
   /* Scaled natural-map error z - P_C(z - w) on the Tresca cylinders C = R+ x B(0, R_i),
      R_i = options->dWork[i] (natural_map_error.h, scaling of fc3d_compute_error) */
-  const NaturalMapErrorScaling defaults = {
-      SICONOS_FRICTION_3D_SCALING_EUCLIDEAN, SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
-      SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
+                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+                                           SICONOS_FRICTION_3D_SCALING_REDUCTION_MIXED,
+                                           1.0,
+                                           NATURAL_MAP_ERROR_RHO_BLOCK,
+                                           0.0};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   ConvexSet K = convex_set(CONVEX_SET_POSITIVE_CYLINDER, 3, nc, options->dWork, NULL);
   const double* rho = natural_map_error_rho(problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);

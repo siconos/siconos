@@ -18,7 +18,9 @@ int main(void) {
 
   FILE* finput = fopen("./data/Example1_SOCLCP_SBM.dat", "r");
   SolverOptions* options = solver_options_create(SICONOS_SOCLCP_NSGS);
-  options->dparam[SICONOS_DPARAM_TOL] = 1e-16;
+  /* the scaled natural-map error is relative, with a floor of order the machine precision:
+     1e-16 (reachable with the former error divided by |q| + 1) is below it */
+  options->dparam[SICONOS_DPARAM_TOL] = 1e-14;
   solver_options_update_internal(options, 0, SICONOS_SOCLCP_ProjectionOnCone);
   printf(" atroizeoieo zi e %d %d", options->solverId, options->internalSolvers[0]->solverId);
   info = soclcp_test_function(finput, options);

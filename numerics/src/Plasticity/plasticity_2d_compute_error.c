@@ -68,8 +68,9 @@ double plasticity_2d_DruckerPrager_local_scaled_error(const double M[9], const d
   for (int i = 0; i < 3; i++) vref[i] *= rho;
   /* ||r - P_K(r - v)|| / max(1, ||r|| + max(||v||, ||vref||)), vref = rho (|Mr| + |q|) */
   const NaturalMapErrorScaling s = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   ConvexSet K = convex_set(CONVEX_SET_SOC, 3, 1, &eta, NULL);
   return natural_map_error(&s, &K, r, v, vref, NULL); /* rho already in v */
 }
@@ -134,8 +135,12 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
   if (!rv) return numerics_error("plasticity_2d_compute_error", "bad alloc");
   double* w_ref = rv + 7 * nc; /* 3 nc */
   for (int k = 0; k < n; k++) w_ref[k] = 0.0;
-  NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
-  natural_map_error_affine_terms(n, w_ref, problem->q, w);
+  NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz (kept for the reference)
+  for (int k = 0; k < n; k++) w[k] = w_ref[k] + problem->q[k];
+  /* The reference is that of the computation of w done here, from the terms M z and q of
+     the given problem (not those of the problem solved by the driver after its change of
+     variables and cohesion shift). */
+  const double* q_ref = problem->q;
 
   DEBUG_PRINTF("norm of the reaction %e\n", cblas_dnrm2(n, z, 1));
   DEBUG_PRINTF("norm of the velocity %e\n", cblas_dnrm2(n, w, 1));
@@ -149,8 +154,9 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
    * combining the norms of r and v (each safeguarded by max(1, .)). */
   /* defaults (options == NULL): as in plasticity_2d_nsgs_set_default */
   const NaturalMapErrorScaling defaults = {
-      PLASTICITY_SCALING_EUCLIDEAN, PLASTICITY_SCALING_SCOPE_PER_CONE,
-      PLASTICITY_SCALING_REDUCTION_MIXED, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      PLASTICITY_SCALING_EUCLIDEAN,       PLASTICITY_SCALING_SCOPE_PER_CONE,
+      PLASTICITY_SCALING_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,        0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
   int rho_mode =
       options ? options->iparam[PLASTICITY_SCALING_RHO] : PLASTICITY_SCALING_RHO_ELEMENT;
@@ -194,10 +200,13 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
     double* v = v_all + ic3;
     plasticity_2d_stress_to_cone(coordinates, 1, z + ic3, r);
     plasticity_2d_strainrate_to_cone(coordinates, 1, w + ic3, v);
-    /* reference of v: same change of variables (in place, w_ref is not used afterwards) */
-    double vr[3];
-    plasticity_2d_strainrate_to_cone(coordinates, 1, w_ref + ic3, vr);
-    for (int i = 0; i < 3; i++) w_ref[ic3 + i] = vr[i];
+    /* reference of v: |T Mz| + |T q| with T the change of variables of w (the reference of
+       the problem in the variables of the solvers; |.| does not commute with T). In place:
+       w_ref (= Mz) is not used afterwards. */
+    double vMz[3], vq[3];
+    plasticity_2d_strainrate_to_cone(coordinates, 1, w_ref + ic3, vMz);
+    plasticity_2d_strainrate_to_cone(coordinates, 1, q_ref + ic3, vq);
+    for (int i = 0; i < 3; i++) w_ref[ic3 + i] = fabs(vMz[i]) + fabs(vq[i]);
     double* vref = w_ref + ic3;
     if (drucker_prager) {
       /* with a cohesion c, the error is computed for sigma + c/eta e_N (cone without

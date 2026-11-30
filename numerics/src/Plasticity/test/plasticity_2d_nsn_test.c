@@ -25,6 +25,12 @@
 
 #define TOLERANCE 1e-10
 #define MAX_ITER 300
+/* The error is recomputed on the given problem, whereas the solver measures it on the problem
+   it solves (after the change of variables and the cohesion shift of plasticity_2d_driver).
+   The round-off of these transformations, of order eps |a|, is divided by the scale of the
+   nearly unloaded elements, at least delta max_e s_e (delta = 1e-8,
+   NATURAL_MAP_ERROR_DEFAULT_DELTA): the floor of the recomputed error is ~eps / delta. */
+#define RECHECK_TOLERANCE 1e-8
 
 static int test_file(const char* filename, int globalization) {
   PlasticityProblem* problem = plasticity_new_from_filename(filename);
@@ -38,11 +44,11 @@ static int test_file(const char* filename, int globalization) {
   options->iparam[PLASTICITY_NSN_GLOBALIZATION] = globalization;
   int info = plasticity_2d_driver(problem, stress, w, options);
   double error = 0.;
-  plasticity_2d_compute_error(problem, stress, w, TOLERANCE, options, 0., &error);
+  plasticity_2d_compute_error(problem, stress, w, RECHECK_TOLERANCE, options, 0., &error);
   printf("%-50s %-8s %4d cones: info %d, %3d iterations, error %.2e\n", filename,
          globalization == PLASTICITY_NSN_GLOBALIZATION_MERIT ? "merit" : "watchdog",
          problem->numberOfCones, info, options->iparam[SICONOS_IPARAM_ITER_DONE], error);
-  int failed = info != 0 || error > TOLERANCE;
+  int failed = info != 0 || error > RECHECK_TOLERANCE;
   solver_options_delete(options);
   free(stress);
   free(w);

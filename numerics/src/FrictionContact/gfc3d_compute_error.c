@@ -109,9 +109,12 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
                                                        velocity, velocity_ref);
   DEBUG_PRINTF("norm of velocity %e\n", cblas_dnrm2(m, velocity, 1));
 
-  const NaturalMapErrorScaling defaults = {
-      SICONOS_FRICTION_3D_SCALING_EUCLIDEAN, SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
-      SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
+                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+                                           SICONOS_FRICTION_3D_SCALING_REDUCTION_MIXED,
+                                           1.0,
+                                           NATURAL_MAP_ERROR_RHO_BLOCK,
+                                           0.0};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   double* comp_work = NULL;
   double* comp_tmp = NULL;
@@ -122,8 +125,7 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   const double* rho =
       globalFrictionContact_compute_error_rho(problem, sc.rho_mode, velocity_ref + m);
   error_complementarity = fc3d_compute_complementarity_error(
-      nc, reaction, velocity, velocity_ref, rho, mu, sc.norm, sc.scope, sc.reduction, sc.alpha,
-      comp_work, comp_tmp);
+      nc, reaction, velocity, velocity_ref, rho, mu, &sc, comp_work, comp_tmp);
   free(comp_work);
   free(comp_tmp);
   free(velocity_ref);

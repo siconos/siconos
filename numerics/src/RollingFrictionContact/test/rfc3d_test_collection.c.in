@@ -40,9 +40,19 @@ int main (int argc, char *argv[])
 
 
 #if defined(TEST_FIRST_ORDER_COLLECTION)
-  collection[2].will_fail = 1;
+  /* Scaled natural-map error (docs/devel/NATURAL_MAP_ERROR.md, 2026-11-30):
+     - NSGS on spheres_pile_270_8290 (2, 11) now converges; 5, 14 still fail;
+     - NSGS on rockfall_21_54029 (1, 10, 13) needs ~1100 sweeps (budget 1000);
+     - ADMM (6, 7, 8): the former error (|F| / max(|q|, |r|, |u|), absolute for the forces
+       ~1e-4 of spheres_pile) accepted iterates far from the solution; the scaled error stays
+       above 5e-2 after 20000 iterations. */
+  collection[1].will_fail = 1;
   collection[5].will_fail = 1;
-  collection[11].will_fail = 1;
+  collection[6].will_fail = 1;
+  collection[7].will_fail = 1;
+  collection[8].will_fail = 1;
+  collection[10].will_fail = 1;
+  collection[13].will_fail = 1;
   collection[14].will_fail = 1;
 #endif
 

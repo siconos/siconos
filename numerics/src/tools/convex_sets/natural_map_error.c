@@ -7,15 +7,17 @@
 
 #include "natural_map_error.h"
 
+#include <float.h>   // for DBL_MIN
 #include <math.h>    // for sqrt, fabs
 #include <stddef.h>  // for NULL
 #include <stdlib.h>  // for malloc, free
 
+#include "CSparseMatrix.h"      // for CSparseMatrix
 #include "NumericsMatrix.h"     // for NM_extract_diag_block, NM_get_value
 #include "SolverOptions.h"      // for SolverOptions
 #include "SparseBlockMatrix.h"  // for SparseBlockStructuredMatrix
 
-static inline double safeguard(double s) { return (s > 1.0) ? s : 1.0; }
+static inline double safeguard(double s, double smin) { return (s > smin) ? s : smin; }
 
 /* the norms are accumulated block by block: sums of squares for the Euclidean and
    weighted norms, sums for the cone norms */
@@ -47,18 +49,29 @@ static inline double finish_norm(int norm, double acc) {
   return norm_is_quadratic(norm) ? sqrt(acc) : acc;
 }
 
-static inline double reduce(int reduction, double nr, double nv) {
+static inline double reduce(int reduction, double nr, double nv, double smin) {
   switch (reduction) {
     case NATURAL_MAP_ERROR_REDUCTION_MEAN:
-      return sqrt(safeguard(nr) * safeguard(nv));
-    case NATURAL_MAP_ERROR_REDUCTION_MIXED:
-      return safeguard(nr + nv);
-    case NATURAL_MAP_ERROR_REDUCTION_MAX:
-    default: {
-      const double sr = safeguard(nr), sv = safeguard(nv);
+      return sqrt(safeguard(nr, smin) * safeguard(nv, smin));
+    case NATURAL_MAP_ERROR_REDUCTION_MAX: {
+      const double sr = safeguard(nr, smin), sv = safeguard(nv, smin);
       return (sr < sv) ? sr : sv;
     }
+    case NATURAL_MAP_ERROR_REDUCTION_MIXED:
+    default:
+      return safeguard(nr + nv, smin);
   }
+}
+
+/* safeguard of the scales: delta * (max of the block scales), 1 for delta < 0 */
+static inline double safeguard_value(const NaturalMapErrorScaling* s,
+                                     const NaturalMapErrorSum* sum) {
+  if (s->delta < 0.0) return 1.0;
+  const double delta = (s->delta > 0.0) ? s->delta : NATURAL_MAP_ERROR_DEFAULT_DELTA;
+  /* floor sqrt(DBL_MIN): the squared scales of the per-block error must not underflow */
+  const double floor = sqrt(DBL_MIN);
+  const double smin = delta * sum->smax;
+  return (smin > floor) ? smin : floor;
 }
 
 /* coefficient of a block for the CONE_MU norm: mu for the cones, 1 otherwise */
@@ -79,6 +92,9 @@ NaturalMapErrorScaling natural_map_error_scaling(const SolverOptions* options,
   s.rho_mode = (options->iSize > NATURAL_MAP_ERROR_IPARAM_RHO)
                    ? options->iparam[NATURAL_MAP_ERROR_IPARAM_RHO]
                    : defaults.rho_mode;
+  s.delta = (options->dSize > NATURAL_MAP_ERROR_DPARAM_SAFEGUARD)
+                ? options->dparam[NATURAL_MAP_ERROR_DPARAM_SAFEGUARD]
+                : defaults.delta;
   return s;
 }
 
@@ -96,7 +112,7 @@ double natural_map_error_scale(int norm, int reduction, const double* x, const d
                                int m, int dim, const double* mu, double alpha) {
   if (norm == NATURAL_MAP_ERROR_NORM_NO) return 1.0;
   return reduce(reduction, natural_map_error_norm(norm, x, m, dim, mu, alpha),
-                natural_map_error_norm(norm, y, m, dim, mu, alpha));
+                natural_map_error_norm(norm, y, m, dim, mu, alpha), 1.0);
 }
 
 void natural_map_error_init(NaturalMapErrorSum* sum) {
@@ -104,6 +120,7 @@ void natural_map_error_init(NaturalMapErrorSum* sum) {
   sum->nr = 0.0;
   sum->nv = 0.0;
   sum->nvref = 0.0;
+  sum->smax = 0.0;
 }
 
 /* ||r - P_K(r - v)||^2 for a cone of R^3, inlined (hot path of fc3d, gfc3d, Drucker-Prager):
@@ -150,8 +167,8 @@ static inline double soc3_natural_map_F2(const double* r, const double* v, doubl
       const double tvref = vrefi ? block_norm_term(norm, vrefi, (DIM), mu, s->alpha) : 0.0; \
       if (per_block) {                                                                      \
         const double nv = fmax(finish_norm(norm, tv), finish_norm(norm, tvref));            \
-        const double sc = reduce(s->reduction, finish_norm(norm, tr), nv);                  \
-        F2 /= sc * sc;                                                                      \
+        const double sc = reduce(s->reduction, finish_norm(norm, tr), nv, smin);            \
+        if (F2 > 0.0) F2 /= sc * sc;                                                        \
       } else {                                                                              \
         sum->nr += tr;                                                                      \
         sum->nv += tv;                                                                      \
@@ -164,6 +181,25 @@ static inline double soc3_natural_map_F2(const double* r, const double* v, doubl
 #define SOC3_F2(i, ri, vi) soc3_natural_map_F2(ri, vi, K->p1[i])
 #define GENERIC_F2(i, ri, vi) convex_set_natural_map_block(K, i, ri, vi, NULL)
 
+void natural_map_error_scale_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
+                                 const double* r, const double* v, const double* vref,
+                                 const double* rho, NaturalMapErrorSum* sum) {
+  if (s->norm == NATURAL_MAP_ERROR_NORM_NO || s->delta < 0.0) return; /* not needed */
+  const int dim = K->dim;
+  for (int i = 0; i < K->nblocks; i++) {
+    const double mu = cone_coefficient(K, i);
+    const double rh = rho ? rho[i] : 1.0;
+    const double nr =
+        finish_norm(s->norm, block_norm_term(s->norm, r + i * dim, dim, mu, s->alpha));
+    double nv = finish_norm(s->norm, block_norm_term(s->norm, v + i * dim, dim, mu, s->alpha));
+    if (vref)
+      nv = fmax(nv, finish_norm(s->norm,
+                                block_norm_term(s->norm, vref + i * dim, dim, mu, s->alpha)));
+    const double si = nr + rh * nv;
+    if (si > sum->smax) sum->smax = si;
+  }
+}
+
 void natural_map_error_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
                            const double* r, const double* v, const double* vref,
                            const double* rho, NaturalMapErrorSum* sum) {
@@ -171,6 +207,7 @@ void natural_map_error_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
   const int norm = s->norm;
   const int scaled = (norm != NATURAL_MAP_ERROR_NORM_NO);
   const int per_block = scaled && (s->scope == NATURAL_MAP_ERROR_SCOPE_PER_BLOCK);
+  const double smin = safeguard_value(s, sum);
   /* buffers for rho v and rho vref (rho != NULL) */
   double vbuf_stack[2 * CONVEX_SET_STACK_DIM];
   const int heap = (rho && dim > CONVEX_SET_STACK_DIM);
@@ -195,7 +232,8 @@ double natural_map_error_value(const NaturalMapErrorScaling* s,
   double e = sqrt(sum->F2);
   if (s->norm != NATURAL_MAP_ERROR_NORM_NO && s->scope == NATURAL_MAP_ERROR_SCOPE_PER_VECTOR)
     e /= reduce(s->reduction, finish_norm(s->norm, sum->nr),
-                fmax(finish_norm(s->norm, sum->nv), finish_norm(s->norm, sum->nvref)));
+                fmax(finish_norm(s->norm, sum->nv), finish_norm(s->norm, sum->nvref)),
+                safeguard_value(s, sum));
   return e;
 }
 
@@ -203,6 +241,7 @@ double natural_map_error(const NaturalMapErrorScaling* s, const ConvexSet* K, co
                          const double* v, const double* vref, const double* rho) {
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
+  natural_map_error_scale_add(s, K, r, v, vref, rho, &sum);
   natural_map_error_add(s, K, r, v, vref, rho, &sum);
   return natural_map_error_value(s, &sum);
 }
@@ -217,6 +256,31 @@ void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* 
 const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
                                     const unsigned int* index, int rho_mode, double* rho) {
   if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nblocks <= 0) return NULL;
+  if (M->storageType == NM_SPARSE) {
+    /* one pass over the compressed columns: squared Frobenius norms of the diagonal blocks
+       (O(nnz), instead of one block extraction per block) */
+    CSparseMatrix* A = NM_csc(M);
+    int* block_of_row = (int*)malloc((size_t)M->size0 * sizeof(int));
+    if (A && block_of_row) {
+      for (int i = 0; i < M->size0; i++) block_of_row[i] = -1;
+      for (int b = 0; b < nblocks; b++) {
+        const int start = index ? (int)index[b] : b * dim;
+        const int size = index ? (int)(index[b + 1] - index[b]) : dim;
+        for (int k = 0; k < size; k++) block_of_row[start + k] = b;
+        rho[b] = 0.0;
+      }
+      for (CS_INT j = 0; j < A->n; j++) {
+        const int bj = block_of_row[j];
+        if (bj < 0) continue;
+        for (CS_INT p = A->p[j]; p < A->p[j + 1]; p++)
+          if (block_of_row[A->i[p]] == bj) rho[bj] += A->x[p] * A->x[p];
+      }
+      for (int b = 0; b < nblocks; b++) rho[b] = (rho[b] > 0.0) ? 1.0 / sqrt(rho[b]) : 1.0;
+      free(block_of_row);
+      goto global;
+    }
+    free(block_of_row);
+  }
   /* the block rows of a sparse-block matrix must be the blocks */
   const int sbm = (M->storageType == NM_SPARSE_BLOCK);
   double buffer[CONVEX_SET_STACK_DIM * CONVEX_SET_STACK_DIM];
@@ -248,6 +312,7 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
     }
     rho[i] = (n2 > 0.0) ? 1.0 / sqrt(n2) : 1.0;
   }
+global:
   if (rho_mode == NATURAL_MAP_ERROR_RHO_GLOBAL) {
     double rmin = rho[0];
     for (int i = 1; i < nblocks; i++) rmin = fmin(rmin, rho[i]);

@@ -117,18 +117,16 @@ void fc3d_compute_modified_local_velocity(int nc, const double* u, const double*
     \param[in] rho         balance of the units per contact, may be NULL
    (natural_map_error_rho())
     \param[in] mu          friction coefficients, array of length nc
-    \param[in] norm        norm used for the scale (see SICONOS_FRICTION_3D_SCALING)
-    \param[in] scope       per-cone or whole-vector scope
-    \param[in] reduction   max, geometric mean or mixed reduction
-    \param[in] alpha       weight for SICONOS_FRICTION_3D_SCALING_CONE_WEIGHTED
+    \param[in] scaling     scaling of the error (natural_map_error.h)
     \param[in,out] work    scratch array of length nc
     \param[in,out] tmp     scratch array of length 3*nc
     \return the scaled complementarity error (Euclidean norm)
  */
 double fc3d_compute_complementarity_error(int nc, const double* r, const double* u,
                                           const double* u_ref, const double* rho,
-                                          const double* mu, int norm, int scope, int reduction,
-                                          double alpha, double* work, double* tmp);
+                                          const double* mu,
+                                          const NaturalMapErrorScaling* scaling, double* work,
+                                          double* tmp);
 
 void fc3d_unitary_compute_and_add_error(const double r[3], const double u[3], double mu,
                                         double* error, double worktmp[3]);

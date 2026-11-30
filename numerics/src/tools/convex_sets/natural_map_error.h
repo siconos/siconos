@@ -12,28 +12,37 @@
   \brief Scaled error of a complementarity problem over a product of convex sets,
   measured with the natural map.
 
-  For a stack of sets \f$ K \f$ (convex_set.h), \f$ r \f$ the primal variable
-  (reaction, stress...) and \f$ v \f$ the dual variable (modified velocity, strain
-  rate..., already multiplied by \f$ \rho \f$), the residual is the natural map
-  \f$ F = r - P_K(r - v) \f$ and the error is
+  For a stack of sets \f$ K \f$ (convex_set.h), \f$ r \f$ the primal variable (reaction,
+  stress...), \f$ v \f$ the dual variable (modified velocity, strain rate...), \f$ \rho_i \f$
+  the balance of the units of block i (::NATURAL_MAP_ERROR_RHO) and \f$ v_{ref} \f$ the
+  reference of v (\f$ |Mz| + |q| \f$ for \f$ v = Mz + q \f$), the residual is the natural map
+  \f$ F_i = r_i - P_{K_i}(r_i - \rho_i v_i) \f$ and the default error (recommended,
+  docs/devel/Error_SOC_natural_map.tex, "Recommended Error") is
+  \f[
+     e = \sqrt{\sum_i \|F_i\|^2 / s_i^2}, \qquad
+     s_i = \max\bigl(s_{\min}, \|r_i\| + \rho_i \max(\|v_i\|, \|v_{ref,i}\|)\bigr),
+     \qquad s_{\min} = \delta \max_j s_j.
+  \f]
+  It is invariant under the scale of the data \f$ (W, \lambda q) \f$ and the units
+  \f$ (\kappa W, \kappa q) \f$, and its floating-point floor at a solution is of order
+  \f$ \epsilon \f$. In general:
   - no scaling: \f$ \|F\| \f$;
-  - per block (::NATURAL_MAP_ERROR_SCOPE_PER_BLOCK):
-    \f$ \sqrt{\sum_i \|F_i\|^2 / \sigma(r_i, v_i)^2} \f$;
-  - per vector (::NATURAL_MAP_ERROR_SCOPE_PER_VECTOR): \f$ \|F\| / \sigma(r, v) \f$;
+  - per block (::NATURAL_MAP_ERROR_SCOPE_PER_BLOCK, default):
+    \f$ \sqrt{\sum_i \|F_i\|^2 / \sigma(r_i, \rho_i v_i)^2} \f$;
+  - per vector (::NATURAL_MAP_ERROR_SCOPE_PER_VECTOR): \f$ \|F\| / \sigma(r, \rho v) \f$;
 
-  where the scale \f$ \sigma \f$ combines a norm (::NATURAL_MAP_ERROR_NORM) of r and of v
+  where the scale \f$ \sigma \f$ combines a norm (::NATURAL_MAP_ERROR_NORM) of r and of
+  \f$ \rho v \f$ (\f$ \max(\|\rho v\|, \|\rho v_{ref}\|) \f$ when a reference is given)
   with a reduction (::NATURAL_MAP_ERROR_REDUCTION):
-  - MAX: \f$ \min(\max(1, \|r\|), \max(1, \|v\|)) \f$, i.e. the error is the max of the
-    two relative errors \f$ \|F\|/\max(1,\|r\|) \f$ and \f$ \|F\|/\max(1,\|v\|) \f$;
-  - MEAN: \f$ \sqrt{\max(1, \|r\|) \max(1, \|v\|)} \f$;
-  - MIXED: \f$ \max(1, \|r\| + \|v\|) \f$.
+  - MIXED (default): \f$ \max(s_{\min}, \|r\| + \|v\|) \f$;
+  - MEAN: \f$ \sqrt{\max(s_{\min}, \|r\|) \max(s_{\min}, \|v\|)} \f$;
+  - MAX: \f$ \min(\max(s_{\min}, \|r\|), \max(s_{\min}, \|v\|)) \f$, i.e. the error is the
+    max of the two relative errors; absolute in the variable that vanishes at a solution.
 
-  When a reference \f$ v_{ref} \f$ of v is given, \f$ \|v\| \f$ is replaced by
-  \f$ \max(\|v\|, \|v_{ref}\|) \f$. For \f$ v = Mz + q \f$ the reference is
-  \f$ |Mz| + |q| \f$: v is computed with an absolute error of order
-  \f$ \epsilon (|Mz| + |q|) \f$ and tends to 0 at a solution, so that without the
-  reference the error would be absolute in v (not reachable for large or ill-conditioned
-  data). All the compute_error functions of numerics pass it.
+  The safeguard is \f$ s_{\min} = \delta \max_j s_j \f$ (relative to the problem,
+  ::NATURAL_MAP_ERROR_DPARAM_SAFEGUARD), or 1 (the former absolute safeguard) for
+  \f$ \delta < 0 \f$. natural_map_error_scale() (two vectors, no blocks) keeps
+  \f$ s_{\min} = 1 \f$.
 
   The norms of a block \f$ x = (x_N, x_T) \f$ are
   - EUCLIDEAN: \f$ \|x\|_2 \f$;
@@ -49,8 +58,9 @@
   the solvers in docs/devel/NATURAL_MAP_ERROR.md.
 
   The same option indices are used by all the problems (FrictionContact 2D/3D, global
-  FrictionContact, Plasticity, MixedProblem): iparam[::NATURAL_MAP_ERROR_IPARAM_NORM],
-  ..., dparam[::NATURAL_MAP_ERROR_DPARAM_ALPHA].
+  FrictionContact, Plasticity, MixedProblem, rolling, cohesive, LCP, Relay, SOCLCP):
+  iparam[::NATURAL_MAP_ERROR_IPARAM_NORM], ..., dparam[::NATURAL_MAP_ERROR_DPARAM_ALPHA],
+  iparam[::NATURAL_MAP_ERROR_IPARAM_RHO], dparam[::NATURAL_MAP_ERROR_DPARAM_SAFEGUARD].
 */
 
 #include "NumericsFwd.h"  // for SolverOptions, NumericsMatrix
@@ -78,14 +88,19 @@ enum NATURAL_MAP_ERROR_SCOPE {
   NATURAL_MAP_ERROR_SCOPE_PER_VECTOR = 1
 };
 
-/** Reduction of the norms of r and v into the scale */
+/** Reduction of the norms of r and v into the scale (\f$ s_{\min} \f$: safeguard, see
+    ::NATURAL_MAP_ERROR_DPARAM_SAFEGUARD). MIXED is the default (value 0): at a solution one of
+    the two variables of each block vanishes (complementarity), so that MAX and MEAN are
+    absolute in that variable and their floor is not attainable for large data
+    (docs/devel/Error_SOC_natural_map.tex, "Behaviour at a Solution"). */
 enum NATURAL_MAP_ERROR_REDUCTION {
-  /** \f$ \min(\max(1, \|r\|), \max(1, \|v\|)) \f$ */
-  NATURAL_MAP_ERROR_REDUCTION_MAX = 0,
-  /** \f$ \sqrt{\max(1, \|r\|) \max(1, \|v\|)} \f$ */
+  /** \f$ \max(s_{\min}, \|r\| + \|v\|) \f$ (default) */
+  NATURAL_MAP_ERROR_REDUCTION_MIXED = 0,
+  /** \f$ \sqrt{\max(s_{\min}, \|r\|) \max(s_{\min}, \|v\|)} \f$ */
   NATURAL_MAP_ERROR_REDUCTION_MEAN = 1,
-  /** \f$ \max(1, \|r\| + \|v\|) \f$ */
-  NATURAL_MAP_ERROR_REDUCTION_MIXED = 2
+  /** \f$ \min(\max(s_{\min}, \|r\|), \max(s_{\min}, \|v\|)) \f$: max of the two relative
+      errors, a diagnostic of iterates rather than a stopping test */
+  NATURAL_MAP_ERROR_REDUCTION_MAX = 2
 };
 
 /** Indices of the scaling options in SolverOptions, common to all the problems */
@@ -99,8 +114,16 @@ enum NATURAL_MAP_ERROR_OPTIONS {
   /** dparam: weight alpha of ::NATURAL_MAP_ERROR_NORM_CONE_WEIGHTED */
   NATURAL_MAP_ERROR_DPARAM_ALPHA = 5,
   /** iparam: balance of the units of r and v (::NATURAL_MAP_ERROR_RHO) */
-  NATURAL_MAP_ERROR_IPARAM_RHO = 30
+  NATURAL_MAP_ERROR_IPARAM_RHO = 30,
+  /** dparam: safeguard delta of the scale, \f$ s_{\min} = \delta \max_j s_j \f$ with
+      \f$ s_j = \|r_j\| + \rho_j \max(\|v_j\|, \|v_{ref,j}\|) \f$ the scale of block j:
+      0 (zero-initialized options) gives ::NATURAL_MAP_ERROR_DEFAULT_DELTA, a negative value
+     the former absolute safeguard \f$ s_{\min} = 1 \f$ (in the unit of r) */
+  NATURAL_MAP_ERROR_DPARAM_SAFEGUARD = 30
 };
+
+/** Default delta of the safeguard (::NATURAL_MAP_ERROR_DPARAM_SAFEGUARD) */
+#define NATURAL_MAP_ERROR_DEFAULT_DELTA 1e-8
 
 /** Balance of the units of r and v: v is replaced by rho_i v_i in the natural map and in the
     scale, rho_i = 1/||M_ii||_F, M_ii the diagonal block of block i of the matrix that gives v
@@ -128,6 +151,8 @@ typedef struct {
   double alpha;
   /** balance of the units (::NATURAL_MAP_ERROR_RHO) */
   int rho_mode;
+  /** safeguard (::NATURAL_MAP_ERROR_DPARAM_SAFEGUARD): 0 default, < 0 absolute (1) */
+  double delta;
 } NaturalMapErrorScaling;
 
 /** Partial sums of an error over several stacks of sets (product of sets of different
@@ -141,6 +166,8 @@ typedef struct {
   double nv;
   /** accumulated norm of the reference of v (see natural_map_error_add()) */
   double nvref;
+  /** max over the blocks of their scale (first pass, natural_map_error_scale_add()) */
+  double smax;
 } NaturalMapErrorSum;
 
 #if defined(__cplusplus)
@@ -192,6 +219,23 @@ double natural_map_error_scale(int norm, int reduction, const double* x, const d
 */
 void natural_map_error_init(NaturalMapErrorSum* sum);
 
+/** First pass: add the scales of the blocks of a stack to an error sum (max over the blocks of
+    \f$ \|r_i\| + \rho_i \max(\|v_i\|, \|v_{ref,i}\|) \f$), needed by the relative
+    safeguard. Call it for all the stacks of a product before natural_map_error_add()
+    (natural_map_error() does both passes). O(n), no projection.
+
+    \param s the scaling
+    \param K the stack of sets
+    \param r primal variable
+    \param v dual variable
+    \param vref reference of v, may be NULL
+    \param rho balance of the units per block, may be NULL
+    \param[in,out] sum the error sum
+*/
+void natural_map_error_scale_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
+                                 const double* r, const double* v, const double* vref,
+                                 const double* rho, NaturalMapErrorSum* sum);
+
 /** Add the residuals of a stack of sets to an error sum.
 
     \param s the scaling
@@ -203,8 +247,8 @@ void natural_map_error_init(NaturalMapErrorSum* sum);
            problem-specific terms) use \f$ |Mz| + |q| \f$ component-wise
            (natural_map_error_affine_terms()), transformed as v (rho, change of variables):
            v is computed with an absolute error of order \f$ \epsilon (|Mz| + |q|) \f$ and
-           is close to 0 at a solution, so that \f$ \max(1, \|v\|) \f$ alone would make
-           the error absolute in v.
+           is close to 0 at a solution, so that \f$ \|v\| \f$ alone would make the
+           error absolute in v.
     \param rho balance of the units per block (see ::NATURAL_MAP_ERROR_RHO): v and vref are
            multiplied by rho[i] for block i; may be NULL (rho = 1), see natural_map_error_rho()
     \param[in,out] sum the error sum

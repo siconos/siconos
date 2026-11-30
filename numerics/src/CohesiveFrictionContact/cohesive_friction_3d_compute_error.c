@@ -102,8 +102,9 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
   (void)norm;
   (void)worktmp;
   const NaturalMapErrorScaling defaults = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
   double* buffer = (double*)malloc((size_t)(3 * nc + 6 * ncoh + 1) * sizeof(double));
   if (!buffer) {
@@ -130,8 +131,10 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
   ConvexSet Kc = convex_set(CONVEX_SET_SOC, 3, nc, mu, NULL);
-  natural_map_error_add(&scaling, &Kc, reaction, v, w_ref, rho, &sum);
   ConvexSet Kt = convex_set(CONVEX_SET_BALL, 2, ncoh, problem->c_t, NULL);
+  natural_map_error_scale_add(&scaling, &Kc, reaction, v, w_ref, rho, &sum);
+  natural_map_error_scale_add(&scaling, &Kt, rt, ut, ut_ref, rho ? rho + nc : NULL, &sum);
+  natural_map_error_add(&scaling, &Kc, reaction, v, w_ref, rho, &sum);
   natural_map_error_add(&scaling, &Kt, rt, ut, ut_ref, rho ? rho + nc : NULL, &sum);
   *error = natural_map_error_value(&scaling, &sum);
   free(buffer);

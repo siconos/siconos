@@ -31,6 +31,7 @@ if(WITH_TESTING)
   new_test(NAME tools_soc_projection_stack_perf SOURCES test_soc_projection_stack_perf.c)
   new_test(NAME tools_modified_local_velocity SOURCES test_modified_local_velocity.c)
   new_test(NAME tools_natural_map_error_scaling SOURCES test_natural_map_error_scaling.c)
+  new_test(NAME tools_natural_map_error_properties SOURCES test_natural_map_error_properties.c)
 
   new_test(SOURCES NumericsArrays.c)
 

@@ -78,16 +78,24 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
 
   /* Scaled natural-map error z - P_K(z - w) on the cones K_i of coefficient tau_i and
      dimension coneIndex[i+1] - coneIndex[i] (natural_map_error.h); scaling read from
-     options->iparam[NATURAL_MAP_ERROR_IPARAM_*] (default: Euclidean norm, per cone, max
-     reduction, as fc3d_compute_error) */
+     options->iparam[NATURAL_MAP_ERROR_IPARAM_*] (default: Euclidean norm, per cone, mixed
+     reduction, balance rho, as fc3d_compute_error) */
   const NaturalMapErrorScaling defaults = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
   const double* rho = natural_map_error_rho(problem->M, nc, 0, problem->coneIndex,
                                             scaling.rho_mode, w_ref + n);
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
+  for (int ic = 0; ic < nc; ic++) {
+    const int start = problem->coneIndex[ic];
+    ConvexSet K =
+        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &mu[ic], NULL);
+    natural_map_error_scale_add(&scaling, &K, z + start, w + start, w_ref + start,
+                                rho ? rho + ic : NULL, &sum);
+  }
   for (int ic = 0; ic < nc; ic++) {
     const int start = problem->coneIndex[ic];
     ConvexSet K =
@@ -133,13 +141,22 @@ int soclcp_compute_error_v(SecondOrderConeLinearComplementarityProblem* problem,
      coefficient 1/tau_i (same scaling as soclcp_compute_error) */
   (void)invmu;
   const NaturalMapErrorScaling defaults = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
   const double* rho = natural_map_error_rho(problem->M, nc, 0, problem->coneIndex,
                                             scaling.rho_mode, z_ref + n);
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
+  for (int ic = 0; ic < nc; ic++) {
+    const int start = problem->coneIndex[ic];
+    const double inv = 1.0 / mu[ic];
+    ConvexSet K =
+        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &inv, NULL);
+    natural_map_error_scale_add(&scaling, &K, w + start, z + start, z_ref + start,
+                                rho ? rho + ic : NULL, &sum);
+  }
   for (int ic = 0; ic < nc; ic++) {
     const int start = problem->coneIndex[ic];
     const double inv = 1.0 / mu[ic];

@@ -135,7 +135,9 @@ void dr_nlgs(RelayProblem* problem, double* z, double* w, int* info, SolverOptio
  *   -(Mz + q) \in  N_{[lb,ub]}(z)
  * \f$
  * The criterion is based on \f$ error = \|z- proj_{[lb,ub]}(z - \rho * (M*z+q)) \|, \rho >0\f$
- * This error is divided by \f$ \|q\| \f$ and then compared to tol.
+ * This error is scaled per component as in natural_map_error.h (mixed scale
+ * \f$ |z_i| + \rho_i \max(|w_i|, |(Mz)_i| + |q_i|) \f$, \f$ \rho_i = 1/|M_{ii}| \f$) and then
+ * compared to tol.
  * \param[in] problem structure that represents the Relay (M, q...)
  * \param[in,out] z a n-vector of doubles which contains the initial solution and returns the
  * solution of the problem.

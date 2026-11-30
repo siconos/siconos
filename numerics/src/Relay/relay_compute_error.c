@@ -36,8 +36,9 @@ int relay_compute_error(RelayProblem* problem, const double* restrict z, double*
      per component, max reduction, as fc3d_compute_error */
   ConvexSet K = convex_set(CONVEX_SET_BOX, 1, n, problem->lb, problem->ub);
   const NaturalMapErrorScaling scaling = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   /* balance of the units: rho_i = 1/|M_ii| */
   const double* rho =
       natural_map_error_rho(problem->M, n, 1, NULL, scaling.rho_mode, w_ref + n);

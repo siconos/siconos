@@ -31,6 +31,7 @@
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SolverOptions.h"
+#include "natural_map_error.h"
 #include "plasticity_2d_solvers.h"
 #include "plasticity_2d_vonmises.h"
 
@@ -102,6 +103,11 @@ static void element(PlasticityProblem* problem, int e, const double* z, const do
 
 static double safe(double s) { return s > 1. ? s : 1.; }
 
+/* safeguard of the errors computed by error_with_rho
+ * (dparam[NATURAL_MAP_ERROR_DPARAM_SAFEGUARD]): 0 the default (relative to the problem), -1
+ * the absolute max(1, .) of the formulas below */
+static double g_delta = 0.0;
+
 static double error_with_rho(PlasticityProblem* problem, const double* z, int norm, int scope,
                              int reduction, int rho) {
   SolverOptions* options = solver_options_create(PLASTICITY_2D_NSGS);
@@ -109,6 +115,7 @@ static double error_with_rho(PlasticityProblem* problem, const double* z, int no
   options->iparam[PLASTICITY_SCALING_NORM] = norm;
   options->iparam[PLASTICITY_SCALING_SCOPE] = scope;
   options->iparam[PLASTICITY_SCALING_REDUCTION] = reduction;
+  options->dparam[NATURAL_MAP_ERROR_DPARAM_SAFEGUARD] = g_delta;
   int n = 3 * problem->numberOfCones;
   double* w = (double*)malloc(n * sizeof(double));
   double* zc = (double*)malloc(n * sizeof(double));
@@ -133,19 +140,30 @@ static void test_formulas(int drucker_prager) {
   double z[N], w[N];
   for (int i = 0; i < N; i++) z[i] = 4. * uniform();
   plasticity_2d_compute_error(problem, z, w, 0., NULL, 0., &(double){0.}); /* w = M z + q */
+  /* reference of w: |M z| + |q| (cone coordinates: no change of variables) */
+  double wref[N];
+  for (int i = 0; i < N; i++) {
+    double Mz = 0.;
+    for (int j = 0; j < N; j++) Mz += problem->M->dense[i + j * N] * z[j];
+    wref[i] = fabs(Mz) + fabs(problem->q[i]);
+  }
+  g_delta = -1.0; /* absolute safeguard max(1, .) in the formulas */
   double error_default =
       error_with(problem, z, PLASTICITY_SCALING_EUCLIDEAN, PLASTICITY_SCALING_SCOPE_PER_CONE,
                  PLASTICITY_SCALING_REDUCTION_MAX);
-  double abs2 = 0., max2 = 0., mixed2 = 0., nr = 0., nv = 0.;
+  double abs2 = 0., max2 = 0., mixed2 = 0., nr = 0., nv = 0., nvref = 0.;
   for (int e = 0; e < NC; e++) {
     double r[3], v[3], f2;
     element(problem, e, z, w, r, v, &f2);
-    double a = safe(norm3(r)), b = safe(norm3(v));
+    /* the norm of v in the scale is max(||v_e||, ||vref_e||) */
+    const double nve = fmax(norm3(v), norm3(wref + 3 * e));
+    double a = safe(norm3(r)), b = safe(nve);
     abs2 += f2;
     max2 += f2 / (fmin(a, b) * fmin(a, b));
-    mixed2 += f2 / (safe(norm3(r) + norm3(v)) * safe(norm3(r) + norm3(v)));
+    mixed2 += f2 / (safe(norm3(r) + nve) * safe(norm3(r) + nve));
     nr += norm3(r) * norm3(r);
     nv += norm3(v) * norm3(v);
+    nvref += norm3(wref + 3 * e) * norm3(wref + 3 * e);
   }
   double e_abs = error_with(problem, z, PLASTICITY_SCALING_NO, 0, 0);
   check(fabs(e_abs - sqrt(abs2)) <= 1e-14 * sqrt(abs2), "no scaling: unitary errors",
@@ -161,9 +179,10 @@ static void test_formulas(int drucker_prager) {
   double e_vec =
       error_with(problem, z, PLASTICITY_SCALING_EUCLIDEAN, PLASTICITY_SCALING_SCOPE_PER_VECTOR,
                  PLASTICITY_SCALING_REDUCTION_MIXED);
-  double expected = sqrt(abs2) / safe(sqrt(nr) + sqrt(nv));
+  double expected = sqrt(abs2) / safe(sqrt(nr) + fmax(sqrt(nv), sqrt(nvref)));
   check(fabs(e_vec - expected) <= 1e-14 * expected, "per vector, MIXED",
         fabs(e_vec - expected));
+  g_delta = 0.0;
   plasticityProblem_free(problem);
   printf("\n");
 }

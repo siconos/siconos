@@ -484,6 +484,11 @@ void lcp_nsgs_SBM_buildLocalProblem(int rowNumber, SparseBlockStructuredMatrix* 
 
 /** Computes error criterion and update \f$ w = Mz + q \f$.
  *
+ *  The error is the scaled natural-map error of natural_map_error.h on the orthant: per
+ *  component, \f$ z_i - \max(0, z_i - \rho_i w_i) \f$ divided by
+ *  \f$ |z_i| + \rho_i \max(|w_i|, |(Mz)_i| + |q_i|) \f$ (safeguard relative to the problem),
+ *  \f$ \rho_i = 1/|M_{ii}| \f$.
+ *
  *  \param[in] problem structure that represents the LCP (M, q...)
  *  \param[in,out] z a n-vector of doubles which contains the initial solution and returns the
  * solution of the problem. \param[in,out] w a n-vector of doubles which returns the solution

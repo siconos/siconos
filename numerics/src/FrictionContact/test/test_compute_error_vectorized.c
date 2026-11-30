@@ -215,9 +215,11 @@ static int test_fc3d_compute_error_scaling(void) {
         snprintf(label, sizeof(label), "%s_%s_%s", norm_names[in], scope_names[is],
                  reduction_names[ir]);
         fprintf(stderr, "  scaling %s\n", label);
-        double err_vec =
-            fc3d_compute_complementarity_error(nc, r, u, NULL, NULL, mu, norms[in], scopes[is],
-                                               reductions[ir], /*alpha=*/2.0, work, tmp);
+        double err_vec = fc3d_compute_complementarity_error(
+            nc, r, u, NULL, NULL, mu,
+            &(NaturalMapErrorScaling){norms[in], scopes[is], reductions[ir], 2.0,
+                                      NATURAL_MAP_ERROR_RHO_ONE, -1.0},
+            work, tmp);
         double err_ref =
             scalar_complementarity_error(nc, r, u, mu, norms[in], scopes[is], reductions[ir],
                                          /*alpha=*/2.0, norm_q);
@@ -277,10 +279,28 @@ static int test_fc3d_compute_error(void) {
   double norm_q = cblas_dnrm2(n, problem->q, 1);
   int err_info = fc3d_compute_error(problem, z, w, 1e-10, &options, &error);
 
-  double error_ref = scalar_complementarity_error(
-      nc, z, w, problem->mu, SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
-      SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE, SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX,
-      1.0, norm_q);
+  /* reference: the complementarity kernel (checked against the scalar formula in
+     test_fc3d_compute_error_scaling) with the reference |Mz| + |q| = |z| + |q| of w and the
+     balance rho_i = 1/||M_ii||_F = 1/sqrt(3) (M = I), relative safeguard (delta = 0) */
+  (void)norm_q;
+  double* w_ref = (double*)malloc(n * sizeof(double));
+  double* rho = (double*)malloc(nc * sizeof(double));
+  double* work = (double*)malloc(nc * sizeof(double));
+  double* tmp = (double*)malloc(n * sizeof(double));
+  for (int k = 0; k < n; k++) w_ref[k] = fabs(z[k]) + fabs(problem->q[k]);
+  for (int i = 0; i < nc; i++) rho[i] = 1.0 / sqrt(3.0);
+  const NaturalMapErrorScaling scaling = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
+                                          SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+                                          SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX,
+                                          1.0,
+                                          NATURAL_MAP_ERROR_RHO_BLOCK,
+                                          0.0};
+  double error_ref = fc3d_compute_complementarity_error(nc, z, w, w_ref, rho, problem->mu,
+                                                        &scaling, work, tmp);
+  free(w_ref);
+  free(rho);
+  free(work);
+  free(tmp);
   double rd = rel_diff(error, error_ref);
   printf("fc3d_compute_error (EUCLIDEAN_PER_CONE_MAX) rel diff = %e (info=%d)\n", rd,
          err_info);
@@ -359,10 +379,26 @@ static int test_gfc3d_compute_error(void) {
   double relative_scaling = max_abs(cblas_dnrm2(n, problem->q, 1), max_abs(norm_Mv, norm_Hr));
   if (relative_scaling > DBL_EPSILON) err_dyn /= relative_scaling;
 
-  double err_comp = scalar_complementarity_error(
-      nc, reaction, velocity_ref, problem->mu, SICONOS_FRICTION_3D_SCALING_CONE_MU,
-      SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE, SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX,
-      1.0, cblas_dnrm2(n, problem->q, 1));
+  /* complementarity: kernel with the reference |H^T v| + |b| = |v| + |b| of u and the balance
+     rho_c = 1/||(H^T diag(M)^-1 H)_cc||_F = 1/sqrt(3) (M = H = I) */
+  double* u_ref = (double*)malloc(m * sizeof(double));
+  double* rho = (double*)malloc(nc * sizeof(double));
+  double* work = (double*)malloc(nc * sizeof(double));
+  double* ctmp = (double*)malloc(m * sizeof(double));
+  for (int k = 0; k < m; k++) u_ref[k] = fabs(globalVelocity[k]) + fabs(problem->b[k]);
+  for (int i = 0; i < nc; i++) rho[i] = 1.0 / sqrt(3.0);
+  const NaturalMapErrorScaling scaling = {SICONOS_FRICTION_3D_SCALING_CONE_MU,
+                                          SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+                                          SICONOS_FRICTION_3D_SCALING_REDUCTION_MAX,
+                                          1.0,
+                                          NATURAL_MAP_ERROR_RHO_BLOCK,
+                                          0.0};
+  double err_comp = fc3d_compute_complementarity_error(nc, reaction, velocity_ref, u_ref, rho,
+                                                       problem->mu, &scaling, work, ctmp);
+  free(u_ref);
+  free(rho);
+  free(work);
+  free(ctmp);
   double error_ref = err_dyn + err_comp;
 
   /* Vectorized version (modifies velocity in place). */
@@ -450,10 +486,15 @@ static int test_scaling_invariance(void) {
       for (int ir = 0; ir < nreductions; ++ir) {
         double norm_q = cblas_dnrm2(n, r, 1);
         double err_base = fc3d_compute_complementarity_error(
-            nc, r, u, NULL, NULL, mu, norms[in], scopes[is], reductions[ir], 2.0, work, tmp);
-        double err_scaled = fc3d_compute_complementarity_error(nc, r_scaled, u_scaled, NULL,
-                                                               NULL, mu, norms[in], scopes[is],
-                                                               reductions[ir], 2.0, work, tmp);
+            nc, r, u, NULL, NULL, mu,
+            &(NaturalMapErrorScaling){norms[in], scopes[is], reductions[ir], 2.0,
+                                      NATURAL_MAP_ERROR_RHO_ONE, -1.0},
+            work, tmp);
+        double err_scaled = fc3d_compute_complementarity_error(
+            nc, r_scaled, u_scaled, NULL, NULL, mu,
+            &(NaturalMapErrorScaling){norms[in], scopes[is], reductions[ir], 2.0,
+                                      NATURAL_MAP_ERROR_RHO_ONE, -1.0},
+            work, tmp);
         double rd = rel_diff(err_base, err_scaled);
         char label[64];
         snprintf(label, sizeof(label), "%s_%s_%s", norm_names[in], scope_names[is],

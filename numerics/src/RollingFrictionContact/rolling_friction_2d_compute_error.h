@@ -25,7 +25,8 @@ extern "C" {
     \param w vector
     \param tolerance value for error computation
     \param options
-    \param norm norm of a vector (problem->q) for relative error
+    \param norm unused (former normalization; the error is the scaled natural-map error of
+   natural_map_error.h)
     \param[in,out] error value
     \return 0 if ok
  */

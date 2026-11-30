@@ -689,7 +689,7 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
   /* scaling of the error (mixedProblem_compute_error) */
   options->iparam[NATURAL_MAP_ERROR_IPARAM_NORM] = NATURAL_MAP_ERROR_NORM_EUCLIDEAN;
   options->iparam[NATURAL_MAP_ERROR_IPARAM_SCOPE] = NATURAL_MAP_ERROR_SCOPE_PER_BLOCK;
-  options->iparam[NATURAL_MAP_ERROR_IPARAM_REDUCTION] = NATURAL_MAP_ERROR_REDUCTION_MAX;
+  options->iparam[NATURAL_MAP_ERROR_IPARAM_REDUCTION] = NATURAL_MAP_ERROR_REDUCTION_MIXED;
   options->dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA] = 1.0;
 
   /* Note: We use direct local solvers that don't need internal solver options.
@@ -717,8 +717,9 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
    * dilatancy term, F_e = r_e - P_K(r_e - v_e). Options: iparam[NATURAL_MAP_ERROR_IPARAM_*],
    * dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA] (default: Euclidean norm, per block, max). */
   const NaturalMapErrorScaling defaults = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
 
   /* balance of the units per element: rho_e = 1/||M_ee||_F (blocks = elements, in order) */
@@ -741,9 +742,14 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
     index[nelements] = (unsigned int)n;
     rho = natural_map_error_rho(problem->M, nelements, 0, index, scaling.rho_mode, rho_all);
   }
-  int first_element = 0;
-  NaturalMapErrorSum sum;
-  natural_map_error_init(&sum);
+  /* the sets of the blocks are built first (r, v modified in buffer), then the two passes of
+   * the error: scales (relative safeguard), residuals */
+  ConvexSet* sets = (ConvexSet*)malloc((size_t)(problem->num_blocks + 1) * sizeof(ConvexSet));
+  if (!sets) {
+    free(buffer);
+    free(index);
+    return numerics_error("mixedProblem_compute_error", "bad alloc");
+  }
   int info = 0;
   for (int b = 0; b < problem->num_blocks && !info; b++) {
     MixedProblemBlock* block = &problem->blocks[b];
@@ -815,10 +821,25 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
                               block->model_type);
         continue;
     }
-    natural_map_error_add(&scaling, &K, r, v, w_ref + start, rho ? rho + first_element : NULL,
-                          &sum);
-    first_element += ne;
+    sets[b] = K;
   }
+  NaturalMapErrorSum sum;
+  natural_map_error_init(&sum);
+  for (int pass = 0; pass < 2 && !info; pass++) {
+    int first_element = 0;
+    for (int b = 0; b < problem->num_blocks; b++) {
+      const int start = problem->blocks[b].start_index;
+      const double* rho_b = rho ? rho + first_element : NULL;
+      if (pass == 0)
+        natural_map_error_scale_add(&scaling, &sets[b], buffer + start, buffer + n + start,
+                                    w_ref + start, rho_b, &sum);
+      else
+        natural_map_error_add(&scaling, &sets[b], buffer + start, buffer + n + start,
+                              w_ref + start, rho_b, &sum);
+      first_element += problem->blocks[b].num_elements;
+    }
+  }
+  free(sets);
   free(buffer);
   free(index);
   if (info) return info;

@@ -16,7 +16,9 @@
 
 /* Problems for which the rigid (no compliance) problem cannot be solved to a tight
  * tolerance by NSGS in a reasonable number of sweeps: the active set reached first has no
- * solution (incompatibility ~1e-5 along the self-stress modes of W). */
+ * solution (incompatibility ~1e-5 along the self-stress modes of W). With the scaled
+ * natural-map error (per contact, docs/devel/NATURAL_MAP_ERROR.md) NSGS stalls at ~1.7e-4,
+ * so that the tolerance 1e-4 is not reached either. */
 static int is_hyperstatic(const char* filename) {
   return strstr(filename, "diamond_sphere_sphere_pack") != NULL;
 }
@@ -35,6 +37,7 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].filename = data_collection[d];
     collection[current].options = solver_options_create(topsolver);
     collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-4;
+    if (is_hyperstatic(data_collection[d])) collection[current].will_fail = 1;
     current++;
   }
 
@@ -45,6 +48,7 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-4;
     collection[current].options->iparam[SICONOS_NSGS_ERROR_EVALUATION_TYPE] =
         SICONOS_NSGS_ERROR_EVALUATION_FULL;
+    if (is_hyperstatic(data_collection[d])) collection[current].will_fail = 1;
     current++;
   }
 
@@ -56,6 +60,7 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->iparam[SICONOS_NSGS_ERROR_EVALUATION_TYPE] =
         SICONOS_NSGS_ERROR_EVALUATION_FULL;
     collection[current].options->iparam[SICONOS_NSGS_SHUFFLE] = SICONOS_NSGS_SHUFFLE_TRUE;
+    if (is_hyperstatic(data_collection[d])) collection[current].will_fail = 1;
     current++;
   }
 

@@ -50,9 +50,12 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   const int m = nc * dim;
   double* mu = problem->mu;
 
-  const NaturalMapErrorScaling defaults = {
-      SICONOS_FRICTION_2D_SCALING_EUCLIDEAN, SICONOS_FRICTION_2D_SCALING_SCOPE_PER_CONE,
-      SICONOS_FRICTION_2D_SCALING_REDUCTION_MAX, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK};
+  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_2D_SCALING_EUCLIDEAN,
+                                           SICONOS_FRICTION_2D_SCALING_SCOPE_PER_CONE,
+                                           SICONOS_FRICTION_2D_SCALING_REDUCTION_MIXED,
+                                           1.0,
+                                           NATURAL_MAP_ERROR_RHO_BLOCK,
+                                           0.0};
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
 
   if (!options->dWork || options->dWorkSize < 2 * n) {
@@ -100,8 +103,7 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
     const double* rho =
         globalFrictionContact_compute_error_rho(problem, sc.rho_mode, velocity_ref + m);
     error_complementarity = fc2d_compute_complementarity_error(
-        nc, reaction, velocity, velocity_ref, rho, mu, sc.norm, sc.scope, sc.reduction,
-        sc.alpha, comp_work, comp_tmp);
+        nc, reaction, velocity, velocity_ref, rho, mu, &sc, comp_work, comp_tmp);
     free(comp_work);
     free(comp_tmp);
   }
