@@ -417,3 +417,30 @@ const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatri
   const double* rho = natural_map_error_rho(M, nblocks, dim, index, rho_mode, work);
   return natural_map_error_cache_store(options, M, NULL, nblocks, rho_mode, rho);
 }
+
+double natural_map_error_block(const NaturalMapErrorScaling* s, const ConvexSet* K,
+                               const double* r, const double* v, const double* vref,
+                               double rho, double smin) {
+  const int dim = K->dim;
+  double buffer[2 * CONVEX_SET_STACK_DIM];
+  const int heap = (dim > CONVEX_SET_STACK_DIM);
+  double* rv = heap ? (double*)malloc(2 * (size_t)dim * sizeof(double)) : buffer;
+  double* rvref = rv + dim;
+  for (int k = 0; k < dim; k++) {
+    rv[k] = rho * v[k];
+    rvref[k] = vref ? rho * vref[k] : 0.0;
+  }
+  const double F2 = convex_set_natural_map_block(K, 0, r, rv, NULL);
+  double e = sqrt(F2);
+  if (s->norm != NATURAL_MAP_ERROR_NORM_NO && F2 > 0.0) {
+    const double mu = cone_coefficient(K, 0);
+    const double nr = finish_norm(s->norm, block_norm_term(s->norm, r, dim, mu, s->alpha));
+    double nv = finish_norm(s->norm, block_norm_term(s->norm, rv, dim, mu, s->alpha));
+    if (vref)
+      nv = fmax(nv, finish_norm(s->norm, block_norm_term(s->norm, rvref, dim, mu, s->alpha)));
+    const double floor = sqrt(DBL_MIN);
+    e /= reduce(s->reduction, nr, nv, (smin > floor) ? smin : floor);
+  }
+  if (heap) free(rv);
+  return e;
+}

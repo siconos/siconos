@@ -131,6 +131,22 @@ double fc3d_compute_complementarity_error(int nc, const double* r, const double*
 void fc3d_unitary_compute_and_add_error(const double r[3], const double u[3], double mu,
                                         double* error, double worktmp[3]);
 
+/** Error of a one-contact problem (local problem of the Gauss-Seidel solvers), with the
+    definition of the global error restricted to the contact (docs/devel/NATURAL_MAP_ERROR.md,
+    section 7): v = W r + q, u_mod = v + mu ||v_T|| e_N, rho = 1/||W||_F, reference |W r| +
+   |q|, MIXED scale safeguarded by smin.
+
+    \param W the 3x3 matrix of the contact (column-major)
+    \param q the vector of the local problem (q_i + coupling with the other contacts)
+    \param mu friction coefficient
+    \param r the reaction
+    \param smin safeguard (dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] of the local options;
+           <= 0: purely relative)
+    \return the error of the contact
+*/
+double fc3d_local_error(const double W[9], const double q[3], double mu, const double r[3],
+                        double smin);
+
 /**
     Error computation for one friction-contact 3D problem
 

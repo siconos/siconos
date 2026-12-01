@@ -119,7 +119,15 @@ enum NATURAL_MAP_ERROR_OPTIONS {
       \f$ s_j = \|r_j\| + \rho_j \max(\|v_j\|, \|v_{ref,j}\|) \f$ the scale of block j:
       0 (zero-initialized options) gives ::NATURAL_MAP_ERROR_DEFAULT_DELTA, a negative value
      the former absolute safeguard \f$ s_{\min} = 1 \f$ (in the unit of r) */
-  NATURAL_MAP_ERROR_DPARAM_SAFEGUARD = 30
+  NATURAL_MAP_ERROR_DPARAM_SAFEGUARD = 30,
+  /** dparam of the options of a local (one-block) solver: safeguard s_min of its error
+      (natural_map_error_block()), set by the Gauss-Seidel solver from the scale of the whole
+      problem; 0: floor sqrt(DBL_MIN) (purely relative) */
+  NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN = 31,
+  /** iparam of the options of a local (one-block) solver: 1 if the caller reads its residual
+      (the solver then computes the error of its local problem), 0 otherwise (a solver that
+     does not need the error for itself may then skip it and report -1) */
+  NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL = 31
 };
 
 /** Default delta of the safeguard (::NATURAL_MAP_ERROR_DPARAM_SAFEGUARD) */
@@ -306,6 +314,26 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
     \param[out] w \f$ Mz + q \f$
 */
 void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* w);
+
+/** Error of one block (local problem of a Gauss-Seidel solver, docs/devel/NATURAL_MAP_ERROR.md
+    section 7): \f$ \|F\| / s \f$ with \f$ F = r - P_K(r - \rho v) \f$ and
+    \f$ s = \max(s_{\min}, \sigma(r, \rho v)) \f$, the norm of \f$ \rho v \f$ in the scale
+   being
+    \f$ \max(\|\rho v\|, \|\rho v_{ref}\|) \f$ (the scope of s is ignored: one block).
+
+    \param s the scaling (norm, reduction, alpha)
+    \param K the set: block 0 is used
+    \param r primal variable of the block (size K->dim)
+    \param v dual variable of the block, with the problem-specific shift (not multiplied by
+   rho)
+    \param vref reference of v (|W r| + |q_loc|), may be NULL
+    \param rho balance of the units of the block (1/||W_ii||_F)
+    \param smin safeguard (<= 0: floor sqrt(DBL_MIN))
+    \return the error of the block (||F|| for the NO norm)
+*/
+double natural_map_error_block(const NaturalMapErrorScaling* s, const ConvexSet* K,
+                               const double* r, const double* v, const double* vref,
+                               double rho, double smin);
 
 /** \name Cache of the balance rho during a solve
 

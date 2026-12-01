@@ -41,6 +41,19 @@ Changes since 2026-11:
 	* [numerics] The unit balance rho of the errors is computed once per
 	  driver call and stored in the options (SolverOptions.errorData); for
 	  NM_SPARSE the diagonal blocks extracted by the solver are reused
+	* [numerics] FC3D one-contact solvers: the error of the local problem
+	  (acceptance of the hybrid Newton, residual reported to NSGS) uses the
+	  global definition restricted to the contact (fc3d_local_error,
+	  natural_map_error_block); the local error of the verbose prints is no
+	  longer evaluated when nothing is printed (one-contact Newton 7-22 %
+	  faster)
+	* [numerics] FC3D projection with local iterations: 2 local iterations by
+	  default (was up to 1000), no error test in the loop; its residual (error
+	  of the local problem) is computed only when the caller reads it
+	  (NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL, set by NSGS with its filter):
+	  NSGS with it 2-8 times faster on KaplasTower, BoxesStack1, RockPile with
+	  lower errors, solves Capsules-i122-1617; 1.6 times slower on
+	  Capsules-i100
 	* [numerics] Fixed: NaN error when all the blocks vanish; error of
 	  mcp_old_compute_error on the inequality rows
 

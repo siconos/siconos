@@ -30,6 +30,7 @@
 #include "fc3d_unitary_enumerative.h"
 #include "gfc3d_ipm.h"
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL
 #include "nsgs_utils.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for numerics_printf
@@ -665,6 +666,10 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   unsigned int with_filter_local_solution =
       options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
       SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE;
+  /* the local solvers compute their residual only if the filter reads it */
+  if (options->internalSolvers[0]->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
+    options->internalSolvers[0]->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] =
+        with_filter_local_solution ? 1 : 0;
 
   unsigned int with_error_evaluation_light =
       options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==

@@ -23,6 +23,7 @@
 #include "fc3d_Solvers.h"
 #include "fc3d_compute_error.h"        // for fc3d_Tresca_unitary_compute_an...
 #include "fc3d_local_problem_tools.h"  // for fc3d_local_problem_compute_q
+#include "natural_map_error.h"         // for NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "projection_ball.h"  // for positive_cylinder_projection
@@ -347,6 +348,9 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
   double* MLocal = localproblem->M->dense;
   double* qLocal = localproblem->q;
   double mu_i = localproblem->mu[0];
+  const double local_smin = (options->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+                                ? options->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]
+                                : 0.0;
   /* int nLocal = 3; */
 
   /*   /\* Builds local problem for the current contact *\/ */
@@ -375,7 +379,7 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
   /* int incx = 1, incy = 1; */
   int i;
 
-  double velocity[3], velocity_k[3], reaction_k[3], worktmp[3];
+  double velocity[3], velocity_k[3], reaction_k[3];
   double normUT;
   double localerror = 1.0;
   // printf ("localerror = %14.7e\n",localerror );
@@ -385,7 +389,6 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
   /* Variable for Line_search */
   double a1, a2;
   int success = 0;
-  double localerror_k;
   int ls_iter = 0;
   int ls_itermax = 10;
 
@@ -401,7 +404,14 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
       localiter, rho, localerror);
 
   /*     printf ("localtolerance = %14.7e\n",localtolerance ); */
-  while ((localerror > localtolerance) && (localiter < iparam[SICONOS_IPARAM_MAX_ITER])) {
+  /* Convergence test on the error of the local problem only when it can save iterations: with
+     the default of 2 local iterations (NSGS) it would only cost evaluations; with more (hybrid
+     Newton fallback, 100) it stops as soon as the contact is solved
+     (docs/devel/NATURAL_MAP_ERROR.md section 7). */
+  const int max_local_iter = iparam[SICONOS_IPARAM_MAX_ITER];
+  const int with_test = (max_local_iter > 2);
+  double localerror_k = localerror;
+  while (localiter < max_local_iter && (!with_test || localerror > localtolerance)) {
     DEBUG_PRINT("\n Local iteration starts \n");
     localiter++;
 
@@ -410,7 +420,6 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
     /*    printf ("reaction[2] = %14.7e\n",reaction[2]); */
 
     /* Store the error */
-    localerror_k = localerror;
 
     /* store the reaction at the beginning of the iteration */
     /* cblas_dcopy(nLocal , reaction , 1 , reaction_k, 1); */
@@ -478,12 +487,12 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
     /* printf("--  localiter = %i\t, rho= %.10e\t, error = %.10e \n", localiter, rho,
      * localerror); */
 
-    /* compute local error */
-    localerror = 0.0;
-    fc3d_unitary_compute_and_add_error(reaction, velocity, mu_i, &localerror, worktmp);
-
+    if (with_test) {
+      localerror_k = localerror;
+      localerror = fc3d_local_error(MLocal, qLocal, mu_i, reaction, local_smin);
+    }
     /*Update rho*/
-    if ((rho_k * a1 < Lmin * a2) && (localerror < localerror_k)) {
+    if ((rho_k * a1 < Lmin * a2) && (!with_test || localerror < localerror_k)) {
       rho = rho_k * tauinv;
     } else
       rho = rho_k;
@@ -493,6 +502,13 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
         localiter, rho, localerror);
   }
   options->dWork[options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]] = rho;
+  /* residual: the error of the local problem, computed only when the caller reads it (NSGS
+     filter, direct call); -1 otherwise */
+  const int residual_needed = (options->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL) &&
+                              options->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL];
+  if (!with_test)
+    localerror =
+        residual_needed ? fc3d_local_error(MLocal, qLocal, mu_i, reaction, local_smin) : -1.0;
   options->dparam[SICONOS_DPARAM_RESIDU] = localerror;
   DEBUG_PRINTF("final rho  =%e\n", rho);
 
@@ -938,14 +954,22 @@ static int fc3d_proj_li_init_wrap(void* problem, SolverOptions* options) {
 static int fc3d_proj_li_solve_wrap(void* problem, double* reaction, double* velocity,
                                    SolverOptions* options) {
   (void)velocity;
+  /* called directly by a driver: the caller reads the residual */
+  if (options->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
+    options->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] = 1;
   return fc3d_projectionOnConeWithLocalIteration_solve((FrictionContactProblem*)problem,
                                                        reaction, options);
 }
 
+/* Default: at most 2 local iterations. The loop test is the error of the local problem
+   (docs/devel/NATURAL_MAP_ERROR.md section 7); solving each contact further does not pay in a
+   Gauss-Seidel sweep (NSGS on Capsules, BoxesStack1, KaplasTower, RockPile: with 1000 local
+   iterations 3 to 13 times slower, with 2 the fastest on 4 of 6 problems and the only cap that
+   solves Capsules-i122-1617). */
 REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithLocalIteration,
                 "OC_PROJ_LI", "Projection on Cone with Local Iteration (local solver)",
                 fc3d_proj_li_init_wrap, fc3d_proj_li_solve_wrap, NULL, NULL,
-                fc3d_proj_li_set_default, 1000, 1e-14, 1)
+                fc3d_proj_li_set_default, 2, 1e-14, 1)
 
 /* Projection on Cylinder */
 static void fc3d_proj_cyl_set_default(SolverOptions* options) { /* No specific defaults */ }

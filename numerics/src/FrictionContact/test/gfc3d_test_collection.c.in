@@ -75,6 +75,19 @@ int main (int argc, char *argv[])
   collection[1].will_fail = 1; /* (GFC3D_NSGS, on ./data/Spheres-i099-356-679.hdf5) */
   collection[2].will_fail = 1; /* (GFC3D_NSGS, on ./data/Box_Stacks-i0122-82-5.hdf5)  */
   collection[3].will_fail = 1; /* (GFC3D_NSGS, on ./data/Spheres-i099-356-679.hdf5)  */
+  /* GFC3D_ADMM on Spheres-i099-356-679 (default and residual-balancing rho): ADMM reaches
+     round-off (primal/dual residuals 1e-14, per-vector error 1e-16), but the default error
+     (per contact, relative safeguard delta = 1e-8, docs/devel/NATURAL_MAP_ERROR.md) has a
+     round-off floor of 1.2e-12 and 5.2e-12 on its lightly loaded contacts: 1e-12 cannot be
+     certified. */
+  collection[11].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+  collection[13].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+#endif
+
+#if defined(TEST_ADMM_COLLECTION_FCLIB)
+  /* spheres-in-a-box-98 (scaled residual balancing): the per-contact error is 1e-4 after
+     10000 iterations (per-vector 9e-7) and 4e-7 after 20000. */
+  collection[0].options->iparam[SICONOS_IPARAM_MAX_ITER] = 30000;
 #endif
 
 #if defined(TEST_NSN_COLLECTION_FCLIB)

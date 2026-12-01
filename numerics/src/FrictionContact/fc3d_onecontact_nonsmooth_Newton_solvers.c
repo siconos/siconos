@@ -29,8 +29,9 @@
 #include "fc3d_local_problem_tools.h"                 // for fc3d_local_pro...
 #include "fc3d_projection.h"                          // for fc3d_projectio...
 #include "naming_conventions.h"
-#include "numerics_verbose.h"  // for numerics_print...
-#include "op3x3.h"             // for cpy3, mvp3x3
+#include "natural_map_error.h"  // for NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN
+#include "numerics_verbose.h"   // for numerics_print...
+#include "op3x3.h"              // for cpy3, mvp3x3
 
 /* #define DEBUG_CHECK */
 /* #define DEBUG_NOCOLOR */
@@ -297,8 +298,8 @@ void fc3d_onecontact_nonsmooth_Newton_solvers_free(FrictionContactProblem* local
 }
 
 /* Forward declaration */
-static double compute_local_error(FrictionContactProblem* localproblem,
-                                  double* local_reaction);
+static double compute_local_error(FrictionContactProblem* localproblem, double* local_reaction,
+                                  SolverOptions* options);
 
 void fc3d_onecontact_nonsmooth_Newton_solvers_computeError(int n, double* velocity,
                                                            double* reaction, double* error) {
@@ -451,10 +452,11 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_direct(FrictionContactProblem
   if (iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] == 0)
     numerics_printf_verbose(2, "%-12s %-6s %-4s %-12s %-12s %-12s %-12s", "solver", "cone",
                             "it", "|dR|", "residu", "error", "tol");
-  numerics_printf_verbose(2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn",
-                          iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew, 0.0,
-                          SOLVER_RESIDUAL(options), compute_local_error(localproblem, r_local),
-                          SOLVER_TOL(options));
+  numerics_printf_verbose(
+      2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn",
+      iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew, 0.0, SOLVER_RESIDUAL(options),
+      (verbose >= 2) ? compute_local_error(localproblem, r_local, options) : 0.0,
+      SOLVER_TOL(options)); /* evaluated only when printed */
   if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
     SET_SOLVER_ITER_DONE(options, inew);
     return 0;
@@ -497,11 +499,12 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_direct(FrictionContactProblem
     SET_SOLVER_RESIDUAL(options,
                         sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
 
-    numerics_printf_verbose(2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn",
-                            iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew,
-                            sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2]),
-                            SOLVER_RESIDUAL(options),
-                            compute_local_error(localproblem, r_local), SOLVER_TOL(options));
+    numerics_printf_verbose(
+        2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn",
+        iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew,
+        sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2]), SOLVER_RESIDUAL(options),
+        (verbose >= 2) ? compute_local_error(localproblem, r_local, options) : 0.0,
+        SOLVER_TOL(options)); /* evaluated only when printed */
 
     if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
       SET_SOLVER_ITER_DONE(options, inew);
@@ -736,10 +739,11 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
   if (iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] == 0)
     numerics_printf_verbose(2, "%-12s %-6s %-4s %-12s %-12s %-12s %-12s", "solver", "cone",
                             "it", "|dR|", "residu", "error", "tol");
-  numerics_printf_verbose(2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn_gp",
-                          iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew, 0.0,
-                          SOLVER_RESIDUAL(options), compute_local_error(localproblem, r_local),
-                          SOLVER_TOL(options));
+  numerics_printf_verbose(
+      2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn_gp",
+      iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew, 0.0, SOLVER_RESIDUAL(options),
+      (verbose >= 2) ? compute_local_error(localproblem, r_local, options) : 0.0,
+      SOLVER_TOL(options)); /* evaluated only when printed */
   if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
     SET_SOLVER_ITER_DONE(options, inew);
     return 0;
@@ -803,11 +807,12 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
                          SOLVER_RESIDUAL(options));
       break;
     }
-    numerics_printf_verbose(2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e",
-                            "fc3d_nsn_gp", iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER],
-                            inew, sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2]),
-                            SOLVER_RESIDUAL(options),
-                            compute_local_error(localproblem, r_local), SOLVER_TOL(options));
+    numerics_printf_verbose(
+        2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn_gp",
+        iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew,
+        sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2]), SOLVER_RESIDUAL(options),
+        (verbose >= 2) ? compute_local_error(localproblem, r_local, options) : 0.0,
+        SOLVER_TOL(options)); /* evaluated only when printed */
 
     if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
       SET_SOLVER_ITER_DONE(options, inew);
@@ -822,28 +827,15 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
   return 1;
 }
 
-static double compute_local_error(FrictionContactProblem* localproblem,
-                                  double* local_reaction) {
-  double* local_q = localproblem->q;
-  double norm_q = cblas_dnrm2(3, localproblem->q, 1);
-  double* local_M = localproblem->M->dense;
-  double worktmp[3];
-  double local_velocity[3] = {0., 0., 0.};
-  cpy3(local_q, local_velocity);
-  mvp3x3(local_M, local_reaction, local_velocity);
-  DEBUG_EXPR(NV_display(local_q, 3););
-  DEBUG_EXPR(NV_display(local_velocity, 3););
-  DEBUG_EXPR(NV_display(local_reaction, 3););
-
-  double current_error = 0.0;
-
-  fc3d_unitary_compute_and_add_error(local_reaction, local_velocity, localproblem->mu[0],
-                                     &current_error, worktmp);
-  current_error = sqrt(current_error);
-  DEBUG_PRINTF("absolute local error = %e", current_error);
-  if (fabs(norm_q) > DBL_EPSILON) current_error /= norm_q;
-  DEBUG_PRINTF("relative local error = %e", current_error);
-  return current_error;
+/* error of the local problem: the global definition restricted to the contact
+   (fc3d_local_error, docs/devel/NATURAL_MAP_ERROR.md section 7) */
+static double compute_local_error(FrictionContactProblem* localproblem, double* local_reaction,
+                                  SolverOptions* options) {
+  const double smin = (options && options->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+                          ? options->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]
+                          : 0.0;
+  return fc3d_local_error(localproblem->M->dense, localproblem->q, localproblem->mu[0],
+                          local_reaction, smin);
 }
 
 static void keep_or_discard_solution(FrictionContactProblem* localproblem, double* r_local,
@@ -852,7 +844,7 @@ static void keep_or_discard_solution(FrictionContactProblem* localproblem, doubl
   double error = 0.0;
   /* error = SOLVER_RESIDUAL(options); */
 
-  error = compute_local_error(localproblem, r_local);
+  error = compute_local_error(localproblem, r_local, options);
   DEBUG_PRINTF("New local error = %e\n", error);
   int nan = isnan(SOLVER_RESIDUAL(options)) || isinf(SOLVER_RESIDUAL(options));
   if (nan) {
@@ -901,7 +893,7 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_hybrid(FrictionContactProblem
   int pli_iteration_number = options->iparam[SICONOS_FRICTION_3D_NSN_HYBRID_MAX_ITER];
 
   /* compute current_error */
-  double current_error = compute_local_error(localproblem, r_local);
+  double current_error = compute_local_error(localproblem, r_local, options);
 
   DEBUG_PRINTF("fc3d_onecontact_nonsmooth_Newton_solvers_solve_hybrid current_error= %e\n",
                current_error);

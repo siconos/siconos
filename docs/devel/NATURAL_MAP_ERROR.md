@@ -200,6 +200,9 @@ Not changed: MLCP (not a natural map: sum of `z_i w_i` and negative parts relati
 | cohesive NSGS diamond_sphere_sphere_pack, tol 1e-4 | now fail (marked), read-file test accepts MAX_ITER | hyperstatic problem, NSGS stalls at ~1.7e-4 |
 | soclcp_test1 | tolerance 1e-16 → 1e-14 | below the floor of a relative error |
 | plasticity_2d_nsn_test, FEM footing | recheck tolerance 1e-8 | solver error 2e-15 in its variables; recomputed on the original problem: 2e-9 = round-off of the back-transformation divided by delta (floor eps/delta) |
+| FCLIB fc3d NSGS, Capsules-i125-1213 (default local solver, NSN_GP) | budget 1000 → 10000 | converges in ~2300 sweeps (3e-6) |
+| FCLIB gfc3d ADMM, Spheres-i099-356-679 (default, residual balancing rho) | tolerance 1e-12 → 1e-10 | converged to round-off (residuals 1e-14, per vector 1e-16); floor of the per-contact error 1.2e-12, 5.2e-12 |
+| FCLIB gfc3d ADMM, spheres-in-a-box-98 (scaled residual balancing) | budget 10000 → 30000 | 1e-4 after 10000 iterations (per vector 9e-7), 4e-7 after 20000 |
 | formula tests (vectorized, 2D, plasticity) | use delta = -1, rho = 1, or the kernel as reference | they check the norms/reductions |
 
 Fixed while doing it: 0/0 (NaN) when all the blocks vanish (s_min underflowed; MultiBodyTest
@@ -265,3 +268,99 @@ delta is a floor ~eps/delta on blocks lighter than delta times the largest (roun
 from the other blocks). Open points: the local solvers of the Gauss–Seidel methods
 (`*_unitary_compute_and_add_error`, absolute, rho = 1) should use the same definition on their
 one-block problem (G6); cache of rho per solve.
+
+## 7. Local errors of the Gauss–Seidel solvers (goal G6)
+
+The local (one-block) solvers of the NSGS methods measured their convergence in several ways:
+‖F_i‖ / ‖q_loc‖ (FC3D one-contact Newton, `compute_local_error`), absolute residuals (Newton
+internal residual, projection with local iterations, the `*_unitary_compute_and_add_error`
+helpers of FC2D, rolling, Von Mises, SOCLCP), and the scaled error of the Drucker–Prager local
+solvers (`plasticity_2d_DruckerPrager_local_scaled_error`). The local tolerance, set by NSGS
+from the global error (strategy ADAPTIVE: error / 10, floored at tol / n_c), therefore meant
+different things, and the NSGS filter (discard a local solution whose residual is > 1) was
+meaningful only for a bounded relative error.
+
+**Definition.** The one-block problem of block i is v_i = W_ii r_i + q_loc,
+q_loc = q_i + Σ_{j≠i} W_ij r_j. Its error is the global one restricted to the block:
+
+    e_i = ‖F_i‖ / s_i,  F_i = r_i − P_{K_i}(r_i − rho_i v_i),
+    s_i = max(s_min, ‖r_i‖ + rho_i max(‖v_i‖, ‖vref_i‖)),
+    rho_i = 1/‖W_ii‖_F,  vref_i = |W_ii r_i| + |q_loc|,
+
+with v_i shifted as in the global errors (De Saxcé, dilatancy, rolling terms) and the default
+scaling (Euclidean, MIXED). `natural_map_error_block` (`natural_map_error.h`) computes it; each
+problem has a thin wrapper building v_i (`fc3d_local_error`, ...).
+
+**Consistency.** The local and global errors of a block differ only by their reference:
+|W_ii r_i| + |q_i + Σ_{j≠i} W_ij r_j| locally, |Σ_j W_ij r_j| + |q_i| globally. Neither bounds the
+other (W_ii r_i = 5 with a coupling −5 gives 10 locally and 0 globally), so local convergence of
+every block does not guarantee the global tolerance: the global error evaluated by NSGS stays
+the stopping test. Without coupling (block-diagonal W) they coincide: sqrt(Σ e_i²) is the
+global error (checked by `tools_natural_map_error_properties`). With MIXED, e_i ≲ 1, so that the
+filter threshold 1 means "the local solve did not improve anything".
+
+**Safeguard.** s_min = delta max_j s_j needs the scale of the whole problem. The local options
+carry it (`dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]` = 31, set by NSGS from the last global
+evaluation); 0 gives the floor sqrt(DBL_MIN) (purely relative).
+
+**Choices.** The Newton internal residual still drives the Newton steps; the local error is used
+for the acceptance (keep or discard a local solution, hybrid strategy) and is the residual
+reported to NSGS. ADAPTIVE remains the default local tolerance; tau / sqrt(n_c) will be an
+option (exact only without coupling, see above).
+
+**Done (steps 1–2, 2026-11-30):** `natural_map_error_block`, `fc3d_local_error`. FC3D one-contact
+Newton: `compute_local_error` (acceptance in the hybrid strategy, reported residual) uses it;
+the Newton steps still stop on their internal residual; the local error of the verbose prints is
+evaluated only when printed (it was evaluated at every Newton iteration, also before).
+Projection with local iterations (PLI): a fixed number of local iterations, 2 by default (was
+1000 with a loop test; the rolling 2D NSGS, which creates its local solver with the FC3D PLI
+identifier, keeps 1000 for its own projection). The loop tests the error of the local problem
+only when more than 2 iterations are allowed: with 2 it never stops earlier and its evaluations
+cost 20–30 % of NSGS; with more (the PLI fallback of the hybrid Newton, 100 iterations; tests
+setting 10) it stops as soon as the contact is solved (without the test the hybrid Newton was 2
+times slower on KaplasTower). The error of the
+local problem is the reported residual, computed only when the caller reads it
+(`iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL]` = 31 of the local options, set by the NSGS
+solvers when their local-solution filter is on, and by a direct call of PLI); otherwise -1. The local scaling is the default
+one (the local options use their slots 24–26 for their own parameters); s_min from
+`dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]`, not set by NSGS yet (step 4).
+
+Measurements (NSGS, tol 1e-5, at most 10000 sweeps, best of 3; before = commit 89f9314c2):
+
+* the local error costs 42 ns per call (28 ns for the former ‖F‖/‖q_loc‖);
+* Newton local solvers (hybrid default, NSN_GP): same sweeps and final errors, 7–22 % faster
+  (no evaluation in the prints); RockPile with the hybrid: 6.6e-3 instead of 1.9e-2;
+* PLI with the local error as loop test and 1000 local iterations: NSGS keeps the default local
+  tolerance (strategy GIVEN_VALUE, 1e-14), so every contact is solved almost exactly at every
+  sweep: 3.5–8 times more per call, 3 to 13 times slower overall, no consistent gain;
+* PLI with a cap of local iterations (time, before → cap 2): Capsules-i100 0.14 → 0.27 s,
+  -i101 0.037 → 0.045 s, -i122 not solved → solved in 6407 sweeps (0.23 s), BoxesStack1
+  0.29 → 0.085 s (error 7.6e-5 → 2.9e-5), KaplasTower 0.50 → 0.30 s, RockPile 4.1 → 0.70 s
+  (error 1.6e-2 → 9.1e-4). Cap 1 stalls (i100, i122, KaplasTower); caps ≥ 5 drift back to the
+  cost of exact local solves; cap 3 misses i122;
+* PLI with 2 iterations, error test in the loop vs fixed 2 iterations without evaluation: same
+  sweeps and errors, the latter 20–30 % faster. Final (before → after): Capsules-i100
+  0.14 → 0.23 s, -i101 0.037 → 0.034 s, -i122 not solved → 0.17 s, BoxesStack1 0.29 → 0.056 s
+  (7.6e-5 → 2.9e-5), KaplasTower 0.50 → 0.23 s, RockPile 4.1 → 0.50 s (1.6e-2 → 9.4e-4);
+* local solvers compared (NSGS, tol 1e-5, ≤ 10000 sweeps; time, `max` = sweeps exhausted):
+
+  | problem | NSN | NSN_GP | hybrid (default) | PLI (2) | ProjectionOnCone |
+  |---|---|---|---|---|---|
+  | Capsules-i100 | 0.074 s | 0.076 s | 0.153 s | 0.232 s | max (0.66) |
+  | Capsules-i101 | max (0.13) | 0.046 s | 0.090 s | 0.036 s | max (0.84) |
+  | Capsules-i122 | max (3.5e-5) | max (3.5e-5) | max (3.5e-5) | **0.172 s** | max (0.69) |
+  | BoxesStack1 | max, 7.6e-5 | max, 7.6e-5 | max, 7.6e-5 | max, **2.9e-5** | max, 1.3e-4 |
+  | KaplasTower | 0.308 s | 0.281 s | 0.393 s | 0.235 s | **0.163 s** |
+  | RockPile | max, 0.26 | max, 9.7e-3 | max, 1.1e-2 | max, **9.3e-4** | max, 1.7 |
+
+  QUARTIC aborts on these problems (also before these changes);
+* adaptive local tolerance (strategy ADAPTIVE: error / 10): close to cap 2 for PLI, but for the
+  Newton local solvers it multiplies the sweeps (KaplasTower hybrid 1947 → 5430, NSN_GP
+  Capsules-i100 4577 → 10000) while the final error is far below the tolerance: NSGS stops on
+  the incremental error, which stays high when the local solves are loose. Not the default;
+  the stopping test of NSGS with loose local solves is an open point.
+
+**Steps.** 1. core `natural_map_error_block` and tests; 2. FC3D one-contact Newton and
+projection with local iterations; 3. FC2D, rolling, Von Mises, cohesive, SOCLCP, Drucker–Prager
+as a wrapper; 4. NSGS: s_min passed to the local options, local tolerance tau / sqrt(n_c) as an
+option; 5. docs.

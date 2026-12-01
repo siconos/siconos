@@ -127,6 +127,64 @@ static int test_cache(void) {
   return failures;
 }
 
+/* local error of a contact (fc3d_local_error, docs/devel/NATURAL_MAP_ERROR.md section 7):
+ * invariances, and equal to the global per-contact error when the contacts are uncoupled */
+static int test_local_error(void) {
+  int failures = 0;
+  srand(21);
+  double W[9], q[3], r[3], Wk[9], qk[3], ql[3], rl[3];
+  for (int k = 0; k < 9; k++) W[k] = 0.3 * uniform();
+  W[0] += 2.0;
+  W[4] += 2.0;
+  W[8] += 2.0;
+  for (int i = 0; i < 3; i++) {
+    q[i] = uniform();
+    r[i] = (i == 0) ? 1.0 + uniform() : 0.4 * uniform();
+  }
+  const double mu = 0.4, kappa = 1e-4, lambda = 1e-6;
+  for (int k = 0; k < 9; k++) Wk[k] = kappa * W[k];
+  for (int i = 0; i < 3; i++) {
+    qk[i] = kappa * q[i];
+    ql[i] = lambda * q[i];
+    rl[i] = lambda * r[i];
+  }
+  const double e = fc3d_local_error(W, q, mu, r, 0.0);
+  failures += check(e > 0.0, "local: nonzero error on a non-solution", e);
+  failures +=
+      check(fabs(fc3d_local_error(Wk, qk, mu, r, 0.0) / e - 1.0) < 1e-12,
+            "local (kappa W, kappa q)", fc3d_local_error(Wk, qk, mu, r, 0.0) / e - 1.0);
+  failures += check(fabs(fc3d_local_error(W, ql, mu, rl, 0.0) / e - 1.0) < 1e-12,
+                    "local (W, lambda q), lambda r, lambda = 1e-6",
+                    fc3d_local_error(W, ql, mu, rl, 0.0) / e - 1.0);
+
+  /* block-diagonal W: the local problems are the contacts of the global one */
+  double* Wg = (double*)calloc(N * N, sizeof(double));
+  double* qg = (double*)malloc(N * sizeof(double));
+  double* mug = (double*)malloc(NC * sizeof(double));
+  double z[N], w[N], sum2 = 0.0;
+  for (int c = 0; c < NC; c++) {
+    double Wc[9], qc[3];
+    mug[c] = 0.2 + 0.1 * c;
+    for (int k = 0; k < 9; k++) Wc[k] = 0.3 * uniform() + ((k % 4 == 0) ? 2.0 : 0.0);
+    for (int i = 0; i < 3; i++) {
+      qc[i] = uniform();
+      z[3 * c + i] = (i == 0) ? 1.0 + uniform() : 0.4 * uniform();
+      qg[3 * c + i] = qc[i];
+      for (int j = 0; j < 3; j++) Wg[(3 * c + i) + (3 * c + j) * N] = Wc[i + 3 * j];
+    }
+    const double ec = fc3d_local_error(Wc, qc, mug[c], z + 3 * c, 0.0);
+    sum2 += ec * ec;
+  }
+  FrictionContactProblem* p = frictionContactProblem_new_with_data(
+      3, NC, NM_create_with_data(NM_DENSE, N, N, Wg), qg, mug);
+  double eg;
+  fc3d_compute_error(p, z, w, 0.0, NULL, &eg);
+  failures += check(fabs(sqrt(sum2) / eg - 1.0) < 1e-12,
+                    "uncoupled contacts: sqrt(sum local^2) = global", sqrt(sum2) / eg - 1.0);
+  frictionContactProblem_free(p);
+  return failures;
+}
+
 int main(void) {
   int failures = 0;
   const double mixed = NATURAL_MAP_ERROR_REDUCTION_MIXED;
@@ -166,6 +224,7 @@ int main(void) {
     failures += check(fabs(lk / l - 1.0) < 1e-10, what, lk / l - 1.0);
   }
   failures += test_cache();
+  failures += test_local_error();
   printf("failures: %d\n", failures);
   return failures;
 }

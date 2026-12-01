@@ -41,9 +41,14 @@ int main (int argc, char *argv[])
 
 #if defined(TEST_NSGS_COLLECTION_FCLIB)
   /* The FCLIB Capsules problem lands just above the historical 1e-5 tolerance.
-     Relax the user tolerance for this collection. */
+     Relax the user tolerance for this collection. With the scaled natural-map error
+     (per contact, docs/devel/NATURAL_MAP_ERROR.md) NSGS needs ~2300 sweeps on
+     Capsules-i125-1213 (error 3e-6): give the entries left at the default 1000 sweeps
+     (default local solver, NSN_GP) the 10000 of the others. */
   for (int i = 0; i < number_of_tests; ++i) {
     collection[i].options->dparam[SICONOS_DPARAM_TOL] = 1e-4;
+    if (collection[i].options->iparam[SICONOS_IPARAM_MAX_ITER] < 10000)
+      collection[i].options->iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
   }
 #endif
 
@@ -60,14 +65,16 @@ int main (int argc, char *argv[])
      lightly loaded contacts are measured relative to their own force and NSGS / ADMM do not
      reach 1e-5 within the iteration budget (Capsules-i122-1617: strict error 2.8e-5 after
      20000 NSGS sweeps, per-vector error 6.6e-9). The former error, absolute for forces < 1,
-     accepted these iterates. */
+     accepted these iterates. The projection with local iterations, whose loop test is the
+     error of the local problem (section 7), solves Capsules-i100-1090, -i100-889 (and
+     -i103-990 with freezing). */
   {
 #if defined(TEST_NSGS_COLLECTION_1)
-    const int capsules_fail[] = {4, 5, 6, 7, 8, 29, 30, 31, 32, 33, 54, 55, 58, 83, 108};
+    const int capsules_fail[] = {4, 5, 6, 7, 8, 29, 30, 31, 32, 33, 58, 83, 108};
 #elif defined(TEST_NSGS_COLLECTION_2)
-    const int capsules_fail[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 19, 24};
+    const int capsules_fail[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 19, 24};
 #elif defined(TEST_NSGS_COLLECTION_FREEZE_1)
-    const int capsules_fail[] = {4, 9, 10, 11, 13, 14, 19, 24};
+    const int capsules_fail[] = {4, 9, 14, 19, 24};
 #elif defined(TEST_ADMM_COLLECTION_1)
     const int capsules_fail[] = {7, 8, 32, 33, 57};
 #elif defined(TEST_ADMM_COLLECTION_2)

@@ -272,3 +272,22 @@ int fc3d_Tresca_compute_error(FrictionContactProblem* problem, double* z, double
 
   return (*error > tolerance) ? 1 : 0;
 }
+
+double fc3d_local_error(const double W[9], const double q[3], double mu, const double r[3],
+                        double smin) {
+  double v[3], vref[3], nW = 0.0;
+  for (int i = 0; i < 3; i++) {
+    const double Wr = W[i] * r[0] + W[i + 3] * r[1] + W[i + 6] * r[2];
+    v[i] = Wr + q[i];
+    vref[i] = fabs(Wr) + fabs(q[i]);
+  }
+  for (int k = 0; k < 9; k++) nW += W[k] * W[k];
+  const double rho = (nW > 0.0) ? 1.0 / sqrt(nW) : 1.0;
+  v[0] += mu * sqrt(v[1] * v[1] + v[2] * v[2]); /* modified (De Saxce) velocity */
+  const NaturalMapErrorScaling scaling = {
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
+      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
+  ConvexSet K = convex_set(CONVEX_SET_SOC, 3, 1, &mu, NULL);
+  return natural_map_error_block(&scaling, &K, r, v, vref, rho, smin);
+}

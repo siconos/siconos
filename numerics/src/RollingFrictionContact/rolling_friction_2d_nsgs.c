@@ -562,6 +562,9 @@ void rolling_friction_2d_nsgs_set_default(SolverOptions* options) {
   }
   options->internalSolvers[0] =
       solver_options_create(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithLocalIteration);
+  /* the rolling 2D local projection keeps its own loop test: it needs more local iterations
+     than the default (2) of the FC3D one */
+  options->internalSolvers[0]->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
   assert(options->numberOfInternalSolvers == 1);
 }
 
