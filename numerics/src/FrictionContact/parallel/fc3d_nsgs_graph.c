@@ -33,7 +33,7 @@
 #include "gfc3d_ipm.h"
 #include "graph_tools.h"
 #include "naming_conventions.h"
-#include "natural_map_error.h"  // for NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL
+#include "natural_map_error.h"  // for the local error
 #include "nsgs_utils.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for numerics_printf
@@ -507,10 +507,9 @@ void fc3d_nsgs_graph(FrictionContactProblem* problem, double* reaction, double* 
   /* Get local solver options - use consistent naming */
   SolverOptions* local_opts = options->internalSolvers[0];
   /* the local solvers compute their residual only if the filter reads it */
-  if (local_opts->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
-    local_opts->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] =
-        (options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
-         SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
+  natural_map_error_request_local_residual(
+      local_opts, options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
+                      SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /* Initialize tolerance manager for unified tolerance handling */
   ToleranceManager tol_manager;
@@ -618,13 +617,11 @@ void fc3d_nsgs_graph(FrictionContactProblem* problem, double* reaction, double* 
 
       local_opts = solver_options_create(options->internalSolvers[0]->solverId);
 
-      if (local_opts->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
+      natural_map_error_request_local_residual(
 
-        local_opts->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] =
+          local_opts, options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
 
-            (options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
-
-             SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
+                          SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
       fc3d_nsgs_initialize_local_solver_parallel(localProblemFunctionToolkit, &computeError,
                                                  problem, localproblem, options, local_opts);
@@ -691,13 +688,11 @@ void fc3d_nsgs_graph(FrictionContactProblem* problem, double* reaction, double* 
 
       local_opts = solver_options_create(options->internalSolvers[0]->solverId);
 
-      if (local_opts->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
+      natural_map_error_request_local_residual(
 
-        local_opts->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] =
+          local_opts, options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
 
-            (options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
-
-             SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
+                          SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
       fc3d_nsgs_initialize_local_solver_parallel(localProblemFunctionToolkit, &computeError,
                                                  problem, localproblem, options, local_opts);

@@ -49,30 +49,45 @@ int plasticity_2d_DruckerPrager_zero_is_solution(const double q[3], double eta, 
   return (eta * nT <= q[0] + theta * nT + DBL_EPSILON * scale) ? 1 : 0;
 }
 
+double plasticity_2d_DruckerPrager_local_error(const double M[9], const double q[3],
+                                               double eta, double theta, const double r[3],
+                                               double smin) {
+  double v[3], vref[3];
+  const double rho = natural_map_error_local_terms(3, M, q, r, v, vref);
+  v[0] += theta * sqrt(v[1] * v[1] + v[2] * v[2]); /* dilatancy */
+  const NaturalMapErrorScaling scaling = NATURAL_MAP_ERROR_DEFAULT_SCALING;
+  ConvexSet K = convex_set(CONVEX_SET_SOC, 3, 1, &eta, NULL);
+  return natural_map_error_block(&scaling, &K, r, v, vref, rho, smin);
+}
+
 double plasticity_2d_DruckerPrager_local_scaled_error(const double M[9], const double q[3],
                                                       double eta, double theta,
                                                       const double r[3]) {
-  double w[3], v[3], vref[3];
-  for (int i = 0; i < 3; i++) {
-    const double Mr = M[i] * r[0] + M[i + 3] * r[1] + M[i + 6] * r[2];
-    w[i] = q[i] + Mr;
-    vref[i] = fabs(Mr) + fabs(q[i]);
-  }
-  double nM = 0.0; /* Frobenius norm: cheap, within a factor sqrt(3) of ||M||_2 */
-  for (int i = 0; i < 9; i++) nM += M[i] * M[i];
-  nM = sqrt(nM);
-  double rho = (nM > 0.0) ? 1.0 / nM : 1.0;
-  v[0] = rho * (w[0] + theta * sqrt(w[1] * w[1] + w[2] * w[2]));
-  v[1] = rho * w[1];
-  v[2] = rho * w[2];
-  for (int i = 0; i < 3; i++) vref[i] *= rho;
-  /* ||r - P_K(r - v)|| / max(1, ||r|| + max(||v||, ||vref||)), vref = rho (|Mr| + |q|) */
-  const NaturalMapErrorScaling s = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
-      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
-  ConvexSet K = convex_set(CONVEX_SET_SOC, 3, 1, &eta, NULL);
-  return natural_map_error(&s, &K, r, v, vref, NULL); /* rho already in v */
+  return plasticity_2d_DruckerPrager_local_error(M, q, eta, theta, r, 0.0);
+}
+
+double plasticity_2d_vonMises_local_error(const double M[9], const double q[3], double sigma_y,
+                                          int ball, const double r[3], double smin) {
+  double v[3], vref[3];
+  const double rho = natural_map_error_local_terms(3, M, q, r, v, vref);
+  const NaturalMapErrorScaling scaling = NATURAL_MAP_ERROR_DEFAULT_SCALING;
+  const double radius = ball ? sigma_y : plasticity_2d_vonMises_radius(sigma_y);
+  ConvexSet K = convex_set(ball ? CONVEX_SET_BALL : CONVEX_SET_CYLINDER, 3, 1, &radius, NULL);
+  return natural_map_error_block(&scaling, &K, r, v, vref, rho, smin);
+}
+
+double plasticity_2d_local_residual(const PlasticityProblem* localproblem,
+                                    const double* stress, const SolverOptions* options) {
+  if (!natural_map_error_local_residual_requested(options)) return -1.0;
+  const double smin = natural_map_error_local_smin(options);
+  const double* M = localproblem->M->dense;
+  if (localproblem->model_type == PLASTICITY_MODEL_VON_MISES)
+    return plasticity_2d_vonMises_local_error(
+        M, localproblem->q, localproblem->model.von_mises->sigma_y[0],
+        localproblem->model.von_mises->hypothesis == PLASTICITY_VONMISES_BALL, stress, smin);
+  return plasticity_2d_DruckerPrager_local_error(
+      M, localproblem->q, localproblem->model.drucker_prager->eta[0],
+      localproblem->model.drucker_prager->theta[0], stress, smin);
 }
 
 int plasticity_2d_compute_error_rho(PlasticityProblem* problem, double* rho) {

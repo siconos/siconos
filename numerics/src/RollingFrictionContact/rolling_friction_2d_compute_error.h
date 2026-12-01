@@ -38,6 +38,20 @@ int rolling_friction_2d_compute_error(RollingFrictionContactProblem* problem, do
    problem \param r the reaction force \param u the local velocity \param mu coeficient of
    friction \param worktmp work vector \param[in,out] error value
  */
+/** Error of the one-contact problem v = W r + q of a Gauss-Seidel sweep: the global error
+    (rolling_friction_2d_compute_error()) restricted to the contact, v shifted by
+    (mu |v_T| + mu_r |v_R|) e_N, rho = 1/||W||_F, reference |W r| + |q|, default scaling
+    (docs/devel/NATURAL_MAP_ERROR.md section 7).
+    \param W local matrix (3x3, column-major)
+    \param q local vector
+    \param mu friction coefficient
+    \param mu_r rolling friction coefficient
+    \param r reaction
+    \param smin safeguard of the scale (0: purely relative)
+    \return the error */
+double rolling_friction_2d_local_error(const double W[9], const double q[3], double mu,
+                                       double mu_r, const double r[3], double smin);
+
 void rolling_friction_2d_unitary_compute_and_add_error(double r[3], double u[3], double mu,
                                                        double mur, double* error,
                                                        double* worktmp);

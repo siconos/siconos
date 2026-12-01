@@ -18,6 +18,7 @@
 #include "PlasticityProblem.h"   // for PlasticityProblem
 #include "Plasticity_options.h"  // for PLASTICITY_NSGS_LOCAL...
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_local_smin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "op3x3.h"                        // for solve_3x3_gepp
@@ -255,8 +256,8 @@ int plasticity_2d_projectionOnConeWithLocalIteration_solve(PlasticityProblem* lo
 
     /* compute local error */
     /* scaled as the global error (it was the squared absolute residual) */
-    localerror = plasticity_2d_DruckerPrager_local_scaled_error(MLocal, qLocal, eta_i, theta_i,
-                                                                stress_local);
+    localerror = plasticity_2d_DruckerPrager_local_error(
+        MLocal, qLocal, eta_i, theta_i, stress_local, natural_map_error_local_smin(options));
 
     /*Update rho*/
     if ((rho_k * a1 < Lmin * a2) && (localerror < localerror_k)) {
@@ -316,6 +317,9 @@ int plasticity_2d_projectionOnCone_solve(PlasticityProblem* localproblem, double
   stress_local[2] -= an * worktmp[2];
 
   soc_projection_3d(stress_local, eta_i);
+  if (options)
+    SET_SOLVER_RESIDUAL(options,
+                        plasticity_2d_local_residual(localproblem, stress_local, options));
   return 0;
 }
 
@@ -619,7 +623,11 @@ int plasticity_2d_DruckerPrager_return_mapping_solve(PlasticityProblem* localpro
   int status = plasticity_2d_DruckerPrager_return_mapping(
       localproblem->M->dense, localproblem->q, localproblem->model.drucker_prager->eta[0],
       localproblem->model.drucker_prager->theta[0], stress_local);
-  if (options) SET_SOLVER_ITER_DONE(options, 1);
+  if (options) {
+    SET_SOLVER_ITER_DONE(options, 1);
+    SET_SOLVER_RESIDUAL(options,
+                        plasticity_2d_local_residual(localproblem, stress_local, options));
+  }
   return status;
 }
 
@@ -638,7 +646,11 @@ int plasticity_2d_DruckerPrager_nsn_solve(PlasticityProblem* localproblem,
       localproblem->M->dense, localproblem->q, localproblem->model.drucker_prager->eta[0],
       localproblem->model.drucker_prager->theta[0], stress_local, &p);
   SET_SOLVER_ITER_DONE(options, p.iter_done);
-  SET_SOLVER_RESIDUAL(options, p.residual);
+  /* the Newton steps stop on their internal residual (p.residual); the reported residual is
+     the error of the local problem, computed only when read (docs/devel/NATURAL_MAP_ERROR.md
+     section 7) */
+  SET_SOLVER_RESIDUAL(options,
+                      plasticity_2d_local_residual(localproblem, stress_local, options));
   return info;
 }
 

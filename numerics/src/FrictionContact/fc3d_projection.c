@@ -23,7 +23,7 @@
 #include "fc3d_Solvers.h"
 #include "fc3d_compute_error.h"        // for fc3d_Tresca_unitary_compute_an...
 #include "fc3d_local_problem_tools.h"  // for fc3d_local_problem_compute_q
-#include "natural_map_error.h"         // for NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN
+#include "natural_map_error.h"         // for the local error
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "projection_ball.h"  // for positive_cylinder_projection
@@ -348,9 +348,7 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
   double* MLocal = localproblem->M->dense;
   double* qLocal = localproblem->q;
   double mu_i = localproblem->mu[0];
-  const double local_smin = (options->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
-                                ? options->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]
-                                : 0.0;
+  const double local_smin = natural_map_error_local_smin(options);
   /* int nLocal = 3; */
 
   /*   /\* Builds local problem for the current contact *\/ */
@@ -504,8 +502,7 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
   options->dWork[options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]] = rho;
   /* residual: the error of the local problem, computed only when the caller reads it (NSGS
      filter, direct call); -1 otherwise */
-  const int residual_needed = (options->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL) &&
-                              options->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL];
+  const int residual_needed = natural_map_error_local_residual_requested(options);
   if (!with_test)
     localerror =
         residual_needed ? fc3d_local_error(MLocal, qLocal, mu_i, reaction, local_smin) : -1.0;
@@ -955,8 +952,7 @@ static int fc3d_proj_li_solve_wrap(void* problem, double* reaction, double* velo
                                    SolverOptions* options) {
   (void)velocity;
   /* called directly by a driver: the caller reads the residual */
-  if (options->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
-    options->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] = 1;
+  natural_map_error_request_local_residual(options, 1);
   return fc3d_projectionOnConeWithLocalIteration_solve((FrictionContactProblem*)problem,
                                                        reaction, options);
 }

@@ -145,3 +145,13 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
 
   return (*error > tolerance) ? 1 : 0;
 }
+
+double cohesive_friction_3d_cohesive_point_local_error(const double W[9], const double q[3],
+                                                       double c_t, const double r[3],
+                                                       double smin) {
+  double v[3], vref[3];
+  const double rho = natural_map_error_local_terms(3, W, q, r, v, vref);
+  const NaturalMapErrorScaling scaling = NATURAL_MAP_ERROR_DEFAULT_SCALING;
+  ConvexSet K = convex_set(CONVEX_SET_BALL, 2, 1, &c_t, NULL);
+  return natural_map_error_block(&scaling, &K, r + 1, v + 1, vref + 1, rho, smin);
+}

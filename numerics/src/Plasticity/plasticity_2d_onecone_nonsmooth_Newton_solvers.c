@@ -20,6 +20,7 @@
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"  // for cblas_ddot
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_local_smin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"                      // for numerics_print...
 #include "op3x3.h"                                 // for cpy3, mvp3x3
@@ -51,10 +52,12 @@ static int Fsize;
  * rate balanced by rho = 1/||M_loc||): before, ||F|| / ||q_loc|| with rho = 1, which could not
  * reach the local tolerance when the strain rate is small (compliance) */
 static double plasticity_2d_compute_local_error(PlasticityProblem* localproblem,
-                                                double* local_reaction) {
-  return plasticity_2d_DruckerPrager_local_scaled_error(
+                                                double* local_reaction,
+                                                SolverOptions* options) {
+  return plasticity_2d_DruckerPrager_local_error(
       localproblem->M->dense, localproblem->q, localproblem->model.drucker_prager->eta[0],
-      localproblem->model.drucker_prager->theta[0], local_reaction);
+      localproblem->model.drucker_prager->theta[0], local_reaction,
+      natural_map_error_local_smin(options));
 }
 
 static int plasticity_2d_onecone_nonsmooth_newton_initialize(PlasticityProblem* problem,
@@ -439,7 +442,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_direct(
   numerics_printf_verbose(
       2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "plasticity_2d_nsn",
       iparam[PLASTICITY_CURRENT_CONE_NUMBER], inew, 0.0, SOLVER_RESIDUAL(options),
-      plasticity_2d_compute_local_error(localproblem, s_local), SOLVER_TOL(options));
+      (verbose >= 2) ? plasticity_2d_compute_local_error(localproblem, s_local, options) : 0.0,
+      SOLVER_TOL(options));
   if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
     SET_SOLVER_ITER_DONE(options, inew);
     return 0;
@@ -497,7 +501,9 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_direct(
         2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "plasticity_2d_nsn",
         iparam[PLASTICITY_CURRENT_CONE_NUMBER], inew,
         sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2]), SOLVER_RESIDUAL(options),
-        plasticity_2d_compute_local_error(localproblem, s_local), SOLVER_TOL(options));
+        (verbose >= 2) ? plasticity_2d_compute_local_error(localproblem, s_local, options)
+                       : 0.0,
+        SOLVER_TOL(options));
 
     if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
       SET_SOLVER_ITER_DONE(options, inew);
@@ -726,7 +732,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_damped(
   numerics_printf_verbose(
       2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "plasticity_2d_nsn_gp",
       iparam[PLASTICITY_CURRENT_CONE_NUMBER], inew, 0.0, SOLVER_RESIDUAL(options),
-      plasticity_2d_compute_local_error(localproblem, s_local), SOLVER_TOL(options));
+      (verbose >= 2) ? plasticity_2d_compute_local_error(localproblem, s_local, options) : 0.0,
+      SOLVER_TOL(options));
   if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
     SET_SOLVER_ITER_DONE(options, inew);
     return 0;
@@ -793,7 +800,9 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_damped(
         2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "plasticity_2d_nsn_gp",
         iparam[PLASTICITY_CURRENT_CONE_NUMBER], inew,
         sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2]), SOLVER_RESIDUAL(options),
-        plasticity_2d_compute_local_error(localproblem, s_local), SOLVER_TOL(options));
+        (verbose >= 2) ? plasticity_2d_compute_local_error(localproblem, s_local, options)
+                       : 0.0,
+        SOLVER_TOL(options));
 
     if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
       SET_SOLVER_ITER_DONE(options, inew);
@@ -814,7 +823,7 @@ static void keep_or_discard_solution(PlasticityProblem* localproblem, double* lo
   double error = 0.0;
   /* error = SOLVER_RESIDUAL(options); */
 
-  error = plasticity_2d_compute_local_error(localproblem, local_reaction);
+  error = plasticity_2d_compute_local_error(localproblem, local_reaction, options);
   DEBUG_PRINTF("New local error = %e\n", error);
   int nan = isnan(SOLVER_RESIDUAL(options)) || isinf(SOLVER_RESIDUAL(options));
   if (nan) {
@@ -862,7 +871,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_hybrid(
   int pli_iteration_number = options->iparam[PLASTICITY_NSN_HYBRID_MAX_ITER];
 
   /* compute current_error */
-  double current_error = plasticity_2d_compute_local_error(localproblem, local_reaction);
+  double current_error =
+      plasticity_2d_compute_local_error(localproblem, local_reaction, options);
 
   DEBUG_PRINTF(
       "plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_hybrid current_error= %e\n",

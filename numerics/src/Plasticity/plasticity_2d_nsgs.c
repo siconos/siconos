@@ -21,6 +21,7 @@
 #include "SolverOptions.h"       // for SolverOptions
 #include "SparseBlockMatrix.h"
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_request_local_residual
 #include "nsgs_utils.h"
 #include "numerics_errors.h"  // for numerics_printf
 #include "numerics_verbose.h"
@@ -519,6 +520,10 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
   }
 
   SolverOptions* localsolver_options = options->internalSolvers[0];
+  /* the local solvers compute their residual only if the filter reads it */
+  natural_map_error_request_local_residual(localsolver_options,
+                                           iparam[PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION] ==
+                                               PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   struct LocalPLASTICITY_2DProblemFunctionToolkit* localProblemFunctionToolkit =
       localPLASTICITY_2DProblemFunctionToolkit_new();

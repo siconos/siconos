@@ -29,7 +29,7 @@
 #include "fc3d_local_problem_tools.h"                 // for fc3d_local_pro...
 #include "fc3d_projection.h"                          // for fc3d_projectio...
 #include "naming_conventions.h"
-#include "natural_map_error.h"  // for NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN
+#include "natural_map_error.h"  // for the local error
 #include "numerics_verbose.h"   // for numerics_print...
 #include "op3x3.h"              // for cpy3, mvp3x3
 
@@ -831,11 +831,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
    (fc3d_local_error, docs/devel/NATURAL_MAP_ERROR.md section 7) */
 static double compute_local_error(FrictionContactProblem* localproblem, double* local_reaction,
                                   SolverOptions* options) {
-  const double smin = (options && options->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
-                          ? options->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]
-                          : 0.0;
   return fc3d_local_error(localproblem->M->dense, localproblem->q, localproblem->mu[0],
-                          local_reaction, smin);
+                          local_reaction, natural_map_error_local_smin(options));
 }
 
 static void keep_or_discard_solution(FrictionContactProblem* localproblem, double* r_local,

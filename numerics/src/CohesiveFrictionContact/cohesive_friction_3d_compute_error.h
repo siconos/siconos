@@ -53,6 +53,21 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
  * \param[in,out] error accumulator for error sum of squares
  * \param[out] worktmp work vector (size 3)
  */
+/** Error of the one-point problem v = W r + q of a cohesive point in a Gauss-Seidel sweep
+    (W includes the compliance when applied): the global error
+    (cohesive_friction_3d_compute_error()) restricted to the point, i.e. the tangential part
+    r_T - P_B(r_T - rho v_T), B the disk of radius c_t, rho = 1/||W||_F, reference
+    |W r| + |q|, default scaling (docs/devel/NATURAL_MAP_ERROR.md section 7).
+    \param W local matrix (3x3, column-major)
+    \param q local vector
+    \param c_t tangential cohesion (radius of the disk)
+    \param r reaction
+    \param smin safeguard of the scale (0: purely relative)
+    \return the error */
+double cohesive_friction_3d_cohesive_point_local_error(const double W[9], const double q[3],
+                                                       double c_t, const double r[3],
+                                                       double smin);
+
 void cohesive_friction_3d_unitary_compute_and_add_error(double r[3], double u[3], double mu,
                                                         double* error, double worktmp[3]);
 

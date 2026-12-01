@@ -18,6 +18,7 @@
 #include "NumericsMatrix.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
+#include "natural_map_error.h"  // for natural_map_error_request_local_residual
 #include "nsgs_generic.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
@@ -379,6 +380,10 @@ void plasticity_2d_nsgs_generic(PlasticityProblem* problem, double* stress,
   /* Store local_solver in internal solver options for the wrapper to access */
   SolverOptions* localsolver_options = options->internalSolvers[0];
   localsolver_options->solverData = (void*)local_solver;
+  /* the local solvers compute their residual only if the filter reads it */
+  natural_map_error_request_local_residual(
+      localsolver_options, options->iparam[PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION] ==
+                               PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /* Setup problem data - note: plasticity doesn't use mu/mu_r like friction contact */
   NSGSProblemData problem_data = {.nb_blocks = problem->numberOfCones,

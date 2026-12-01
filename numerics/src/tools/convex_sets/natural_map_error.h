@@ -335,6 +335,42 @@ double natural_map_error_block(const NaturalMapErrorScaling* s, const ConvexSet*
                                const double* r, const double* v, const double* vref,
                                double rho, double smin);
 
+/** Terms of the error of a dense one-block problem v = W r + q (local problem of a
+    Gauss-Seidel sweep, docs/devel/NATURAL_MAP_ERROR.md section 7): v, its reference
+    vref = |W r| + |q| and the balance rho = 1/||W||_F (1 if W = 0). The caller then adds its
+    shift to v (De Saxce, dilatancy...) and calls natural_map_error_block().
+    \param n size of the block
+    \param W matrix (n x n, column-major)
+    \param q vector
+    \param r primal variable
+    \param[out] v W r + q
+    \param[out] vref |W r| + |q|
+    \return rho
+*/
+/** default scaling (Euclidean norm, per block, MIXED, alpha 1, rho per block, default
+    safeguard): the one of the local errors */
+#define NATURAL_MAP_ERROR_DEFAULT_SCALING                                  \
+  ((NaturalMapErrorScaling){                                               \
+      NATURAL_MAP_ERROR_NORM_EUCLIDEAN, NATURAL_MAP_ERROR_SCOPE_PER_BLOCK, \
+      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0, NATURAL_MAP_ERROR_RHO_BLOCK, 0.0})
+
+double natural_map_error_local_terms(int n, const double* W, const double* q, const double* r,
+                                     double* v, double* vref);
+
+/** 1 if the caller of a local solver reads its residual
+    (iparam[::NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] of its options): a local solver that
+    does not need the error of its problem for itself computes it only then, and reports -1
+    otherwise. */
+int natural_map_error_local_residual_requested(const SolverOptions* local_options);
+
+/** Set iparam[::NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] of the options of a local solver
+    (the Gauss-Seidel solvers set it when their local-solution filter reads the residual) */
+void natural_map_error_request_local_residual(SolverOptions* local_options, int requested);
+
+/** safeguard s_min of the error of a local problem
+    (dparam[::NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] of its options, 0 if absent) */
+double natural_map_error_local_smin(const SolverOptions* local_options);
+
 /** \name Cache of the balance rho during a solve
 
     rho (natural_map_error_rho(), globalFrictionContact_compute_error_rho()) depends only on

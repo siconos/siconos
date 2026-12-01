@@ -23,7 +23,7 @@
 #include "fc3d_onecontact_nonsmooth_Newton_solvers.h"
 #include "fc3d_projection.h"
 #include "fc3d_unitary_enumerative.h"
-#include "natural_map_error.h"  // for NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL
+#include "natural_map_error.h"  // for the local error
 #include "nsgs_generic.h"
 #include "numerics_verbose.h"
 
@@ -303,10 +303,9 @@ void fc3d_nsgs_generic(FrictionContactProblem* problem, double* reaction, double
   SolverOptions* localsolver_options = options->internalSolvers[0];
   localsolver_options->solverData = (void*)local_solver;
   /* the local solvers compute their residual only if the filter reads it */
-  if (localsolver_options->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
-    localsolver_options->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] =
-        (options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
-         SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
+  natural_map_error_request_local_residual(
+      localsolver_options, options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
+                               SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /* Setup problem data */
   NSGSProblemData problem_data = {.nb_blocks = problem->numberOfContacts,

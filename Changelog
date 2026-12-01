@@ -54,6 +54,16 @@ Changes since 2026-11:
 	  NSGS with it 2-8 times faster on KaplasTower, BoxesStack1, RockPile with
 	  lower errors, solves Capsules-i122-1617; 1.6 times slower on
 	  Capsules-i100
+	* [numerics] Local solvers of the rolling (2D, 3D), cohesive, SOCLCP and
+	  plasticity (Drucker-Prager, Von Mises) Gauss-Seidel methods: the error
+	  of the local problem is the global one restricted to the block
+	  (rolling_friction_{2d,3d}_local_error, soclcp_local_error,
+	  cohesive_friction_3d_cohesive_point_local_error,
+	  plasticity_2d_{DruckerPrager,vonMises}_local_error); loop test of the
+	  cohesive and SOCLCP projections (were absolute), reported residual of
+	  the others, computed only when the NSGS filter reads it
+	* [numerics] Fixed: rolling 3D one-contact Newton residual summed F[2]^3
+	  instead of F[2]^2
 	* [numerics] Fixed: NaN error when all the blocks vanish; error of
 	  mcp_old_compute_error on the inequality rows
 

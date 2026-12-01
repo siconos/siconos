@@ -18,11 +18,13 @@
 #include "RollingFrictionContact_options.h"
 #include "SolverOptions.h"  // for SolverOptions, solver_...
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for the local error
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "op5x5.h"
 #include "projection_rolling_cone.h"  // for rolling_cone_projection
 #include "rolling_fc_Solvers.h"
+#include "rolling_friction_3d_compute_error.h"
 #include "rolling_friction_3d_local_problem_tools.h"  // for rolling_friction_3d_local_pro...
 #include "siconos_debug.h"                            // for DEBUG_PRINTF, DEBUG_END
 #include "solver_registry.h"
@@ -399,7 +401,14 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
                           "\t\t| %.10e\t| %.10e\t|%i \t\t|",
                           localiter, rho, localerror, status);
   options->dWork[options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]] = rho;
-  SET_SOLVER_RESIDUAL(options, localerror);
+  /* the loop stops on the step ||r_{k+1} - r_k||; the reported residual is the error of the
+     local problem (docs/devel/NATURAL_MAP_ERROR.md section 7), computed only when the caller
+     reads it (-1 otherwise) */
+  SET_SOLVER_RESIDUAL(options, natural_map_error_local_residual_requested(options)
+                                   ? rolling_friction_3d_local_error(
+                                         MLocal, qLocal, mu_i, mu_r_i, reaction_local,
+                                         natural_map_error_local_smin(options))
+                                   : -1.0);
 
   DEBUG_PRINTF("final rho  =%e\n", rho);
   DEBUG_END("rolling_friction_3d_projectionOnConeWithLocalIteration_solve(...)\n");
@@ -458,6 +467,8 @@ static int rolling_friction_3d_poc_li_solve_wrap(void* problem, double* reaction
                                                  double* velocity, SolverOptions* options) {
   int info = NUMERICS_OK;
   (void)velocity;
+  /* called directly by a driver: the caller reads the residual */
+  natural_map_error_request_local_residual(options, 1);
   info = rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
       (RollingFrictionContactProblem*)problem, reaction, options);
   return info;

@@ -18,6 +18,7 @@
 #include "NumericsMatrix.h"
 #include "SolverOptions.h"
 #include "cohesive_friction_3d_compute_error.h"
+#include "natural_map_error.h"  // for natural_map_error_local_smin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "projection_ball.h"
@@ -82,11 +83,12 @@ int cohesive_friction_3d_projection_solve(CohesiveFrictionContactProblem* localp
   /* int incx = 1, incy = 1; */
   /* int i; */
 
-  double velocity[3], velocity_k[3], reaction_k[3], worktmp[3];
+  double velocity[3], velocity_k[3], reaction_k[3];
   double localerror = 1.0;
   // printf ("localerror = %14.7e\n",localerror );
   int localiter = 0;
   double localtolerance = dparam[SICONOS_DPARAM_TOL];
+  const double local_smin = natural_map_error_local_smin(options);
 
   /* Variable for Line_search */
   double a1, a2;
@@ -194,11 +196,10 @@ int cohesive_friction_3d_projection_solve(CohesiveFrictionContactProblem* localp
     /* printf("--  localiter = %i\t, rho= %.10e\t, error = %.10e \n", localiter, rho,
      * localerror); */
 
-    /* compute local error */
-    localerror = 0.0;
-    cohesive_friction_3d_unitary_compute_and_add_error(reaction, velocity, c_t, &localerror,
-                                                       worktmp);
-    localerror = sqrt(localerror);
+    /* error of the local problem: the global error restricted to the cohesive point
+       (docs/devel/NATURAL_MAP_ERROR.md section 7); before, the absolute ||F|| */
+    localerror = cohesive_friction_3d_cohesive_point_local_error(MLocal, qLocal, c_t, reaction,
+                                                                 local_smin);
     DEBUG_PRINTF("localerror = %e\n", localerror);
     /*Update rho*/
     if ((rho_k * a1 < Lmin * a2) && (localerror < localerror_k)) {

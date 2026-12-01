@@ -91,6 +91,48 @@ double plasticity_2d_DruckerPrager_local_scaled_error(const double M[9], const d
                                                       double eta, double theta,
                                                       const double r[3]);
 
+/** Error of the one-cone Drucker-Prager problem w = M r + q of a Gauss-Seidel sweep: the
+ *  global error restricted to the cone (docs/devel/NATURAL_MAP_ERROR.md section 7), with the
+ *  safeguard smin of the scale (plasticity_2d_DruckerPrager_local_scaled_error() is smin = 0,
+ *  purely relative).
+ *  \param M local matrix (3x3, column-major)
+ *  \param q local vector
+ *  \param eta cone coefficient
+ *  \param theta dilatancy coefficient
+ *  \param r stress
+ *  \param smin safeguard of the scale
+ *  \return the error
+ */
+double plasticity_2d_DruckerPrager_local_error(const double M[9], const double q[3],
+                                               double eta, double theta, const double r[3],
+                                               double smin);
+
+/** Error of the one-element Von Mises problem w = M r + q of a Gauss-Seidel sweep (stress in
+ *  cone coordinates): ||r - P_C(r - rho w)|| / s, C the cylinder of radius sqrt(2/3) sigma_y
+ *  (plane strain) or the ball of radius sigma_y, rho = 1/||M||_F, reference |M r| + |q|,
+ *  default scaling (docs/devel/NATURAL_MAP_ERROR.md section 7).
+ *  \param M local matrix (3x3, column-major)
+ *  \param q local vector
+ *  \param sigma_y yield stress
+ *  \param ball 1 for the ball (PLASTICITY_VONMISES_BALL), 0 for the cylinder
+ *  \param r stress
+ *  \param smin safeguard of the scale (0: purely relative)
+ *  \return the error
+ */
+double plasticity_2d_vonMises_local_error(const double M[9], const double q[3], double sigma_y,
+                                          int ball, const double r[3], double smin);
+
+/** Residual reported by a local solver of the plasticity Gauss-Seidel methods: the error of
+ *  its one-cone problem (plasticity_2d_DruckerPrager_local_error() or
+ *  plasticity_2d_vonMises_local_error(), from the model of the local problem) when the caller
+ *  reads it (natural_map_error_local_residual_requested()), -1 otherwise.
+ *  \param localproblem the one-cone problem (dense M)
+ *  \param stress its stress
+ *  \param options options of the local solver
+ *  \return the error, or -1 */
+double plasticity_2d_local_residual(const PlasticityProblem* localproblem,
+                                    const double* stress, const SolverOptions* options);
+
 /**
     Error computation (using the normal map residual) for one Mohr Coulomb 2D plasticity
 

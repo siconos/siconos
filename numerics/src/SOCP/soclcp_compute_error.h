@@ -38,6 +38,19 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
     \param[in,out] error value
     \param worktmp
  */
+/** Error of the one-cone problem w = W z + q of a Gauss-Seidel sweep: the global error
+    (soclcp_compute_error()) restricted to the cone, rho = 1/||W||_F, reference
+    |W z| + |q|, default scaling (docs/devel/NATURAL_MAP_ERROR.md section 7).
+    \param n dimension of the cone
+    \param W local matrix (n x n, column-major)
+    \param q local vector
+    \param mu coefficient of the cone
+    \param z primal variable
+    \param smin safeguard of the scale (0: purely relative)
+    \return the error */
+double soclcp_local_error(int n, const double* W, const double* q, double mu, const double* z,
+                          double smin);
+
 void soclcp_unitary_compute_and_add_error(double z[3], double w[3], unsigned int dim,
                                           double mu, double* error, double* worktmp);
 

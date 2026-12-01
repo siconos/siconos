@@ -18,6 +18,7 @@
 #include "SiconosBlas.h"    // for cblas_dnrm2
 #include "SolverOptions.h"  // for SolverOptions, SICONOS...
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_request_local_residual
 #include "numerics_errors.h"
 #include "numerics_verbose.h"                         // for numerics_printf, numer...
 #include "rolling_fc_Solvers.h"                       // for RollingComputeErrorPtr
@@ -366,6 +367,10 @@ void rolling_friction_2d_nsgs(RollingFrictionContactProblem* problem, double* re
     return;
   }
   SolverOptions* localsolver_options = options->internalSolvers[0];
+  /* the local solvers compute their residual only if the filter reads it */
+  natural_map_error_request_local_residual(
+      localsolver_options, iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
+                               SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /*****  Initialize various solver options *****/
   localproblem = rolling_friction_2d_local_problem_allocate(problem);

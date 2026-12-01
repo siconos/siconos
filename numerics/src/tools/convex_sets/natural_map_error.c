@@ -418,6 +418,35 @@ const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatri
   return natural_map_error_cache_store(options, M, NULL, nblocks, rho_mode, rho);
 }
 
+double natural_map_error_local_terms(int n, const double* W, const double* q, const double* r,
+                                     double* v, double* vref) {
+  double nW = 0.0;
+  for (int i = 0; i < n; i++) {
+    double Wr = 0.0;
+    for (int j = 0; j < n; j++) Wr += W[i + n * j] * r[j];
+    v[i] = Wr + q[i];
+    vref[i] = fabs(Wr) + fabs(q[i]);
+  }
+  for (int k = 0; k < n * n; k++) nW += W[k] * W[k];
+  return (nW > 0.0) ? 1.0 / sqrt(nW) : 1.0;
+}
+
+int natural_map_error_local_residual_requested(const SolverOptions* o) {
+  return o && o->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL &&
+         o->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL];
+}
+
+void natural_map_error_request_local_residual(SolverOptions* o, int requested) {
+  if (o && o->iSize > NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL)
+    o->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] = requested ? 1 : 0;
+}
+
+double natural_map_error_local_smin(const SolverOptions* o) {
+  return (o && o->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+             ? o->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]
+             : 0.0;
+}
+
 double natural_map_error_block(const NaturalMapErrorScaling* s, const ConvexSet* K,
                                const double* r, const double* v, const double* vref,
                                double rho, double smin) {

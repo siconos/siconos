@@ -20,6 +20,7 @@
 #include "RollingFrictionContact_options.h"
 #include "SiconosBlas.h"  // for cblas_ddot
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_local_smin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "op5x5.h"  // for cpy3, mvp3x3
@@ -43,29 +44,15 @@ static NewtonFunctionPtr jacobianF = NULL;
 /* size of a block */
 static int Fsize;
 
+/* error of the local problem: the global error restricted to the contact
+ * (rolling_friction_3d_local_error, docs/devel/NATURAL_MAP_ERROR.md section 7); before,
+ * ||F|| / ||q_loc|| with rho = 1 */
 static double rolling_friction_3d_compute_local_error(
-    RollingFrictionContactProblem* localproblem, double* local_reaction) {
-  double* local_q = localproblem->q;
-  double norm_q = cblas_dnrm2(5, localproblem->q, 1);
-  double* local_M = localproblem->M->dense;
-  double worktmp[5];
-  double local_velocity[5] = {0., 0., 0., 0., 0.};
-  cpy5(local_q, local_velocity);
-  mvp5x5(local_M, local_reaction, local_velocity);
-  DEBUG_EXPR(NV_display(local_q, 5););
-  DEBUG_EXPR(NV_display(local_velocity, 5););
-  DEBUG_EXPR(NV_display(local_reaction, 5););
-
-  double current_error = 0.0;
-
-  rolling_friction_3d_unitary_compute_and_add_error(local_reaction, local_velocity,
-                                                    localproblem->mu[0], localproblem->mu_r[0],
-                                                    &current_error, worktmp);
-  current_error = sqrt(current_error);
-  DEBUG_PRINTF("absolute local error = %e", current_error);
-  if (fabs(norm_q) > DBL_EPSILON) current_error /= norm_q;
-  DEBUG_PRINTF("relative local error = %e", current_error);
-  return current_error;
+    RollingFrictionContactProblem* localproblem, double* local_reaction,
+    SolverOptions* options) {
+  return rolling_friction_3d_local_error(
+      localproblem->M->dense, localproblem->q, localproblem->mu[0], localproblem->mu_r[0],
+      local_reaction, natural_map_error_local_smin(options));
 }
 
 static void compute_rho_spectral_norm(RollingFrictionContactProblem* localproblem,
@@ -283,6 +270,12 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve(
       /* note : exit on failure should be done in DefaultCheckSolverOutput */
     }
   }
+  /* the Newton steps stop on their internal residual; the reported residual is the error of
+     the local problem, computed only when the caller reads it (-1 otherwise) */
+  SET_SOLVER_RESIDUAL(
+      options, natural_map_error_local_residual_requested(options)
+                   ? rolling_friction_3d_compute_local_error(localproblem, r_local, options)
+                   : -1.0);
   /* numerics_printf_verbose(2, */
   /*                         "---------------
    * rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve ends"); */
@@ -406,9 +399,10 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
   numerics_printf_verbose(
       2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "rolling_friction_3d_nsn",
       iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER], inew,
-      sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2] * dR[2] + dR[3] * dR[3] +
-           dR[4] * dR[4]),
-      SOLVER_RESIDUAL(options), rolling_friction_3d_compute_local_error(localproblem, r_local),
+      sqrt(dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2] + dR[3] * dR[3] + dR[4] * dR[4]),
+      SOLVER_RESIDUAL(options),
+      (verbose >= 2) ? rolling_friction_3d_compute_local_error(localproblem, r_local, options)
+                     : 0.0,
       SOLVER_TOL(options));
   if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
     SET_SOLVER_ITER_DONE(options, inew);
@@ -449,8 +443,7 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
     //                               norm_relative;  // improve with relative tolerance
 
     double error_2 =
-        (F[0] * F[0] + F[1] * F[1] + F[2] * F[2] * F[2] + F[3] * F[3] + F[4] * F[4]) *
-        norm_relative;
+        (F[0] * F[0] + F[1] * F[1] + F[2] * F[2] + F[3] * F[3] + F[4] * F[4]) * norm_relative;
 
     residual_old = SOLVER_RESIDUAL(options);
 
@@ -462,7 +455,9 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
                             sqrt(fmax(0, dR[0] * dR[0] + dR[1] * dR[1] + dR[2] * dR[2] +
                                              dR[3] * dR[3] + dR[4] * dR[4])),
                             SOLVER_RESIDUAL(options),
-                            rolling_friction_3d_compute_local_error(localproblem, r_local),
+                            (verbose >= 2) ? rolling_friction_3d_compute_local_error(
+                                                 localproblem, r_local, options)
+                                           : 0.0,
                             SOLVER_TOL(options));
 
     if (SOLVER_RESIDUAL(options) < SOLVER_TOL(options)) {
@@ -552,6 +547,8 @@ static int oc_nsn_init_wrap(void* problem, SolverOptions* options) {
 static int oc_nsn_solve_wrap(void* problem, double* reaction, double* velocity,
                              SolverOptions* options) {
   int info = NUMERICS_OK;
+  /* called directly by a driver: the caller reads the residual */
+  natural_map_error_request_local_residual(options, 1);
   rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve(
       (RollingFrictionContactProblem*)problem, reaction, options);
   return info;

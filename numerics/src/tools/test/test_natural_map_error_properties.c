@@ -19,14 +19,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "CohesiveFrictionContact_options.h"
 #include "FrictionContactProblem.h"
 #include "FrictionContact_options.h"
 #include "LCP_Solvers.h"
 #include "LinearComplementarityProblem.h"
 #include "NumericsMatrix.h"
+#include "RollingFrictionContactProblem.h"
+#include "RollingFrictionContact_options.h"
+#include "SOCLCP_cst.h"
+#include "SecondOrderConeLinearComplementarityProblem.h"
 #include "SolverOptions.h"
+#include "cohesive_friction_3d_compute_error.h"
 #include "fc3d_compute_error.h"
 #include "natural_map_error.h"
+#include "plasticity_2d_compute_error.h"
+#include "rolling_friction_2d_compute_error.h"
+#include "rolling_friction_3d_compute_error.h"
+#include "soclcp_compute_error.h"
 
 #define NC 6
 #define N (3 * NC)
@@ -185,6 +195,166 @@ static int test_local_error(void) {
   return failures;
 }
 
+/* random one-block data: W (d x d, dominant diagonal), q, r */
+static void random_block(int d, double* W, double* q, double* r) {
+  for (int k = 0; k < d * d; k++) W[k] = 0.3 * uniform();
+  for (int i = 0; i < d; i++) {
+    W[i + d * i] += 2.0;
+    q[i] = uniform();
+    r[i] = (i == 0) ? 1.0 + uniform() : 0.4 * uniform();
+  }
+}
+
+/* uncoupled blocks of size d: sqrt(sum of the local errors^2) and the block-diagonal global
+   matrix, right-hand side and point */
+typedef double (*LocalError)(int d, const double* W, const double* q, const double* r,
+                             int block);
+static double uncoupled_local(int d, int nb, LocalError local, double* Wg, double* qg,
+                              double* z) {
+  int n = d * nb;
+  double sum2 = 0.0, W[25], q[5];
+  for (int k = 0; k < n * n; k++) Wg[k] = 0.0;
+  for (int c = 0; c < nb; c++) {
+    random_block(d, W, q, z + d * c);
+    for (int i = 0; i < d; i++) {
+      qg[d * c + i] = q[i];
+      for (int j = 0; j < d; j++) Wg[(d * c + i) + (d * c + j) * n] = W[i + d * j];
+    }
+    const double e = local(d, W, q, z + d * c, c);
+    sum2 += e * e;
+  }
+  return sqrt(sum2);
+}
+
+static double mu_of(int c) { return 0.2 + 0.1 * c; }
+static double mur_of(int c) { return 0.05 + 0.02 * c; }
+
+static double rfc3d_local(int d, const double* W, const double* q, const double* r, int c) {
+  (void)d;
+  return rolling_friction_3d_local_error(W, q, mu_of(c), mur_of(c), r, 0.0);
+}
+static double rfc2d_local(int d, const double* W, const double* q, const double* r, int c) {
+  (void)d;
+  return rolling_friction_2d_local_error(W, q, mu_of(c), mur_of(c), r, 0.0);
+}
+static double soclcp_local(int d, const double* W, const double* q, const double* r, int c) {
+  return soclcp_local_error(d, W, q, mu_of(c), r, 0.0);
+}
+
+/* local errors of the other problems (docs/devel/NATURAL_MAP_ERROR.md section 7): uncoupled
+   blocks give the global error (rolling 3D/2D, SOCLCP); invariance to the scale of the data
+   and to the units (cohesive point, Drucker-Prager, Von Mises) */
+static int test_local_error_others(void) {
+  int failures = 0;
+  const int nb = 4;
+  srand(31);
+  double *Wg = calloc(25 * nb * nb, sizeof(double)), qg[5 * 4], z[5 * 4], w[5 * 4];
+  double mu[4], mur[4], eg;
+  for (int c = 0; c < nb; c++) {
+    mu[c] = mu_of(c);
+    mur[c] = mur_of(c);
+  }
+  {
+    double el = uncoupled_local(5, nb, rfc3d_local, Wg, qg, z);
+    double* Wc = malloc(25 * nb * nb * sizeof(double));
+    double *qc = malloc(5 * nb * sizeof(double)), *muc = malloc(nb * sizeof(double)),
+           *murc = malloc(nb * sizeof(double));
+    memcpy(Wc, Wg, 25 * nb * nb * sizeof(double));
+    memcpy(qc, qg, 5 * nb * sizeof(double));
+    memcpy(muc, mu, nb * sizeof(double));
+    memcpy(murc, mur, nb * sizeof(double));
+    RollingFrictionContactProblem* p = rollingFrictionContactProblem_new_with_data(
+        5, nb, NM_create_with_data(NM_DENSE, 5 * nb, 5 * nb, Wc), qc, muc, murc);
+    SolverOptions* o = solver_options_create(SICONOS_ROLLING_FRICTION_3D_NSGS);
+    rolling_friction_3d_compute_error(p, z, w, 0.0, o, 1.0, &eg);
+    failures += check(fabs(el / eg - 1.0) < 1e-12, "rolling 3D: uncoupled local = global",
+                      el / eg - 1.0);
+    solver_options_delete(o);
+    rollingFrictionContactProblem_free(p);
+  }
+  {
+    double el = uncoupled_local(3, nb, rfc2d_local, Wg, qg, z);
+    double* Wc = malloc(9 * nb * nb * sizeof(double));
+    double *qc = malloc(3 * nb * sizeof(double)), *muc = malloc(nb * sizeof(double)),
+           *murc = malloc(nb * sizeof(double));
+    memcpy(Wc, Wg, 9 * nb * nb * sizeof(double));
+    memcpy(qc, qg, 3 * nb * sizeof(double));
+    memcpy(muc, mu, nb * sizeof(double));
+    memcpy(murc, mur, nb * sizeof(double));
+    RollingFrictionContactProblem* p = rollingFrictionContactProblem_new_with_data(
+        3, nb, NM_create_with_data(NM_DENSE, 3 * nb, 3 * nb, Wc), qc, muc, murc);
+    SolverOptions* o = solver_options_create(SICONOS_ROLLING_FRICTION_2D_NSGS);
+    rolling_friction_2d_compute_error(p, z, w, 0.0, o, 1.0, &eg);
+    failures += check(fabs(el / eg - 1.0) < 1e-12, "rolling 2D: uncoupled local = global",
+                      el / eg - 1.0);
+    solver_options_delete(o);
+    rollingFrictionContactProblem_free(p);
+  }
+  {
+    double el = uncoupled_local(4, nb, soclcp_local, Wg, qg, z);
+    double* Wc = malloc(16 * nb * nb * sizeof(double));
+    double *qc = malloc(4 * nb * sizeof(double)), *muc = malloc(nb * sizeof(double));
+    unsigned int* coneIndex = malloc((nb + 1) * sizeof(unsigned int));
+    memcpy(Wc, Wg, 16 * nb * nb * sizeof(double));
+    memcpy(qc, qg, 4 * nb * sizeof(double));
+    memcpy(muc, mu, nb * sizeof(double));
+    for (int c = 0; c <= nb; c++) coneIndex[c] = 4 * c;
+    SecondOrderConeLinearComplementarityProblem* p =
+        secondOrderConeLinearComplementarityProblem_new(
+            4 * nb, nb, NM_create_with_data(NM_DENSE, 4 * nb, 4 * nb, Wc), qc, coneIndex, muc);
+    SolverOptions* o = solver_options_create(SICONOS_SOCLCP_NSGS);
+    soclcp_compute_error(p, z, w, 0.0, o, &eg);
+    failures += check(fabs(el / eg - 1.0) < 1e-12,
+                      "SOCLCP (cones of dim 4): uncoupled local = global", el / eg - 1.0);
+    solver_options_delete(o);
+    freeSecondOrderConeLinearComplementarityProblem(p);
+  }
+  free(Wg);
+
+  /* invariances of the one-block errors: (kappa W, kappa q) and (W, lambda q), lambda r */
+  double W[9], q[3], r[3], Wk[9], qk[3], ql[3], rl[3];
+  random_block(3, W, q, r);
+  const double kappa = 1e-4, lambda = 1e-6;
+  for (int k = 0; k < 9; k++) Wk[k] = kappa * W[k];
+  for (int i = 0; i < 3; i++) {
+    qk[i] = kappa * q[i];
+    ql[i] = lambda * q[i];
+    rl[i] = lambda * r[i];
+  }
+  struct {
+    const char* name;
+    double e, ek, el;
+  } cases[4] = {
+      {"cohesive point", cohesive_friction_3d_cohesive_point_local_error(W, q, 0.3, r, 0.0),
+       cohesive_friction_3d_cohesive_point_local_error(Wk, qk, 0.3, r, 0.0),
+       cohesive_friction_3d_cohesive_point_local_error(W, ql, 0.3 * lambda, rl, 0.0)},
+      {"Drucker-Prager", plasticity_2d_DruckerPrager_local_error(W, q, 0.4, 0.1, r, 0.0),
+       plasticity_2d_DruckerPrager_local_error(Wk, qk, 0.4, 0.1, r, 0.0),
+       plasticity_2d_DruckerPrager_local_error(W, ql, 0.4, 0.1, rl, 0.0)},
+      {"Von Mises (cylinder)", plasticity_2d_vonMises_local_error(W, q, 0.5, 0, r, 0.0),
+       plasticity_2d_vonMises_local_error(Wk, qk, 0.5, 0, r, 0.0),
+       plasticity_2d_vonMises_local_error(W, ql, 0.5 * lambda, 0, rl, 0.0)},
+      {"Von Mises (ball)", plasticity_2d_vonMises_local_error(W, q, 0.5, 1, r, 0.0),
+       plasticity_2d_vonMises_local_error(Wk, qk, 0.5, 1, r, 0.0),
+       plasticity_2d_vonMises_local_error(W, ql, 0.5 * lambda, 1, rl, 0.0)}};
+  for (int k = 0; k < 4; k++) {
+    char what[96];
+    snprintf(what, sizeof(what), "%s: nonzero local error", cases[k].name);
+    failures += check(cases[k].e > 0.0, what, cases[k].e);
+    snprintf(what, sizeof(what), "%s: (kappa W, kappa q)", cases[k].name);
+    failures += check(fabs(cases[k].ek / cases[k].e - 1.0) < 1e-12, what,
+                      cases[k].ek / cases[k].e - 1.0);
+    snprintf(what, sizeof(what), "%s: (W, lambda q), lambda r, lambda set", cases[k].name);
+    failures += check(fabs(cases[k].el / cases[k].e - 1.0) < 1e-10, what,
+                      cases[k].el / cases[k].e - 1.0);
+  }
+  /* Drucker-Prager: the former scaled error is the local error with smin = 0 */
+  failures +=
+      check(plasticity_2d_DruckerPrager_local_scaled_error(W, q, 0.4, 0.1, r) == cases[1].e,
+            "Drucker-Prager: local_scaled_error = local_error(smin = 0)", 0.0);
+  return failures;
+}
+
 int main(void) {
   int failures = 0;
   const double mixed = NATURAL_MAP_ERROR_REDUCTION_MIXED;
@@ -225,6 +395,7 @@ int main(void) {
   }
   failures += test_cache();
   failures += test_local_error();
+  failures += test_local_error_others();
   printf("failures: %d\n", failures);
   return failures;
 }

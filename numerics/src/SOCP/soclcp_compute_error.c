@@ -175,3 +175,17 @@ int soclcp_compute_error_v(SecondOrderConeLinearComplementarityProblem* problem,
   } else
     return 0;
 }
+
+double soclcp_local_error(int n, const double* W, const double* q, double mu, const double* z,
+                          double smin) {
+  double buffer[2 * 8];
+  double* w = (n > 8) ? (double*)malloc(2 * (size_t)n * sizeof(double)) : buffer;
+  if (!w) return INFINITY;
+  double* wref = w + n;
+  const double rho = natural_map_error_local_terms(n, W, q, z, w, wref);
+  const NaturalMapErrorScaling scaling = NATURAL_MAP_ERROR_DEFAULT_SCALING;
+  ConvexSet K = convex_set(CONVEX_SET_SOC, n, 1, &mu, NULL);
+  const double e = natural_map_error_block(&scaling, &K, z, w, wref, rho, smin);
+  if (w != buffer) free(w);
+  return e;
+}

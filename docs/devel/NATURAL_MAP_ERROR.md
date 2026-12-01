@@ -360,7 +360,53 @@ Measurements (NSGS, tol 1e-5, at most 10000 sweeps, best of 3; before = commit 8
   the incremental error, which stays high when the local solves are loose. Not the default;
   the stopping test of NSGS with loose local solves is an open point.
 
+**Done (step 3, 2026-12-01): the other problems.** Core: `natural_map_error_local_terms`
+(v = W r + q, reference, rho = 1/‖W‖_F of a dense block), `NATURAL_MAP_ERROR_DEFAULT_SCALING`,
+and the contract of the local options: `natural_map_error_local_residual_requested`,
+`natural_map_error_request_local_residual` (iparam 31), `natural_map_error_local_smin`
+(dparam 31); the FC3D code uses them. One wrapper per problem, the shift and the set of its
+global error:
+
+| problem | wrapper | shift, set |
+|---|---|---|
+| FC3D | `fc3d_local_error` | De Saxcé, cone K_mu |
+| rolling 3D / 2D | `rolling_friction_3d_local_error`, `_2d_` | (mu ‖v_T‖ + mu_r ‖v_R‖) e_N, rolling cone |
+| SOCLCP | `soclcp_local_error` (any cone dimension) | none, K_mu |
+| cohesive point | `cohesive_friction_3d_cohesive_point_local_error` | tangential part, disk of radius c_t (W includes the compliance) |
+| Drucker–Prager | `plasticity_2d_DruckerPrager_local_error` (`_local_scaled_error` = smin 0) | dilatancy, K_eta |
+| Von Mises | `plasticity_2d_vonMises_local_error` | none, cylinder (plane strain) or ball |
+| plasticity, any model | `plasticity_2d_local_residual` (requested ? error : -1) | from the model of the local problem |
+
+FC2D needs none: its local problem is solved in closed form (`fc2d_nsgs_local_solve`).
+
+Use, with the rule of step 2 (an iteration test drives the iterations; the local error is the
+reported residual, computed only when read unless the loop computes it anyway):
+
+* loop tests that were already an error switch to the local error: cohesive point projection
+  (was the absolute ‖F‖), SOCLCP projection with local iterations (was the squared absolute
+  ‖F‖² with rho = 1, compared to the tolerance 1e-6; it now also reports its residual, it
+  reported none), Drucker–Prager projection with local iterations and one-cone Newton (same
+  error, now with s_min);
+* step tests and Newton residuals stay: rolling 3D / 2D projections with local iterations
+  (‖r_{k+1} − r_k‖), rolling 3D one-contact Newton (‖F‖ / ‖q_loc‖), the plasticity
+  semi-smooth Newton and fixed point (‖Φ‖ ≤ tol (1 + ‖σ‖)); their reported residual is the
+  local error on request, -1 otherwise; so is the one of the one-step projections and
+  return mappings (Drucker–Prager, Von Mises), which reported none;
+* the NSGS solvers request the residual when their local-solution filter is on (rolling 3D,
+  rolling 2D, cohesive: both local solvers, plasticity, plasticity generic adapter); a direct
+  call of the rolling local solvers requests it;
+* fixed on the way: the rolling 3D one-contact Newton summed F[2]³ (and dR[2]³) instead of the
+  squares in its residual; it and the Drucker–Prager one-cone Newton evaluated the local error
+  in their verbose prints at every iteration (now only when printed).
+
+Tests (`tools_natural_map_error_properties`): uncoupled blocks give the global error for
+rolling 3D, rolling 2D and SOCLCP (cones of dimension 4); invariance to the scale of the data
+and to the units for the cohesive point, Drucker–Prager, Von Mises (cylinder, ball).
+
+Not done: the SOCLCP projection with local iterations updates and measures only the first 3
+components of the cone (wrong for cones of dimension > 3, before as now).
+
 **Steps.** 1. core `natural_map_error_block` and tests; 2. FC3D one-contact Newton and
-projection with local iterations; 3. FC2D, rolling, Von Mises, cohesive, SOCLCP, Drucker–Prager
-as a wrapper; 4. NSGS: s_min passed to the local options, local tolerance tau / sqrt(n_c) as an
-option; 5. docs.
+projection with local iterations; 3. rolling, Von Mises, cohesive, SOCLCP, Drucker–Prager
+as a wrapper (done); 4. NSGS: s_min passed to the local options, local tolerance
+tau / sqrt(n_c) as an option; 5. docs.

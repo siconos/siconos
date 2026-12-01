@@ -20,6 +20,7 @@
 #include "SolverOptions.h"  // for SolverOptions, SICONOS...
 #include "SparseBlockMatrix.h"
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_request_local_residual
 #include "nsgs_utils.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
@@ -372,6 +373,10 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
     return;
   }
   SolverOptions* local_opts = options->internalSolvers[0];
+  /* the local solvers compute their residual only if the filter reads it */
+  natural_map_error_request_local_residual(
+      local_opts, iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
+                      SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /*****  Initialize various solver options *****/
   localproblem = rolling_friction_3d_local_problem_allocate(problem);

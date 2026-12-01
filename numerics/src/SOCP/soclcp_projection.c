@@ -18,6 +18,7 @@
 #include "SecondOrderConeLinearComplementarityProblem.h"  // for SecondOrder...
 #include "SiconosBlas.h"                                  // for cblas_dgemv
 #include "SolverOptions.h"                                // for SolverOptions
+#include "natural_map_error.h"                            // for natural_map_error_local_smin
 #include "numerics_verbose.h"
 #include "projection_ball.h"       // for projectionO...
 #include "projection_soc.h"        // for projectionO...
@@ -194,6 +195,7 @@ int soclcp_projectionOnConeWithLocalIteration_solve(
   // printf ("localerror = %14.7e\n",localerror );
   int localiter = 0;
   double localtolerance = dparam[SICONOS_DPARAM_TOL];
+  const double local_smin = natural_map_error_local_smin(options);
 
   /* Variable for Line_search */
   double a1, a2;
@@ -261,9 +263,9 @@ int soclcp_projectionOnConeWithLocalIteration_solve(
       ls_iter++;
     }
 
-    /* compute local error */
-    localerror = 0.0;
-    soclcp_unitary_compute_and_add_error(r, v, nLocal, mu_i, &localerror, r_k);
+    /* error of the local problem: the global error restricted to the cone
+       (docs/devel/NATURAL_MAP_ERROR.md section 7); before, the squared absolute ||F||^2 */
+    localerror = soclcp_local_error(nLocal, MLocal, qLocal, mu_i, r, local_smin);
 
     /* printf("--  localiter = %i\t, rho= %.10e\t, error = %.10e \n", localiter, rho,
      * localerror);  */
@@ -282,6 +284,7 @@ int soclcp_projectionOnConeWithLocalIteration_solve(
     options->dWork[options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] +
                    options->iWork[0]] = rho;
   }
+  options->dparam[SICONOS_DPARAM_RESIDU] = localerror;
 
   if (localerror > localtolerance) return 1;
   return 0;

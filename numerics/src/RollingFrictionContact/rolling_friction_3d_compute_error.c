@@ -98,3 +98,13 @@ int rolling_friction_3d_compute_error(RollingFrictionContactProblem* problem, do
 
   return 0;
 }
+
+double rolling_friction_3d_local_error(const double W[25], const double q[5], double mu,
+                                       double mu_r, const double r[5], double smin) {
+  double v[5], vref[5];
+  const double rho = natural_map_error_local_terms(5, W, q, r, v, vref);
+  v[0] += mu * sqrt(v[1] * v[1] + v[2] * v[2]) + mu_r * sqrt(v[3] * v[3] + v[4] * v[4]);
+  const NaturalMapErrorScaling scaling = NATURAL_MAP_ERROR_DEFAULT_SCALING;
+  ConvexSet K = convex_set(CONVEX_SET_ROLLING_CONE, 5, 1, &mu, &mu_r);
+  return natural_map_error_block(&scaling, &K, r, v, vref, rho, smin);
+}

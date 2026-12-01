@@ -30,6 +30,7 @@
 #include "fc3d_onecontact_nonsmooth_Newton_solvers.h"
 #include "fc3d_projection.h"
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_request_local_residual
 #include "nsgs_generic.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
@@ -718,6 +719,11 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
   /* Get local solver options - use consistent naming */
   SolverOptions* local_opts_contact = options->internalSolvers[0];
   SolverOptions* local_opts_cohesion = options->internalSolvers[1];
+  /* the local solvers compute their residual only if the filter reads it */
+  const int filter_local_solution = options->iparam[SICONOS_NSGS_FILTER_LOCAL_SOLUTION] ==
+                                    SICONOS_NSGS_FILTER_LOCAL_SOLUTION_TRUE;
+  natural_map_error_request_local_residual(local_opts_contact, filter_local_solution);
+  natural_map_error_request_local_residual(local_opts_cohesion, filter_local_solution);
 
   /* Initialize tolerance manager for unified tolerance handling */
   ToleranceManager tol_manager;

@@ -17,6 +17,7 @@
 #include "naming_conventions.h"
 #include "numerics_errors.h"
 #include "op3x3.h"
+#include "plasticity_2d_compute_error.h"  // for plasticity_2d_local_residual
 #include "solver_registry.h"
 
 /* #define DEBUG_NOCOLOR */
@@ -363,7 +364,6 @@ int plasticity_2d_vonMises_semismooth_newton(const double M[9], const double q[3
 
 int plasticity_2d_projectionOnVonMises_solve(PlasticityProblem* localproblem,
                                              double* stress_local, SolverOptions* options) {
-  (void)options;
   /* one projection step: sigma <- P_C(sigma - rho (M sigma + q)), rho = 1 / M_NN */
   double* MLocal = localproblem->M->dense;
   double* qLocal = localproblem->q;
@@ -376,6 +376,9 @@ int plasticity_2d_projectionOnVonMises_solve(PlasticityProblem* localproblem,
            MLocal[i + 6] * stress_local[2];
   for (int i = 0; i < 3; i++) stress_local[i] -= rho * w[i];
   vonmises_project(ball, stress_local, sigma_y);
+  if (options)
+    SET_SOLVER_RESIDUAL(options,
+                        plasticity_2d_local_residual(localproblem, stress_local, options));
   return 0;
 }
 
@@ -387,7 +390,11 @@ int plasticity_2d_vonMises_return_mapping_solve(PlasticityProblem* localproblem,
                          localproblem->M->dense, localproblem->q, sigma_y, stress_local)
                    : plasticity_2d_vonMises_return_mapping(
                          localproblem->M->dense, localproblem->q, sigma_y, stress_local);
-  if (options) SET_SOLVER_ITER_DONE(options, 1);
+  if (options) {
+    SET_SOLVER_ITER_DONE(options, 1);
+    SET_SOLVER_RESIDUAL(options,
+                        plasticity_2d_local_residual(localproblem, stress_local, options));
+  }
   /* status 2: scalar equation solved to ~1e3 eps only, the solution is still usable */
   return (status == 1) ? 1 : 0;
 }
@@ -416,7 +423,11 @@ int plasticity_2d_vonMises_fixed_point_solve(PlasticityProblem* localproblem,
                                                 localproblem->model.von_mises->sigma_y[0],
                                                 stress_local, &p);
   SET_SOLVER_ITER_DONE(options, p.iter_done);
-  SET_SOLVER_RESIDUAL(options, p.residual);
+  /* the iteration stops on its internal residual (p.residual); the reported residual is the
+     error of the local problem, computed only when read (docs/devel/NATURAL_MAP_ERROR.md
+     section 7) */
+  SET_SOLVER_RESIDUAL(options,
+                      plasticity_2d_local_residual(localproblem, stress_local, options));
   return info;
 }
 
@@ -428,7 +439,11 @@ int plasticity_2d_vonMises_nsn_solve(PlasticityProblem* localproblem, double* st
       localproblem->M->dense, localproblem->q, localproblem->model.von_mises->sigma_y[0],
       stress_local, &p);
   SET_SOLVER_ITER_DONE(options, p.iter_done);
-  SET_SOLVER_RESIDUAL(options, p.residual);
+  /* the iteration stops on its internal residual (p.residual); the reported residual is the
+     error of the local problem, computed only when read (docs/devel/NATURAL_MAP_ERROR.md
+     section 7) */
+  SET_SOLVER_RESIDUAL(options,
+                      plasticity_2d_local_residual(localproblem, stress_local, options));
   return info;
 }
 
