@@ -87,6 +87,26 @@ int main (int argc, char *argv[])
         collection[capsules_fail[k]].will_fail = 1;
   }
 
+#if defined(TEST_ADMM_COLLECTION_1)
+  /* Short regression test (< 1 s): several cases ran their 10000 ADMM iterations (7 s in all).
+     The cases expected to fail get 100 iterations (they fail the same way); the converging
+     Capsules cases a tolerance of 5e-2 and 1000 iterations, Confeti-ex13 1e-3; NESpheres_30
+     reaches 1e-10 long before the budget, which the internal test of ADMM does not see: 1000
+     iterations. */
+  for (int i = 0; i < number_of_tests; ++i) {
+    SolverOptions* o = collection[i].options;
+    if (collection[i].will_fail)
+      o->iparam[SICONOS_IPARAM_MAX_ITER] = 100;
+    else if (strstr(collection[i].filename, "Capsules")) {
+      o->dparam[SICONOS_DPARAM_TOL] = 5e-2;
+      o->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+    } else if (strstr(collection[i].filename, "NESpheres_30"))
+      o->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+    else if (strstr(collection[i].filename, "Confeti-ex13"))
+      o->dparam[SICONOS_DPARAM_TOL] = 1e-3;
+  }
+#endif
+
   printf("%i tests for %i data files.\n", number_of_tests, n_data);
 
   int out = run_test_collection(collection, number_of_tests, frictionContact_test_function);

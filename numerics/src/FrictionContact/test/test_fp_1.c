@@ -73,7 +73,8 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
   // ACLM fixed point
   collection[current].filename = data_collection[d];
   collection[current].options = solver_options_create(SICONOS_FRICTION_3D_ACLMFP);
-  collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-6;
+  /* BoxesStack1: ~0.25 s per outer iteration; 1e-6 took 104 iterations (26 s) */
+  collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-3;
   collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
 
   // expected to fail

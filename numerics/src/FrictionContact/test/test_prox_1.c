@@ -32,6 +32,8 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
 
   // ========== BoxesStack1-i100000-32.hdf5.dat ========
   d = 6;
+  /* BoxesStack1, expected to fail (stalls at 1.2e-7 > 1e-8): 100 iterations instead of
+     10000 keep the test short (6.4 s before) */
   // Prox, set alpha. With the scaled natural-map error (per contact, relative safeguard,
   // docs/devel/NATURAL_MAP_ERROR.md) PROX stalls at 1.2e-7 > 1e-8 (10^6 iterations, 420 s):
   // expected to fail, with a smaller budget.
@@ -39,7 +41,7 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
   collection[current].options = solver_options_create(SICONOS_FRICTION_3D_PROX);
   collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
   collection[current].options->dparam[SICONOS_FRICTION_3D_PROXIMAL_DPARAM_ALPHA] = 1e4;
-  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
+  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 100;
   collection[current].will_fail = 1;
   current++;
 

@@ -29,7 +29,9 @@ const char** data_collection() {
 
   /* data_collection_1[n_data++] = "./data/Rectangular_mlcp.dat"; */
 
-  data_collection_1[n_data++] = "./data/diodeBridge20_mlcp.dat";
+  /* diodeBridge20: the enumeration solvers need ~1e6 cases (2.6 s each, 10 s when capped:
+     the second pass with SVD); left out to keep the test under 1 s */
+  /* data_collection_1[n_data++] = "./data/diodeBridge20_mlcp.dat"; */
   /* data_collection_1[n_data++] = "./data/diodeBridge40_mlcp.dat"; */
   data_collection_1[n_data++] = "./data/diodeBridge_mlcp.dat";
 

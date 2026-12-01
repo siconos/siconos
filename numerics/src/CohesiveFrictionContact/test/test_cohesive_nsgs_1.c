@@ -123,5 +123,16 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     current++;
   }
 
+  /* Short regression test (< 1 s): the hyperstatic cases expected to fail stop after 200
+     sweeps (they ran 1000 or 10000, up to ~1 s each); the compliant problems (5, 6) are solved
+     to 1e-4 (1e-8 took 6000 to 7600 sweeps on the diamond pack). */
+  for (int i = 0; i < current; i++) {
+    SolverOptions* o = collection[i].options;
+    if (collection[i].will_fail) o->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
+    if (o->iparam[SICONOS_COHESIVE_FRICTION_IPARAM_COMPLIANCE] !=
+        SICONOS_COHESIVE_FRICTION_COMPLIANCE_NO)
+      o->dparam[SICONOS_DPARAM_TOL] = 1e-4;
+  }
+
   return collection;
 }

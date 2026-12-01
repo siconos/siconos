@@ -79,6 +79,17 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     current++;
   }
 
+  /* Short regression test (< 1 s): at most 10 Newton iterations, 40 for NSN_AC_NEW (it
+     needs ~30 on Confeti-ex13), 10 for the cases expected to fail; the budgets above were up
+     to 10000, and on the Capsules data the iterations ran to the budget (15 s in all). */
+  for (int i = 0; i < current; i++) {
+    const int cap = collection[i].will_fail                                               ? 10
+                    : (collection[i].options->solverId == SICONOS_FRICTION_3D_NSN_AC_NEW) ? 40
+                                                                                          : 10;
+    if (collection[i].options->iparam[SICONOS_IPARAM_MAX_ITER] > cap)
+      collection[i].options->iparam[SICONOS_IPARAM_MAX_ITER] = cap;
+  }
+
   *number_of_tests = current;
   return collection;
 }

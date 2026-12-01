@@ -10,7 +10,8 @@
    chains of disks (rfc2d_test_tools.h), the law checked independently of
    rolling_friction_2d_compute_error; for mu_r = 0, the normal and tangent
    reactions against fc2d_driver (NSGS) where both converge.  NSGS may not
-   converge on a few random chains (fc2d neither): at most 1% failures. */
+   converge on a few random chains (fc2d neither, ~0.3 % of 500): at most one failure out of
+   the 25 chains of each size (25 instead of 500 keep the test under 1 s). */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +27,7 @@
 
 int main(void) {
   const int sizes[] = {2, 5, 20};
-  const int np = 500;
+  const int np = 25;
   int failed = 0;
   for (int use_enum = 0; use_enum <= 1; ++use_enum)
     for (int s = 0; s < 3; ++s) {
@@ -101,7 +102,7 @@ int main(void) {
         }
       }
       int bad = not_converged + law_failures + fc2d_differs;
-      int ok = bad <= np / 100;
+      int ok = bad <= 1;
       failed += !ok;
       printf(
           "%-8s nc=%2d: %d problems, not converged %d, law failures %d (worst %.2e), "

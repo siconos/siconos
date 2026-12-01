@@ -20,7 +20,9 @@
 #include "NumericsMatrix.h"
 #include "SiconosSets.h"
 #define TS 10e-3
-#define NB_ITER 10000
+#define NB_ITER                                                                          \
+  1500 /* 15 s: the state reaches the origin (finite-time convergence) and slides there; \
+          10000 took 1.9 s */
 #define TOL_NC 1e-12
 
 int main(void) {

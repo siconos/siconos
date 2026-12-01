@@ -81,16 +81,18 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
 
   collection[current].filename = data_collection[d];
   collection[current].options = solver_options_create(SICONOS_FRICTION_3D_FPP);
+  /* expected to fail: 1000 iterations instead of 100000 keep the test short (3 s before) */
   collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
-  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 100000;
+  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
   // expected to fail
   collection[current].will_fail = 1;
   current++;
 
   collection[current].filename = data_collection[d];
   collection[current].options = solver_options_create(SICONOS_FRICTION_3D_VI_EG);
+  /* expected to fail: 1000 iterations instead of 100000 keep the test short (3.6 s before) */
   collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
-  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 100000;
+  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
   collection[current].options->iparam[SICONOS_VI_IPARAM_ACTIVATE_UPDATE] = 1;
   // expected to fail
   collection[current].will_fail = 1;

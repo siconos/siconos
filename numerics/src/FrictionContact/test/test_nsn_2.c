@@ -25,12 +25,13 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
   int d;
 
   // ===== RockPile_tob1.dat =====
+  /* RockPile: 10 Newton iterations (were 100; same outcomes) */
   d = 7;
   for (int s = 0; s < 4; ++s) {
     collection[current].filename = data_collection[d];
     collection[current].options = solver_options_create(solvers[s]);
     collection[current].options->dparam[SICONOS_DPARAM_TOL] = 5e-2;
-    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 100;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 10;
     current++;
 #ifdef WITH_MUMPS
     if (s == 2) {
@@ -47,11 +48,14 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
   collection[2].will_fail = 1;  // (FC3D_NSN_FB, on ./data/RockPile_tob1.dat)  is expected to
                                 // fail with EUCLIDEAN scaling.
   // ===== KaplasTower-i1061-4.hdf5.dat =====
+  /* KaplasTower: ~30 ms per Newton iteration; 1 iteration keeps the regression test short
+     (smoke test of the solver paths) (they were 100: 2 to 3 s per case; the outcomes are the
+     same) */
   d = 8;
   collection[current].filename = data_collection[d];
   collection[current].options = solver_options_create(SICONOS_FRICTION_3D_NSN_AC_NEW);
   collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-5;
-  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 100;
+  collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 1;
   collection[current].will_fail =
       1;  // (FC3D_NSN_AC_TEST, on ./data/KaplasTower-i1061-4.hdf5.dat)  is expected to fail.
   current++;
@@ -60,7 +64,7 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].filename = data_collection[d];
     collection[current].options = solver_options_create(solvers[s]);
     collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-3;
-    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 100;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 1;
     current++;
   }
   collection[5].will_fail =

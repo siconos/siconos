@@ -61,10 +61,12 @@ int main(void)
 #ifdef TEST_MLCP_COLLECTION_1
   // some solvers are expected to fail ...
 
-  int failed_test[]=  {1, 2, 3, 4, 8, 9, 10, 11, 12, 13,
-                       15, 16, 17, 18, 22, 23, 24, 25, 26, 27,
+  /* cases: 13 data x 8 solvers, case = 13 * solver + data (diodeBridge20 left out,
+     data_collection_1.c) */
+  int failed_test[]=  {1, 2, 3, 4, 8, 9, 10, 11, 12, 14,
+                       15, 16, 17, 21, 22, 23, 24, 25, 26, 27,
                        28, 29, 30, 31, 32, 33, 34, 35, 36, 37,
-                       38, 39, 40, 41, 65, 106, 107, 108, 109};
+                       38, 99, 100, 101};
 
   int n_failed_test=  (int)(sizeof(failed_test) / sizeof(failed_test[0]));
 

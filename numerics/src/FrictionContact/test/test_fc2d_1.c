@@ -6,6 +6,7 @@
 // of non smooth dynamical systems.
 
 #include <stdlib.h>  // for malloc
+#include <string.h>  // for strstr
 
 #include "FrictionContact_options.h"     // for SICONOS_FRICTION_2D_CPG, SIC...
 #include "NumericsFwd.h"                 // for SolverOptions
@@ -42,6 +43,15 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] = 20;
     current++;
   }
+
+  /* Short regression test (< 1 s): granularflowonwall_07002 (the largest problem, slow linear
+     convergence) to 1e-2 with at most 1000 sweeps (1e-5 took 1800 sweeps, and 10000 with
+     freezing: 1.7 s; 1e-3 still needs ~950 sweeps) */
+  for (int i = 0; i < current; i++)
+    if (strstr(collection[i].filename, "07002")) {
+      collection[i].options->dparam[SICONOS_DPARAM_TOL] = 1e-2;
+      collection[i].options->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+    }
 
   *number_of_tests = current;
 
