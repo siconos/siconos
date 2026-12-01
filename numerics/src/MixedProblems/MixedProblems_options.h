@@ -22,6 +22,7 @@
 #define MIXEDPROBLEMS_OPTIONS_H
 
 #include "SolverOptions.h"
+#include "natural_map_error.h"  // for the NATURAL_MAP_ERROR_* scaling options
 
 #if defined(__cplusplus) && !defined(BUILD_AS_CPP)
 extern "C" {
@@ -75,7 +76,20 @@ enum SICONOS_MIXED_IPARAM {
   SICONOS_MIXED_IPARAM_SHUFFLE = 4,
 
   /** Current block number (for debugging) */
-  SICONOS_MIXED_IPARAM_CURRENT_BLOCK = 5
+  SICONOS_MIXED_IPARAM_CURRENT_BLOCK = 5,
+
+  /** Scaling of the error of mixedProblem_compute_error (natural_map_error.h): norm
+      (::NATURAL_MAP_ERROR_NORM values, EUCLIDEAN by default, NO: absolute error) */
+  SICONOS_MIXED_IPARAM_SCALING_NORM = NATURAL_MAP_ERROR_IPARAM_NORM,
+  /** scope of the scaling (::NATURAL_MAP_ERROR_SCOPE values: per block (default), whole
+      vector) */
+  SICONOS_MIXED_IPARAM_SCALING_SCOPE = NATURAL_MAP_ERROR_IPARAM_SCOPE,
+  /** reduction of the two norms (::NATURAL_MAP_ERROR_REDUCTION values: MIXED (default), MEAN,
+      MAX) */
+  SICONOS_MIXED_IPARAM_SCALING_REDUCTION = NATURAL_MAP_ERROR_IPARAM_REDUCTION,
+  /** rho of the natural map (::NATURAL_MAP_ERROR_RHO values: per element (default), 1,
+      global) */
+  SICONOS_MIXED_IPARAM_SCALING_RHO = NATURAL_MAP_ERROR_IPARAM_RHO
 };
 
 /* ===========================================================================

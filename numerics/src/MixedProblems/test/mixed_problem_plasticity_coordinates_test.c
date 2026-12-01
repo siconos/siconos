@@ -9,7 +9,8 @@
  * Plasticity blocks of MixedProblem in Cartesian stress coordinates (Mandel, Voigt) and
  * plane stress Von Mises (change of variables done once by mixedProblem_driver):
  *  A. one plasticity block: same solution as plasticity_2d_driver (which handles the same
- *     coordinates and hypotheses), dense, sparse-block and sparse M;
+ *     coordinates and hypotheses), dense, sparse-block and sparse M; same error as
+ *     plasticity_2d_compute_error;
  *  B. friction 2D + Von Mises plane stress (Voigt) + Drucker-Prager with dilatancy and
  *     cohesion (Mandel), non-symmetric M: natural-map residual written again here from the
  *     definitions of the coordinates (independently of the library), plane stress yield
@@ -32,6 +33,7 @@
 #include "SolverOptions.h"
 #include "SparseBlockMatrix.h"
 #include "fc2d_compute_error.h"
+#include "plasticity_2d_compute_error.h"
 #include "projection_soc.h"
 
 static int failures = 0;
@@ -180,6 +182,18 @@ static void test_single_block(const BlockCase* c, int storage) {
   memcpy(z_copy, s, sizeof s);
   mixedProblem_compute_error(problem, z_copy, w_copy, 0., NULL, &error);
   check(error < 1e-11, "mixedProblem_compute_error in the coordinates of the problem", error);
+
+  /* the default error of the mixed problems is the default error of the Plasticity problems
+   * (MIXED reduction, rho_e = 1/||M_ee||_F, in the variables of the solvers) */
+  double zr[18], wr[18], wp[18], e_mixed, e_plast;
+  for (int i = 0; i < n; i++) zr[i] = 2. * uniform();
+  memcpy(z_copy, zr, sizeof zr);
+  mixedProblem_compute_error(problem, z_copy, wr, 0., NULL, &e_mixed);
+  memcpy(z_copy, zr, sizeof zr);
+  plasticity_2d_compute_error(P, z_copy, wp, 0., NULL, 0., &e_plast);
+  check(fabs(e_mixed - e_plast) <= 1e-12 * e_plast,
+        "same error as plasticity_2d_compute_error at a random stress",
+        fabs(e_mixed - e_plast) / e_plast);
 
   mixedProblem_free(problem);
   NM_free(NM);

@@ -12,7 +12,9 @@
  *  - blocks of different dimensions (generic extraction of the diagonal blocks);
  *  - dense and sparse (NM_SPARSE) storage of M;
  *  - warm start: the input z is the initial guess;
- *  - local solvers chosen per block (options->internalSolvers[b]).
+ *  - local solvers chosen per block (options->internalSolvers[b]);
+ *  - scaling of the error: independent of the units of w ((kappa M, kappa q)) and of the
+ *    scale of z ((M, lambda q), lambda z); NO scaling = sqrt(sum of the unitary errors).
  * The matrices are non-symmetric, diagonally dominant. Solutions are checked with the
  * natural-map residual of each element (unitary error functions of the single-model solvers),
  * w against M z + q, and against each other.
@@ -190,6 +192,92 @@ static int test_local_solvers(void) {
   return failures;
 }
 
+static double error_of(int n, double* M, double* q, int nb, const BlockSpec* blocks,
+                       const double* z, int norm_id, int rho_mode) {
+  NumericsMatrix* Md = NM_create_with_data(NM_DENSE, n, n, M);
+  MixedProblem* problem = mixedProblem_new_with_data(nb, Md, q);
+  for (int b = 0; b < nb; b++) {
+    const BlockSpec* B = &blocks[b];
+    mixedProblem_set_block(problem, b, B->start, B->dim, B->ne, B->model);
+    if (B->model == MIXED_MODEL_FRICTION_2D)
+      mixedProblem_set_friction2d_params(problem, b, B->p1);
+    if (B->model == MIXED_MODEL_FRICTION_3D)
+      mixedProblem_set_friction3d_params(problem, b, B->p1);
+    if (B->model == MIXED_MODEL_DRUCKER_PRAGER)
+      mixedProblem_set_druckerprager_params(problem, b, B->p1, B->p2);
+    if (B->model == MIXED_MODEL_VON_MISES) mixedProblem_set_vonmises_params(problem, b, B->p1);
+  }
+  SolverOptions* options = (SolverOptions*)malloc(sizeof(SolverOptions));
+  mixedProblem_NSGS_set_default_solver_options(problem, options);
+  options->iparam[SICONOS_MIXED_IPARAM_SCALING_NORM] = norm_id;
+  options->iparam[SICONOS_MIXED_IPARAM_SCALING_RHO] = rho_mode;
+  double zc[16], w[16], error;
+  memcpy(zc, z, (size_t)n * sizeof(double));
+  mixedProblem_compute_error(problem, zc, w, 0., options, &error);
+  solver_options_delete(options);
+  mixedProblem_free(problem);
+  Md->dense = NULL;
+  NM_free(Md);
+  return error;
+}
+
+static int test_error_scaling(void) {
+  printf(
+      "=== Scaling of the error (Friction 3D + Friction 2D + Mohr-Coulomb + Von Mises) ===\n");
+  int n = 13, failures = 0;
+  double* M = test_matrix(n);
+  double* Mk = test_matrix(n);
+  double q[13] = {-1., 0.6, -0.2, -0.9, 0.5, -1.1, -0.3, -1., -0.8, 0.3, 0.9, -1.2, 0.4};
+  double qk[13], ql[13], z[13], zl[13];
+  const double kappa = 1e-6, lambda = 1e4;
+  double mu3[1] = {0.4}, mu2[2] = {0.3, 0.5}, eta[1] = {0.5}, theta[1] = {0.2},
+         sigma_y[1] = {0.3}, sigma_yl[1] = {0.3 * lambda};
+  BlockSpec blocks[4] = {{MIXED_MODEL_FRICTION_3D, 0, 3, 1, mu3, NULL},
+                         {MIXED_MODEL_FRICTION_2D, 3, 2, 2, mu2, NULL},
+                         {MIXED_MODEL_DRUCKER_PRAGER, 7, 3, 1, eta, theta},
+                         {MIXED_MODEL_VON_MISES, 10, 3, 1, sigma_y, NULL}};
+  BlockSpec blocks_l[4] = {
+      blocks[0], blocks[1], blocks[2], {MIXED_MODEL_VON_MISES, 10, 3, 1, sigma_yl, NULL}};
+  for (int i = 0; i < n * n; i++) Mk[i] *= kappa;
+  for (int i = 0; i < n; i++) {
+    z[i] = 3. + 2. * sin(5.0 * i); /* norms > 1 */
+    zl[i] = lambda * z[i];
+    qk[i] = kappa * q[i];
+    ql[i] = lambda * q[i];
+  }
+  double e = error_of(n, M, q, 4, blocks, z, NATURAL_MAP_ERROR_NORM_EUCLIDEAN,
+                      NATURAL_MAP_ERROR_RHO_BLOCK);
+  double ek = error_of(n, Mk, qk, 4, blocks, z, NATURAL_MAP_ERROR_NORM_EUCLIDEAN,
+                       NATURAL_MAP_ERROR_RHO_BLOCK);
+  double el = error_of(n, M, ql, 4, blocks_l, zl, NATURAL_MAP_ERROR_NORM_EUCLIDEAN,
+                       NATURAL_MAP_ERROR_RHO_BLOCK);
+  double ek1 = error_of(n, Mk, qk, 4, blocks, z, NATURAL_MAP_ERROR_NORM_EUCLIDEAN,
+                        NATURAL_MAP_ERROR_RHO_ONE);
+  double e1 = error_of(n, M, q, 4, blocks, z, NATURAL_MAP_ERROR_NORM_EUCLIDEAN,
+                       NATURAL_MAP_ERROR_RHO_ONE);
+  double a =
+      error_of(n, M, q, 4, blocks, z, NATURAL_MAP_ERROR_NORM_NO, NATURAL_MAP_ERROR_RHO_ONE);
+  double al = error_of(n, M, ql, 4, blocks_l, zl, NATURAL_MAP_ERROR_NORM_NO,
+                       NATURAL_MAP_ERROR_RHO_ONE);
+  printf("  error %.6e, (kappa M, kappa q) %.6e, (M, lambda q) %.6e\n", e, ek, el);
+  if (!(fabs(ek / e - 1.) < 1e-10 && fabs(el / e - 1.) < 1e-10)) {
+    printf("  FAILURE: the default error depends on the units of w or on the scale of z\n");
+    failures++;
+  }
+  if (!(fabs(ek1 / e1 - 1.) > 0.1)) {
+    printf("  FAILURE: with rho = 1 the error should depend on the units of w\n");
+    failures++;
+  }
+  if (!(fabs(al / a - lambda) < 1e-8 * lambda)) {
+    printf("  FAILURE: the absolute error should be multiplied by lambda (%e)\n", al / a);
+    failures++;
+  }
+  printf("Test error_scaling: %s\n\n", failures ? "FAILED" : "PASSED");
+  free(M);
+  free(Mk);
+  return failures;
+}
+
 /* Rolling friction 2D contact (dimension 3) coupled with a friction 2D contact. */
 static int test_rolling_friction2d(void) {
   printf("=== Rolling friction 2D + Friction 2D ===\n");
@@ -231,6 +319,7 @@ int main(void) {
   failures += test_heterogeneous_blocks();
   failures += test_warm_start();
   failures += test_local_solvers();
+  failures += test_error_scaling();
   failures += test_rolling_friction2d();
   failures += test_rolling_friction3d();
   printf("%d test(s) FAILED\n", failures);

@@ -104,19 +104,44 @@ The initial guess is the input z (warm start, e.g. the previous time step; befor
   also be below tol (otherwise the iterations go on);
 * `FULL`: full error every `ERROR_EVALUATION_FREQUENCY` iterations.
 
-The full error (`mixedProblem_compute_error`) is
+The full error (`mixedProblem_compute_error`) is the scaled natural-map error shared by the
+friction and plasticity problems (`NATURAL_MAP_ERROR.md`), on the product of the sets K_e of
+the blocks:
 
-    sqrt( sum_e |z_e − P_{K_e}(z_e − (w_e + correction_e))|^2 ) / |q|
+    F_e = r_e − P_{K_e}(r_e − rho_e v_e),   rho_e = 1/||M_ee||_F,
 
-with the unitary error functions of the single-model solvers (`fc2d_`, `fc3d_`,
-`rolling_friction_{2,3}d_`, `plasticity_2d_unitary_compute_and_add_error`) and
-z_e − P_C(z_e − w_e) for Von Mises. `info` is 0 if the stopping test is satisfied, 1 when
-the maximum number of iterations is reached; on exit w = M z + q.
+* r_e = z_e (+ c/eta e_N for a Drucker–Prager cohesion), v_e the modified rate
+  (w + mu ||w_T|| e_N for friction, w + theta ||w_T|| e_N for Drucker–Prager,
+  w + mu ||w_T|| + mu_r ||w_R|| for rolling friction, w for Von Mises);
+* K_e: cone (friction, Drucker–Prager), rolling cone, Von Mises cylinder (plane strain) or
+  ball (plane stress in the scaled variables);
+* the scale of each block combines ||r_e|| and ||rho_e v_e|| (reference |Mz| + |q| for v),
+  with a safeguard relative to the problem (see `NATURAL_MAP_ERROR.md`);
+* the transformed plasticity blocks (Cartesian coordinates, plane stress) are measured in
+  the variables of the solvers: r_e = T^{-1} z_e, v_e = T^T w_e, reference
+  |T^T Mz| + |T^T q|, rho_e = 1/||T^T M_ee T||_F (not cached).
 
-The natural map uses rho = 1: when M is badly scaled with respect to z (e.g. a compliance
-matrix ~1e−7 and stresses ~1e4, footing problem of the Plasticity tests), the error mostly
-measures w. The tests (`test/mixed_test_tools.h`) check the solutions with
-rho = 1 / max_i M_ii.
+z and w have different units in a mixed problem (forces and velocities, stresses and
+strain rates). With rho_e, the error does not depend on the units of w; it is relative to
+each block. Both are checked by `test_error_scaling` in `mixed_problem_friction_test`, and
+the error equals `plasticity_2d_compute_error` on a single plasticity block
+(`mixed_problem_plasticity_coordinates_test`).
+
+Options: `iparam[SICONOS_MIXED_IPARAM_SCALING_NORM / _SCOPE / _REDUCTION / _RHO]`, aliases
+of `NATURAL_MAP_ERROR_IPARAM_*` (24, 25, 26, 30), values `NATURAL_MAP_ERROR_*`:
+
+| option | values |
+|---|---|
+| norm | `EUCLIDEAN` (default); `NO`: absolute error |
+| scope | per block (default), whole vector |
+| reduction | `MIXED` (default), `MEAN`, `MAX` |
+| rho | `BLOCK` (default, per element), `ONE`, `GLOBAL` (min_e rho_e) |
+
+Before 2026-11-27 the error was sqrt(sum_e ||F_e(rho = 1)||²) / ||q||. On compliance
+problems (footing: ||sigma|| ~ 5e3, ||w|| < 4e-4) it mostly measured w.
+
+`info` is 0 if the stopping test is satisfied, 1 when the maximum number of iterations is
+reached; on exit w = M z + q.
 
 ## Fixes (2026-11-23)
 

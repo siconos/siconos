@@ -32,9 +32,10 @@ extern "C" {
  *    element e (rows r..r+d-1) the one-element problem has the diagonal block M_ee
  *    (NM_extract_diag_block{2,3,5} or NM_extract_diag_block) and
  *    q_e + sum_{f != e} M_ef z_f (NM_row_prod_no_diag*), with the z_f already updated.
- *    Local solvers: fc2d_nsgs_local_solve (exact), fc3d_projectionOnCone_solve,
- *    plasticity_2d_projectionOnCone_solve (one projection step each),
- *    plasticity_2d_projectionOnVonMises_solve;
+ *    Local solvers chosen per block by options->internalSolvers[b] (see
+ *    docs/devel/MIXED_PROBLEMS_NSGS.md): friction 2D exact; friction 3D and Drucker-Prager
+ *    semi-smooth Newton (default), return mapping or one projection step; Von Mises return
+ *    mapping (default), fixed point, Newton or one projection step;
  *  - rolling-friction blocks: the block problem (dense diagonal block, q with the coupling to
  *    the other blocks) is solved by the rolling-friction NSGS solver.
  * With a sparse-block M, the SBM must have one diagonal block per element (block row
@@ -92,11 +93,15 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
  * with the conventions of the single-model errors: fc2d/fc3d (cone K_mu, De Saxce term
  * mu |w_T|), rolling friction 2D/3D (rolling cone, mu |w_T| + mu_r |w_R|), Drucker-Prager
  * (cone K_eta, dilatancy theta |w_T|, r_e = z_e + c/eta e_N with a cohesion c), Von Mises
- * (cylinder R x B(0, sqrt(2/3) sigma_y), no correction). The scaling is read from
- * iparam[NATURAL_MAP_ERROR_IPARAM_NORM/SCOPE/REDUCTION] and
- * dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA]; default (options NULL or set by
- * mixedProblem_NSGS_set_default_solver_options): Euclidean norm, per block, max reduction,
- * as fc3d_compute_error.
+ * (cylinder R x B(0, sqrt(2/3) sigma_y) in plane strain, ball B(0, sigma_y) in the scaled
+ * variables in plane stress, no correction). The plasticity blocks in Cartesian coordinates /
+ * plane stress are measured in the variables of the solvers (y_e = T^{-1} z_e,
+ * w_y = T^T w_e, reference |T^T Mz| + |T^T q|, rho_e = 1/||T^T M_ee T||_F): on one plasticity
+ * block the error is that of plasticity_2d_compute_error. The scaling is read from
+ * iparam[NATURAL_MAP_ERROR_IPARAM_NORM/SCOPE/REDUCTION/RHO] (aliases
+ * SICONOS_MIXED_IPARAM_SCALING_*) and dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA]; default
+ * (options NULL or set by mixedProblem_NSGS_set_default_solver_options): Euclidean norm, per
+ * block, MIXED reduction, rho_e = 1/||M_ee||_F, relative safeguard, as fc3d_compute_error.
  *
  * \param[in] problem the MixedProblem
  * \param[in] z the solution vector
