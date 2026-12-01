@@ -332,6 +332,7 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   double* Phi = (double*)malloc((size_t)n * sizeof(double));
   double* Phi_t = (double*)malloc((size_t)n * sizeof(double));
   double* dir = (double*)malloc((size_t)n * sizeof(double));
+  double* dir_newton = (double*)malloc((size_t)n * sizeof(double));
   double* z_t = (double*)malloc((size_t)n * sizeof(double));
   double* best_z = (double*)malloc((size_t)n * sizeof(double));
   double* JP = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
@@ -355,7 +356,8 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   memcpy(best_z, z, (size_t)n * sizeof(double));
 
   double error = INFINITY, previous_norm = INFINITY;
-  int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, no_progress = 0;
+  int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, no_progress = 0,
+      n_error_steps = 0;
   if (full_step)
     for (int e = 0; e < ne; e++) d.rho[e] *= rho_factor;
   if (!full_step && qp_problem) {
@@ -428,12 +430,27 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
       double f0 = nsn_qp_objective(&d, z);
       memcpy(Phi_t, d.w, (size_t)n * sizeof(double)); /* gradient at z */
       if (!lu_info) accepted = nsn_arc_search(&d, z, dir, Phi_t, f0, armijo, ls_max_iter, z_t);
+      if (!accepted && !lu_info) memcpy(dir_newton, dir, (size_t)n * sizeof(double));
       if (!accepted) {
         n_gradient++;
         for (int e = 0; e < ne; e++)
           for (int i = 0; i < d.el[e].dim; i++)
             dir[d.el[e].row + i] = -d.rho[e] * Phi_t[d.el[e].row + i];
         accepted = nsn_arc_search(&d, z, dir, Phi_t, f0, armijo, 2 * ls_max_iter, z_t);
+      }
+      if (!accepted && !lu_info) {
+        /* decrease of f below its round-off near the solution: full projected Newton step,
+           kept if it decreases the error (as PLASTICITY_2D_NSN; Phi_t is a work vector) */
+        for (int i = 0; i < n; i++) z_t[i] = z[i] + dir_newton[i];
+        nsn_project(&d, z_t);
+        double error_t = INFINITY;
+        mixedProblem_compute_error(problem, z_t, Phi_t, tolerance, options, &error_t);
+        accepted = isfinite(error_t) && error_t < error;
+        if (accepted) {
+          n_error_steps++;
+          numerics_printf_verbose(
+              1, "---- MIXED_NSN - no descent of f: full Newton step, error %.3e", error_t);
+        }
       }
       if (!accepted) {
         numerics_printf_verbose(1, "---- MIXED_NSN - no descent step");
@@ -465,8 +482,9 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   *info = (error <= tolerance) ? 0 : 1;
   numerics_printf_verbose(1,
                           "---- MIXED_NSN - end: info %d, %d iterations (%d full steps, %d "
-                          "Levenberg-Marquardt, %d projected gradient), error = %.3e",
-                          *info, iter, n_full, n_lm, n_gradient, error);
+                          "Levenberg-Marquardt, %d projected gradient, %d accepted on the "
+                          "error), error = %.3e",
+                          *info, iter, n_full, n_lm, n_gradient, n_error_steps, error);
   options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE] = iter;
   options->dparam[SICONOS_MIXED_DPARAM_RESIDU] = error;
 
@@ -477,6 +495,7 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   free(Phi);
   free(Phi_t);
   free(dir);
+  free(dir_newton);
   free(z_t);
   free(best_z);
   free(JP);

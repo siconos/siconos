@@ -158,6 +158,10 @@ the options are those of `PLASTICITY_2D_NSN` (`PLASTICITY_NSN_*`):
 * then a merit function: the QP objective when all the elements are associated (Von Mises,
   Drucker–Prager with theta = 0, friction with mu = 0) and M is symmetric; 1/2 ||Phi||²
   with Armijo and a Levenberg–Marquardt fallback otherwise.
+  With the QP objective, when neither the Newton arc nor the projected gradient arc
+  decreases f (round-off of f near the solution), the full projected Newton step is taken
+  if it decreases `mixedProblem_compute_error` (2026-12-01, see `PLASTICITY.md`, "Full
+  Newton step on the error").
 
 The stopping test is `mixedProblem_compute_error`. Defaults
 (`mixedProblem_NSN_set_default_solver_options`): 100 iterations, tolerance 1e-10.

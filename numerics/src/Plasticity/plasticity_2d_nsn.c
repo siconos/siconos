@@ -287,6 +287,7 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
   double* Phi = (double*)malloc((size_t)n * sizeof(double));
   double* Phi_t = (double*)malloc((size_t)n * sizeof(double));
   double* dir = (double*)malloc((size_t)n * sizeof(double));
+  double* dir_newton = (double*)malloc((size_t)n * sizeof(double));
   double* sigma_t = (double*)malloc((size_t)n * sizeof(double));
   double* JP = (double*)malloc((size_t)(9 * nc) * sizeof(double));
   double* JPRG = (double*)malloc((size_t)(9 * nc) * sizeof(double));
@@ -321,7 +322,7 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
   memcpy(best_stress, stress, (size_t)n * sizeof(double));
 
   double error = INFINITY, previous_norm = INFINITY;
-  int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0;
+  int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, n_error_steps = 0;
   /* the factor c of rho applies to the full Newton steps only (the merit phase converges
      faster with c = 1) */
   if (full_step)
@@ -409,6 +410,7 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
       memcpy(Phi_t, d.w, (size_t)n * sizeof(double)); /* gradient w at s */
       if (!lu_info)
         accepted = nsn_arc_search(&d, stress, dir, Phi_t, f0, armijo, ls_max_iter, sigma_t);
+      if (!accepted && !lu_info) memcpy(dir_newton, dir, (size_t)n * sizeof(double));
       if (!accepted) {
         /* projected gradient: d = -R w (descent for any t small enough) */
         n_gradient++;
@@ -416,6 +418,24 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
           for (int i = 0; i < 3; i++) dir[3 * e + i] = -d.rho[e] * Phi_t[3 * e + i];
         accepted =
             nsn_arc_search(&d, stress, dir, Phi_t, f0, armijo, 2 * ls_max_iter, sigma_t);
+      }
+      if (!accepted && !lu_info) {
+        /* Near the solution the decrease of f along the arc is below the round-off of f
+           (|f| >> |f(s) - f(s*)|): the Armijo tests fail although the Newton step is good.
+           Last resort: the full projected Newton step P_K(s + d), kept if it decreases the
+           error of plasticity_2d_compute_error (the stopping test). w is a work vector. */
+        for (int i = 0; i < n; i++) sigma_t[i] = stress[i] + dir_newton[i];
+        nsn_project(&d, sigma_t);
+        double error_t = INFINITY;
+        plasticity_2d_compute_error(problem, sigma_t, Phi_t, tolerance, options, norm_q,
+                                    &error_t);
+        accepted = isfinite(error_t) && error_t < error;
+        if (accepted) {
+          n_error_steps++;
+          numerics_printf_verbose(
+              1, "---- PLASTICITY_2D_NSN - no descent of f: full Newton step, error %.3e",
+              error_t);
+        }
       }
       if (!accepted) {
         numerics_printf_verbose(1, "---- PLASTICITY_2D_NSN - no descent step");
@@ -458,8 +478,9 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
   numerics_printf_verbose(
       1,
       "---- PLASTICITY_2D_NSN - end: info %d, %d iterations (%d full "
-      "steps, %d Levenberg-Marquardt, %d projected gradient), error = %.3e",
-      *info, iter, n_full, n_lm, n_gradient, error);
+      "steps, %d Levenberg-Marquardt, %d projected gradient, %d accepted on the error), "
+      "error = %.3e",
+      *info, iter, n_full, n_lm, n_gradient, n_error_steps, error);
   SET_SOLVER_ITER_DONE(options, iter);
   SET_SOLVER_RESIDUAL(options, error);
 
@@ -470,6 +491,7 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
   free(Phi);
   free(Phi_t);
   free(dir);
+  free(dir_newton);
   free(sigma_t);
   free(JP);
   free(JPRG);
@@ -483,6 +505,16 @@ void plasticity_2d_nsn_set_default(SolverOptions* options) {
       PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_INVERSE_SPECTRAL_NORM;
   options->dparam[PLASTICITY_NSN_RHO_FACTOR] = 10.0;
   options->dparam[PLASTICITY_NSN_LM_COEF] = 1.0;
+  /* error of plasticity_2d_compute_error (stopping test): the defaults of the NSGS, rho_e =
+   * 1/||M_ee|| balancing the strain rate and the stress. Left at 0 they meant rho = 1 and
+   * alpha = 0: with a cohesion shift c/eta e_N much larger than the scaled strain rate, the
+   * error at sigma = 0 fell below the tolerance and the Newton method stopped at iteration 0
+   * (elastic check of the BlockOnRoughFloor tutorial). */
+  options->iparam[PLASTICITY_SCALING_NORM] = PLASTICITY_SCALING_EUCLIDEAN;
+  options->iparam[PLASTICITY_SCALING_SCOPE] = PLASTICITY_SCALING_SCOPE_PER_CONE;
+  options->iparam[PLASTICITY_SCALING_REDUCTION] = PLASTICITY_SCALING_REDUCTION_MIXED;
+  options->iparam[PLASTICITY_SCALING_RHO] = PLASTICITY_SCALING_RHO_ELEMENT;
+  options->dparam[PLASTICITY_SCALING_ALPHA] = 1.0;
 }
 
 static int plasticity_2d_nsn_init_wrap(void* problem, SolverOptions* options) {

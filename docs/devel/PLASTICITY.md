@@ -547,11 +547,36 @@ H was checked against finite differences of Φ (relative difference 1e-10).
     iterates (the initial guess is projected), Armijo search along the projected arc
     σ(t) = P_K(σ + t d) (f(σ(t)) ≤ f(σ) + 1e-4 wᵀ(σ(t) − σ) + 16 ε |f(σ)|, the last term
     accepting the decreases below the round-off of f), projected gradient arc P_K(σ − t R w)
-    when the Newton arc gives no decrease (projected Newton, Bertsekas);
+    when the Newton arc gives no decrease (projected Newton, Bertsekas). When both arcs fail,
+    the full projected Newton step P_K(σ + d) is taken if it decreases the error of
+    `plasticity_2d_compute_error` (the stopping test), and the iteration stops otherwise (see
+    "Full Newton step on the error" below);
   * *natural map* ½‖Φ‖² otherwise (dilatancy, non-symmetric M): Armijo line search,
     Levenberg–Marquardt direction `(HᵀH + λI) d = −HᵀΦ`, λ = c‖Φ‖, when the iteration stalls or
     H is singular (`nonsmooth_newton_levenberg_marquardt.h`).
 * `NONE`: full steps only (returns the best iterate).
+
+**Full Newton step on the error (QP merit, 2026-12-01).** Near the solution, the decrease
+f(σ) − f(σ*) is O(‖σ − σ*‖²) while f itself is O(‖σ‖² ‖M‖): the Armijo tests on f fail by
+round-off although the Newton step is good (quadratic convergence of Φ). On the strip
+problem `plasticity_2d_vonmises_strip_10.dat` with the merit function alone, |Φ| goes from
+1.9e-3 to 8.2e-7 (error 4.7e-7 → 2.1e-10), then no arc step is accepted and the method
+stopped at 2.1e-10 > 1e-10 (the watchdog, which takes full steps, reached 5.8e-13). The last
+resort is the full projected step P_K(σ + d), accepted only if the scaled error decreases: the
+error is the quantity the stopping test needs, it is not subject to the cancellation of f, and
+requiring its decrease keeps the method from leaving the basin when the search failed far
+from the solution (the iteration then stops as before, `info = 1`). With it the strip problem
+converges in 34 iterations to 7e-15. The counter "accepted on the error" of the final verbose
+line reports these steps. The same fallback is used by `SICONOS_MIXED_NSN`
+(`MIXED_PROBLEMS.md`).
+
+The default options of `PLASTICITY_2D_NSN` set the error scaling of the NSGS
+(`PLASTICITY_SCALING_*`: EUCLIDEAN, per element, MIXED, ρ_e = 1/‖M_ee‖, α = 1) since
+2026-12-01. They were left at 0, i.e. ρ = 1 and α = 0: with a Drucker–Prager cohesion, the
+error is computed for σ + c/η e_N, and with ρ = 1 the strain rate (compliance problem,
+‖M_ee‖ ~ 1e-6) was negligible against c/η, so that σ = 0 had an error of 6e-12 and the
+method stopped at iteration 0 (elastic check of the tutorial `BlockOnRoughFloor`, cohesion
+× 1000). With ρ_e the error of σ = 0 is 1e-5 and the method converges in one iteration.
 
 **Choice of ρ** (`iparam[PLASTICITY_NSN_RHO_STRATEGY]`, `dparam[PLASTICITY_NSN_RHO_FACTOR]`).
 ρ_e decides which elements a full Newton step treats as plastic (through y_e), so it shapes
