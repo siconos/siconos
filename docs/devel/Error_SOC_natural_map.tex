@@ -6,6 +6,7 @@
 \usepackage{hyperref}
 
 \geometry{margin=1in}
+\emergencystretch=3em
 
 \newtheorem{proposition}{Proposition}
 \newtheorem{lemma}{Lemma}
@@ -24,14 +25,642 @@
 \newcommand{\abs}[1]{\left\lvert #1 \right\rvert}
 \newcommand{\inner}[2]{\left\langle #1, #2 \right\rangle}
 
-\title{Relative Error Measurement for Second-Order Cone\\ Complementarity Problems via Normalization and Scaling}
+
+\title{A Scaled Natural-Map Error for Complementarity Problems over Convex Sets\\
+\large Goals, behaviour on badly scaled problems, and choices (Siconos numerics)}
 \author{}
 \date{}
 
 \begin{document}
 \maketitle
 
-\section{Setup and Notation}
+\begin{abstract}
+The solvers of Siconos/numerics stop when an error, computed from the natural map of the
+problem, is below a tolerance. This note states the problem (Section~\ref{sec:problem}), the
+goals of a stopping error (Section~\ref{sec:goals}), and the error used by default
+(Section~\ref{sec:recommended}). It then explains how this error behaves at a solution
+(Section~\ref{sec:at-solution}) and on badly scaled problems (Section~\ref{sec:badly-scaled}),
+and justifies the balance $\rho$ of the units (Section~\ref{sec:units}), the safeguard
+(Section~\ref{sec:safeguard}) and the scale of a block (Section~\ref{sec:reductions}). The local
+errors of the Gauss--Seidel solvers, the relation with rescaling, and the limitations, open
+points, cost and alternatives close the main text. The general study of the second-order cone
+and of per-variable relative errors is in the appendices. Implementation and test changes:
+\texttt{docs/devel/NATURAL\_MAP\_ERROR.md}.
+\end{abstract}
+
+%% ===========================================================================
+\section{The Problem}
+\label{sec:problem}
+
+\paragraph{Problems in blocks.}
+All the problems of Siconos/numerics measured by a natural map are, after the elimination of the
+global variables, of the form: find $r = (r_1, \dots, r_{n_b})$ such that, for each block $i$
+(a contact, an element, a cone, a component),
+\begin{equation}
+-v_i \in N_{C_i}(r_i), \qquad v = W r + q,
+\label{eq:problem}
+\end{equation}
+where $C_i \subset \R^{d_i}$ is a closed convex set and $N_{C_i}(r_i)$ its normal cone at $r_i$.
+When $C_i = \cK_i$ is a closed convex cone, \eqref{eq:problem} is the complementarity problem
+\begin{equation}
+\cK_i \ni r_i \;\perp\; v_i \in \cK_i^{*}, \qquad v = W r + q,
+\label{eq:lcp-form}
+\end{equation}
+with $\cK_i^{*}$ the dual cone. The vector $v$ already contains the problem-specific terms that
+make the problem of this form: the De Saxc\'e shift $\mu_i \norm{v_{T,i}} e_N$ for friction
+(the modified velocity), the rolling terms $(\mu_i \norm{v_{T,i}} + \mu_{r,i} \norm{v_{R,i}})
+e_N$, the dilatancy $\theta_e \norm{w_{T,e}} e_N$ of Drucker--Prager plasticity. The sets are:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+problem & set $C_i$ of a block & dual variable $v$ (before the shift) \\
+\midrule
+LCP, MLCP inequality rows & orthant $\R_+$ & $w = M z + q$ \\
+Relay & box $[l, u]$ & $w$ \\
+FC2D / FC3D, GFC2D / GFC3D & friction cone $\cK_\mu$ & local velocity $u$ \\
+Tresca & $\R_+ \times B(0, R)$ & $u$ \\
+Rolling friction 2D / 3D & rolling cone (dim 3 / 5) & $u$ \\
+Cohesive friction & $\cK_\mu$ (contacts), disk $B(0, c_T)$ (cohesive pts) & $u$ \\
+SOCLCP & $\cK_{\tau_i}$ of any dimension & $w$ \\
+Plasticity Drucker--Prager & cone $\cK_\eta$ (cone coordinates) & strain rate $w$ \\
+Plasticity Von Mises & $\R \times B(0, \sqrt{2/3}\,\sigma_y)$ or $B(0, \sigma_y)$ & $w$ \\
+MixedProblem & product of the above & per block \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Global formulations.}
+In the global problems (GFC, global rolling, the FEM plasticity before condensation) the matrix $W$
+is not formed: $M u = H r + f$, $v = H^T u + b$. The error is measured on $r$ and on the local
+velocity $v = H^T u + b$, with $W = H^T M^{-1} H$ implicit.
+
+\paragraph{Units.}
+$r$ and $v$ have different physical units (force and velocity, stress and strain rate), and
+$W$ maps the first to the second (a compliance or a Delassus operator, inverse mass times time
+step). The components inside a block may also differ (forces and moments for rolling friction).
+This is the root of most of the difficulties below.
+
+\paragraph{Natural map.}
+For $\rho_i > 0$, the natural map of block $i$ is
+\begin{equation}
+F_i(r) = r_i - \Pi_{C_i}\bigl(r_i - \rho_i v_i\bigr).
+\label{eq:natmap-rho}
+\end{equation}
+It vanishes if and only if $r_i - \rho_i v_i - r_i \in N_{C_i}(r_i)$, i.e.\ $-\rho_i v_i \in
+N_{C_i}(r_i)$, i.e.\ (the normal cone is a cone) $-v_i \in N_{C_i}(r_i)$: the zeros do not depend
+on $\rho_i > 0$. The question addressed here is the \emph{scale} by which $\norm{F_i}$ is divided
+to turn it into a stopping error, and the choice of $\rho_i$.
+
+%% ===========================================================================
+\section{Goals of a Stopping Error}
+\label{sec:goals}
+
+An error $e(r)$ is compared with a tolerance $\tau$. It should satisfy:
+\begin{description}
+\item[(G1) Consistency.] $e(r) = 0$ if and only if $r$ solves \eqref{eq:problem}.
+\item[(G2) Invariance to the scale of the data.] $(W, q) \mapsto (W, \lambda q)$, $\lambda > 0$
+  (and the parameters of the sets that are not cones scaled as well: radii, bounds, yield
+  stress, cohesion) multiplies the solution by $\lambda$ and should leave $e$ unchanged.
+\item[(G3) Invariance to the units.] Changing the unit of $v$, $(W, q) \mapsto (\kappa W, \kappa
+  q)$, does not change $r$; changing the unit of $r$, $r \mapsto \alpha r$, $(W, q) \mapsto
+  (W/\alpha, q)$, does not change $v$. Neither should change $e$.
+\item[(G4) Attainability.] At the floating-point solution, $e$ is of the order of the machine
+  precision $\epsilon$ (times a moderate factor), so that any $\tau \gg \epsilon$ can be reached.
+  Each quantity must be compared with the size of the terms it is computed from, not with its
+  own size, which may vanish.
+\item[(G5) Reliability.] $e \le \tau$ implies that $r$ and $v$ are accurate to $\tau$ relative
+  to their natural scale, in every block: no premature acceptance.
+\item[(G6) Comparability.] A tolerance has the same meaning for all the problems
+  (FrictionContact, Plasticity, MixedProblem, LCP\dots), for their local and global formulations,
+  and for the local solvers of the Gauss--Seidel methods.
+\item[(G7) Cost.] $O(n)$ operations per evaluation beyond the product $W r$ (or $H^T u$), no
+  factorization.
+\end{description}
+The plain norm $\norm{F}$ satisfies (G1) and (G7) only. (G4) and (G5) pull in opposite directions:
+the more an error insists on the accuracy of small quantities, the more it is exposed to
+round-off. The recommended error is the trade-off below.
+
+%% ===========================================================================
+\section{The Recommended Error}
+\label{sec:recommended}
+
+\begin{definition}[Scaled natural-map error]
+For each block $i$,
+\begin{align}
+\rho_i &= \frac{1}{\norm{W_{ii}}_F}
+  \quad (1 \text{ if } W_{ii} = 0), \label{eq:rho}\\
+v_{\mathrm{ref}, i} &= \abs{(W r)_i} + \abs{q_i} \quad \text{(component-wise)}, \label{eq:vref}\\
+s_i &= \max\Bigl(s_{\min}, \; \norm{r_i} + \rho_i \max\bigl(\norm{v_i}, \norm{v_{\mathrm{ref}, i}}\bigr)\Bigr),
+  \label{eq:si}\\
+s_{\min} &= \max\Bigl(\delta \, \max_j \bigl(\norm{r_j} + \rho_j \norm{v_{\mathrm{ref}, j}}\bigr),
+  \; \sqrt{\texttt{DBL\_MIN}}\Bigr), \qquad \delta = 10^{-8}, \label{eq:smin}
+\end{align}
+and
+\begin{equation}
+\boxed{\;
+e = \sqrt{\sum_{i=1}^{n_b} e_i^2}, \qquad e_i = \frac{\norm{F_i(r)}}{s_i},
+\qquad F_i(r) = r_i - \Pi_{C_i}\bigl(r_i - \rho_i v_i\bigr).
+\;}
+\label{eq:recommended}
+\end{equation}
+\end{definition}
+
+In words: each block is measured relative to its own size, $r_i$ and $\rho_i v_i$ being
+expressed in the same unit by $\rho_i$, the size of $v_i$ being at least the size of the terms
+it is computed from, and the size of a block being bounded below by a fraction $\delta$ of the
+largest block.
+
+For the global formulations, $v_{\mathrm{ref}} = \abs{H^T u} + \abs{b}$ and $W_{ii}$ is
+approximated by $(H^T \diag(M)^{-1} H)_{ii}$. Implementation: \texttt{natural\_map\_error.h} in
+\texttt{numerics/src/tools/convex\_sets/}; each problem only builds its shifted $v$, its
+$v_{\mathrm{ref}}$ and its stack of sets (\texttt{ConvexSet}), and calls the two passes
+\texttt{natural\_map\_error\_scale\_add} (the scales, $O(n)$, for $s_{\min}$) and
+\texttt{natural\_map\_error\_add} (the projections). This is the default of every natural-map
+error of numerics since 2026-11-30; the variants (Section~\ref{sec:reductions}) remain options
+(\texttt{iparam[24..26]}, \texttt{iparam[30]}, \texttt{dparam[5]}, \texttt{dparam[30]}).
+
+The following sections justify each ingredient: the behaviour at a solution
+(Section~\ref{sec:at-solution}), the behaviour on badly scaled problems
+(Section~\ref{sec:badly-scaled}), the choice of $\rho$ (Section~\ref{sec:units}), of the
+safeguard (Section~\ref{sec:safeguard}) and of the scale of a block
+(Section~\ref{sec:reductions}).
+
+%% ===========================================================================
+\section{Behaviour at a Solution}
+\label{sec:at-solution}
+
+\paragraph{Three regimes.}
+At a solution of a conic block, one of three regimes holds:
+\begin{itemize}
+\item \emph{sticking} (contact) or \emph{elastic} (element): $r_i \in \interior \cK_i$, $v_i = 0$;
+  near it, $F_i = \rho_i v_i$ and
+  \begin{equation}
+  e_i \approx \frac{\rho_i \norm{v_i}}{\norm{r_i} + \rho_i \norm{v_{\mathrm{ref},i}}}
+  \approx \frac{\norm{v_i}}{\norm{W_{ii}} \norm{r_i} + \norm{v_{\mathrm{ref},i}}}:
+  \end{equation}
+  the velocity relative to the velocity that the reaction of the block produces;
+\item \emph{separation} (contact) or apex: $v_i \in \interior \cK_i^*$, $r_i = 0$; near it,
+  $F_i = r_i$ and
+  \begin{equation}
+  e_i \approx \frac{\norm{r_i}}{\rho_i \max(\norm{v_i}, \norm{v_{\mathrm{ref},i}})}:
+  \end{equation}
+  the reaction relative to the reaction that would produce the velocity of the block;
+\item \emph{sliding} (contact) or \emph{plastic flow}: both on the boundary, both nonzero, $F_i$
+  mixes the two, and $s_i$ is the sum of two comparable terms.
+\end{itemize}
+In every regime, the vanishing variable is measured relative to the \emph{other} one,
+converted by $\rho_i$; never relative to itself.
+
+\paragraph{Why not each variable relative to itself.}
+The per-variable relative errors of Appendix~\ref{sec:per-variable-relative} divide by the
+smaller of $\max(1, \norm{r_i})$ and $\max(1, \norm{v_i})$. At a solution that is the
+vanishing variable: the error becomes $\norm{F_i}$, an \emph{absolute} error in the units of
+the vanishing variable, which breaks (G2) and (G3), and its floor is the round-off of the
+vanishing variable (next paragraph), which breaks (G4). The appendix studies iterates far from a
+solution, where that choice is meaningful as a diagnostic.
+
+\paragraph{Floor of the error (G4).}
+In floating point, $v = W r + q$ is computed with an error of order $\epsilon (\abs{W}\abs{r} +
+\abs{q})$ component-wise, which does not vanish when $v_i$ does. With
+$v_{\mathrm{ref}}$ in the scale, this round-off is bounded by $\epsilon\,
+\norm{v_{\mathrm{ref},i}}$ (up to a factor of the order of the number of terms summed), and
+$\rho_i \norm{v_{\mathrm{ref},i}} \le s_i$: its contribution to $e_i$ is $O(\epsilon)$, however
+strong the coupling. Examples:
+\begin{itemize}
+\item relay problem \texttt{relay1} ($n = 15$, $\norm{W} \approx 10^7$, $\abs{r_i} \le 0.1$):
+  LEMKE gives $\abs{v_i} \approx 10^{-8}$ in the interior of the box, the round-off of
+  $\abs{(Wr)_i} \approx 13$. The per-component maximum gives $8.6 \times 10^{-8}$ (above the
+  tolerance of the test, for an exact pivoting solver); the recommended error $4.7 \times
+  10^{-11}$;
+\item Drucker--Prager footing ($\abs{\sigma_e} \sim 10^3$, $\abs{w_e} < 4 \times 10^{-4}$): the
+  maximum stalls at $2 \times 10^{-12}$, the mixed scale reaches $10^{-15}$.
+\end{itemize}
+The remaining floor, $\epsilon / \delta$ on blocks lighter than $\delta$ times the largest one,
+comes from the safeguard (Section~\ref{sec:safeguard}).
+
+\paragraph{What $e \le \tau$ guarantees (G5): a backward error.}
+Let $p = \Pi_{C}(r - D v)$ with $D = \diag(\rho_i I_{d_i})$, so that $r = p + F$. The
+projection gives $(r - D v) - p \in N_C(p)$, i.e.\ $-(v - D^{-1} F) \in N_C(p)$. Since
+$v - D^{-1} F = W p + q + (W - D^{-1}) F$:
+\begin{proposition}[Backward error]
+\label{prop:backward}
+$p = r - F$ solves exactly the problem with data $(W, q + \Delta q)$,
+\begin{equation}
+\Delta q = (W - D^{-1})\, F, \qquad \norm{\Delta q_i} \le \sum_j \norm{W_{ij} - \delta_{ij}
+\rho_i^{-1} I}\, \norm{F_j},
+\end{equation}
+and its velocity is $v - D^{-1} F$.
+\end{proposition}
+Hence, if $e_i \le \tau$ in every block, the iterate is within $\tau s_i$ (reaction) and
+$\tau s_i / \rho_i$ (velocity) of the exact solution of a problem whose right-hand side is
+perturbed by $O(\tau \max_j \norm{W_{ij}} s_j)$, i.e.\ by a fraction $\tau$ of the velocities
+the reactions produce. For an uncoupled block ($W_{ij} = 0$, $j \ne i$) with $\rho_i = 1 /
+\norm{W_{ii}}_F$, $\norm{\Delta q_i} \le 2 \norm{W_{ii}}_F \norm{F_i}$. This is the precise sense of
+``accurate to $\tau$ relative to the natural scale'': a relative backward error per block. It
+says nothing about the forward error $r - r^*$, which also depends on the conditioning of the
+problem (non-uniqueness of the reactions of hyperstatic systems, nearly singular $W$).
+
+%% ===========================================================================
+\section{Behaviour on Badly Scaled Problems}
+\label{sec:badly-scaled}
+
+We take as running example a sticking contact (or an elastic element) near its solution:
+$r_i = f e_N$, $v_i = \eta$ a small residual velocity, $W_{ii} = w I_3$, $q_i = -w f e_N$.
+Then $\rho_i = 1/(\sqrt{3} w)$, $v_{\mathrm{ref},i} \approx 2 w f$, $F_i = \rho_i \eta$ and
+\begin{equation}
+e_i^{\mathrm{rec}} \approx \frac{\norm{\eta}}{\sqrt{3}\, w f + 2 w f}
+\approx \frac{\norm{\eta}}{3.73\, w f},
+\end{equation}
+the residual velocity relative to the velocity $w f$ produced by the reaction. For comparison:
+the plain norm with $\rho = 1$ gives $\norm{F_i} = \norm{\eta}$; the former default (MAX reduction,
+$\rho = 1$, safeguard $\max(1, \cdot)$) $e^{\mathrm{old}}_i = \norm{\eta} / \min(\max(1, f),
+\max(1, \norm{\eta})) = \norm{\eta}$ (absolute).
+
+\subsection{Scale of the data: $(W, \lambda q)$}
+The solution becomes $\lambda r$, $\lambda v$: $f \to \lambda f$, $\eta \to \lambda \eta$. The
+plain and former errors are multiplied by $\lambda$; $e^{\mathrm{rec}}$ is unchanged. In general:
+$F_i$, $\norm{r_i}$, $\rho_i \norm{v_i}$, $\rho_i \norm{v_{\mathrm{ref},i}}$ and $s_{\min}$ are
+all multiplied by $\lambda$ (positive homogeneity of $\Pi_{\cK}$ for a cone; for a set that is
+not a cone, its parameters must be scaled as well), so $e$ is exactly invariant, whatever
+$\lambda$, including $\lambda \ll 1$, where the former safeguard $\max(1, \cdot)$ made every
+error absolute. Checked by \texttt{tools\_natural\_map\_error\_properties} down to $\lambda =
+10^{-6}$.
+
+\subsection{Scale of $v$ with respect to $r$: units of velocity, $(\kappa W, \kappa q)$}
+The solution $r$ is unchanged, $v \to \kappa v$. With $\rho = 1$, $r_i - v_i$ subtracts a
+velocity from a reaction: the regime seen by the projection, hence $F$, changes with $\kappa$,
+and so does any scale built from $\norm{r}$ and $\norm{v}$. In the example the plain error is
+multiplied by $\kappa$: expressing velocities in mm/s instead of m/s multiplies it by $10^3$.
+With $\rho_i = 1/\norm{W_{ii}}$, $\rho_i \to \rho_i / \kappa$, so $\rho_i v_i$, $\rho_i
+v_{\mathrm{ref},i}$ and $F_i$ are unchanged: $e$ is invariant.
+
+\subsection{Scale of $r$ with respect to $v$: units of force or stress}
+$r \to \alpha r$ with $(W, q) \to (W/\alpha, q)$ leaves $v$ unchanged. Then $\rho_i \to \alpha
+\rho_i$, and $r_i$, $\rho_i v_i$, $F_i$, $s_i$ are all multiplied by $\alpha$: $e$ is
+invariant. Together with the previous case, \emph{any} pair of units for $r$ and $v$ gives the
+same error. This is the reason for $\rho$: it is the conversion factor between the two units
+that the problem itself provides.
+
+\subsection{Blocks of very different sizes}
+A lightly loaded contact (or a nearly unloaded element) next to heavily loaded ones:
+\begin{itemize}
+\item \emph{per block} (the default), it is measured relative to its own size: its reaction
+  must be accurate relative to itself, not relative to the largest reaction. This is the
+  strongest form of (G5), and the slowest to reach: on Capsules-i122-1617 (forces $< 10^{-1}$,
+  43 of 296 contacts below $10^{-3}$ of the largest force), the same NSGS iterate gives $2.8
+  \times 10^{-5}$ per block and $6.6 \times 10^{-9}$ per vector;
+\item its velocity is computed from the large reactions of its neighbours: $v_{\mathrm{ref}}$
+  keeps the round-off of that computation at $O(\epsilon)$ relative to its scale
+  (Section~\ref{sec:at-solution});
+\item below $\delta$ times the largest block, the safeguard takes over: such a block is
+  measured relative to $\delta \max_j s_j$ (Section~\ref{sec:safeguard}).
+\end{itemize}
+With the \emph{per vector} scope, $\norm{F} / (\norm{r} + \norm{\rho v}_{\mathrm{ref}})$, a light
+block can be wrong relative to itself as long as it is small relative to the whole vector.
+
+\subsection{Different scales inside a block}
+\label{sec:anisotropic}
+\begin{itemize}
+\item \emph{Normal and tangential components} have the same unit; the problem couples them
+  through the cone ($\mu$) and the shift. The Euclidean norm is the natural one. The cone
+  norms $\abs{x_0} + \mu\norm{\bar{x}}$ and the weighted norm $\sqrt{x_0^2 + \alpha
+  \norm{\bar{x}}^2}$ remain options (Appendix~\ref{sec:cone-norms}).
+\item \emph{Anisotropic compliance} (normal stiffer than tangential, or the reverse): $\rho_i$ is a
+  scalar, set by the largest singular value of $W_{ii}$ (up to $\sqrt{d_i}$). The velocity in the
+  soft direction is therefore weighted less than it would be by its own compliance. A matrix
+  $\rho_i$ (e.g.\ $W_{ii}^{-1}$ or $\diag(W_{ii})^{-1}$) would balance each direction, but it
+  does not commute with the cone: $-A v_i \in N_{C_i}(r_i)$ is not equivalent to $-v_i \in
+  N_{C_i}(r_i)$ unless $A$ is a positive scalar on the block, so the zeros would change and
+  (G1) would fail (Proposition~\ref{prop:commute} in the appendix).
+\item \emph{Components with different units} (rolling friction: force and moment, velocity and
+  angular velocity; a MixedProblem block that would mix stresses and forces): a change of the
+  unit of length $L$ multiplies the moments by $1/L$, the angular velocities by $L$, and
+  $\mu_r$ (a length) by $1/L$. The power $\inner{r_i}{v_i}$ and the solution are unchanged, but
+  the Euclidean norms of $r_i$, $v_i$ and $F_i$ are not: \emph{the error is not invariant to a
+  change of the unit of length}. The zeros are unchanged; the effect on $e_i$ depends on
+  the ratio of the scalings of the components (moment and force terms are weighted
+  differently in $\norm{r_i}$ and $\norm{F_i}$) and has no closed form, since the projection
+  does not commute with the anisotropic change of variables. Remedy: express the
+  moments as forces times a characteristic length of the contact (the radius), so that $\mu_r$
+  is dimensionless and the components are commensurable.
+\item \emph{Blocks of different natures} (MixedProblem: friction contacts and plastic elements):
+  each block has its own $\rho_i$ and its own scale, so its error is dimensionless and the
+  blocks are comparable whatever their units (G6).
+\end{itemize}
+
+\subsection{Ill-conditioned or strongly coupled $W$}
+When $\norm{(Wr)_i} \gg \norm{W_{ii} r_i}$ (strong coupling, large condition number), the
+velocity of a block is a difference of large terms. $v_{\mathrm{ref}}$ scales the error to the
+accuracy with which $v_i$ can be computed (relay1 above). The backward error of
+Proposition~\ref{prop:backward} remains small relative to the produced velocities, but the
+forward error on $r$ may be large: no error computed from the residual can certify the
+reactions of a hyperstatic system (e.g.\ the cohesive diamond pack, where NSGS stalls at $1.7
+\times 10^{-4}$).
+
+\subsection{Global problems}
+$W_{ii} = (H^T M^{-1} H)_{ii}$ is approximated by $(H^T \diag(M)^{-1} H)_{ii}$. The units are
+right (the approximation maps a reaction to a velocity), so (G3) holds exactly; only the size of
+$\rho_i$ may be off when $M$ is far from diagonal (FEM consistent masses, rotational inertia of
+elongated bodies), by the ratio of $\diag(M)^{-1}$ to $M^{-1}$ on the range of $H_i$.
+
+\subsection{Summary}
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+transformation & $\norm{F}$, $\rho = 1$ & former (MAX, $\rho = 1$, $s \ge 1$) & recommended \\
+\midrule
+$(W, \lambda q)$ & $\times \lambda$ & $\times\lambda$ (absolute at a solution) & invariant \\
+$(\kappa W, \kappa q)$, unit of $v$ & changes (regime and size) & changes & invariant \\
+$(W/\alpha, q)$, unit of $r$ & changes & changes & invariant \\
+light blocks & absolute & absolute & relative, down to $\delta \max_j s_j$ \\
+round-off of $v$ & absolute floor & floor $\epsilon \norm{(Wr)_i}$ & $O(\epsilon)$ \\
+unit of length (rolling) & changes & changes & changes (Section~\ref{sec:anisotropic}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% ===========================================================================
+\section{The Choice of $\rho$: Units}
+\label{sec:units}
+
+\paragraph{Requirements.}
+$\rho_i$ must (i) be a positive scalar per block, so that the zeros are unchanged (G1); (ii)
+have the unit of $r$ over the unit of $v$, so that $r_i$ and $\rho_i v_i$ can be added (G3);
+(iii) be computable from the data in $O(\mathrm{nnz})$, once (G7).
+
+\paragraph{$\rho_i = 1/\norm{W_{ii}}$.}
+$\rho_i v_i$ is the reaction that the diagonal block would need to produce $v_i$
+($\norm{\rho_i W_{ii}} = 1$). It satisfies (i)--(iii) and is the classical parameter of the
+projection and semi-smooth Newton methods, so that the error is close to the residual those
+methods drive to zero. The Frobenius norm is used: cheap, and within a factor $\sqrt{d_i}$ of the
+spectral norm; for blocks of size 1, $\rho_i = 1/\abs{W_{ii}}$.
+
+\paragraph{Alternatives.}
+\begin{itemize}
+\item $\rho = 1$ (option \texttt{NATURAL\_MAP\_ERROR\_RHO\_ONE}): no balance, breaks (G3);
+  kept for the formula tests and for problems already scaled.
+\item one scalar for the whole problem, $\min_i 1/\norm{W_{ii}}$ (option
+  \texttt{NATURAL\_MAP\_ERROR\_RHO\_GLOBAL}): satisfies (G3), but a block of small compliance
+  (a stiff contact) sees its velocity weighted by the compliance of another block.
+\item the spectral norm or the inverse ($\rho_i = \norm{W_{ii}^{-1}}^{-1}$, the smallest
+  singular value): costlier (an eigenvalue problem per block); the second one weights the
+  velocity by the softest direction, the opposite trade-off of
+  Section~\ref{sec:anisotropic}.
+\item a matrix $\rho_i$: excluded by (i).
+\end{itemize}
+
+\paragraph{Degenerate blocks.}
+$W_{ii} = 0$ (a block that does not act on its own velocity, e.g.\ a constraint seen only
+through its neighbours) gives $\rho_i = 1$: the unit balance is lost for that block.
+
+\paragraph{Computation.}
+$\rho$ depends only on the matrix. It is computed once per driver call and stored in the
+options (\texttt{SolverOptions.errorData}, \texttt{natural\_map\_error\_cache\_begin/\_end} in
+the drivers), keyed by the matrices and the number of blocks; for \texttt{NM\_SPARSE} the
+diagonal blocks already extracted by the solver (\texttt{M->sparse\_block}) are read, otherwise
+one pass over the compressed columns.
+
+%% ===========================================================================
+\section{The Choice of the Safeguard}
+\label{sec:safeguard}
+
+\paragraph{Why a safeguard.}
+$s_i = 0$ for a block with $r_i = 0$ and $v_{\mathrm{ref},i} = 0$ (no load, no data): the error
+of the block would be $0/0$. More generally, a nearly empty block makes $e_i$ the ratio of two
+round-off quantities.
+
+\paragraph{Candidates.}
+\begin{itemize}
+\item absolute, $s_i \ge 1$ (the former choice, \texttt{dparam[30]} $< 0$): in the unit of $r$,
+  breaks (G2) and (G3) for data smaller than 1: every error becomes absolute;
+\item none (purely relative, floor $\sqrt{\texttt{DBL\_MIN}}$ only): every block relative to
+  itself, but the round-off of order $\epsilon \max_j s_j$ that reaches a nearly unloaded block
+  (back-transformations of $r$, cohesion shifts, computation of $v$ from large neighbours not
+  captured by $v_{\mathrm{ref}}$) is divided by its own tiny size: unattainable;
+\item relative to the problem, $s_{\min} = \delta \max_j (\norm{r_j} + \rho_j
+  \norm{v_{\mathrm{ref},j}})$ (the default): invariant under (G2)--(G3), since $\max_j s_j$
+  scales like each $s_i$.
+\end{itemize}
+
+\paragraph{The trade-off in $\delta$.}
+\begin{itemize}
+\item small $\delta$: blocks down to $\delta$ times the largest are measured relative to
+  themselves (strongest (G5));
+\item but the floor of the error on blocks lighter than $\delta \max_j s_j$ is $\epsilon /
+  \delta$ ((G4) holds only down to it).
+\end{itemize}
+The default is the strict $\delta = 10^{-8}$: floor $\approx 2 \times 10^{-8}$ on blocks
+lighter than $10^{-8}$ of the largest, $\epsilon$ elsewhere. Measurements:
+\begin{itemize}
+\item FEM footing (639 elements): the semi-smooth Newton solution gives $2 \times 10^{-15}$ in the
+  variables of the solver, and $2 \times 10^{-9}$ once transformed back to the original stress
+  coordinates ($2 \times 10^{-14}$ with $\delta = 10^{-3}$);
+\item Capsules-i122-1617: $2.8 \times 10^{-5}$ with $\delta = 10^{-8}$, $5 \times 10^{-6}$ with
+  $\delta = 10^{-3}$;
+\item FCLIB Spheres-i099-356-679, GFC3D ADMM converged to round-off (primal and dual residuals
+  $10^{-14}$, per-vector error $10^{-16}$): floor of the per-block error $1.2 \times 10^{-12}$ and
+  $5.2 \times 10^{-12}$ depending on the $\rho$ strategy of ADMM. A tolerance of $10^{-12}$ cannot
+  be certified there.
+\end{itemize}
+The floor $\sqrt{\texttt{DBL\_MIN}}$ prevents the underflow of $s_i^2$; a block with $F_i = 0$
+contributes $0$ (no division), which fixed the $0/0$ of an all-zero problem.
+
+\paragraph{Local problems.}
+The error of a one-block problem (Section~\ref{sec:local}) has no access to $\max_j s_j$: its
+options carry $s_{\min}$ (\texttt{dparam[31]}), $0$ meaning the floor only.
+
+%% ===========================================================================
+\section{The Choice of the Scale of a Block: Reductions}
+\label{sec:reductions}
+
+The scale $s_i$ combines $\norm{r_i}$ and $\rho_i \norm{v_i}_{\mathrm{ref}}$. Three reductions
+are implemented (\texttt{iparam[26]}):
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabular}{@{}lccl@{}}
+\toprule
+reduction & (G4) attainable & (G5) reliable & use \\
+\midrule
+MIXED $\norm{r_i} + \rho_i \norm{v_i}_{\mathrm{ref}}$ (value 0, default) & yes & yes, with $\rho$ & stopping test \\
+MEAN $\sqrt{\max(s_{\min},\norm{r_i}) \max(s_{\min}, \rho_i \norm{v_i})}$ & partly & yes & --- \\
+MAX $\min(\max(s_{\min}, \norm{r_i}), \max(s_{\min}, \rho_i\norm{v_i}))$ & no & yes & diagnostic of iterates \\
+\bottomrule
+\end{tabular}
+\end{center}
+The objection to MIXED in the appendix (it is dominated by the larger variable, Examples 2--8)
+holds when the two variables are in different units or when the iterate is far from a
+solution. After the balance, both are in the same unit, and at a solution the larger one
+\emph{is} the scale of the block: in the sticking regime $\rho_i \norm{v_i} \le \tau
+\norm{r_i}$ means that $v_i$ is accurate to $\tau$ relative to $\norm{W_{ii}}\norm{r_i}$, the
+velocity produced by the reaction of the block. MAX is absolute at a solution
+(Section~\ref{sec:at-solution}); with MEAN one factor is the safeguard at a solution, so the
+block is measured relative to $\sqrt{s_{\min} \norm{r_i}}$ (or $\sqrt{s_{\min} \rho_i
+\norm{v_i}}$): relative in half only.
+
+\paragraph{Scope.}
+Per block (default, \texttt{iparam[25]} $= 0$): \eqref{eq:recommended}. Per vector:
+$\norm{F} / \max(s_{\min}, \norm{r} + \norm{\rho v}_{\mathrm{ref}})$, cheaper to interpret,
+attainable and invariant, but light blocks may be inaccurate relative to themselves.
+
+\paragraph{Norms.}
+Euclidean (default), none (the plain $\norm{F}$), cone norms $\abs{x_0} + \norm{\bar{x}}$ and
+$\abs{x_0} + \mu \norm{\bar x}$, weighted $\sqrt{x_0^2 + \alpha \norm{\bar x}^2}$
+(\texttt{iparam[24]}, \texttt{dparam[5]}), Appendix~\ref{sec:cone-norms}.
+
+%% ===========================================================================
+\section{Local Errors of the Gauss--Seidel Solvers}
+\label{sec:local}
+
+The one-block problem of block $i$ in a Gauss--Seidel sweep is $v_i = W_{ii} r_i +
+q_{\mathrm{loc}}$, $q_{\mathrm{loc}} = q_i + \sum_{j \ne i} W_{ij} r_j$. Its error is the global
+one restricted to the block (G6):
+\begin{equation}
+e^{\mathrm{loc}}_i = \frac{\norm{F_i}}{\max(s_{\min}, \norm{r_i} + \rho_i \max(\norm{v_i},
+\norm{v^{\mathrm{loc}}_{\mathrm{ref}, i}}))}, \qquad
+v^{\mathrm{loc}}_{\mathrm{ref}, i} = \abs{W_{ii} r_i} + \abs{q_{\mathrm{loc}}},
+\end{equation}
+with the same shift, set and $\rho_i$. The local and global errors of a block differ only by
+their reference: $\abs{W_{ii} r_i} + \abs{q_i + \sum_{j \ne i} W_{ij} r_j}$ locally, $\abs{\sum_j
+W_{ij} r_j} + \abs{q_i}$ globally. Neither bounds the other ($W_{ii} r_i = 5$ with a coupling
+$-5$ gives 10 locally and 0 globally), so local convergence of every block does not guarantee
+the global tolerance, and the global error remains the stopping test of the sweeps. Without
+coupling they coincide: $\sqrt{\sum_i (e^{\mathrm{loc}}_i)^2} = e$ (checked for FC3D, rolling
+2D and 3D, SOCLCP).
+
+Use in the local solvers (\texttt{NATURAL\_MAP\_ERROR.md}, section 7): an iteration test (the step
+of a projection, the residual of a Newton method) drives the local iterations; the local error
+is the acceptance measure (hybrid strategies, the NSGS filter, which discards a local solution
+whose error exceeds 1) and the reported residual, computed only when the caller reads it.
+
+%% ===========================================================================
+\section{Rescaling the Problem Versus Balancing in the Error}
+\label{sec:rescaling}
+
+Let $D = \diag(\rho_i I_{d_i})$. The problem $(DW, Dq)$ has the same solutions $r$ (a positive
+scalar per block is a cone automorphism, Appendix~\ref{sec:rescale-equivalence}), its velocity is
+$Dv$, and its natural map with $\rho = 1$ is $F$. Measuring with $\rho$ is therefore the same as
+rescaling the rows of the problem by $D$ and measuring with $\rho = 1$. The two have different
+roles:
+\begin{itemize}
+\item rescaling the problem \emph{before} the solve (row and column balancing, the
+  \texttt{RESCALING} options of the solvers) changes the conditioning seen by the solver, its
+  iterates and its speed: a solver option;
+\item the balance in the \emph{error} only changes the stopping test. It must be computed from
+  the original $W$, so that a tolerance has the same meaning whatever the solver and its
+  internal scaling (G6). A solver that rescales internally measures the error on the original
+  problem.
+\item An anisotropic scaling of a block ($\diag(1, \alpha, \alpha)$) changes the cone ($\mu \to
+  \mu/\alpha$) and does not commute with the projection (Proposition~\ref{prop:commute}); a
+  column scaling $DWD$ changes the unit of $r$. In both cases the error is measured on the
+  original problem.
+\end{itemize}
+
+%% ===========================================================================
+\section{Limitations, Open Points, Cost and Other Strategies}
+\label{sec:limitations}
+
+\subsection{Limitations}
+\begin{itemize}
+\item \textbf{Units inside a block} (Section~\ref{sec:anisotropic}): only block-scalar changes
+  of units leave $e$ invariant; rolling friction depends on the unit of length.
+\item \textbf{Anisotropic compliance}: a scalar $\rho_i$ weights the velocity of the soft
+  direction by the compliance of the stiff one.
+\item \textbf{Floor $\epsilon / \delta$} on blocks lighter than $\delta$ times the largest,
+  visible once the solution is transformed back (plasticity coordinates) or when the solver
+  reaches round-off (FCLIB Spheres, $10^{-12}$). Tolerances below $\sim 10^{-10}$ are not
+  certifiable on problems with nearly unloaded blocks.
+\item \textbf{Dependence on the number of blocks}: $e = \sqrt{\sum_i e_i^2}$; a uniform error
+  $e_i = \eta$ gives $e = \eta \sqrt{n_b}$. A tolerance is thus stricter on large problems (a
+  factor 30 for $10^3$ contacts) than on small ones, and the local tolerance of a Gauss--Seidel
+  solver consistent with a global $\tau$ is $\tau / \sqrt{n_b}$ (exact only without coupling).
+\item \textbf{Forward error}: the error is a relative backward error
+  (Proposition~\ref{prop:backward}); the accuracy of $r$ itself depends on the conditioning
+  (hyperstatic systems, nearly singular $W$).
+\item \textbf{Global problems}: $\rho$ from $H^T \diag(M)^{-1} H$.
+\item \textbf{Degenerate blocks}: $W_{ii} = 0$ gives $\rho_i = 1$.
+\item \textbf{Not covered}: the MLCP error (equality rows, not a natural map), the global
+  rolling error, \texttt{fc3d\_compute\_error\_velocity}; the LCP and Relay errors have no
+  options, hence no cache of $\rho$.
+\item \textbf{Slow convergence of light blocks}: the per-block error asks lightly loaded
+  contacts to converge relative to themselves; first-order methods (NSGS, ADMM) converge on them
+  last (Capsules collections, FCLIB spheres-in-a-box: $10^{-4}$ after $10^4$ ADMM iterations,
+  per vector $9 \times 10^{-7}$). Several test expectations had to change
+  (\texttt{NATURAL\_MAP\_ERROR.md}, section 4).
+\end{itemize}
+
+\subsection{Open points}
+\begin{itemize}
+\item Gauss--Seidel: pass $s_{\min}$ of the last global evaluation to the local options; a local
+  tolerance $\tau / \sqrt{n_b}$ as an option; the incremental (light) stopping test of NSGS is
+  unreliable when the local solves are loose (the adaptive local tolerance multiplies the sweeps
+  of the Newton local solvers while the final error is far below the tolerance).
+\item A reduction over the blocks that does not grow with $n_b$ (below).
+\item Rolling friction: dimensionless moments.
+\item SOCLCP projection with local iterations: correct only for cones of dimension 3.
+\item Validation of the defaults on the FCLIB library as a whole and on the tutorials
+  (ColumnOfBeadsTS-SBM and BulletBouncingBox need a solver tolerance of $10^{-7}$), and on Linux.
+\end{itemize}
+
+\subsection{Cost of the error computation}
+\begin{itemize}
+\item One evaluation: the product $W r$ (or $H^T u$) and the reference $\abs{W r} + \abs{q}$ in
+  the same pass, the scales (one $O(n)$ pass for $s_{\min}$), the projections (one $O(n)$ pass,
+  an inlined path for the 3D cones). Measured: $1.1$ to $2.7$ matrix-vector products with $\rho$
+  cached ($1.1$ to $2.2$ with $\rho = 1$); before the cache, $4$--$5$ for \texttt{NM\_SPARSE}
+  ($\rho$ recomputed at each evaluation).
+\item $\rho$: once per driver call (cache in the options), $O(\mathrm{nnz})$.
+\item Gauss--Seidel: the global error is evaluated at the end of the sweeps (or every $k$
+  sweeps), the light incremental error in between. A local error costs $42$ ns per call ($28$ ns
+  for the former $\norm{F}/\norm{q_{\mathrm{loc}}}$); local solvers evaluate it only when the
+  result is read (the filter is off by default) or when it is their loop test. For a projection
+  with 2 local iterations, an error test in the loop cost $20$--$30$\,\% of NSGS without
+  changing the iterates: it was removed.
+\end{itemize}
+
+\subsection{Other strategies}
+\begin{itemize}
+\item \textbf{Maximum over the blocks} ($\max_i e_i$) or \textbf{root mean square}
+  ($e/\sqrt{n_b}$): independent of $n_b$; the maximum gives the local tolerance of the
+  Gauss--Seidel solvers directly. Cheap to add as a reduction over blocks.
+\item \textbf{Per vector}: attainable, invariant, cheaper to read, weaker on light blocks
+  (option).
+\item \textbf{Feasibility and gap} (as in interior-point methods): $\mathrm{dist}(r, \cK)$,
+  $\mathrm{dist}(v, \cK^*)$ and $\abs{\inner{r}{v}}$, each relative to its natural scale. Three
+  numbers instead of one, more informative on the kind of violation; the gap has the unit of a
+  power and needs its own scale ($\norm{r}\,\norm{v}_{\mathrm{ref}}$).
+\item \textbf{Fischer--Burmeister} residual: same zeros, a merit function suited to Newton
+  methods, equivalent to the natural map up to constant factors (for the LCP, $(2 - \sqrt{2})
+  \abs{\min(a, b)} \le \abs{\phi_{\mathrm{FB}}(a, b)} \le (2 + \sqrt{2}) \abs{\min(a, b)}$);
+  it raises the same questions of scale and units and would need the same $\rho$, reference and
+  safeguard.
+\item \textbf{Backward error}: compute $\norm{\Delta q}$ of Proposition~\ref{prop:backward}
+  directly, relative to $\norm{v_{\mathrm{ref}}}$; one more product $W F$.
+\item \textbf{Forward error estimates} (error bounds $\norm{r - r^*} \le c \norm{F}$): need the
+  constant $c$, i.e.\ the conditioning of the problem; not computable in $O(n)$.
+\item \textbf{Normalizing by the data only} ($\norm{F} / \norm{q}$, the former local error of
+  the one-contact Newton): fails when $q$ is small or dominated by terms unrelated to the
+  block, and needs $\rho$ anyway for (G3).
+\end{itemize}
+
+
+\clearpage
+\appendix
+
+\section{The Second-Order Cone: Projection, Norms and Rescaling}
+\label{sec:soc-study}
+
+This appendix collects the general study of relative errors for the second-order cone
+complementarity problem in the variables $(x, y)$, $y = F(x)$, of the same unit: the projection,
+the regimes of the natural map, cone norms, cone-preserving scalings and the equivalence of
+rescaling before and after the natural map. The main text uses $x = r$, $y = \rho v$.
+
+\subsection{Setup and Notation}
 
 Let $\cK \subset \R^n$ be the \emph{second-order cone} (SOC)
 \begin{equation}
@@ -48,7 +677,7 @@ Given a map $F : \R^n \to \R^n$, the \emph{second-order cone complementarity pro
 \end{equation}
 i.e., $x \in \cK$, $y \in \cKc$, and $\inner{x}{y} = 0$.
 
-\subsection{Projection onto the SOC}
+\subsubsection{Projection onto the SOC}
 
 For $z = (z_0, \bar{z}) \in \R \times \R^{n-1}$, the projection onto $\cK$ is
 \begin{equation}
@@ -63,7 +692,7 @@ z, & \norm{\bar{z}} \le z_0, \\[6pt]
 \end{equation}
 The projection onto the polar cone is $\Pi_{\cKc}(z) = -\Pi_{\cK}(-z)$.
 
-\subsection{Natural Map}
+\subsubsection{Natural Map}
 
 The \emph{natural map} (natural residual) associated with \eqref{eq:proj} is
 \begin{equation}
@@ -72,7 +701,7 @@ The \emph{natural map} (natural residual) associated with \eqref{eq:proj} is
 \end{equation}
 The function $x \mapsto \norm{\phi(x)}$ is a merit function: $\norm{\phi(x)} = 0$ if and only if $x$ solves \eqref{eq:naturalmap}.
 
-\section{Motivation for a Relative Error}
+\subsection{Motivation for a Relative Error}
 
 The plain norm $\norm{\phi(x)}$ is \emph{not scale-invariant}: replacing $(x, y)$ by $(\lambda x, \lambda y)$ with $\lambda > 0$ rescales $\norm{\phi(x)}$ by $\lambda$. A genuine \emph{relative error} should satisfy
 \begin{equation}
@@ -80,15 +709,13 @@ The plain norm $\norm{\phi(x)}$ is \emph{not scale-invariant}: replacing $(x, y)
 \end{equation}
 Such an error is obtained by \emph{normalizing} or, equivalently, \emph{rescaling} the data before evaluating the natural map.
 
-Scale invariance is only one of the properties a stopping error should have. The goals are
-stated in Section~\ref{sec:goals}; Sections~\ref{sec:at-solution}--\ref{sec:recommended}
-show that the per-variable maximum of Section~\ref{sec:per-variable-relative}, studied on
-iterates far from a solution, does not meet them at a solution, and how the balance of the
-units ($\rho$) and the accuracy of $y$ lead to the recommended error.
+Scale invariance is only one of the properties a stopping error should have
+(Section~\ref{sec:goals}).
 
-\section{Cone Norms and Scaling}
+\subsection{Cone Norms and Scaling}
+\label{sec:cone-norms}
 
-\subsection{The Jordan-algebraic (spectral) norm}
+\subsubsection{The Jordan-algebraic (spectral) norm}
 
 For $z = (z_0, \bar{z}) \in \R \times \R^{n-1}$, the \emph{spectral values} with respect to the SOC are
 \begin{equation}
@@ -101,7 +728,7 @@ The \emph{Jordan-algebraic} (or spectral) norm is
 \end{equation}
 This norm is the natural one for the SOC: it is submultiplicative with respect to the Jordan product and satisfies $\norm{z}_{\cK} = \norm{z}$ whenever $z \in \cK \cup (-\cK)$.
 
-\subsection{Cone-preserving scalings}
+\subsubsection{Cone-preserving scalings}
 
 A linear map $T : \R^n \to \R^n$ preserves $\cK$ (i.e., $T \cK = \cK$) if and only if
 \begin{equation}
@@ -113,7 +740,7 @@ T = \lambda \, \diag(1, Q), \qquad \lambda > 0, \quad Q \in \R^{(n-1) \times (n-
 The orthogonal block $Q$ rotates the vector part and leaves $\norm{\bar{z}}$ invariant, hence does not affect any norm-based error. Consequently, the only \emph{effective} cone-preserving rescalings are scalar multiplications $z \mapsto \lambda z$ with $\lambda > 0$.
 \end{remark}
 
-\section{Normalized Natural Map}
+\subsection{Normalized Natural Map}
 
 \begin{definition}[Relative error via normalization]
 Let $\sigma : \R^n \times \R^n \to (0, \infty)$ be a scale function. The \emph{normalized natural map} and the associated \emph{relative error} are
@@ -138,7 +765,7 @@ By \eqref{eq:naturalmap}, $\phi(\lambda x) = \lambda \, \phi(x)$ since $\Pi_{\cK
 \end{equation}
 \end{proof}
 
-\subsection{Choice of scale function}
+\subsubsection{Choice of scale function}
 
 Three natural choices are:
 
@@ -163,7 +790,7 @@ Three natural choices are:
 
 The cone scale $\sigma_{\cK}$ is preferred because the four quantities $x_0, \bar{x}, y_0, \bar{y}$ are exactly the terms entering the natural map in every regime (see Section~\ref{sec:regimes}).
 
-\subsection{Safeguarded relative error}
+\subsubsection{Safeguarded relative error}
 
 To avoid division by zero when $(x, y) \to (0, 0)$, we define the \emph{safeguarded} relative error
 \begin{equation}
@@ -175,7 +802,7 @@ To avoid division by zero when $(x, y) \to (0, 0)$, we define the \emph{safeguar
 \end{equation}
 This equals the plain relative error when $\sigma_{\cK} \ge 1$ and reduces to the absolute residual otherwise.
 
-\section{Rescaling Formulation}
+\subsection{Rescaling Formulation}
 
 The normalization \eqref{eq:relerr} is equivalent to the following two-step procedure:
 \begin{enumerate}
@@ -195,12 +822,12 @@ By positive homogeneity of $\Pi_{\cK}$,
 \end{equation}
 so the two formulations coincide.
 
-\section{Closed-Form Relative Error by Regime}
+\subsection{Closed-Form Relative Error by Regime}
 \label{sec:regimes}
 
 Let $u = x - y = (u_0, \bar{u}) \in \R \times \R^{n-1}$ and $r = \norm{\bar{u}}$. The natural map admits the following piecewise closed form.
 
-\subsection{Case 1: $u \in \cK$}
+\subsubsection{Case 1: $u \in \cK$}
 This covers $x \in \cK$, $y \in \cKc$ (all subcases). Then $\Pi_{\cK}(u) = u$ and
 \begin{equation}
 \phi(x) = y.
@@ -211,7 +838,7 @@ Hence
 = \frac{\norm{y}}{\abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}} + 1}.
 \end{equation}
 
-\subsection{Case 2: $u \in \cKc$}
+\subsubsection{Case 2: $u \in \cKc$}
 This covers $x \in \cKc$, $y \in \cK$. Then $\Pi_{\cK}(u) = 0$ and
 \begin{equation}
 \phi(x) = x.
@@ -222,7 +849,7 @@ Hence
 = \frac{\norm{x}}{\abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}} + 1}.
 \end{equation}
 
-\subsection{Case 3: lateral region}
+\subsubsection{Case 3: lateral region}
 If $\abs{u_0} < r$, then with
 \begin{equation}
 \theta = \frac{u_0 + r}{2 r} \in (0, 1),
@@ -246,7 +873,7 @@ Therefore
 \;}
 \end{equation}
 
-\section{Summary Table}
+\subsection{Summary Table}
 
 \begin{table}[h]
 \centering
@@ -264,7 +891,7 @@ lateral & $\begin{pmatrix} x_0 - \theta r \\ \bar{x} - \theta \bar{u} \end{pmatr
 \caption{Closed-form relative error in each regime, with $\sigma_{\cK} = \abs{x_0} + \norm{\bar{x}} + \abs{y_0} + \norm{\bar{y}}$, $u = x - y$, $r = \norm{\bar{u}}$, and $\theta = (u_0 + r)/(2r)$.}
 \end{table}
 
-\section{Properties}
+\subsection{Properties}
 
 \begin{proposition}[Boundedness]
 For all $(x, y)$ with $x \ne 0$ or $y \ne 0$,
@@ -283,7 +910,7 @@ $\mathrm{err}_{\cK}(x) = 0$ if and only if $x$ solves the SOCCP, i.e., $x \in \c
 \begin{proof}
 $\mathrm{err}_{\cK}(x) = 0 \iff \phi(x) = 0 \iff x = \Pi_{\cK}(x - y)$. The latter is equivalent to $x \in \cK$, $y \in \cKc$, and $\inner{x}{y} = 0$ (standard characterization of the projection onto a closed convex cone via the Moreau decomposition). \end{proof}
 
-\section{Practical Stopping Criterion}
+\subsection{Practical Stopping Criterion}
 
 Given a tolerance $\tau_{\mathrm{rel}} \in (0, 1)$, terminate when
 \begin{equation}
@@ -298,7 +925,7 @@ The constant $1$ is, however, expressed in the units of $x$ and $y$: scale invar
 when $\sigma_{\cK} < 1$, and the error then becomes absolute. A safeguard relative to the
 scale of the whole problem is discussed in Section~\ref{sec:recommended}.
 \end{remark}
-\section{Specialization to $\cK_\mu \subset \R^3$}
+\subsection{Specialization to $\cK_\mu \subset \R^3$}
 
 Let $\mu > 0$ and
 \begin{equation}
@@ -335,7 +962,7 @@ The relative error is
 \end{equation}
 
 
-\section{Equivalence of Rescaling Before and After the Natural Map}
+\subsection{Equivalence of Rescaling Before and After the Natural Map}
 \label{sec:rescale-equivalence}
 
 In the construction of relative error measures for the SOCCP, one may
@@ -345,7 +972,7 @@ rescale the result. We show that the two procedures coincide precisely
 when the rescaling is \emph{scalar} (or, more generally, when it is a
 cone automorphism), and that they differ otherwise.
 
-\subsubsection*{The two procedures}
+\paragraph{The two procedures}
 
 Let $x \in \R^n$, $y = F(x)$, let $\cK \subset \R^n$ be a closed convex
 cone, and let $\sigma(x, y) > 0$ be a scale function.
@@ -372,7 +999,7 @@ Evaluate the natural map on the original data,
 \label{eq:procB}
 \end{equation}
 
-\subsubsection*{Equivalence for scalar rescaling}
+\paragraph{Equivalence for scalar rescaling}
 
 \begin{proposition}[Scalar rescaling commutes with the projection]
 \label{prop:scalar-equivalence}
@@ -424,7 +1051,7 @@ particular for all scalar scale functions considered in this work:
 \end{align}
 \end{corollary}
 
-\subsubsection*{Non-equivalence for anisotropic rescaling}
+\paragraph{Non-equivalence for anisotropic rescaling}
 
 The situation changes if the rescaling acts differently on the scalar
 and vector parts of the cone. Consider the diagonal map
@@ -492,7 +1119,7 @@ norm-based error measure. Consequently, for the SOC the two procedures
 that is useful in practice.
 \end{remark}
 
-\subsubsection*{The $\cK_\mu$ case}
+\paragraph{The $\cK_\mu$ case}
 
 For the scaled cone
 \begin{equation}
@@ -512,7 +1139,7 @@ The scalar normalization by $\sigma_{\cK_\mu}$ in
 \eqref{eq:procB} is therefore equivalent to the rescale-first
 procedure \eqref{eq:procA} applied to $\cK_\mu$.
 
-\subsubsection*{Summary}
+\paragraph{Summary}
 
 \begin{table}[h]
 \centering
@@ -540,7 +1167,14 @@ scale function used in this work, the rescaling is scalar, so the two
 procedures are interchangeable.
 
 \clearpage
-\section{Per-Variable Relative Error for Mismatched Scales}
+\section{Per-Variable Relative Errors and Worked Examples}
+\label{sec:appendix-per-variable}
+
+Relative errors in which each variable is measured against its own size, studied on iterates
+far from a solution and in a common unit. Section~\ref{sec:at-solution} explains why they
+are not used as stopping tests.
+
+\subsection{Per-Variable Relative Error for Mismatched Scales}
 \label{sec:per-variable-relative}
 
 \paragraph{Motivation.}
@@ -624,7 +1258,7 @@ which averages the two relative errors rather than taking their
 worst case.
 
 \clearpage
-\section{Worked Examples Across Magnitude Regimes}
+\subsection{Worked Examples Across Magnitude Regimes}
 \label{sec:worked-examples}
 
 We illustrate the behavior of the per-variable relative error
@@ -653,7 +1287,7 @@ For comparison we also list the mixed-scale error
 \mathrm{err}^{\mathrm{mix}} = \frac{\norm{\phi(x)}}{\norm{x}_{\cK} + \norm{y}_{\cK} + 1}.
 \end{equation}
 
-\subsection{Example 1: balanced, moderate ($\norm{x} \sim \norm{y} \sim 1$)}
+\subsubsection{Example 1: balanced, moderate ($\norm{x} \sim \norm{y} \sim 1$)}
 
 Take
 \begin{equation}
@@ -673,7 +1307,7 @@ $\norm{x}_{\cK} = 1.5$, $\norm{y}_{\cK} = 1.5$. Hence
 \end{equation}
 Balanced magnitudes give balanced errors; the mixed scale agrees.
 
-\subsection{Example 2: $x$ moderate, $y$ large ($\norm{x} \sim 1$, $\norm{y} \gg 1$)}
+\subsubsection{Example 2: $x$ moderate, $y$ large ($\norm{x} \sim 1$, $\norm{y} \gg 1$)}
 
 Take
 \begin{equation}
@@ -690,7 +1324,7 @@ The mixed scale is dominated by $y$ and reports a deceptively small
 error. The per-variable max correctly flags non-convergence of $x$
 relative to its own scale.
 
-\subsection{Example 3: $x$ large, $y$ moderate ($\norm{x} \gg 1$, $\norm{y} \sim 1$)}
+\subsubsection{Example 3: $x$ large, $y$ moderate ($\norm{x} \gg 1$, $\norm{y} \sim 1$)}
 
 Take
 \begin{equation}
@@ -706,7 +1340,7 @@ $\norm{\phi(x)} = 1$, $\norm{x}_{\cK} = 1000$, $\norm{y}_{\cK} = 1$.
 Symmetric to Example 2: the mixed scale hides the non-convergence of
 $y$.
 
-\subsection{Example 4: both large and comparable ($\norm{x}, \norm{y} \gg 1$)}
+\subsubsection{Example 4: both large and comparable ($\norm{x}, \norm{y} \gg 1$)}
 
 Take
 \begin{equation}
@@ -723,7 +1357,7 @@ Both variables are large, but the residual $y$ is the entire dual
 variable, so $\mathrm{err}_y = 1$: the iterate is far from
 complementarity.
 
-\subsection{Example 5: extreme imbalance, $x$ huge, $y$ tiny}
+\subsubsection{Example 5: extreme imbalance, $x$ huge, $y$ tiny}
 \label{ex:extreme-xy}
 
 Take
@@ -744,7 +1378,7 @@ max reports $10^{-3}$ because $y$ has not shrunk relative to its own
 scale. If the tolerance is $10^{-6}$, only the per-variable error
 correctly rejects the iterate.
 
-\subsection{Example 6: extreme imbalance, $x$ tiny, $y$ huge}
+\subsubsection{Example 6: extreme imbalance, $x$ tiny, $y$ huge}
 
 Take
 \begin{equation}
@@ -760,7 +1394,7 @@ $\norm{y}_{\cK} = 1000$.
 \end{equation}
 Symmetric to Example 5.
 
-\subsection{Example 7: $x$ moderate, $y$ tiny}
+\subsubsection{Example 7: $x$ moderate, $y$ tiny}
 
 Take
 \begin{equation}
@@ -778,7 +1412,7 @@ $\norm{y}_{\cK} = 10^{-3}$.
 The small variable dictates the error; the mixed scale underestimates
 by a factor $\approx 2.5$.
 
-\subsection{Example 8: $x$ tiny, $y$ moderate}
+\subsubsection{Example 8: $x$ tiny, $y$ moderate}
 
 Take
 \begin{equation}
@@ -795,7 +1429,7 @@ $\norm{x}_{\cK} = 10^{-3}$, $\norm{y}_{\cK} = 1.5$.
 \end{equation}
 Symmetric to Example 7.
 
-\subsection{Example 9: both tiny}
+\subsubsection{Example 9: both tiny}
 
 Take
 \begin{equation}
@@ -813,7 +1447,7 @@ The safeguard $\max(1, \cdot)$ activates for both variables, so the
 per-variable error reduces to the absolute residual. This is the
 correct behavior near the origin.
 
-\subsection{Summary table}
+\subsubsection{Summary table}
 
 \begin{table}[h]
 \centering
@@ -843,7 +1477,7 @@ $\mathrm{err}^{\max}$ correctly reports the worst-case relative error.}
 \label{tab:examples}
 \end{table}
 
-\subsection{Observations}
+\subsubsection{Observations}
 
 \begin{enumerate}
 \item \textbf{The mixed scale fails under imbalance.} In every
@@ -870,261 +1504,6 @@ converged, not because it is not; and in the applications $x$ (a reaction, a str
 (a velocity, a strain rate) have different units. Section~\ref{sec:at-solution} shows that
 the per-variable maximum then reduces to an absolute error that cannot be reached in floating
 point, and Sections~\ref{sec:units}--\ref{sec:recommended} revise the conclusions.
-
-\clearpage
-\section{Goals of a Stopping Error}
-\label{sec:goals}
-
-In the applications, the problem is, for each block $i$ (contact, element),
-\begin{equation}
-\cK_i \ni r_i \;\perp\; v_i \in \cK_i^{*}, \qquad v = W r + q,
-\label{eq:lcp-form}
-\end{equation}
-where $v$ already contains the problem-specific terms (De Saxc\'e shift
-$\mu \norm{\bar{u}} e_N$, dilatancy), $W$ is the Delassus (or compliance) matrix, and $r$ and
-$v$ have different physical units (force and velocity, stress and strain rate). With the
-natural map \eqref{eq:naturalmap}, $y = v$: $\phi(x) = x - \Pi_{\cK}(x - y)$ vanishes iff
-$x \in \cK$, $y \in \cK^{*}$, $\inner{x}{y} = 0$ (for the self-dual SOC, $\cK^{*} = \cK =
--\cKc$; Section~1 writes the dual variable in $\cKc$, i.e.\ $-y$). An error $e(r)$ is compared with a tolerance
-$\tau$; it should satisfy:
-\begin{description}
-\item[(G1) Consistency.] $e(r) = 0$ if and only if $r$ solves \eqref{eq:lcp-form}.
-\item[(G2) Invariance to the scale of the data.] $(W, q) \mapsto (W, \lambda q)$, $\lambda >
-  0$, multiplies the solution by $\lambda$ and leaves $e$ unchanged (Section~\ref{sec:regimes}).
-\item[(G3) Invariance to the units.] $(W, q) \mapsto (\kappa W, \kappa q)$, $\kappa > 0$
-  (velocities in another unit), does not change the solution $r$ and should not change $e$.
-\item[(G4) Attainability.] At the floating-point solution, $e$ is of order of the machine
-  precision $\epsilon$ (times a moderate factor), so that any $\tau \gg \epsilon$ can be
-  reached. Each quantity must be compared with the size of the terms it is computed from,
-  not with its own size, which may vanish.
-\item[(G5) Reliability.] $e \le \tau$ implies that $r$ and $v$ are accurate to $\tau$
-  relative to their natural scale, in every block: no premature acceptance.
-\item[(G6) Comparability.] A tolerance has the same meaning for all the problems
-  (FrictionContact, Plasticity, MixedProblem, LCP...), for their local and global
-  formulations, and for the local solvers of the Gauss--Seidel methods.
-\item[(G7) Cost.] $O(n)$ operations, no factorization.
-\end{description}
-The plain natural map satisfies (G1) only. The safeguarded scalings of the previous sections
-add (G2) (for data of norm larger than 1). The per-variable maximum aims at (G5).
-
-\section{Behaviour at a Solution}
-\label{sec:at-solution}
-
-\paragraph{One variable vanishes in each block.}
-At a solution, block $i$ is in one of the three regimes of Section~\ref{sec:regimes}:
-\begin{itemize}
-\item $r_i \in \interior \cK_i$ (sticking contact, elastic element): $v_i = 0$,
-  $\phi_i = v_i$;
-\item $v_i \in \interior \cK_i^{*}$ (separation, apex): $r_i = 0$, $\phi_i = r_i$;
-\item both on the boundary (sliding, plastic flow): both nonzero.
-\end{itemize}
-In the first two regimes one variable is zero. Its own safeguarded scale is
-$\max(1, 0) = 1$, and the per-variable maximum \eqref{eq:errmax} of the block is
-\begin{equation}
-\mathrm{err}^{\max}_i = \frac{\norm{\phi_i}}{\min\bigl(\max(1, \norm{r_i}),
-\max(1, \norm{v_i})\bigr)} = \norm{\phi_i},
-\end{equation}
-an \emph{absolute} error, in the units of the vanishing variable. This contradicts (G2) and
-(G3).
-
-\paragraph{The floor of the absolute error.}
-In floating point, $v = W r + q$ is computed with an error of order
-\begin{equation}
-\epsilon \, \bigl( \abs{W} \abs{r} + \abs{q} \bigr) \quad \text{(component-wise)},
-\end{equation}
-which does not vanish when $v_i$ does. In the sticking regime $\phi_i = v_i$, so that the
-floor of $\mathrm{err}^{\max}_i$ is $\epsilon \, (\norm{(W r)_i} + \norm{q_i})$: it is larger
-than the tolerance as soon as the data are large, and (G4) fails.
-
-\paragraph{Examples.}
-\begin{itemize}
-\item Relay problem \texttt{relay1} ($n = 15$, $\norm{W} \approx 10^{7}$, $\abs{r_i} \le
-  0.1$): LEMKE gives $\abs{v_i} \approx 10^{-8}$ in the interior of the box, pure round-off
-  of $\abs{(W r)_i} \approx 13$. The per-component maximum is $8.6 \times 10^{-8}$, above the
-  tolerance of the test, for an exact pivoting solver.
-\item Drucker--Prager footing (\texttt{docs/devel/PLASTICITY.md}): $\abs{\sigma_e} \sim
-  10^{3}$, $\abs{w_e} < 4 \times 10^{-4}$. The maximum stalls at $2 \times 10^{-12}$ (or $4
-  \times 10^{-12}$ with the balance of Section~\ref{sec:units}), whereas the mixed scale
-  reaches $10^{-15}$.
-\end{itemize}
-
-\paragraph{Conclusion.}
-The ``smaller variable'' of Section~\ref{sec:per-variable-relative} is, at a solution, the one
-that vanishes by complementarity. Its own norm is not a scale: its accuracy is limited by the
-size of the terms it is computed from. The per-variable maximum remains a useful
-\emph{diagnostic} on iterates (Examples 2--8), but it is not attainable as a stopping test.
-
-\section{Units: the Balance $\rho$}
-\label{sec:units}
-
-\paragraph{Natural map with $\rho$.}
-For $\rho_i > 0$,
-\begin{equation}
-\phi_{\rho}(r)_i = r_i - \Pi_{\cK_i}\bigl(r_i - \rho_i v_i\bigr)
-\end{equation}
-has the same zeros as $\phi$ for any choice of $\rho_i > 0$: $\cK_i^{*}$ is a cone, so
-$\rho_i v_i \in \cK_i^{*} \iff v_i \in \cK_i^{*}$ and $\inner{r_i}{\rho_i v_i} = 0 \iff
-\inner{r_i}{v_i} = 0$. With $\rho = 1$, $\phi$ subtracts a velocity from a reaction; any
-scale built from $\norm{r}$ and $\norm{v}$ depends on the units, and (G3) fails.
-
-\paragraph{Choice of $\rho_i$.}
-With
-\begin{equation}
-\rho_i = \frac{1}{\norm{W_{ii}}}, \qquad W_{ii} \text{ the diagonal block of block } i,
-\label{eq:rho}
-\end{equation}
-$\rho_i v_i$ is invariant under $(W, q) \mapsto (\kappa W, \kappa q)$: it is the reaction that
-produces the velocity $v_i$ through the diagonal block ($\norm{\rho_i W_{ii}} = 1$). Then $r_i$
-and $\rho_i v_i$ have the same unit, and (G3) holds for any scale built from them. This is the
-classical parameter of the projection and semi-smooth Newton methods ($\rho \sim
-1/\norm{W_{ii}}$). In practice the Frobenius norm is used (cheap, within a factor
-$\sqrt{\dim}$ of the spectral norm); for the global problems $W = H^T M^{-1} H$ is
-approximated by $H^T \diag(M)^{-1} H$.
-
-\paragraph{Consequence for the mixed scale.}
-The objection to the mixed scale $\norm{x} + \norm{y}$ (Section~\ref{sec:per-variable-relative},
-Examples 2--8) is that it is dominated by the larger variable. After the balance, both
-variables are in the same unit and the larger one \emph{is} the scale of the block: in the
-sticking regime $\norm{r_i} + \rho_i \norm{v_i} \approx \norm{r_i}$, and a velocity error
-$\rho_i \norm{v_i} \le \tau \norm{r_i}$ means that $v_i$ is accurate to $\tau$ relative to
-$\norm{W_{ii}} \norm{r_i}$, the velocity produced by the reaction of the block. This is the
-natural accuracy of $v_i$ (compare (G5)).
-
-\section{Attainable Accuracy: the Reference of $v$}
-\label{sec:reference}
-
-Even with $\rho$, a block with small $r_i$ and $v_i$ (a lightly loaded contact) coupled to
-heavily loaded blocks has $\norm{(W r)_i} \gg \norm{v_i}$, and the floor $\epsilon \rho_i
-(\norm{(W r)_i} + \norm{q_i})$ may exceed $\tau (\norm{r_i} + \rho_i \norm{v_i})$. The scale of
-$v_i$ is therefore taken as
-\begin{equation}
-\norm{v_i}_{\mathrm{ref}} = \max\bigl(\norm{v_i}, \; \norm{\abs{(W r)_i} + \abs{q_i}}\bigr),
-\label{eq:vref}
-\end{equation}
-the size of the terms $v_i$ is computed from (for the global problems,
-$\abs{H^T u} + \abs{b}$ for the local velocity $H^T u + b$). The floor of $\phi_i$ relative to
-the scale is then of order $\epsilon$, and (G4) holds.
-
-On \texttt{relay1}, $\rho_i = 1/\abs{W_{ii}}$ and \eqref{eq:vref} give $4.7 \times 10^{-11}$
-for the solution of LEMKE, instead of $8.6 \times 10^{-8}$.
-
-\section{Rescaling the Problem Versus Balancing in the Error}
-\label{sec:rescaling}
-
-\paragraph{Equivalence.}
-Let $D = \diag(\rho_i I_{d_i})$ (one positive scalar per block). The problem
-$(D W, D q)$ has the same solutions $r$ (each $\cK_i^{*}$ is a cone, the scalar $\rho_i$ is a
-cone automorphism, Section~\ref{sec:rescale-equivalence}), its velocity is $\hat{v} = D v$, and
-its natural map with $\rho = 1$ is $\phi_\rho$. Measuring the error with $\rho$ is therefore
-the same as rescaling the rows of the problem by $D$ and measuring with $\rho = 1$.
-
-\paragraph{Different roles.}
-\begin{itemize}
-\item Rescaling the problem \emph{before} the solve (row and column balancing of $W$,
-  \texttt{SICONOS\_FRICTION\_3D\_RESCALING}) changes the conditioning seen by the solver and
-  thus its iterates and its speed. It is a solver option.
-\item The balance $\rho$ in the \emph{error} only changes the stopping test. It must be
-  computed from the original $W$, so that the same tolerance has the same meaning whatever
-  the solver and its internal scaling (G6). A solver that rescales internally must measure
-  the error on the original problem (or with the corresponding $\rho$).
-\item Only block-scalar rescalings are allowed for the comparison: an anisotropic scaling of
-  a block (normal versus tangential components, $\diag(1, \alpha, \alpha)$) does not commute
-  with the projection (Proposition~\ref{prop:commute}); it changes the cone ($\mu \to \mu /
-  \alpha$), and the error must then be computed on the original problem.
-\item A symmetric (column) rescaling $D W D$ also changes the unit of $r$
-  ($\hat{r} = D^{-1} r$). With block-scalar $D$ it preserves the cones, but the scale of the
-  error changes with the unit of $r$: again, the error is to be measured on the original
-  problem.
-\end{itemize}
-Rescaling before the solve is thus not ``better'' than $\rho$ in the error: the first one is
-for the solver, the second one for the stopping test, and they are complementary.
-
-\section{Recommended Error}
-\label{sec:recommended}
-
-Combining the previous sections, the recommended error is, per block,
-\begin{equation}
-\boxed{\;
-e = \sqrt{\sum_i \frac{\norm{\phi_\rho(r)_i}^2}{s_i^2}}, \qquad
-s_i = \max\Bigl(s_{\min}, \; \norm{r_i} + \rho_i \norm{v_i}_{\mathrm{ref}}\Bigr),
-\;}
-\label{eq:recommended}
-\end{equation}
-with $\rho_i$ given by \eqref{eq:rho} and $\norm{v_i}_{\mathrm{ref}}$ by \eqref{eq:vref}
-(mixed reduction, per block). Its properties:
-\begin{itemize}
-\item (G1): $e = 0 \iff \phi_\rho(r) = 0$.
-\item (G2), (G3): $\phi_\rho$, $\norm{r_i}$ and $\rho_i \norm{v_i}_{\mathrm{ref}}$ are all
-  multiplied by $\lambda$ under $(W, \lambda q)$ and unchanged under $(\kappa W, \kappa q)$,
-  as long as $s_i > s_{\min}$.
-\item (G4): the floor is of order $\epsilon$ (Section~\ref{sec:reference}).
-\item (G5): in each block, $r_i$ and $\rho_i v_i$ are accurate to $\tau$ relative to the size
-  of the block in a common unit. A block much smaller than the others is still measured
-  relative to its own size (per block scope).
-\item (G6): the same definition for all the cones and sets (orthant, box, ball, cylinder,
-  second-order and rolling cones), only $\cK_i$ and $v$ change.
-\end{itemize}
-
-\paragraph{The safeguard $s_{\min}$.}
-$s_{\min} = 1$ (the former choice) is in the unit of $r$, and breaks (G2) for small data. A
-choice consistent with (G2)--(G3) is a fraction of the scale of the whole problem,
-\begin{equation}
-s_{\min} = \delta \, \max_j \Bigl(\norm{r_j} + \rho_j \norm{v_j}_{\mathrm{ref}}\Bigr),
-\label{eq:smin}
-\end{equation}
-with an absolute floor $\sqrt{\texttt{DBL\_MIN}}$ (so that $s_i^2$ does not underflow; a
-zero residual contributes 0). The choice of $\delta$ is a trade-off:
-\begin{itemize}
-\item a small $\delta$ measures every block relative to its own size, even a contact that
-  carries $10^{-6}$ of the largest force (strongest (G5));
-\item but the round-off of order $\epsilon \max_j s_j$ that reaches a nearly unloaded block
-  (back-transformations of $r$, cohesion shifts...) is divided by at least $\delta \max_j
-  s_j$: the floor of the error on such blocks is $\epsilon / \delta$, and (G4) holds only
-  down to it.
-\end{itemize}
-The default is the strict $\delta = 10^{-8}$ (floor $\approx 2 \times 10^{-8}$ on blocks lighter
-than $10^{-8}$ of the largest, $\epsilon$ elsewhere). On the FEM footing (639 elements), the
-semi-smooth Newton solution measured in the variables of the solver gives $2 \times 10^{-15}$,
-and $2 \times 10^{-9}$ once transformed back to the original stress coordinates
-($2 \times 10^{-14}$ with $\delta = 10^{-3}$). On Capsules-i122-1617 (forces $< 10^{-1}$,
-43/296 contacts below $10^{-3}$ of the largest force) the same NSGS iterate gives
-$2.8 \times 10^{-5}$ with $\delta = 10^{-8}$, $5 \times 10^{-6}$ with $\delta = 10^{-3}$ and
-$6.6 \times 10^{-9}$ per vector: the lightly loaded contacts are the slowest to converge.
-
-\paragraph{The reductions.}
-\begin{center}
-\renewcommand{\arraystretch}{1.25}
-\begin{tabular}{@{}lccl@{}}
-\toprule
-reduction & (G4) attainable & (G5) reliable & use \\
-\midrule
-MAX $\min(\max(1, \norm{r_i}), \max(1, \rho_i\norm{v_i}))$ & no (absolute when a variable vanishes) & yes & diagnostic of iterates \\
-MEAN $\sqrt{\max(1,\norm{r_i}) \max(1, \rho_i \norm{v_i})}$ & partly (floor $\sqrt{\cdot}$) & yes & --- \\
-MIXED $\norm{r_i} + \rho_i \norm{v_i}_{\mathrm{ref}}$ & yes & yes, with $\rho$ & stopping test \\
-\bottomrule
-\end{tabular}
-\end{center}
-The per-vector scope ($\norm{\phi_\rho} / s$ with the norms of the whole vectors) is cheaper
-to interpret but lets small blocks be inaccurate relative to their own size; it is
-attainable and invariant as well.
-
-\paragraph{Implementation (2026-11-30).}
-\eqref{eq:recommended} with \eqref{eq:smin}, $\delta = 10^{-8}$, is the default of all the
-natural-map errors of numerics (\texttt{natural\_map\_error.h}; MIXED is the value 0 of the
-reduction option, so that zero-initialized options give it). MAX, MEAN, the per-vector scope,
-$\rho = 1$ and the former absolute safeguard ($\delta < 0$) remain options. The invariances
-(G2)--(G3) are checked by \texttt{tools\_natural\_map\_error\_properties}, down to data of
-size $10^{-6}$.
-
-\paragraph{Open points.}
-\begin{itemize}
-\item The local solvers of the Gauss--Seidel methods should use the same definition on their
-  one-block problem (G6), as the Drucker--Prager local solvers already do.
-\item The quality of $\rho$ for the global problems depends on the approximation
-  $H^T \diag(M)^{-1} H$ of $W$.
-\item Cost: $\rho$ is recomputed at each evaluation (one pass over the matrix for compressed
-  storage); a cache per solve would remove it.
-\end{itemize}
 \end{document}
 %%% Local Variables:
 %%% mode: LaTeX
