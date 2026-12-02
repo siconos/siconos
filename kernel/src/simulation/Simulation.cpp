@@ -396,6 +396,17 @@ void siconos::simulation::Simulation::initialize() {
   DEBUG_BEGIN("siconos::simulation::Simulation::initialize()");
   DEBUG_EXPR_WE(std::cout << "Simulation name :" << name() << std::endl;);
 
+  // 0 - edges of the interaction graphs, if a one-step problem uses them (built on demand:
+  // quadratic in the number of interactions sharing a dynamical system)
+  auto topo = _nsds->topology();
+  if (!topo->hasInteractionEdges() && _allNSProblems) {
+    for (auto& osnsp : *_allNSProblems)
+      if (osnsp && osnsp->needsInteractionEdges()) {
+        topo->buildInteractionEdges();
+        break;
+      }
+  }
+
   // 1 - Process any pending OSI->DS associations
   initializeOSIAssociations();
 
@@ -451,18 +462,6 @@ void siconos::simulation::Simulation::initializeInteraction(
     DEBUG_PRINT("a single DS Interaction\n");
     ds1 = indexSet0->properties(ui).source;
     ds2 = ds1;
-    // \warning this looks like some debug code, but it gets executed even with
-    // NDEBUG. may be compiler does something smarter, but still it should be
-    // rewritten. --xhub
-    siconos::graphs::InteractionsGraph::OEIterator oei, oeiend;
-    for (std::tie(oei, oeiend) = indexSet0->out_edges(ui); oei != oeiend; ++oei) {
-      // note : at most 4 edges
-      ds2 = indexSet0->bundle(*oei);
-      if (ds2 != ds1) {
-        assert(false);
-        break;
-      }
-    }
   }
   assert(ds1);
   assert(ds2);

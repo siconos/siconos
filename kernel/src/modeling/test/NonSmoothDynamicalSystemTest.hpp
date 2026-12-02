@@ -27,6 +27,7 @@ class NonSmoothDynamicalSystemTest : public CppUnit::TestFixture {
   CPPUNIT_TEST(testinsertInteraction);
   CPPUNIT_TEST(testremoveDynamicalSystem);
   CPPUNIT_TEST(testremoveInteraction);
+  CPPUNIT_TEST(testInteractionEdges);
   CPPUNIT_TEST_SUITE_END();
 
   // \todo exception test
@@ -35,6 +36,7 @@ class NonSmoothDynamicalSystemTest : public CppUnit::TestFixture {
   void testinsertInteraction();
   void testremoveDynamicalSystem();
   void testremoveInteraction();
+  void testInteractionEdges();
 
  public:
   void setUp();

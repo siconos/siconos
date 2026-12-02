@@ -7,6 +7,10 @@
 
 #include "NonSmoothDynamicalSystemTest.hpp"
 
+#include <array>
+#include <map>
+#include <vector>
+
 #include "Interaction.hpp"
 #include "LagrangianLinearTIR.hpp"
 #include "NewtonImpactNSL.hpp"
@@ -203,4 +207,71 @@ void NonSmoothDynamicalSystemTest::testremoveInteraction() {
       " testremoveInteractionE: ", nsds->getNumberOfInteractions() == 0, true);
 
   std::cout << "------- test removeInteraction ok -------" << std::endl;
+}
+
+// edges of the interaction graph built on demand (Topology::buildInteractionEdges): same
+// edges, in the same order, as when link() builds them
+void NonSmoothDynamicalSystemTest::testInteractionEdges() {
+  auto build = [](bool edges_first) {
+    auto nsds = std::make_shared<siconos::modeling::NonSmoothDynamicalSystem>(0., 10.);
+    if (edges_first) nsds->topology()->buildInteractionEdges();
+    siconos::algebra::SiconosVector3 q0, v0;
+    std::vector<std::shared_ptr<siconos::modeling::LagrangianDS>> ds;
+    for (int i = 0; i < 3; i++) {
+      ds.push_back(std::make_shared<siconos::modeling::LagrangianDS>(
+          q0, v0, siconos::algebra::alias_t));
+      ds.back()->setNumber(i);
+      nsds->insertDynamicalSystem(ds.back());
+    }
+    auto nsl = std::make_shared<siconos::modeling::NewtonImpactNSL>(0.0);
+    auto inter = [&](int a, int b) {
+      siconos::algebra::SiconosMatrix C{1, b < 0 ? 3 : 6};
+      C.setConstant(1.);
+      auto i = std::make_shared<siconos::modeling::Interaction>(
+          nsl, std::make_shared<siconos::modeling::LagrangianLinearTIR>(C));
+      if (b < 0)
+        nsds->link(i, ds[a]);
+      else
+        nsds->link(i, ds[a], ds[b]);
+    };
+    // single-ds interactions, pairs of interactions sharing one or two ds
+    inter(0, -1);
+    inter(0, 1);
+    inter(1, 2);
+    inter(0, 1);
+    inter(2, -1);
+    inter(1, -1);
+    return nsds;
+  };
+  // edge list: (source rank, target rank, ds number) in the order of the graph
+  auto edges = [](siconos::modeling::NonSmoothDynamicalSystem& nsds) {
+    auto& IG = *nsds.topology()->indexSet0();
+    std::map<const siconos::modeling::Interaction*, int> rank;
+    siconos::graphs::InteractionsGraph::VIterator vi, viend;
+    for (std::tie(vi, viend) = IG.vertices(); vi != viend; ++vi)
+      rank[IG.bundle(*vi).get()] = static_cast<int>(rank.size());
+    std::vector<std::array<int, 3>> list;
+    for (std::tie(vi, viend) = IG.vertices(); vi != viend; ++vi) {
+      siconos::graphs::InteractionsGraph::OEIterator oei, oeiend;
+      for (std::tie(oei, oeiend) = IG.out_edges(*vi); oei != oeiend; ++oei)
+        list.push_back({rank[IG.bundle(*vi).get()], rank[IG.bundle(IG.target(*oei)).get()],
+                        static_cast<int>(IG.bundle(*oei)->number())});
+    }
+    return list;
+  };
+
+  auto eager = build(true);
+  auto lazy = build(false);
+  CPPUNIT_ASSERT_MESSAGE("no edges before buildInteractionEdges",
+                         !lazy->topology()->hasInteractionEdges() &&
+                             lazy->topology()->indexSet0()->edges_number() == 0);
+  lazy->topology()->buildInteractionEdges();
+  // one edge per shared ds: (0,1), (0,3) on ds0, (1,3) on ds0 and ds1, (1,2), (1,5), (2,3),
+  // (2,5), (3,5) on ds1, (2,4) on ds2: 10 edges
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("number of edges", (size_t)10,
+                               (size_t)eager->topology()->indexSet0()->edges_number());
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("same number of edges",
+                               eager->topology()->indexSet0()->edges_number(),
+                               lazy->topology()->indexSet0()->edges_number());
+  CPPUNIT_ASSERT_MESSAGE("same edges in the same order", edges(*eager) == edges(*lazy));
 }

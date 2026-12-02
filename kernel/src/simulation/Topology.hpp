@@ -64,6 +64,10 @@ class Topology : public std::enable_shared_from_this<Topology> {
   /** symmetry in the blocks computation */
   bool _symmetric = false;
 
+  /** true when the edges of the interaction graph _IG[0] are built (see
+      buildInteractionEdges) */
+  bool _interactionEdges = false;
+
   /** initializations ( time invariance) from non
       smooth laws kind */
   struct SetupFromNslaw;
@@ -310,6 +314,31 @@ class Topology : public std::enable_shared_from_this<Topology> {
   inline siconos::algebra::Index numberOfConstraints() const { return _numberOfConstraints; };
 
   void clear();
+
+  /** edges of the interaction graphs
+   *
+   *  _IG[0] is the line graph of _DSG[0]: an edge (labelled by the dynamical system)
+   *  between two interactions that share a dynamical system. These edges carry the
+   *  extra-diagonal blocks of the reduced (Delassus) assembly
+   *  (LinearOSNSAssemblyType::REDUCED_BLOCK, OSNSMatrix::fillM) and are used by the
+   *  projection schemes. For n interactions on the same dynamical system (the elements of a
+   *  finite element solid) there are n(n - 1)/2 of them, in _IG[0] and again in the index
+   *  sets, quadratic in memory and in time.
+   *
+   *  They are therefore built on demand: link() inserts only the vertex while
+   *  hasInteractionEdges() is false; Simulation::initialize() calls buildInteractionEdges()
+   *  if one of its one-step problems needs them (OneStepNSProblem::needsInteractionEdges()),
+   *  after which link() maintains them. The edges are built in the order link() would have
+   *  built them.
+   *
+   *  \return true if the edges of _IG[0] are built
+   */
+  inline bool hasInteractionEdges() const { return _interactionEdges; }
+
+  /** build the edges of _IG[0] (nothing if they are already built); the index sets of
+   *  level > 0 must be empty (their edges are copied from _IG[0] when interactions are
+   *  inserted in them) */
+  void buildInteractionEdges();
 
   /** set symmetry in the blocks computation
    *

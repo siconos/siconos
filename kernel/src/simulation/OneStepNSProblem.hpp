@@ -222,6 +222,14 @@ class OneStepNSProblem {
    */
   virtual void updateInteractionBlocks(siconos::graphs::InteractionsGraph& indexSet);
 
+  /** whether this problem uses the edges of the interaction graphs (the extra-diagonal
+   *  interaction blocks); if no problem of a simulation uses them they are not built (see
+   *  Topology::hasInteractionEdges)
+   *
+   *  \return true (default)
+   */
+  virtual bool needsInteractionEdges() const { return true; }
+
   /** compute extra-diagonal interactionBlock-matrix
    *
    *  \param ed an edge descriptor

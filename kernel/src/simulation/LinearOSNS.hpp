@@ -198,6 +198,16 @@ class LinearOSNS : public OneStepNSProblem {
     _assemblyType = assemblyType;
   };
 
+  /** only the block assembly of M (REDUCED_BLOCK) uses the edges of the interaction graphs:
+   *  the global assemblies (W, H) and REDUCED_DIRECT (H W^-1 H^T) work on the dynamical
+   *  systems graph
+   *
+   *  \return true for LinearOSNSAssemblyType::REDUCED_BLOCK
+   */
+  bool needsInteractionEdges() const override {
+    return _assemblyType == LinearOSNSAssemblyType::REDUCED_BLOCK;
+  }
+
   /** Memory allocation or resizing for z,w,q */
   void initVectorsMemory();
 

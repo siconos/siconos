@@ -30,7 +30,8 @@ SICONOS_IO_REGISTER_WITH_BASES(
     (Ad)(AdInt)(B)(Bd)(L)(Ld)(dummy)(e)(groupId)(jacgx)(name)(pluginB)(pluginJacgx)(pluginL)(pluginU)(tmpXdot)(u))
 SICONOS_IO_REGISTER_WITH_BASES(InteractionsGraph, (_InteractionsGraph),
                                (blockProj)(dummy)(lower_blockProj)(name)(upper_blockProj))
-SICONOS_IO_REGISTER(Topology, (_DSG)(_IG)(_hasChanged)(_numberOfConstraints)(_symmetric))
+SICONOS_IO_REGISTER(
+    Topology, (_DSG)(_IG)(_hasChanged)(_numberOfConstraints)(_symmetric)(_interactionEdges))
 SICONOS_IO_REGISTER_WITH_BASES(MultipleImpactNSL, (NonSmoothLaw), (_ElasCof)(_ResCof)(_Stiff))
 SICONOS_IO_REGISTER_WITH_BASES(ComplementarityConditionNSL, (NonSmoothLaw), )
 SICONOS_IO_REGISTER_WITH_BASES(HarmonicBC, (BoundaryCondition),

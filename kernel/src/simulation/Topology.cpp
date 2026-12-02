@@ -14,6 +14,8 @@
 // #include "SiconosVector.hpp"
 //  #define DEBUG_STDOUT
 //  #define DEBUG_MESSAGES 1
+#include <unordered_set>
+
 #include "siconos_debug.h"
 
 // default
@@ -74,7 +76,14 @@ siconos::simulation::Topology::__addInteractionInIndexSet0(
   assert(!_IG[0]->is_vertex(inter));
   siconos::graphs::InteractionsGraph::VDescriptor ig_new_ve;
   siconos::graphs::DynamicalSystemsGraph::EDescriptor new_ed;
-  std::tie(new_ed, ig_new_ve) = _DSG[0]->add_edge(dsgv1, dsgv2, inter, *_IG[0]);
+  if (_interactionEdges) {
+    // edge of _DSG[0], vertex of _IG[0] and its edges to the interactions sharing a ds
+    std::tie(new_ed, ig_new_ve) = _DSG[0]->add_edge(dsgv1, dsgv2, inter, *_IG[0]);
+  } else {
+    // edges of _IG[0] built on demand (buildInteractionEdges)
+    new_ed = _DSG[0]->add_edge(dsgv1, dsgv2, inter);
+    ig_new_ve = _IG[0]->add_vertex(inter);
+  }
 
   inter->initialize_read_access_to_ds_variables(*ds1, *ds2_);
 
@@ -329,6 +338,43 @@ void siconos::simulation::Topology::setProperties() {
 
   _DSG[0]->update_vertices_indices();
   _DSG[0]->update_edges_indices();
+}
+
+void siconos::simulation::Topology::buildInteractionEdges() {
+  if (_interactionEdges) return;
+  for (size_t level = 1; level < _IG.size(); ++level)
+    if (_IG[level] && _IG[level]->size() > 0)
+      THROW_EXCEPTION(
+          "Topology::buildInteractionEdges: the index sets of level > 0 must be empty");
+
+  auto& DSG = *_DSG[0];
+  auto& IG = *_IG[0];
+  // same edges, in the same order, as link() with the edges: the interactions are taken in
+  // their insertion order (vertices of _IG[0]) and each one is joined to the interactions
+  // inserted before it that share one of its dynamical systems, one edge per shared ds
+  std::unordered_set<const siconos::modeling::Interaction*> inserted;
+  std::unordered_set<const siconos::modeling::Interaction*> joined;
+  siconos::graphs::InteractionsGraph::VIterator vi, viend;
+  for (std::tie(vi, viend) = IG.vertices(); vi != viend; ++vi) {
+    auto inter = IG.bundle(*vi);
+    auto& p = IG.properties(*vi);
+    auto v1 = DSG.descriptor(p.source);
+    auto v2 = DSG.descriptor(p.target);
+    for (auto vdx : {v1, v2}) {
+      joined.clear();
+      siconos::graphs::DynamicalSystemsGraph::OEIterator oei, oeiend;
+      for (std::tie(oei, oeiend) = DSG.out_edges(vdx); oei != oeiend; ++oei) {
+        auto other = DSG.bundle(*oei);
+        if (other == inter || !inserted.count(other.get()) || joined.count(other.get()))
+          continue;
+        joined.insert(other.get());
+        IG.add_edge(*vi, IG.descriptor(other), DSG.bundle(vdx));
+      }
+      if (v1 == v2) break;
+    }
+    inserted.insert(inter.get());
+  }
+  _interactionEdges = true;
 }
 
 void siconos::simulation::Topology::clear() {
