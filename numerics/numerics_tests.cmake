@@ -604,6 +604,13 @@ if(WITH_TESTING)
   new_test(SOURCES mixed_problem_io_test.c)
   new_test(SOURCES mixed_problem_nsn_test.c
     COMPILE_DEFINITIONS "PLASTICITY_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/src/Plasticity/test/data\"")
+  # Problems dumped from the FEM example BlockOnRoughFloor (siconos-tutorials): stick and
+  # slip, collapse load (free mechanism), sticking platen. Collection: SICONOS_MIXED_NSN
+  # variants (data_collection_1.c, test_nsn_1.c); solutions: equilibrium, limit load.
+  new_tests_collection(
+    DRIVER mixed_test_collection.c.in FORMULATION mixed COLLECTION TEST_NSN_COLLECTION_1
+    EXTRA_SOURCES data_collection_1.c test_nsn_1.c)
+  new_test(SOURCES test_block_on_rough_floor_solutions.c)
 
   #===========================================
   # Generic mechanical tests

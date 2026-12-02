@@ -15,6 +15,7 @@
 #include <string>
 
 #include "MixedProblem.h"
+#include "MixedProblem_compute_error.h"
 #include "MixedProblem_nsgs.h"
 #include "MixedProblem_nsn.h"
 #include "MixedProblems_options.h"
@@ -54,7 +55,7 @@ void require_owned(MixedProblem* problem) {
 }
 }  // namespace
 
-void wrap_mixed_problems(py::module_& m) {
+void wrap_mixed_problems(py::module_& m, py::module_& solver_ids) {
   // MixedModelType enum
   py::enum_<MixedModelType>(m, "MixedModelType", "Type of mixed problem model")
       .value("UNKNOWN", MIXED_MODEL_UNKNOWN, "Unknown model")
@@ -275,7 +276,11 @@ void wrap_mixed_problems(py::module_& m) {
       py::arg("problem"), py::arg("block_index"), py::arg("cohesion"),
       "Set the cohesion of a Drucker-Prager block (K = {|z_T| <= eta z_N + c})");
 
-  // Solvers
+  // Solvers (registered: sn.SolverOptions(sn.SICONOS_MIXED_NSN) gives the default options)
+  py::enum_<MIXED_SOLVER>(solver_ids, "MIXED_SOLVER", "Mixed problem solver IDs")
+      .value("SICONOS_MIXED_NSGS", SICONOS_MIXED_NSGS, "Non-smooth Gauss-Seidel")
+      .value("SICONOS_MIXED_NSN", SICONOS_MIXED_NSN, "Global semi-smooth Newton")
+      .export_values();
   m.attr("SICONOS_MIXED_NSGS") = (int)SICONOS_MIXED_NSGS;
   m.attr("SICONOS_MIXED_NSN") = (int)SICONOS_MIXED_NSN;
   m.attr("SICONOS_MIXED_IPARAM_ERROR_EVALUATION") = (int)SICONOS_MIXED_IPARAM_ERROR_EVALUATION;
@@ -302,39 +307,47 @@ void wrap_mixed_problems(py::module_& m) {
       },
       py::arg("problem"), py::arg("solver_id") = (int)SICONOS_MIXED_NSGS,
       "Default options of a mixed solver (SICONOS_MIXED_NSGS, SICONOS_MIXED_NSN)");
-  m.def(
-      "MixedProblem_driver",
-      [](MixedProblem* problem, py::array_t<double, py::array::c_style> z,
-         py::array_t<double, py::array::c_style> w, SolverOptions* options) {
-        if (z.size() != problem->total_dimension || w.size() != problem->total_dimension)
-          throw std::invalid_argument("z and w must have the size total_dimension");
-        SolverOptions* opts = options;
-        if (!opts) {
-          opts = (SolverOptions*)malloc(sizeof(SolverOptions));
-          mixedProblem_NSGS_set_default_solver_options(problem, opts);
-        }
-        int info = mixedProblem_driver(problem, z.mutable_data(), w.mutable_data(), opts);
-        if (!options) solver_options_delete(opts);
-        return info;
-      },
-      py::arg("problem"), py::arg("z"), py::arg("w"), py::arg("options") = nullptr,
-      "Solve the problem (default: NSGS). z (initial guess / solution) and w (M z + q), "
-      "float64 contiguous, are modified in place. Returns info (0: converged).");
-  m.def(
-      "MixedProblem_compute_error",
-      [](MixedProblem* problem, py::array_t<double, py::array::c_style> z,
-         py::array_t<double, py::array::c_style> w, double tolerance, SolverOptions* options) {
-        if (z.size() != problem->total_dimension || w.size() != problem->total_dimension)
-          throw std::invalid_argument("z and w must have the size total_dimension");
-        double error = 0.0;
-        int info = mixedProblem_compute_error(problem, z.mutable_data(), w.mutable_data(),
-                                              tolerance, options, &error);
-        return py::make_tuple(info, error);
-      },
-      py::arg("problem"), py::arg("z"), py::arg("w"), py::arg("tolerance"),
-      py::arg("options") = nullptr,
+  // Driver (as plasticity_2d_driver): z and w are written in place, so they must be float64
+  // and C-contiguous (noconvert: a converted copy would be lost); default options: those of
+  // SICONOS_MIXED_NSGS (solver registry)
+  auto driver = [](MixedProblem* problem, py::array_t<double, py::array::c_style> z,
+                   py::array_t<double, py::array::c_style> w, SolverOptions* options) {
+    if (z.size() != problem->total_dimension || w.size() != problem->total_dimension)
+      throw std::invalid_argument("z and w must have the size total_dimension");
+    SolverOptions* opts = options ? options : solver_options_create(SICONOS_MIXED_NSGS);
+    int info = mixedProblem_driver(problem, z.mutable_data(), w.mutable_data(), opts);
+    if (!options) solver_options_delete(opts);
+    return info;
+  };
+  const char* driver_doc =
+      "Solve the problem with mixedProblem_driver (default solver: SICONOS_MIXED_NSGS). z "
+      "(initial guess / solution) and w (M z + q), float64 C-contiguous of size "
+      "total_dimension, are modified in place. Returns info (0: converged).";
+  m.def("mixedProblem_driver", driver, py::arg("problem"), py::arg("z").noconvert(),
+        py::arg("w").noconvert(), py::arg("options") = nullptr, driver_doc);
+  m.def("MixedProblem_driver", driver, py::arg("problem"), py::arg("z").noconvert(),
+        py::arg("w").noconvert(), py::arg("options") = nullptr, driver_doc);
+
+  // Error: w is set to M z + q (written in place: noconvert); z is only read
+  auto compute_error = [](MixedProblem* problem, py::array_t<double, py::array::c_style> z,
+                          py::array_t<double, py::array::c_style> w, double tolerance,
+                          SolverOptions* options) {
+    if (z.size() != problem->total_dimension || w.size() != problem->total_dimension)
+      throw std::invalid_argument("z and w must have the size total_dimension");
+    double error = 0.0;
+    int info = mixedProblem_compute_error(problem, z.mutable_data(), w.mutable_data(),
+                                          tolerance, options, &error);
+    return py::make_tuple(info, error);
+  };
+  const char* error_doc =
       "Scaled natural-map error (see mixedProblem_compute_error); w is set to M z + q. "
-      "Returns (info, error).");
+      "Returns (info, error).";
+  m.def("mixedProblem_compute_error", compute_error, py::arg("problem"), py::arg("z"),
+        py::arg("w").noconvert(), py::arg("tolerance"), py::arg("options") = nullptr,
+        error_doc);
+  m.def("MixedProblem_compute_error", compute_error, py::arg("problem"), py::arg("z"),
+        py::arg("w").noconvert(), py::arg("tolerance"), py::arg("options") = nullptr,
+        error_doc);
   m.def(
       "MixedProblem_new_from_filename",
       [](const std::string& filename) {

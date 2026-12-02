@@ -8,7 +8,9 @@
 
 Friction 2D + Von Mises plane stress (Voigt) + Drucker-Prager with cohesion (Mandel),
 non-symmetric M: NSGS and global Newton (MIXED_NSN) give the same solution; layout of M;
-scaling of the error; text files.
+scaling of the error; text files. Calls of the driver as for plasticity_2d_driver: solver ids
+and registered options (sn.SolverOptions(id)), mixedProblem_driver with each solver, default
+options, warm start, outputs written in place (not converted).
 """
 
 import numpy as np
@@ -20,6 +22,10 @@ sn.numerics_set_verbose(0)
 COORDS = sn.PlasticityStressCoordinates
 HYP = sn.PlasticityVonMisesHypothesis
 TOL = 0  # SICONOS_MIXED_DPARAM_TOL
+RESIDU = 1  # SICONOS_MIXED_DPARAM_RESIDU
+MAX_ITER = 0  # SICONOS_MIXED_IPARAM_MAX_ITER
+ITER_DONE = 1  # SICONOS_MIXED_IPARAM_ITER_DONE
+SOLVERS = [sn.SICONOS_MIXED_NSGS, sn.SICONOS_MIXED_NSN]
 
 
 def coupled_problem(M, q):
@@ -85,13 +91,6 @@ def test_nsgs_and_newton():
         )
 
 
-def test_default_options():
-    M, q = data()
-    problem = coupled_problem(M, q)
-    z, w = np.zeros(q.size), np.zeros(q.size)
-    assert sn.MixedProblem_driver(problem, z, w) == 0
-
-
 def test_error_units():
     """With rho_e = 1/||M_ee||_F the error does not depend on the units of w."""
     M, q = data()
@@ -114,6 +113,98 @@ def test_file_round_trip(tmp_path):
     _, z1, _ = solve(problem, sn.SICONOS_MIXED_NSN)
     _, z2, _ = solve(read, sn.SICONOS_MIXED_NSN)
     assert np.array_equal(z1, z2)
+
+
+# --------------------------------------------------------------------------------------
+# Calls of the driver (as plasticity_2d_driver in test_plasticity_2d.py)
+# --------------------------------------------------------------------------------------
+def solver_name(solver_id):
+    return sn.solver_options_id_to_name(solver_id)
+
+
+def test_solver_ids():
+    assert sn.SICONOS_MIXED_NSGS == 21000
+    assert sn.SICONOS_MIXED_NSN == 21001
+    ids = sn.solver_ids.MIXED_SOLVER
+    assert int(ids.SICONOS_MIXED_NSGS) == sn.SICONOS_MIXED_NSGS
+    assert int(ids.SICONOS_MIXED_NSN) == sn.SICONOS_MIXED_NSN
+    # registered under their own names (700/701 were the ids of two MCP solvers)
+    assert solver_name(sn.SICONOS_MIXED_NSGS) == "SICONOS_MIXED_NSGS"
+    assert solver_name(sn.SICONOS_MIXED_NSN) == "SICONOS_MIXED_NSN"
+
+
+@pytest.mark.parametrize("solver_id", SOLVERS, ids=solver_name)
+def test_solver_options_create(solver_id):
+    """sn.SolverOptions(id) (solver registry) gives the default options of the solver."""
+    created = sn.SolverOptions(solver_id)
+    reference = sn.MixedProblem_solver_options(coupled_problem(*data()), solver_id)
+    assert created.solverId == solver_id
+    assert created.name == solver_name(solver_id)
+    assert np.array_equal(created.iparam, reference.iparam)
+    assert np.array_equal(created.dparam, reference.dparam)
+
+
+@pytest.mark.parametrize("solver_id", SOLVERS, ids=solver_name)
+def test_driver(solver_id):
+    """mixedProblem_driver with the registered options of each solver: converged, w = M z + q,
+    error of mixedProblem_compute_error below the tolerance, same solution for both."""
+    M, q = data()
+    problem = coupled_problem(M, q)
+    z, w = np.zeros(q.size), np.zeros(q.size)
+    options = sn.SolverOptions(solver_id)
+    options.dparam[TOL] = 1e-13
+    options.iparam[MAX_ITER] = 10000
+    info = sn.mixedProblem_driver(problem, z, w, options)
+    assert info == 0
+    assert options.dparam[RESIDU] <= 1e-13
+    assert np.allclose(w, M @ z + q, rtol=0, atol=1e-12)
+    _, error = sn.mixedProblem_compute_error(problem, z.copy(), np.zeros(q.size), 1e-13)
+    assert error <= 1e-13
+    _, z_ref, _ = solve(problem, sn.SICONOS_MIXED_NSN)
+    assert np.linalg.norm(z - z_ref) < 1e-10 * (1 + np.linalg.norm(z_ref))
+
+
+def test_driver_default_options():
+    """Without options: SICONOS_MIXED_NSGS with its default options."""
+    M, q = data()
+    problem = coupled_problem(M, q)
+    z, w = np.zeros(q.size), np.zeros(q.size)
+    assert sn.mixedProblem_driver(problem, z, w) == 0
+    _, error = sn.mixedProblem_compute_error(problem, z.copy(), np.zeros(q.size), 1e-6)
+    assert error <= sn.SolverOptions(sn.SICONOS_MIXED_NSGS).dparam[TOL]
+
+
+@pytest.mark.parametrize("solver_id", SOLVERS, ids=solver_name)
+def test_driver_warm_start(solver_id):
+    """z is the initial guess: started from the solution, the solver stops at once."""
+    M, q = data()
+    problem = coupled_problem(M, q)
+    info, z, w = solve(problem, solver_id, tol=1e-12)
+    assert info == 0
+    options = sn.SolverOptions(solver_id)
+    options.dparam[TOL] = 1e-10
+    z0 = z.copy()
+    assert sn.mixedProblem_driver(problem, z, w, options) == 0
+    assert options.iparam[ITER_DONE] <= 1
+    assert np.linalg.norm(z - z0) <= 1e-10 * np.linalg.norm(z0)
+
+
+def test_driver_outputs_not_converted():
+    """z and w are written in place: they must be float64 and C-contiguous (a converted copy
+    would be lost), as for plasticity_2d_driver; z is only read by the error."""
+    M, q = data()
+    problem = coupled_problem(M, q)
+    n = q.size
+    for bad in (list(np.zeros(n)), np.zeros(n, dtype=int), np.zeros(2 * n)[::2]):
+        with pytest.raises(TypeError):
+            sn.mixedProblem_driver(problem, bad, np.zeros(n))
+        with pytest.raises(TypeError):
+            sn.mixedProblem_driver(problem, np.zeros(n), bad)
+        with pytest.raises(TypeError):
+            sn.mixedProblem_compute_error(problem, np.zeros(n), bad, 1e-12)
+    w = np.zeros(n)
+    sn.mixedProblem_compute_error(problem, list(np.zeros(n)), w, 1e-12)
+    assert np.allclose(w, q)
 
 
 def test_invalid_arguments():
