@@ -29,10 +29,40 @@ siconos::mechanics::fem::StressLinearTIR::StressLinearTIR(
   _subType = siconos::modeling::RelationSubType::StressLinearTIR;
 }
 
+siconos::mechanics::fem::StressLinearTIR::StressLinearTIR(
+    siconos::algebra::Index offset, const siconos::algebra::SiconosMatrix& D)
+    : LagrangianLinearTIR(), _offset(offset), _D(D) {
+  _subType = siconos::modeling::RelationSubType::StressLinearTIR;
+  if (_D.size() == 0) THROW_EXCEPTION("StressLinearTIR: empty block D");
+}
+
+std::shared_ptr<siconos::mechanics::fem::StressLinearTIR>
+siconos::mechanics::fem::StressLinearTIR::element(const SolidLinearTIDS& solid,
+                                                  std::size_t element) {
+  siconos::algebra::SiconosMatrix D(3, 3);
+  D.setIdentity();
+  D /= solid.elementStressScaling(element);
+  return std::make_shared<StressLinearTIR>(static_cast<siconos::algebra::Index>(3 * element),
+                                           D);
+}
+
 void siconos::mechanics::fem::StressLinearTIR::checkSize(
     const siconos::modeling::Interaction& inter) const {
   auto sizeY = inter.dimension();
   const auto& ds_vars = inter.read_dynamical_systems_variables();
+
+  if (isColumnBlock()) {
+    if (_D.rows() != sizeY ||
+        _offset + _D.cols() > ds_vars[tools::enum_to_index(ds_var::sigma)]->size())
+      THROW_EXCEPTION(
+          "siconos::mechanics::fem::StressLinearTIR::checkSize inconsistent sizes between "
+          "the block D (and its offset) and the interaction or the stresses.");
+    if ((eVector_view_) && eVector_view_->size() != sizeY)
+      THROW_EXCEPTION(
+          "siconos::mechanics::fem::StressLinearTIR::checkSize inconsistent sizes "
+          "between e vector and the dimension of the interaction.");
+    return;
+  }
 
   if (!(contactMatrix_view_) ||
       contactMatrix_view_->cols() != ds_vars[tools::enum_to_index(ds_var::sigma)]->size() ||
@@ -54,6 +84,16 @@ void siconos::mechanics::fem::StressLinearTIR::computeOutput(
   // get y and lambda of the interaction
   auto& y = *inter.y(derivativeNumber);
   const auto& ds_vars = inter.read_dynamical_systems_variables();
+  if (isColumnBlock()) {
+    // y[i] = D * sigma_i[offset : offset + D.cols()]
+    const auto& sigma = *ds_vars[tools::enum_to_index(ds_var::sigma) + derivativeNumber];
+    y.setZero();
+    for (siconos::algebra::Index j = 0; j < _D.cols(); j++)
+      y += _D.col(j) * sigma(_offset + j);
+    if (derivativeNumber == 0 && eVector_view_) y += *eVector_view_;
+    DEBUG_END("siconos::mechanics::fem::StressLinearTIR::computeOutput(...)\n");
+    return;
+  }
   // y[i] = C * sigma_i (i=0 or 1)
   siconos::algebra::matrixBlockVector_prod(
       *contactMatrix_view_, *ds_vars[tools::enum_to_index(ds_var::sigma) + derivativeNumber],
@@ -73,6 +113,13 @@ void siconos::mechanics::fem::StressLinearTIR::computeInput(
   siconos::algebra::SiconosVector& lambda = *inter.lambda(level);
   const auto& ds_vars = inter.read_dynamical_systems_variables();
 
+  if (isColumnBlock()) {
+    // p[offset : offset + D.cols()] += D^T lambda (accumulated, as below)
+    auto& p = *ds_vars[tools::enum_to_index(ds_var::epsilon_p) + level];
+    for (siconos::algebra::Index j = 0; j < _D.cols(); j++)
+      p(_offset + j) += _D.col(j).dot(lambda);
+    return;
+  }
   // computation of p = Ht lambda
   siconos::algebra::transposeMatrixVector_prod_toBlock(
       lambda, *contactMatrix_view_, *ds_vars[tools::enum_to_index(ds_var::epsilon_p) + level],
@@ -81,6 +128,11 @@ void siconos::mechanics::fem::StressLinearTIR::computeInput(
 
 void siconos::mechanics::fem::StressLinearTIR::display() const {
   std::cout << "======= StressLinearTIR display ======= \n";
+  if (isColumnBlock()) {
+    std::cout << "C = [0, D, 0], D in the columns from " << _offset << ", D =\n"
+              << _D << std::endl;
+    return;
+  }
   LagrangianLinearTIR::display();
 }
 

@@ -162,8 +162,18 @@ void SolidLinearTIDSTest::testLumpedMass() {
 // with Von Mises plasticity solved by fem::nonsmooth_formulations::Plasticity. With T3
 // elements the uniform uniaxial state is exact: sigma_xx = E eps while elastic, then
 // sigma_xx = sigma_y in every element, sigma_yy = sigma_xy = 0.
+// Run with C stored densely and as a column block (StressLinearTIR::element): same stresses.
 void SolidLinearTIDSTest::testVonMisesTension() {
   std::cout << "--> Test: Von Mises uniaxial tension." << std::endl;
+  auto dense = vonMisesTension(false);
+  auto block = vonMisesTension(true);
+  double diff = (dense - block).lpNorm<Eigen::Infinity>() / dense.lpNorm<Eigen::Infinity>();
+  std::cout << "dense / column block C: max relative difference of the stresses " << diff
+            << std::endl;
+  CPPUNIT_ASSERT_MESSAGE("dense and column block C", diff <= 1e-14);
+}
+
+Eigen::VectorXd SolidLinearTIDSTest::vonMisesTension(bool column_block) {
   using namespace siconos::mechanics::fem;
   const double E = 210e3, nu = 0.3, rho = 7.8e-9, sigma_y = 210., v = 100., h = 1e-6;
   const int n_steps = 20;  // yield at eps = sigma_y / E = 1e-3, i.e. step 10
@@ -176,12 +186,16 @@ void SolidLinearTIDSTest::testVonMisesTension() {
   nsds->insertDynamicalSystem(solid);
   auto nslaw = std::make_shared<siconos::modeling::VonMisesPlasticityNSL>(sigma_y);
   auto nel = solid->FEModel()->elements().size();
-  std::vector<siconos::algebra::SiconosMatrix> C(nel);
+  std::vector<siconos::algebra::SiconosMatrix> C(column_block ? 0 : nel);
   for (size_t e = 0; e < nel; e++) {
-    C[e] = solid->elementStressSelection(e);
-    auto inter = std::make_shared<siconos::modeling::Interaction>(
-        nslaw, std::make_shared<StressLinearTIR>(C[e]));
-    nsds->link(inter, solid);
+    std::shared_ptr<StressLinearTIR> relation;
+    if (column_block) {
+      relation = StressLinearTIR::element(*solid, e);
+    } else {
+      C[e] = solid->elementStressSelection(e);
+      relation = std::make_shared<StressLinearTIR>(C[e]);
+    }
+    nsds->link(std::make_shared<siconos::modeling::Interaction>(nslaw, relation), solid);
   }
   auto osi = std::make_shared<integrators::MoreauJeanGOSI>(1.0);
   auto td = std::make_shared<siconos::simulation::TimeDiscretisation>(0., h);
@@ -220,7 +234,9 @@ void SolidLinearTIDSTest::testVonMisesTension() {
   CPPUNIT_ASSERT_MESSAGE("uniaxial Von Mises tension", max_err <= 1e-6);
   CPPUNIT_ASSERT_MESSAGE("uniaxial Von Mises tension, transients", max_err_transient <= 1e-3);
   CPPUNIT_ASSERT_MESSAGE("yield condition", max_vm <= 1.0 + 1e-10);
-  std::cout << "✅ Von Mises uniaxial tension test ended with success." << std::endl;
+  std::cout << "✅ Von Mises uniaxial tension test ended with success (C "
+            << (column_block ? "column block" : "dense") << ")." << std::endl;
+  return Eigen::VectorXd(sigma);
 }
 
 // DruckerPragerPlasticityNSL::mohrCoulombPlaneStrain: the cone ||sigma_T|| <= eta sigma_N + c'

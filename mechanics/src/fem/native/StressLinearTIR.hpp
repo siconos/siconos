@@ -14,6 +14,9 @@
 #include "LagrangianLinearTIR.hpp"
 
 namespace siconos::mechanics::fem {
+
+class SolidLinearTIDS;
+
 /**
     Stress Linear Relation.
 
@@ -32,10 +35,26 @@ namespace siconos::mechanics::fem {
     rate \f$ \dot\epsilon_p = -C^T\lambda / h \f$.
     See docs/devel/FEM_PLASTICITY_SCHEME.md.
 
+    Storage of C. An element relation selects the 3 stresses of its element: C = [0, D, 0]
+    with D a 3 x 3 block (D = I / s, s the scaling of the stress unknowns, see
+    SolidLinearTIDS::elementStressSelection) in the columns [offset, offset + 3). Built with
+    element() (or the (offset, D) constructor), the relation stores only (offset, D): memory
+    O(1) per element and O(1) products, instead of a dense 3 x n_sigma C (O(n_el^2) memory
+    and work for a solid). OSNSMatrix::fillH inserts D (LagrangianR::contactMatrixColumnBlock),
+    so the global formulations (fem::integrators::MoreauJeanGOSI with
+    fem::nonsmooth_formulations::Plasticity or GlobalFrictionContact) work unchanged; code that
+    needs the dense C (Interaction::getLeftInteractionBlock, the reduced block assembly of
+    fem::integrators::MoreauJeanOSI) throws: use the dense constructor there.
+
 */
 class StressLinearTIR : public siconos::modeling::LagrangianLinearTIR {
  protected:
   ACCEPT_SERIALIZATION(StressLinearTIR);
+
+  /** column block storage of C (see the class documentation): C = [0, D, 0], D in the
+   *  columns [_offset, _offset + D.cols()); empty D: C dense (contactMatrix()) */
+  siconos::algebra::Index _offset = 0;
+  siconos::algebra::SiconosMatrix _D;
 
  public:
   /** Names and positions of ds variables that might be used (read only) in compute input and
@@ -55,6 +74,34 @@ class StressLinearTIR : public siconos::modeling::LagrangianLinearTIR {
   using LagrangianLinearTIR::LagrangianLinearTIR;
 
   StressLinearTIR(Eigen::Ref<siconos::algebra::SiconosMatrix> C);
+
+  /** relation y = D sigma[offset : offset + D.cols()] (C = [0, D, 0], stored as (offset, D),
+   *  D copied)
+   *
+   *  \param offset first column of D in the stresses of the solid(s)
+   *  \param D block of C (rows: size of the interaction)
+   */
+  StressLinearTIR(siconos::algebra::Index offset, const siconos::algebra::SiconosMatrix& D);
+
+  /** relation of an element of a solid: y = the physical stresses of the element, C =
+   *  solid.elementStressSelection(element), stored as a column block
+   *
+   *  \param solid the solid
+   *  \param element element number
+   *  \return the relation
+   */
+  static std::shared_ptr<StressLinearTIR> element(const SolidLinearTIDS& solid,
+                                                  std::size_t element);
+
+  /** \return true if C is stored as a column block (offset, D) */
+  inline bool isColumnBlock() const { return _D.size() > 0; }
+
+  const siconos::algebra::SiconosMatrix* contactMatrixColumnBlock(
+      siconos::algebra::Index& first) const override {
+    if (!isColumnBlock()) return nullptr;
+    first = _offset;
+    return &_D;
+  }
 
   /** destructor
    */
