@@ -213,8 +213,11 @@ and with `x_c = H_c⁻ᵀ (y − b)`:
 This is the numerics `PlasticityProblem` `0 ∈ M_p y + q_p + N_K(y)` (Von Mises model,
 `PLASTICITY_STRESS_COORDINATES_CARTESIAN_VOIGT`, hypothesis of the laws), solved by
 `plasticity_2d_driver` (default `PLASTICITY_2D_NSGS`). Then `x_r = W_rr⁻¹(q_r − W_rc x_c)`,
-`_globalVelocities = x`, `_z = z` (λ of the interactions), `_w = y` (warm start of the next
-step). When W_rr is diagonal (lumped mass and every stress constrained: W_rr = M with the
+`_globalVelocities = x`, `_z = z` (λ of the interactions), `_w = y`. The warm start of the
+next step is a copy of y kept by `Plasticity` (`_w_previous`): the kernel sets `_w` to zero at
+each step (`TimeStepping::initializeNewtonSolve` → `initializeOneStepNSProblem` →
+`LinearOSNS::initVectorsMemory`, which keeps `_z` but always zeroes `_w`), so until
+2026-12-01 the stresses were cold-started at every step. When W_rr is diagonal (lumped mass and every stress constrained: W_rr = M with the
 boundary rows) it is inverted entry-wise and W_red = S + h²θ² B M⁻¹ Bᵀ (restricted) is
 sparse; otherwise a sparse LU of W_rr is used (the result W_rr⁻¹ W_rc is dense in general).
 For the lumped T3 case, M_p is pytripopfem's W (up to the scaling of the stresses).
@@ -390,6 +393,28 @@ after 2e4 sweeps on one of these problems. Tutorial:
 `siconos-tutorials/examples/mechanics/FEM/Plasticity/Footing`; numerics test data
 `plasticity_2d_druckerprager_footing_fem_40.dat`, `..._psi10_40.dat`.
 
+### Convergence to the limit load: T3 locking, crossed triangles (2026-12-02)
+
+T3 meshes lock in plane strain plastic flow (the associated flow imposes ε_v = sin ψ γ):
+on graded unstructured meshes the smooth-footing force stays 37 % (h_min = 0.02) and 28 %
+(h_min = 0.01) above Prandtl, with a slow trend. "Crossed triangles" (each quadrilateral cut
+into 4 T3 by its diagonals, Nagtegaal, Parks and Rice 1974) remove the locking without a
+new element. Tutorial script `Footing/footing_convergence.py` (meshes generated, `footing`
+run on each, settlement 0.1 b, plateau reached at 0.03 b), domain [0, 2]², uniform
+refinement h_max = 5 h_min:
+
+| h_min | T3 | force / Prandtl | time (40 steps) |
+|---|---|---|---|
+| 0.04 | 1 080 | 1.097 | 11 s |
+| 0.02 | 2 900 | 1.053 | 68 s |
+| 0.01 | 9 000 | 1.026 | 524 s, 33 GB |
+
+First order convergence from above; Richardson (order 1) 8 285 = Prandtl to 0.04 %.
+Refining only at the footing edge (h_max = 0.25) stalls near +4 % (the passive wedge reaches
+x ≈ 1.5); L = 4 instead of 2 changes the force by 0.4 %. The finer meshes are limited by the
+quadratic memory of the interaction graph (§7, Cost). T6 elements are not needed for the
+limit load; they would remain useful for the stress fields.
+
 ## 9. Plasticity with frictional contacts (MixedProblem)
 
 `fem::nonsmooth_formulations::Plasticity` also accepts frictional contacts:
@@ -438,29 +463,99 @@ DRUCKER_PRAGER block in Mandel coordinates.
 `_contactProblemDim`. It now uses the `absolute_position` of each interaction, which is
 needed when interactions of different sizes are mixed (2D contacts and 3-component stresses).
 
+- Warm start: the previous reactions (`_z`) and stresses (`_w_previous`, see §7) when the
+  size of the problem is unchanged.
+
 **Example.** Tutorial `mechanics/FEM/Plasticity/BlockOnRoughFloor`: a Mohr–Coulomb block
-compressed onto a rough floor, with μ = 0.3 and 256 T3 elements. It converges at every step
-(30 steps in 2.4 s).
+compressed between a rigid platen and a rough floor, with μ = μ_top = 0.3 and 256 T3
+elements. It converges at every step (30 steps in 0.7 s, about 4 Newton iterations per
+step).
 - In the elastic regime, μ = 0 reproduces a roller bottom edge (plasticity-only path,
   `PLASTICITY_2D_NSN`) to 1e-9, and μ = 10 reproduces a clamped edge to 5e-10.
+- In the plastic regime (top edge bonded), μ = 0 reproduces the roller bottom edge to 1e-12.
+- With a frictionless floor and platen the block is a free mechanism at the plane strain
+  Mohr–Coulomb limit load 2c cos φ/(1 − sin φ) L, reached to 3e-11.
 - Contacts on a flat floor use a linear relation, y = (u_y, u_x).
-- `NodeFem2d2DR` measures the distance to a fixed contact point. Without
-  `fem::ContactDetection` updating that point, a sliding node gets the gap ±|u_x| and is
-  deactivated.
+- `NodeFem2d2DR` (and `NodeFem1d2DR`, `NodeFem2d3DR`) measured the signed norm of
+  pc2 − pc1: without `fem::ContactDetection` updating pc2, a sliding node got the gap
+  ±|u_x| and was deactivated. Since 2026-12-02 they measure n · (pc1 − pc2), exact for a
+  node sliding along a flat obstacle (see "Contact geometry" below).
 - A closed contact needs a positive activation threshold
   (`setConstraintActivationThreshold`): with a zero threshold, round-off of the normal
   velocity opens it.
 
-**Limitations seen on this example.**
-- At the collapse load of a perfectly plastic block (frictionless or clamped base), the
-  one-step problems become very ill-conditioned: `PLASTICITY_2D_NSN` and `MIXED_NSN` stall
-  near 1e-3, because their full Newton steps diverge before the watchdog.
-- Plane strain Von Mises with T3 elements locks (isochoric flow).
+**Contact geometry: rigid edges, moving obstacles (2026-12-02).** For a contact with a
+moving or rotating rigid body, or with a finite edge that a node can leave, the contact frame
+must follow the geometry:
+
+- relation `fem::NodeRigidEdge2DR` (`mechanics/src/fem/native`): a node P = X + u of the
+  solid against a straight edge [a, b] of a 2D rigid body q_b = (x_b, y_b, θ) (or of a
+  fixed obstacle, edge in the world frame). Edges are given counterclockwise along the
+  body boundary, the outward normal is on the right of a → b. With A = x_b + R a,
+  t = R t₀, n = R n₀:
+
+      y = (g, s),   g = n · (P − A),   s = t · (P − A),
+      H_N = [nᵀ at the node | −nᵀ, −r × n],   H_T = [tᵀ at the node | −tᵀ, −r × t],
+
+  with C = A + s t the projection of the node and r = C − x_b. H_N is the exact gradient
+  of g (the derivative of the rotating normal gives −(P − x_b) × n, and P − C is along n),
+  H_T v is the tangential velocity of the node relative to the material point of the body
+  at C. y_1 = s is informative only (the friction law works on velocities);
+- detection `fem::RigidEdgeContactDetection` (InteractionManager, `FemTools.hpp`): one
+  manager per simulation, obstacles added with `addObstacle(candidate nodes, polygon,
+  closed, body or nullptr, nslaw, activation distance, edge tolerance)`. At the beginning
+  of each step each candidate node is assigned to the edge of largest signed distance
+  (convex polygons) among the edges its projection falls on (± tolerance), and is a
+  contact if g < activation distance. A contact keeps its edge while its projection stays
+  on it: at a vertex both edges have g ≈ 0, and a switch decided by round-off rotated the
+  contact frame under the warm-started reaction (the sticking footing corner node of
+  `footing_contact` jumped to the side edge, then `MIXED_NSN` failed and every contact
+  opened). Contacts get a `NodeRigidEdge2DR` interaction, which is updated when the node
+  changes edge and unlinked when it is no longer a contact. Vertex contacts (projection
+  outside every edge) are not detected: the edge tolerance must be physical (a fraction of
+  the element size), so that a node sliding past a vertex stays on the edge;
+- `fem::ContactDetection` (flat obstacle n · x = −gap) now places the contact point at the
+  projection of the node for any normal (it assumed n = (0, 1)) and unlinks the
+  interactions of the nodes it drops (they stayed in the model);
+- validation: `SolidLinearTIDSTest::testNodeRigidEdgeRelation` (y, H_N against finite
+  differences to 8e-11, H v against the relative velocity, translated and rotated body)
+  and `testRigidEdgeContactDetection` (contact sets of a moving, rotated rectangle).
+  BlockOnRoughFloor with the floor and a 3-dof platen in `RigidEdgeContactDetection`
+  instead of the linear relations (scratch run): same platen force, floor force, corner
+  displacement and yield function to 2e-9 for μ = μ_top = 0.3, the collapse and the
+  sticking platen, and identical with the top edge bonded. The tangential reaction has
+  the opposite sign: t is the edge direction, right to left for the floor.
+- example: tutorial `mechanics/FEM/Plasticity/Footing/footing_contact.cpp`, a rigid strip
+  footing (3-dof body) in frictional contact with the Mohr–Coulomb soil. μ = 10 reproduces
+  the rough footing (v_x = 0, v_y prescribed) to 6e-9 over the 40 steps; μ = 0 reproduces
+  the smooth footing (v_y prescribed) to 5e-10 while every footing node is in contact (26
+  steps), then the edge node slides past the corner by more than the tolerance (0.05 b,
+  half an element) and leaves: force −6 %. μ = 0.3 lies between the two (reference).
+
+**Failures near the limit load (fixed 2026-12-01).** With a frictionless floor and the top
+edge bonded, `MIXED_NSN` stopped at 200 iterations with an error of 1e-3 on 9 of the 30
+steps (and `PLASTICITY_2D_NSN` on 4 steps with a roller bottom edge, whose force was then
+wrong by a factor 4). Two causes, found by replaying the dumped problems:
+- the warm start of the stresses was lost (see §7): the steps started from y = 0;
+- the factor 10 of ρ of the full Newton steps made them cycle between active sets, and the
+  merit phase (½‖Φ‖², Levenberg–Marquardt) stalled near 1e-3. With factor 1 every step
+  converges (`docs/devel/PLASTICITY.md`, "Choice of ρ").
+
+Now: the watchdog continues with full steps with factor 1 before the merit phase, and
+`MIXED_NSN` uses factor 1 by default. Iterations over the 30 steps (frictionless floor, top
+bonded): 3005 with 9 failures → 125; sticking platen (μ_top = 10): 1033 (6.2 s) → 136
+(0.7 s).
+
+**Limitation.** Plane strain Von Mises with T3 elements locks (isochoric flow).
 
 ## 10. Open points
 
-- Plasticity with contacts: no no-progress watchdog in `PLASTICITY_2D_NSN` (added to
-  `MIXED_NSN`); behaviour of both near the collapse load.
+- Kernel: `LinearOSNS::initVectorsMemory` zeroes `_w` at every step (called through
+  `TimeStepping::initializeNewtonSolve`), contrary to its comment ("If one of them has
+  already been allocated, nothing is done") and unlike `_z`. `Plasticity` works around it
+  (`_w_previous`); other OSNS using `_w` as an initial guess are affected.
+- `PLASTICITY_2D_NSN` factor of ρ: 10 was chosen from cold starts (strip problems); with
+  the warm start restored it should be measured again on the time-stepping runs.
 
 - The non-global `MoreauJeanOSI` path with stress interactions is untested.
 - φ (Mohr–Coulomb cone) is not used.

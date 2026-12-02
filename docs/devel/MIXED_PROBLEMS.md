@@ -41,9 +41,15 @@ with the dilatancy coefficient theta.
   * `MixedProblem_new_with_data(nb, M, q)`: copies M (converted to column-major storage) and
     q; the problem owns its data;
   * the setters copy the arrays and check their sizes;
-  * `MixedProblem_solver_options(problem, SICONOS_MIXED_NSGS | SICONOS_MIXED_NSN)`;
-  * `MixedProblem_driver(problem, z, w, options=None)`, with z and w modified in place;
-  * `MixedProblem_compute_error(problem, z, w, tol, options=None)`;
+  * options: `SolverOptions(SICONOS_MIXED_NSGS | SICONOS_MIXED_NSN)` (solver registry; ids
+    also in `solver_ids.MIXED_SOLVER`), or `MixedProblem_solver_options(problem, id)` (same
+    options);
+  * `mixedProblem_driver(problem, z, w, options=None)` (C name, as `plasticity_2d_driver`;
+    alias `MixedProblem_driver`): z and w are written in place, so they must be float64 and
+    C-contiguous (other arrays are rejected, a converted copy would be lost); default
+    options: those of `SICONOS_MIXED_NSGS`;
+  * `mixedProblem_compute_error(problem, z, w, tol, options=None)` (alias
+    `MixedProblem_compute_error`), w written in place;
   * `MixedProblem_new_from_filename`, `MixedProblem_printInFilename`;
   * the problem is freed by `mixedProblem_free`.
 * **Fixed on 2026-11-27:**
@@ -81,6 +87,26 @@ model".
 `mixedProblem_NSGS` called directly on such a problem returns an error.
 `mixedProblem_compute_error` accepts the problem in its own coordinates: the residual of
 each transformed element is computed on (T^{-1} z_e, T^T w_e).
+
+## Driver (`mixedProblem_driver`)
+
+`MixedProblems/MixedProblem_driver.c` (since 2026-12-02; it was at the end of
+`MixedProblem.c`), declared in `NonSmoothDrivers.h` with the drivers of the other
+formulations (and in `MixedProblem.h`). Done once per call, for all the solvers (as the
+FrictionContact and Plasticity drivers and NSGS):
+
+* change of variables of the plasticity blocks in Cartesian coordinates / plane stress
+  (the problem is rewritten once in the variables of the solvers, see below);
+* cache of the rho of the error (`natural_map_error_cache_begin/_end`, keyed by M);
+* NM_SPARSE M: the diagonal blocks of the elements are extracted once
+  (`mixedProblem_extract_diagonal_blocks`, one block per element, of the size of the
+  element: 2, 3 or 5) and set as `M->sparse_block` during the solve, then the former value is
+  restored (the FrictionContact NSGS / NSN do the same with `NM_extract_diagonal_blocks`, a
+  single block size). `mixedProblem_extract_diag_block` reads them without copy when the
+  partition of `M->sparse_block` is that of the elements (otherwise it extracts the block
+  from M): local problems of the NSGS at each sweep, rho of the natural map of the NSN.
+  Results unchanged (bit-identical); NSGS on BlockOnRoughFloor (836 unknowns, 2000 sweeps)
+  0.40 s -> 0.36 s.
 
 ## Iteration (`mixedProblem_NSGS`)
 
@@ -130,7 +156,7 @@ The initial guess is the input z (warm start, e.g. the previous time step; befor
 ## Global semi-smooth Newton (`mixedProblem_NSN`, `SICONOS_MIXED_NSN`)
 
 The generalization of `PLASTICITY_2D_NSN` (`PLASTICITY.md`) to the blocks of a mixed problem
-(`MixedProblem_NSN.c`). For each element e (dimension 2 or 3), with w = M z + q:
+(`MixedProblem_nsn.c`). For each element e (dimension 2 or 3), with w = M z + q:
 
     Phi_e(z) = z_e − P_{K_e}(z_e − rho_e v_e(w_e))
 
@@ -147,14 +173,20 @@ The generalized Jacobian is H = (I − J_P) + blockdiag(J_P R G) M, a sparse mat
 sparsity of M, and the Newton direction is computed by a sparse LU. The globalization and
 the options are those of `PLASTICITY_2D_NSN` (`PLASTICITY_NSN_*`):
 
-* rho_e = 10 ||M_ee^{-1}||_2 for the full steps;
-* full Newton steps, with rho multiplied by `PLASTICITY_NSN_RHO_FACTOR` (10). A watchdog
-  goes back to the best iterate and switches to the merit function after 50 full steps, or
-  after `MIXED_NSN_NO_PROGRESS` = 10 full steps without a new best error. With contacts
-  coupled to plasticity (`mixed_problem_coupled_test`), the full steps with factor 10 cycle
-  between active sets: 54 iterations before the no-progress test, 15 after it. With factor 1
-  they converge in 5. On the FEM plasticity problems factor 10 stays the best (footing: 12
-  iterations, against 15 with factor 1), so the default is kept;
+* rho_e = c ||M_ee^{-1}||_2 for the full steps, c = `PLASTICITY_NSN_RHO_FACTOR`, default 1
+  (10 for `PLASTICITY_2D_NSN`);
+* full Newton steps, and the watchdog of `PLASTICITY_2D_NSN` (`PLASTICITY.md`, "Watchdog"):
+  phases of full steps and of merit steps, a phase ending after 10 steps without progress
+  (the window doubles at each return to the full steps); with c > 1, a first full-step phase
+  without convergence is followed by full steps with c = 1.
+  Default c = 1 since 2026-12-01 (it was 10, the value of `PLASTICITY_2D_NSN`): with
+  contacts coupled to plasticity the full steps with c = 10 cycle between active sets.
+  `mixed_problem_coupled_test`: 16 iterations with c = 10 (54 without the no-progress
+  test), 5 with c = 1. Tutorial `BlockOnRoughFloor` (30 steps, warm-started, iterations
+  with c = 10 / 10 then 1 / 1): μ = μ_top = 0.3: 118 / 118 / 132; top edge bonded: 409 / 407
+  / 134; frictionless floor, top bonded (near the limit load): 3005 with 9 failed steps /
+  570 / 200. On the footing without contacts c = 10 is slightly better (12 iterations
+  against 15), but `MIXED_NSN` is only used with contacts by the FEM;
 * then a merit function: the QP objective when all the elements are associated (Von Mises,
   Drucker–Prager with theta = 0, friction with mu = 0) and M is symmetric; 1/2 ||Phi||²
   with Armijo and a Levenberg–Marquardt fallback otherwise.
@@ -200,6 +232,24 @@ the blocks:
 * the transformed plasticity blocks (Cartesian coordinates, plane stress) are measured in
   the variables of the solvers: r_e = T^{-1} z_e, v_e = T^T w_e, reference
   |T^T Mz| + |T^T q|, rho_e = 1/||T^T M_ee T||_F (not cached).
+
+Code (`MixedProblem_compute_error.{h,c}`, since 2026-12-02; it was in the NSGS file): each
+block is built by the functions of the single-model errors, so that a block of one model has
+exactly the error of that model:
+
+| block | modified variables | set |
+|---|---|---|
+| friction 2D / 3D | `fc2d_compute_modified_local_velocity`, `fc3d_compute_modified_local_velocity` | `convex_set(SOC)` |
+| rolling friction 2D / 3D | `rolling_friction_{2d,3d}_compute_modified_local_velocity` (new, also used by `rolling_friction_{2d,3d}_compute_error`) | `convex_set(ROLLING_CONE)` |
+| Drucker–Prager | `plasticity_2d_DruckerPrager_modified_variables` (cohesion shift, dilatancy; new, also used by `plasticity_2d_compute_error`) | `convex_set(SOC)` |
+| Von Mises | — | `plasticity_2d_vonMises_convex_set` (new, also used by `plasticity_2d_compute_error`) |
+
+rho of the transformed plasticity elements: `plasticity_2d_compute_error_rho_element` (shared
+with `plasticity_2d_compute_error_rho`). The mixed part is only the sum over the blocks with
+one safeguard (two passes `natural_map_error_scale_add` / `natural_map_error_add`), the
+change of variables of the plasticity blocks and the cache of rho. The refactoring left the
+errors bit-identical (mixed: all the models, dense and sparse M, BlockOnRoughFloor problems;
+plasticity: Drucker–Prager with cohesion, Von Mises plane strain and plane stress).
 
 z and w have different units in a mixed problem (forces and velocities, stresses and
 strain rates). With rho_e, the error does not depend on the units of w; it is relative to
@@ -270,3 +320,33 @@ reached; on exit w = M z + q.
     M: natural-map residual written again in the test from the definitions of the
     coordinates, plane stress yield condition, dense vs sparse M, warm start in Cartesian
     coordinates.
+* Problems dumped from the FEM example `BlockOnRoughFloor` (siconos-tutorials,
+  `Plasticity::setProblemDump`; data `test/data/mixed_block_on_rough_floor_*.dat`, 836
+  unknowns, non-symmetric sparse M: FRICTION_2D, 34 contacts + DRUCKER_PRAGER with cohesion,
+  256 elements): μ = μ_top = 0.3 step 10 (stick and slip), μ = μ_top = 0 step 30 (collapse
+  load, free mechanism), μ_top = 10 step 20 (sticking platen). Organized as the
+  FrictionContact and Plasticity tests:
+  * collection `mixed_TEST_NSN_COLLECTION_1`: driver `mixed_test_collection.c.in`, data
+    `data_collection_1.c`, solvers `test_nsn_1.c`, generic test function
+    `test-utils/mixedProblem_test_function.c` (cold start, `mixedProblem_driver`). Iterations
+    of MIXED_NSN: default (watchdog, c = 1) 11, 13, 73; c = 10: 9, 9, 18; full steps only
+    (`PLASTICITY_NSN_GLOBALIZATION_NONE`): 44 on the sticking platen. The merit line search
+    alone stalls (3e-3, 2e-2 after 500 iterations): not in the collection;
+  * `test_block_on_rough_floor_solutions`: the solutions, floor impulse = platen impulse, and
+    at the collapse load uniform uniaxial stress syy = −2c cos φ/(1 − sin φ) to 3e-11 (c and
+    φ read from the Drucker–Prager parameters of the file).
+
+  Cold starts do not show the cycling of c = 10 (it came with the warm-started sequences of
+  the time stepping), while c = 1 is slower on the sticking platen: see the choice of ρ above.
+
+## Solver registry
+
+`SICONOS_MIXED_NSGS` = 21000 and `SICONOS_MIXED_NSN` = 21001 are registered
+(`REGISTER_SOLVER`): `solver_options_create(SICONOS_MIXED_NSN)` (and Python
+`SolverOptions(SICONOS_MIXED_NSN)`) give the default options, the same as
+`mixedProblem_NSN_set_default_solver_options` (both call the parameter-only
+`mixedProblem_NSN_set_default` / `mixedProblem_NSGS_set_default`; the defaults do not depend on
+the problem). The ids were 700 and 701 until 2026-12-02: they collided with
+`SICONOS_MCP_NEWTON_FB_FBLSA` / `SICONOS_MCP_NEWTON_MIN_FBLSA`, the registration was refused
+("duplicate solver ID") and `solver_options_create(SICONOS_MIXED_NSN)` returned the options of
+the MCP solver (tolerance and iteration count of MCP; the mixed driver then ran with them).

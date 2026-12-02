@@ -536,11 +536,10 @@ H was checked against finite differences of Φ (relative difference 1e-10).
 
 **Globalization** (`iparam[PLASTICITY_NSN_GLOBALIZATION]`):
 
-* `WATCHDOG` (default): full Newton steps σ ← σ + d. The active set (plastic elements) is
-  corrected for all the elements at once, like a primal-dual active set method; the residual
-  is not monotone. After `PLASTICITY_NSN_WATCHDOG_ITERATIONS` (50) full steps without
-  convergence, a non-finite iterate or a singular system, the iteration restarts from the best
-  iterate with the merit function below.
+* `WATCHDOG` (default): phases of full Newton steps σ ← σ + d and of steps on the merit
+  function below (see "Watchdog" after this list). The full steps correct the active set
+  (plastic elements) for all the elements at once, like a primal-dual active set method; the
+  residual is not monotone.
 * `MERIT`: merit function only, chosen automatically:
   * *QP objective* when the problem is a convex QP — associated flow (Von Mises, Drucker–Prager
     with θ = 0) and M symmetric (`‖M − Mᵀ‖∞ ≤ 1e-12 ‖M‖∞`): f(σ) = ½ σᵀMσ + qᵀσ over K, feasible
@@ -555,6 +554,43 @@ H was checked against finite differences of Φ (relative difference 1e-10).
     Levenberg–Marquardt direction `(HᵀH + λI) d = −HᵀΦ`, λ = c‖Φ‖, when the iteration stalls or
     H is singular (`nonsmooth_newton_levenberg_marquardt.h`).
 * `NONE`: full steps only (returns the best iterate).
+
+**Watchdog** (2026-12-01, shared with `SICONOS_MIXED_NSN`; constants
+`PLASTICITY_NSN_WATCHDOG_*` in `Plasticity_options.h`). Progress in a phase is an error
+(`plasticity_2d_compute_error`) below `PROGRESS` (0.99) times the best error of the phase,
+its starting point excluded.
+
+* A full-step phase ends after `NO_PROGRESS` (10) steps without progress, after
+  `ITERATIONS` (50) steps, or on a non-finite iterate or a singular system. If the factor c
+  of ρ (`dparam[PLASTICITY_NSN_RHO_FACTOR]`) is > 1, the first such end starts a new
+  full-step phase with c = 1 from the best iterate (2026-12-01, see "Choice of ρ"); then the
+  merit phase starts from the best iterate of all the phases.
+* A merit phase returns to full steps when the error is below `DECREASE` (0.1) times the
+  error it started from (the full steps then start from the current iterate), or when it
+  stalls, `NO_PROGRESS` steps without progress (the full steps then restart from the best
+  iterate).
+* The no-progress window doubles at each return (10, 20, 40, capped at 50): the full steps are
+  deterministic, and restarting them from the same iterate with the same window would repeat
+  them. After `MAX_CYCLES` (5) returns the merit phase continues to the end.
+* Without convergence, the best iterate is returned (whatever the globalization).
+
+Why (tutorial `BlockOnRoughFloor` with a rigid platen in sticking contact, `SICONOS_MIXED_NSN`,
+step 17):
+
+* Progress is measured among the iterates of the phase, not against its starting point. A
+  cold or warm start may have a small error far from the solution. From z = 0 the error was
+  1.7e-2, then 5 to 9 while the full steps identify the active set, below 1.7e-2 again at
+  iteration 22 only, then quadratic convergence (25 iterations, 1e-13). The former test (10
+  full steps without a new best error, the starting point included) switched at iteration 10.
+* The merit phase may stall: ½‖Φ‖² with Levenberg–Marquardt stayed at ‖Φ‖ = 2.97e4, error
+  3.86, for 188 iterations (a stationary point of the merit function), and the former
+  watchdog never left it. With the return to full steps, that step converges in 46
+  iterations (11 full steps, 11 merit steps, then full steps).
+* A sufficient decrease (0.99) is needed: in the stalled merit phase the error still
+  decreased in the 4th digit at each iteration, which counted as progress.
+* The former watchdog (full steps for 50 iterations, then the merit function for good) is
+  the special case of a single cycle. On the Plasticity test problems the iterations are
+  unchanged, except `footing_1` (one element, the full steps cycle): 51 → 13.
 
 **Full Newton step on the error (QP merit, 2026-12-01).** Near the solution, the decrease
 f(σ) − f(σ*) is O(‖σ − σ*‖²) while f itself is O(‖σ‖² ‖M‖): the Armijo tests on f fail by
@@ -600,6 +636,17 @@ block of M⁻¹ (the effective compliance of the element in the coupled problem,
 robust on all the problems tried. With c = 10 the one-cone `footing_1` problem cycles and is
 solved by the watchdog (50 full steps, then 2 merit iterations); the merit phase converges
 faster with c = 1 (strip step 10: 33 iterations, 196 with c = 10).
+
+Near a limit load c = 10 fails (2026-12-01). Tutorial `BlockOnRoughFloor` with a roller
+bottom edge and the top edge bonded to the platen (plasticity only, 256 elements, 30 steps;
+dumped problems replayed with the warm start of the time stepping): with c = 10 the full
+steps cycle at steps 7, 14, 21, 28 and the merit phase (½‖Φ‖², dilatancy) stalls at an error
+of 7e-4 (200 iterations, 1445 in total); with c = 1 every step converges in at most 7
+iterations (105 in total). Hence the watchdog falls back to full steps with c = 1 before the
+merit phase: 466 iterations, no failure, and no change on the problems where c = 10
+converges (strip 1490 steps 10 and 11: 22 iterations, against 65 and 115 with c = 1; strip
+684, footing, `footing_1`: unchanged). `SICONOS_MIXED_NSN` uses c = 1 by default
+(`MIXED_PROBLEMS.md`).
 
 **Options.** `iparam[SICONOS_IPARAM_MAX_ITER]` (100), `dparam[SICONOS_DPARAM_TOL]` (1e-10,
 `plasticity_2d_compute_error`, the error of the NSGS solvers),
