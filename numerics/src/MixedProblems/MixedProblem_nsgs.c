@@ -17,6 +17,7 @@
 #include "CSparseMatrix.h"
 #include "LCP_Solvers.h"
 #include "MixedProblem.h"
+#include "MixedProblem_compute_error.h"
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
 #include "NumericsVector.h"
@@ -25,14 +26,12 @@
 #include "naming_conventions.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
+#include "solver_registry.h"  // for REGISTER_SOLVER
 
 /* Include friction contact solvers */
 #include "FrictionContactProblem.h"
-#include "convex_set.h"  // for ConvexSet
 #include "fc2d_Solvers.h"
-#include "fc2d_compute_error.h"
 #include "fc3d_Solvers.h"
-#include "fc3d_compute_error.h"
 #include "fc3d_projection.h"
 #include "natural_map_error.h"  // for natural_map_error_add
 #include "projection_soc.h"
@@ -45,13 +44,9 @@
 /* Include plasticity solvers */
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
-#include "plasticity_2d_compute_error.h"
 #include "plasticity_2d_druckerprager.h"
 #include "plasticity_2d_solvers.h"
-#include "plasticity_2d_stress_coordinates.h"
 #include "plasticity_2d_vonmises.h"
-#include "rolling_friction_2d_compute_error.h"
-#include "rolling_friction_3d_compute_error.h"
 
 /* Local solver data for each block */
 typedef struct MixedProblemLocalSolverData {
@@ -415,27 +410,6 @@ static int mixedProblem_solve_element(MixedProblemBlock* block, int e, double* M
   }
 }
 
-/* Diagonal block (dim x dim) of element `elem` (global element number, i.e. block row number
- * in a sparse-block M) starting at row `row` of M. The specialised
- * NM_extract_diag_block{2,3,5} assume row = dim * elem, which holds when all the previous
- * elements have the same dimension; otherwise the generic NM_extract_diag_block is used. For a
- * sparse-block M the returned pointer is the block of the SBM (no copy), otherwise `buffer` is
- * filled. */
-static double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, size_t row,
-                                               int dim, double* buffer) {
-  double* B = buffer;
-  int same_size = (row == (size_t)dim * (size_t)elem);
-  if (same_size && dim == 2)
-    NM_extract_diag_block2(M, elem, &B);
-  else if (same_size && dim == 3)
-    NM_extract_diag_block3(M, elem, &B);
-  else if (same_size && dim == 5)
-    NM_extract_diag_block5(M, elem, &B);
-  else
-    NM_extract_diag_block(M, elem, row, dim, &B);
-  return B;
-}
-
 /* qe = q(row:row+dim) + (row of M) z without the diagonal block of element `elem`. */
 static void mixedProblem_element_q(MixedProblem* problem, int elem, size_t row, int dim,
                                    double* z, double* qe) {
@@ -755,24 +729,12 @@ void mixedProblem_NSGS_free(MixedProblem* problem, SolverOptions* options) {
   options->solverData = NULL;
 }
 
-void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
-                                                  SolverOptions* options) {
-  assert(options);
-  assert(problem);
-
-  /* Zero-initialize all fields first to ensure safe cleanup */
-  memset(options, 0, sizeof(SolverOptions));
-
-  options->solverId = SICONOS_MIXED_NSGS;
-  options->numberOfInternalSolvers = 0;
-  options->internalSolvers = NULL;
+/* parameters of the mixed solvers (iparam, dparam allocated): the set_default of the
+   registry (solver_options_create(SICONOS_MIXED_NSGS)), also used by
+   mixedProblem_NSGS_set_default_solver_options */
+void mixedProblem_NSGS_set_default(SolverOptions* options) {
+  assert(options && options->iparam && options->dparam);
   options->isSet = true;
-
-  options->iSize = OPTIONS_PARAM_SIZE; /* sizes were left to 0 before 2026-11-27 */
-  options->dSize = OPTIONS_PARAM_SIZE;
-  options->iparam = (int*)calloc(OPTIONS_PARAM_SIZE, sizeof(int));
-  options->dparam = (double*)calloc(OPTIONS_PARAM_SIZE, sizeof(double));
-
   options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = 1000;
   options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE] = 0;
   /* stop on the relative change of z, confirmed by the full (natural-map) error */
@@ -794,211 +756,35 @@ void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
    * mixedProblem_local_solver_init are used. */
 }
 
-int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, double tolerance,
-                               SolverOptions* options, double* error) {
-  assert(problem && z && w && error);
-  int n = problem->total_dimension;
+void mixedProblem_NSGS_set_default_solver_options(MixedProblem* problem,
+                                                  SolverOptions* options) {
+  assert(options);
+  (void)problem; /* the defaults do not depend on the problem */
 
-  const int change = mixedProblem_has_change_of_variables(problem);
-  double* buffer = (double*)calloc((change ? 6 : 5) * (size_t)n + 1, sizeof(double));
-  if (!buffer) return numerics_error("mixedProblem_compute_error", "bad alloc");
-  /* w = M z + q, and its reference |Mz| + |q| for the scale of the error (Mz kept for the
-   * blocks with a change of variables) */
-  double* w_ref = buffer + 3 * n;
-  double* Mz = change ? buffer + 5 * n : NULL;
-  NM_gemv(1.0, problem->M, z, 1.0, w_ref);
-  if (change) cblas_dcopy(n, w_ref, 1, Mz, 1);
-  natural_map_error_affine_terms(n, w_ref, problem->q, w);
+  /* Zero-initialize all fields first to ensure safe cleanup */
+  memset(options, 0, sizeof(SolverOptions));
 
-  /* Scaled natural-map error on the product of the sets of the blocks (natural_map_error.h),
-   * with the same conventions as the single-model errors (fc2d/fc3d/rolling/plasticity):
-   * r_e = z_e (shifted by c/eta e_N for a Drucker-Prager cohesion), v_e = w_e + De Saxce /
-   * dilatancy term, F_e = r_e - P_K(r_e - v_e). Options: iparam[NATURAL_MAP_ERROR_IPARAM_*],
-   * dparam[NATURAL_MAP_ERROR_DPARAM_ALPHA] (default: Euclidean norm, per block, max). */
-  const NaturalMapErrorScaling defaults = {
-      NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
-      NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
-      NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
-  NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
+  options->solverId = SICONOS_MIXED_NSGS;
+  options->numberOfInternalSolvers = 0;
+  options->internalSolvers = NULL;
 
-  /* balance of the units per element: rho_e = 1/||M_ee||_F (blocks = elements, in order) */
-  double* rho_all = buffer + 4 * n; /* one per element (<= n) */
-  unsigned int* index = NULL;
-  int nelements = 0;
-  for (int b = 0; b < problem->num_blocks; b++) nelements += problem->blocks[b].num_elements;
-  const double* rho = NULL;
-  if (scaling.rho_mode != NATURAL_MAP_ERROR_RHO_ONE && nelements > 0) {
-    index = (unsigned int*)malloc((size_t)(nelements + 1) * sizeof(unsigned int));
-    if (!index) {
-      free(buffer);
-      return numerics_error("mixedProblem_compute_error", "bad alloc");
-    }
-    int e = 0;
-    for (int b = 0; b < problem->num_blocks; b++)
-      for (int k = 0; k < problem->blocks[b].num_elements; k++, e++)
-        index[e] =
-            (unsigned int)(problem->blocks[b].start_index + k * problem->blocks[b].dimension);
-    index[nelements] = (unsigned int)n;
-    if (!change)
-      rho = natural_map_error_rho_cached(options, problem->M, nelements, 0, index,
-                                         scaling.rho_mode, rho_all);
-    else {
-      /* rho_e = 1/||T^T M_ee T||_F on the blocks with a change of variables (diagonal block
-       * in the variables of the solvers, as plasticity_2d_compute_error_rho); not cached */
-      natural_map_error_rho(problem->M, nelements, 0, index, NATURAL_MAP_ERROR_RHO_BLOCK,
-                            rho_all);
-      for (int b = 0, elem = 0; b < problem->num_blocks; b++) {
-        const MixedProblemBlock* block = &problem->blocks[b];
-        double T[9], Tinv[9];
-        if (!mixedProblem_block_change_of_variables(block, T, Tinv)) {
-          elem += block->num_elements;
-          continue;
-        }
-        for (int k = 0; k < block->num_elements; k++, elem++) {
-          double bbuf[9];
-          const double* B =
-              mixedProblem_extract_diag_block(problem->M, elem, (size_t)index[elem], 3, bbuf);
-          double n2 = 0.0; /* T row-major, B column-major */
-          for (int i = 0; i < 3; i++)
-            for (int j = 0; j < 3; j++) {
-              double sum = 0.0;
-              for (int kk = 0; kk < 3; kk++)
-                for (int l = 0; l < 3; l++)
-                  sum += T[3 * kk + i] * B[kk + 3 * l] * T[3 * l + j];
-              n2 += sum * sum;
-            }
-          rho_all[elem] = (n2 > 0.0) ? 1.0 / sqrt(n2) : 1.0;
-        }
-      }
-      if (scaling.rho_mode == NATURAL_MAP_ERROR_RHO_GLOBAL) {
-        double rho_min = INFINITY;
-        for (int e = 0; e < nelements; e++) rho_min = fmin(rho_min, rho_all[e]);
-        for (int e = 0; e < nelements; e++) rho_all[e] = rho_min;
-      }
-      rho = rho_all;
-    }
-  }
-  /* the sets of the blocks are built first (r, v modified in buffer), then the two passes of
-   * the error: scales (relative safeguard), residuals */
-  ConvexSet* sets = (ConvexSet*)malloc((size_t)(problem->num_blocks + 1) * sizeof(ConvexSet));
-  if (!sets) {
-    free(buffer);
-    free(index);
-    return numerics_error("mixedProblem_compute_error", "bad alloc");
-  }
-  int info = 0;
-  for (int b = 0; b < problem->num_blocks && !info; b++) {
-    MixedProblemBlock* block = &problem->blocks[b];
-    const int d = block->dimension, ne = block->num_elements, start = block->start_index;
-    double* r = buffer + start;
-    double* v = buffer + n + start;
-    double* radius = buffer + 2 * n + start; /* Von Mises radii (ne <= d ne entries) */
-    double* vref = w_ref + start;
-    /* plasticity blocks in Cartesian coordinates / plane stress: the error is computed in the
-     * variables of the solvers, y_e = T^{-1} z_e, w_y = T^T w_e, reference |T^T Mz| + |T^T q|
-     * (as plasticity_2d_compute_error; |.| does not commute with T) */
-    double T[9], Tinv[9];
-    if (mixedProblem_block_change_of_variables(block, T, Tinv)) {
-      plasticity_2d_block_map(Tinv, 0, ne, z + start, r);
-      plasticity_2d_block_map(T, 1, ne, w + start, v);
-      for (int e = 0; e < ne; e++) {
-        double vMz[3], vq[3];
-        plasticity_2d_block_map(T, 1, 1, Mz + start + 3 * e, vMz);
-        plasticity_2d_block_map(T, 1, 1, problem->q + start + 3 * e, vq);
-        for (int i = 0; i < 3; i++) vref[3 * e + i] = fabs(vMz[i]) + fabs(vq[i]);
-      }
-    } else {
-      cblas_dcopy(d * ne, z + start, 1, r, 1);
-      cblas_dcopy(d * ne, w + start, 1, v, 1);
-    }
-    ConvexSet K;
-    switch (block->model_type) {
-      case MIXED_MODEL_FRICTION_2D: {
-        const double* mu = block->model.friction2d->mu;
-        for (int e = 0; e < ne; e++) v[2 * e] += mu[e] * fabs(v[2 * e + 1]);
-        K = convex_set(CONVEX_SET_SOC, 2, ne, mu, NULL);
-        break;
-      }
-      case MIXED_MODEL_FRICTION_3D: {
-        const double* mu = block->model.friction3d->mu;
-        for (int e = 0; e < ne; e++) {
-          double* ve = v + 3 * e;
-          ve[0] += mu[e] * sqrt(ve[1] * ve[1] + ve[2] * ve[2]);
-        }
-        K = convex_set(CONVEX_SET_SOC, 3, ne, mu, NULL);
-        break;
-      }
-      case MIXED_MODEL_ROLLING_FRICTION_2D: {
-        const double* mu = block->model.rolling_friction2d->mu;
-        const double* mur = block->model.rolling_friction2d->mur;
-        for (int e = 0; e < ne; e++) {
-          double* ve = v + 3 * e;
-          ve[0] += mu[e] * fabs(ve[1]) + mur[e] * fabs(ve[2]);
-        }
-        K = convex_set(CONVEX_SET_ROLLING_CONE, 3, ne, mu, mur);
-        break;
-      }
-      case MIXED_MODEL_ROLLING_FRICTION_3D: {
-        const double* mu = block->model.rolling_friction3d->mu;
-        const double* mur = block->model.rolling_friction3d->mur;
-        for (int e = 0; e < ne; e++) {
-          double* ve = v + 5 * e;
-          ve[0] += mu[e] * sqrt(ve[1] * ve[1] + ve[2] * ve[2]) +
-                   mur[e] * sqrt(ve[3] * ve[3] + ve[4] * ve[4]);
-        }
-        K = convex_set(CONVEX_SET_ROLLING_CONE, 5, ne, mu, mur);
-        break;
-      }
-      case MIXED_MODEL_VON_MISES: {
-        /* Von Mises cylinder R x B(0, sqrt(2/3) sigma_y) in plane strain, ball B(0, sigma_y)
-         * otherwise (plane stress in the scaled variables, PLASTICITY_VONMISES_BALL) */
-        const double* sigma_y = block->model.von_mises->sigma_y;
-        if (block->model.von_mises->hypothesis == PLASTICITY_VONMISES_PLANE_STRAIN) {
-          for (int e = 0; e < ne; e++) radius[e] = plasticity_2d_vonMises_radius(sigma_y[e]);
-          K = convex_set(CONVEX_SET_CYLINDER, 3, ne, radius, NULL);
-        } else
-          K = convex_set(CONVEX_SET_BALL, 3, ne, sigma_y, NULL);
-        break;
-      }
-      case MIXED_MODEL_DRUCKER_PRAGER: {
-        /* cohesion c: error for sigma + c/eta e_N (cone without cohesion) */
-        const Mixed_DruckerPrager_model* dp = block->model.drucker_prager;
-        for (int e = 0; e < ne; e++) {
-          double* re = r + 3 * e;
-          double* ve = v + 3 * e;
-          if (dp->cohesion && dp->cohesion[e] != 0.0) re[0] += dp->cohesion[e] / dp->eta[e];
-          ve[0] += dp->theta[e] * sqrt(ve[1] * ve[1] + ve[2] * ve[2]);
-        }
-        K = convex_set(CONVEX_SET_SOC, 3, ne, dp->eta, NULL);
-        break;
-      }
-      default:
-        info = numerics_error("mixedProblem_compute_error", "unknown model type %d",
-                              block->model_type);
-        continue;
-    }
-    sets[b] = K;
-  }
-  NaturalMapErrorSum sum;
-  natural_map_error_init(&sum);
-  for (int pass = 0; pass < 2 && !info; pass++) {
-    int first_element = 0;
-    for (int b = 0; b < problem->num_blocks; b++) {
-      const int start = problem->blocks[b].start_index;
-      const double* rho_b = rho ? rho + first_element : NULL;
-      if (pass == 0)
-        natural_map_error_scale_add(&scaling, &sets[b], buffer + start, buffer + n + start,
-                                    w_ref + start, rho_b, &sum);
-      else
-        natural_map_error_add(&scaling, &sets[b], buffer + start, buffer + n + start,
-                              w_ref + start, rho_b, &sum);
-      first_element += problem->blocks[b].num_elements;
-    }
-  }
-  free(sets);
-  free(buffer);
-  free(index);
-  if (info) return info;
-  *error = natural_map_error_value(&scaling, &sum);
-  return (*error > tolerance);
+  options->iSize = OPTIONS_PARAM_SIZE; /* sizes were left to 0 before 2026-11-27 */
+  options->dSize = OPTIONS_PARAM_SIZE;
+  options->iparam = (int*)calloc(OPTIONS_PARAM_SIZE, sizeof(int));
+  options->dparam = (double*)calloc(OPTIONS_PARAM_SIZE, sizeof(double));
+  mixedProblem_NSGS_set_default(options);
 }
+
+/* solver registry: solver_options_create(SICONOS_MIXED_NSGS) gives the default options (the
+   mixed problems are solved by mixedProblem_driver) */
+static int mixedProblem_NSGS_solve_wrap(void* problem, double* z, double* w,
+                                        SolverOptions* options) {
+  return mixedProblem_driver((MixedProblem*)problem, z, w, options);
+}
+
+REGISTER_SOLVER(SICONOS_MIXED_NSGS, "SICONOS_MIXED_NSGS",
+                "Non-smooth Gauss-Seidel for MixedProblem (one block of unknowns per element)",
+                NULL, mixedProblem_NSGS_solve_wrap, NULL, NULL, mixedProblem_NSGS_set_default,
+                1000, /* default_max_iter */
+                1e-6, /* default_tol */
+                0 /* is_local_solver */);

@@ -8,7 +8,7 @@
 #ifndef MIXEDPROBLEM_NSN_H
 #define MIXEDPROBLEM_NSN_H
 
-/*!\file MixedProblems_nsn.h
+/*!\file MixedProblem_nsn.h
  * \brief Global semi-smooth Newton method for MixedProblem (SICONOS_MIXED_NSN).
  */
 
@@ -57,6 +57,16 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
  */
 void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,
                                                  SolverOptions* options);
+
+/**
+ * Default parameters of SICONOS_MIXED_NSN (those of
+ * mixedProblem_NSN_set_default_solver_options) in options whose iparam and dparam are
+ * allocated: the set_default of the solver registry, solver_options_create(SICONOS_MIXED_NSN)
+ * gives the same options.
+ *
+ * \param[in,out] options solver options structure
+ */
+void mixedProblem_NSN_set_default(SolverOptions* options);
 
 #if defined(__cplusplus) && !defined(BUILD_AS_CPP)
 }

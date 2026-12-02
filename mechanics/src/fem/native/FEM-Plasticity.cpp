@@ -21,7 +21,7 @@
 #include "Interaction.hpp"
 #include "MixedProblem.h"
 #include "MixedProblem_nsgs.h"
-#include "MixedProblems_nsn.h"
+#include "MixedProblem_nsn.h"
 #include "NewtonImpactFrictionNSL.hpp"
 #include "NonSmoothDrivers.h"  // plasticity_2d_driver
 #include "NumericsMatrix.h"

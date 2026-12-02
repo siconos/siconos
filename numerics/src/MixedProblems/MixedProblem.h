@@ -168,7 +168,7 @@ struct MixedProblem {
       read from a file, Python); 0 (default): they belong to the caller */
   int owns_data;
 };
-typedef struct MixedProblem MixedProblem;
+/* typedef MixedProblem: NumericsFwd.h */
 
 #if defined(__cplusplus) && !defined(BUILD_AS_CPP)
 extern "C" {
@@ -407,6 +407,40 @@ const char* mixedModelType_to_string(MixedModelType model_type);
  * \return 0 if successful, error code otherwise
  */
 int mixedProblem_driver(MixedProblem* problem, double* z, double* w, SolverOptions* options);
+
+/**
+ * Diagonal block (dim x dim) of element `elem` (global element number, i.e. block row number
+ * in a sparse-block M) starting at row `row` of M. The specialised
+ * NM_extract_diag_block{2,3,5} assume row = dim * elem, which holds when all the previous
+ * elements have the same dimension; otherwise the generic NM_extract_diag_block is used. For
+ * a NM_SPARSE M whose sparse_block holds the diagonal blocks of the elements
+ * (mixedProblem_extract_diagonal_blocks, set by mixedProblem_driver), the block is read there
+ * without copy. Used by the NSGS (local problems), the NSN (rho of the natural map) and
+ * mixedProblem_compute_error (rho of the error).
+ *
+ * \param[in] M the matrix
+ * \param[in] elem element number
+ * \param[in] row first row of the element
+ * \param[in] dim dimension of the element
+ * \param[in] buffer dim x dim buffer
+ * \return the block (column-major): for a sparse-block M (or the extracted diagonal blocks)
+ *   the block of the SBM (no copy), otherwise `buffer`, filled
+ */
+double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, size_t row, int dim,
+                                        double* buffer);
+
+/**
+ * Diagonal blocks of the elements of a problem with a NM_SPARSE M, extracted once: a
+ * sparse-block matrix with one block per element (sizes of the elements, which must tile the
+ * rows of M in order). mixedProblem_driver sets it as M->sparse_block during the solve (as
+ * the FrictionContact and Plasticity NSGS with NM_extract_diagonal_blocks), so that the
+ * solvers read the diagonal blocks without extracting them at each sweep.
+ *
+ * \param[in] problem the problem
+ * \return the matrix (to be freed with SBM_free(., SBM_FREE_ALL)), NULL if M is not NM_SPARSE
+ *   or the elements do not tile its rows
+ */
+SparseBlockStructuredMatrix* mixedProblem_extract_diagonal_blocks(MixedProblem* problem);
 
 #if defined(__cplusplus) && !defined(BUILD_AS_CPP)
 }

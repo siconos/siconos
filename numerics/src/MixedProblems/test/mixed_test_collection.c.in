@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: INRIA
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// Siconos is a program dedicated to modeling, simulation and control
+// of non smooth dynamical systems.
+
+
+
+#define _XOPEN_SOURCE 700
+#include <stdio.h>                       // for printf
+#include <string.h>                      // for strcmp
+#include <stdlib.h>
+#include "mixedProblem_test_utils.h"     // for mixedProblem_test_function
+#include "test_utils.h"                  // for data_collection, free_test_c...
+
+#define @PROBLEM_COLLECTION@ 1
+
+#ifdef SICONOS_HAS_MPI
+#include "mpi.h"
+#endif
+
+int main (int argc, char *argv[])
+{
+  const char ** _data_collection = data_collection();
+  int n_data = 0;
+
+#ifdef SICONOS_HAS_MPI
+  MPI_Init(&argc, &argv);
+#endif
+
+  while (strcmp(_data_collection[n_data], "---") !=0)
+    {
+      n_data++;
+    }
+  printf("number of data = %i\n", n_data);
+
+  int number_of_tests;
+
+  TestCase * collection = build_test_collection(n_data, _data_collection, &number_of_tests);
+
+  printf("%i tests for %i data files.\n", number_of_tests, n_data);
+
+  int out = run_test_collection(collection, number_of_tests, mixedProblem_test_function);
+
+  free_test_collection(collection, number_of_tests);
+  free(_data_collection);
+
+#ifdef SICONOS_HAS_MPI
+  MPI_Finalize();
+#endif
+
+  return out;
+}

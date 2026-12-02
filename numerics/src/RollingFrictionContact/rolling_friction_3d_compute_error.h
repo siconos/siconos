@@ -32,6 +32,20 @@ extern "C" {
    \param[in,out] error value
    \return 0 if ok
 */
+/** Modified local velocity of the rolling friction-contact 3D problem, the dual variable of
+    its natural map: u_mod = u + (mu ||u_T|| + mu_r ||u_R||) e_N for each contact (stride 5).
+    Used by rolling_friction_3d_compute_error and by the rolling-friction blocks of
+    mixedProblem_compute_error.
+    \param nc number of contacts
+    \param u local velocities (5 nc)
+    \param mu friction coefficients
+    \param mur rolling friction coefficients
+    \param[out] u_modified modified velocities (5 nc, may be u)
+ */
+void rolling_friction_3d_compute_modified_local_velocity(int nc, const double* u,
+                                                         const double* mu, const double* mur,
+                                                         double* u_modified);
+
 int rolling_friction_3d_compute_error(RollingFrictionContactProblem* problem, double* z,
                                       double* w, double tolerance, SolverOptions* options,
                                       double norm, double* error);

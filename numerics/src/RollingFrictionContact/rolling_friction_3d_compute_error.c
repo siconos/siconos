@@ -38,6 +38,17 @@ void rolling_friction_3d_unitary_compute_and_add_error(double r[5], double u[5],
   *error += convex_set_natural_map_block(&K, 0, r, worktmp, NULL);
 }
 
+void rolling_friction_3d_compute_modified_local_velocity(int nc, const double* u,
+                                                         const double* mu, const double* mur,
+                                                         double* u_modified) {
+  for (int i = 0, i5 = 0; i < nc; i++, i5 += 5) {
+    const double shift = mu[i] * sqrt(u[i5 + 1] * u[i5 + 1] + u[i5 + 2] * u[i5 + 2]) +
+                         mur[i] * sqrt(u[i5 + 3] * u[i5 + 3] + u[i5 + 4] * u[i5 + 4]);
+    for (int k = 1; k < 5; k++) u_modified[i5 + k] = u[i5 + k];
+    u_modified[i5] = u[i5] + shift;
+  }
+}
+
 int rolling_friction_3d_compute_error(RollingFrictionContactProblem* problem, double* reaction,
                                       double* velocity, double tolerance,
                                       SolverOptions* options, double norm, double* error) {
@@ -75,11 +86,7 @@ int rolling_friction_3d_compute_error(RollingFrictionContactProblem* problem, do
     free(w_ref);
     return numerics_error("rolling_friction_3d_compute_error", "bad alloc");
   }
-  cblas_dcopy(n, velocity, 1, v, 1);
-  for (int ic = 0, ic5 = 0; ic < nc; ic++, ic5 += 5) {
-    v[ic5] += mu[ic] * sqrt(v[ic5 + 1] * v[ic5 + 1] + v[ic5 + 2] * v[ic5 + 2]) +
-              mur[ic] * sqrt(v[ic5 + 3] * v[ic5 + 3] + v[ic5 + 4] * v[ic5 + 4]);
-  }
+  rolling_friction_3d_compute_modified_local_velocity(nc, velocity, mu, mur, v);
   const NaturalMapErrorScaling defaults = {
       NATURAL_MAP_ERROR_NORM_EUCLIDEAN,  NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
       NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,

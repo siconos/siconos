@@ -31,14 +31,16 @@
  * otherwise). Stopping test: mixedProblem_compute_error.
  */
 
+#include "MixedProblem_nsn.h"
+
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "MixedProblem.h"
+#include "MixedProblem_compute_error.h"
 #include "MixedProblem_nsgs.h"
-#include "MixedProblems_nsn.h"
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
 #include "Plasticity_options.h"
@@ -52,6 +54,7 @@
 #include "plasticity_2d_local_newton.h"
 #include "plasticity_2d_vonmises.h"
 #include "projection_soc.h"
+#include "solver_registry.h"  // for REGISTER_SOLVER
 
 typedef enum { ELEM_CONE, ELEM_VONMISES } ElementKind;
 
@@ -321,8 +324,9 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
                           ? options->dparam[PLASTICITY_NSN_RHO_FACTOR]
                           : 1.0;
   for (int e = 0; e < ne; e++) {
-    double block[9], *B = block;
-    NM_extract_diag_block(problem->M, e, (size_t)d.el[e].row, d.el[e].dim, &B);
+    double block[9];
+    const double* B = mixedProblem_extract_diag_block(problem->M, e, (size_t)d.el[e].row,
+                                                      d.el[e].dim, block);
     d.rho[e] = element_rho(d.el[e].dim, B, rho_strategy);
   }
 
@@ -563,12 +567,13 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   free(JPRG);
 }
 
-void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,
-                                                 SolverOptions* options) {
+/* parameters of the Newton method (iparam, dparam allocated): the set_default of the
+   registry (solver_options_create(SICONOS_MIXED_NSN)), also used by
+   mixedProblem_NSN_set_default_solver_options */
+void mixedProblem_NSN_set_default(SolverOptions* options) {
   /* common options of the mixed solvers (error, scaling), then those of the Newton method
    * (as plasticity_2d_nsn_set_default) */
-  mixedProblem_NSGS_set_default_solver_options(problem, options);
-  options->solverId = SICONOS_MIXED_NSN;
+  mixedProblem_NSGS_set_default(options);
   options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = 100;
   options->dparam[SICONOS_MIXED_DPARAM_TOL] = 1e-10;
   options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER] = 30;
@@ -583,3 +588,24 @@ void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,
   options->dparam[PLASTICITY_NSN_RHO_FACTOR] = 1.0;
   options->dparam[PLASTICITY_NSN_LM_COEF] = 1.0;
 }
+
+void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,
+                                                 SolverOptions* options) {
+  mixedProblem_NSGS_set_default_solver_options(problem, options);
+  options->solverId = SICONOS_MIXED_NSN;
+  mixedProblem_NSN_set_default(options);
+}
+
+/* solver registry: solver_options_create(SICONOS_MIXED_NSN) gives the default options (the
+   mixed problems are solved by mixedProblem_driver) */
+static int mixedProblem_NSN_solve_wrap(void* problem, double* z, double* w,
+                                       SolverOptions* options) {
+  return mixedProblem_driver((MixedProblem*)problem, z, w, options);
+}
+
+REGISTER_SOLVER(SICONOS_MIXED_NSN, "SICONOS_MIXED_NSN",
+                "Global semi-smooth Newton on the natural map for MixedProblem", NULL,
+                mixedProblem_NSN_solve_wrap, NULL, NULL, mixedProblem_NSN_set_default,
+                100,   /* default_max_iter */
+                1e-10, /* default_tol */
+                0 /* is_local_solver */);

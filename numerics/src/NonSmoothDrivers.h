@@ -240,6 +240,19 @@ int soclcp_driver(SecondOrderConeLinearComplementarityProblem* problem, double* 
 int plasticity_2d_driver(PlasticityProblem* problem, double* stress,
                          double* plastic_strain_rate, SolverOptions* options);
 
+/**
+    General interface to the solvers of the mixed problems (MixedProblem: friction, rolling
+    friction and plasticity blocks sharing M and q), SICONOS_MIXED_NSGS or SICONOS_MIXED_NSN.
+    Implemented in MixedProblems/MixedProblem_driver.c (see also MixedProblem.h).
+
+    \param[in] problem the MixedProblem
+    \param[in,out] z initial guess (warm start; z = 0 for a cold start) / solution
+    \param[out] w w = M z + q
+    \param[in,out] options structure used to define the solver and its parameters
+    \return 0 if successful, otherwise 1 or an error code
+*/
+int mixedProblem_driver(MixedProblem* problem, double* z, double* w, SolverOptions* options);
+
 int fc3d_LmgcDriver(double* reaction, double* velocity, double* q, double* mu, double* W,
                     size_t* row, size_t* column, size_t nc, size_t nb, int solver_id,
                     double tolerance, int itermax, int verbose, int outputFile,

@@ -10,10 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "MixedProblem_nsgs.h"
-#include "MixedProblems_nsn.h"
-#include "natural_map_error.h"  // for natural_map_error_cache_begin
-#include "numerics_errors.h"
+#include "SparseBlockMatrix.h"  // for SBM_new, SBM_free
 #include "numerics_verbose.h"
 
 MixedProblem* mixedProblem_new(void) {
@@ -512,52 +509,25 @@ const char* mixedModelType_to_string(MixedModelType model_type) {
   }
 }
 
-/* ===========================================================================
- * Driver for Mixed Problems
- * =========================================================================== */
-
-static int mixedProblem_driver_body(MixedProblem* problem, double* z, double* w,
-                                    SolverOptions* options) {
-  if (problem == NULL || z == NULL || w == NULL || options == NULL) {
-    return numerics_error("mixedProblem_driver", "NULL pointer argument");
+double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, size_t row, int dim,
+                                        double* buffer) {
+  /* NM_SPARSE with the diagonal blocks of the elements extracted by mixedProblem_driver (the
+   * partition of M->sparse_block must be that of the elements: rows [row, row + dim)) */
+  if (M->storageType == NM_SPARSE && M->sparse_block) {
+    SparseBlockStructuredMatrix* D = M->sparse_block;
+    if ((size_t)elem < D->blocknumber0 && D->blocksize0 && D->blocksize0[elem] == row + dim &&
+        (elem == 0 ? row == 0 : D->blocksize0[elem - 1] == row))
+      return D->block[SBM_diagonal_block_index(D, (size_t)elem)];
   }
-
-  int info = NUMERICS_OK;
-
-  /* Cartesian stress coordinates, plane stress Von Mises: change of variables once */
-  if (mixedProblem_has_change_of_variables(problem))
-    return mixedProblem_driver_change_of_variables(problem, z, w, options);
-
-  /* Initialize based on solver ID */
-  switch (options->solverId) {
-    case SICONOS_MIXED_NSGS:
-      mixedProblem_NSGS_init(problem, options);
-      if (options->solverData == NULL) {
-        return NUMERICS_ERR_MEMORY;
-      }
-      mixedProblem_NSGS(problem, z, w, &info, options);
-      mixedProblem_NSGS_free(problem, options);
-      break;
-
-    case SICONOS_MIXED_NSN:
-      mixedProblem_NSN(problem, z, w, &info, options);
-      break;
-
-    default: {
-      int err = numerics_error("mixedProblem_driver", "Unknown solver ID");
-      (void)err;
-    }
-      return NUMERICS_ERR_INVALID_SOLVER;
-  }
-
-  return info;
-}
-
-/* The driver call opens the cache of the error (rho computed once per solve, see
- * natural_map_error_cache_begin). */
-int mixedProblem_driver(MixedProblem* problem, double* z, double* w, SolverOptions* options) {
-  natural_map_error_cache_begin(options);
-  int info = mixedProblem_driver_body(problem, z, w, options);
-  natural_map_error_cache_end(options);
-  return info;
+  double* B = buffer;
+  int same_size = (row == (size_t)dim * (size_t)elem);
+  if (same_size && dim == 2)
+    NM_extract_diag_block2(M, elem, &B);
+  else if (same_size && dim == 3)
+    NM_extract_diag_block3(M, elem, &B);
+  else if (same_size && dim == 5)
+    NM_extract_diag_block5(M, elem, &B);
+  else
+    NM_extract_diag_block(M, elem, row, dim, &B);
+  return B;
 }

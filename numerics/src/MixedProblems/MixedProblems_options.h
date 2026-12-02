@@ -32,7 +32,9 @@ extern "C" {
  * Solver IDs (enum MIXED_SOLVER)
  * ===========================================================================
  * Each solver is assigned a unique integer ID to avoid string-based errors.
- * IDs 700-799 are reserved for Mixed Problems solvers.
+ * IDs 21000-21099 are reserved for Mixed Problems solvers (700-799 until 2026-12-02: they
+ * collided with the MCP and GFC2D solvers, so the mixed solvers could not be registered and
+ * solver_options_create(SICONOS_MIXED_NSN) returned the options of MCP_NEWTON_MIN_FBLSA).
  */
 
 /** \enum MIXED_SOLVER
@@ -40,7 +42,7 @@ extern "C" {
  */
 enum MIXED_SOLVER {
   /* -----------------------------------------------------------------------
-   * Mixed Problems solvers (IDs 700-799)
+   * Mixed Problems solvers (IDs 21000-21099)
    * -----------------------------------------------------------------------
    * These solvers work on MixedProblems that combine heterogeneous
    * model types (friction, rolling friction, plasticity) in a single
@@ -48,10 +50,10 @@ enum MIXED_SOLVER {
    */
 
   /** Non-smooth Gauss-Seidel for MixedProblems */
-  SICONOS_MIXED_NSGS = 700,
+  SICONOS_MIXED_NSGS = 21000,
 
   /** Global semi-smooth Newton method on the natural map (mixedProblem_NSN) */
-  SICONOS_MIXED_NSN = 701,
+  SICONOS_MIXED_NSN = 21001,
 
 }; /* end of enum MIXED_SOLVER */
 

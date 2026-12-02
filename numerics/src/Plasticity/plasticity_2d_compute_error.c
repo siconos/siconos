@@ -90,29 +90,56 @@ double plasticity_2d_local_residual(const PlasticityProblem* localproblem,
       localproblem->model.drucker_prager->theta[0], stress, smin);
 }
 
+double plasticity_2d_compute_error_rho_element(const double B[9], const double* T) {
+  double By[9]; /* column-major T^T B T, T row-major */
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) {
+      double sum = 0.0;
+      if (T) {
+        for (int k = 0; k < 3; k++)
+          for (int l = 0; l < 3; l++) sum += T[3 * k + i] * B[k + 3 * l] * T[3 * l + j];
+      } else
+        sum = B[i + 3 * j];
+      By[i + 3 * j] = sum;
+    }
+  double nB = 0.0; /* Frobenius norm (as in the local error of the local solvers) */
+  for (int i = 0; i < 9; i++) nB += By[i] * By[i];
+  nB = sqrt(nB);
+  return (nB > 0.0) ? 1.0 / nB : 1.0;
+}
+
 int plasticity_2d_compute_error_rho(PlasticityProblem* problem, double* rho) {
   double T[9], Tinv[9];
   int change = plasticity_2d_change_of_variables(problem, T, Tinv);
   for (int ic = 0; ic < problem->numberOfCones; ic++) {
     double buffer[9], *B = buffer;
     NM_extract_diag_block3(problem->M, ic, &B);
-    double By[9]; /* column-major T^T B T, T row-major */
-    for (int i = 0; i < 3; i++)
-      for (int j = 0; j < 3; j++) {
-        double sum = 0.0;
-        if (change) {
-          for (int k = 0; k < 3; k++)
-            for (int l = 0; l < 3; l++) sum += T[3 * k + i] * B[k + 3 * l] * T[3 * l + j];
-        } else
-          sum = B[i + 3 * j];
-        By[i + 3 * j] = sum;
-      }
-    double nB = 0.0; /* Frobenius norm (as in the local error of the local solvers) */
-    for (int i = 0; i < 9; i++) nB += By[i] * By[i];
-    nB = sqrt(nB);
-    rho[ic] = (nB > 0.0) ? 1.0 / nB : 1.0;
+    rho[ic] = plasticity_2d_compute_error_rho_element(B, change ? T : NULL);
   }
   return 0;
+}
+
+void plasticity_2d_DruckerPrager_modified_variables(int nc, const double* eta,
+                                                    const double* theta,
+                                                    const double* cohesion, double* r,
+                                                    double* v) {
+  for (int e = 0, e3 = 0; e < nc; e++, e3 += 3) {
+    double* re = r + e3;
+    double* ve = v + e3;
+    if (cohesion && cohesion[e] != 0.0) re[0] += cohesion[e] / eta[e];
+    ve[0] += theta[e] * sqrt(ve[1] * ve[1] + ve[2] * ve[2]);
+  }
+}
+
+ConvexSet plasticity_2d_vonMises_convex_set(int nc, const double* sigma_y,
+                                            PlasticityVonMisesHypothesis hypothesis,
+                                            double* radius) {
+  if (hypothesis == PLASTICITY_VONMISES_PLANE_STRAIN) {
+    for (int e = 0; e < nc; e++) radius[e] = plasticity_2d_vonMises_radius(sigma_y[e]);
+    return convex_set(CONVEX_SET_CYLINDER, 3, nc, radius, NULL);
+  }
+  for (int e = 0; e < nc; e++) radius[e] = sigma_y[e];
+  return convex_set(CONVEX_SET_BALL, 3, nc, radius, NULL);
 }
 
 int plasticity_2d_compute_error(PlasticityProblem* problem, double* z, double* w,
@@ -223,49 +250,41 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
     plasticity_2d_strainrate_to_cone(coordinates, 1, q_ref + ic3, vq);
     for (int i = 0; i < 3; i++) w_ref[ic3 + i] = fabs(vMz[i]) + fabs(vq[i]);
     double* vref = w_ref + ic3;
-    if (drucker_prager) {
-      /* with a cohesion c, the error is computed for sigma + c/eta e_N (cone without
-       * cohesion, see Plasticity_DruckerPrager_model) */
-      const double* c = problem->model.drucker_prager->cohesion;
-      double eta = problem->model.drucker_prager->eta[ic];
-      if (c && c[ic] != 0.0) r[0] += c[ic] / eta;
-      v[0] += problem->model.drucker_prager->theta[ic] * sqrt(v[1] * v[1] + v[2] * v[2]);
-    } else {
-      double sigma_y = problem->model.von_mises->sigma_y[ic];
-      if (hypothesis == PLASTICITY_VONMISES_PLANE_STRESS) {
-        /* error in the scaled variables y = D^{-1} sigma, w_y = D w,
-         * D = diag(sqrt2, sqrt(2/3), sqrt(2/3)): the ellipsoid becomes the ball */
-        const double cc = sqrt(2.0 / 3.0);
-        r[0] *= M_SQRT1_2;
-        r[1] /= cc;
-        r[2] /= cc;
-        v[0] *= M_SQRT2;
-        v[1] *= cc;
-        v[2] *= cc;
-        vref[0] *= M_SQRT2;
-        vref[1] *= cc;
-        vref[2] *= cc;
-      }
-      /* cylinder R x B(0, sqrt(2/3) sigma_y) in plane strain, ball B(0, sigma_y) otherwise
-       * (plane stress in the scaled variables, PLASTICITY_VONMISES_BALL) */
-      radius[ic] = (hypothesis == PLASTICITY_VONMISES_PLANE_STRAIN)
-                       ? plasticity_2d_vonMises_radius(sigma_y)
-                       : sigma_y;
+    if (!drucker_prager && hypothesis == PLASTICITY_VONMISES_PLANE_STRESS) {
+      /* error in the scaled variables y = D^{-1} sigma, w_y = D w,
+       * D = diag(sqrt2, sqrt(2/3), sqrt(2/3)): the ellipsoid becomes the ball */
+      const double cc = sqrt(2.0 / 3.0);
+      r[0] *= M_SQRT1_2;
+      r[1] /= cc;
+      r[2] /= cc;
+      v[0] *= M_SQRT2;
+      v[1] *= cc;
+      v[2] *= cc;
+      vref[0] *= M_SQRT2;
+      vref[1] *= cc;
+      vref[2] *= cc;
     }
-    if (rho)
-      for (int i = 0; i < 3; i++) {
-        v[i] *= RHO_E(ic);
-        vref[i] *= RHO_E(ic);
-      }
   }
-
-  ConvexSet K;
+  /* Drucker-Prager: with a cohesion c, the error is computed for sigma + c/eta e_N (cone
+   * without cohesion, see Plasticity_DruckerPrager_model); v = w + theta ||w_T|| e_N */
   if (drucker_prager)
-    K = convex_set(CONVEX_SET_SOC, 3, nc, problem->model.drucker_prager->eta, NULL);
-  else if (hypothesis == PLASTICITY_VONMISES_PLANE_STRAIN)
-    K = convex_set(CONVEX_SET_CYLINDER, 3, nc, radius, NULL);
-  else
-    K = convex_set(CONVEX_SET_BALL, 3, nc, radius, NULL);
+    plasticity_2d_DruckerPrager_modified_variables(
+        nc, problem->model.drucker_prager->eta, problem->model.drucker_prager->theta,
+        problem->model.drucker_prager->cohesion, r_all, v_all);
+  if (rho)
+    for (int ic = 0, ic3 = 0; ic < nc; ic++, ic3 += 3)
+      for (int i = 0; i < 3; i++) {
+        v_all[ic3 + i] *= RHO_E(ic);
+        w_ref[ic3 + i] *= RHO_E(ic);
+      }
+
+  /* cones of coefficient eta (Drucker-Prager); cylinders R x B(0, sqrt(2/3) sigma_y) (Von
+   * Mises plane strain) or balls B(0, sigma_y) (plane stress in the scaled variables, ball) */
+  ConvexSet K =
+      drucker_prager
+          ? convex_set(CONVEX_SET_SOC, 3, nc, problem->model.drucker_prager->eta, NULL)
+          : plasticity_2d_vonMises_convex_set(nc, problem->model.von_mises->sigma_y,
+                                              hypothesis, radius);
   /* the CONE_ETA norm uses eta for the cones, 1 for the Von Mises sets */
   /* rho_e (PLASTICITY_SCALING_RHO, in the variables of the solvers) is already in v */
   *error = natural_map_error(&scaling, &K, r_all, v_all, w_ref, NULL);

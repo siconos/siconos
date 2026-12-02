@@ -9,8 +9,12 @@
 
 set(MixedProblems_src
   MixedProblem.c
+  MixedProblem_change_of_variables.c
+  MixedProblem_driver.c
+  MixedProblem_io.c
   MixedProblem_nsgs.c
   MixedProblem_nsn.c
+  MixedProblem_compute_error.c
 )
 
 # Build object library
@@ -36,6 +40,7 @@ install(FILES
   MixedProblem.h
   MixedProblems_options.h
   MixedProblem_nsgs.h
-  MixedProblems_nsn.h
+  MixedProblem_nsn.h
+  MixedProblem_compute_error.h
   DESTINATION include/siconos/numerics
 )
