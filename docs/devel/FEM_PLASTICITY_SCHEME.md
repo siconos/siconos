@@ -348,6 +348,26 @@ each). The interaction edges are only used by the Delassus assembly of `LinearOS
 (extra-diagonal blocks, `OSNSMatrix::fillM`); the global problems (`GlobalFrictionContact`,
 `Plasticity`) use W and H.
 
+Fine meshes (2026-12-02; footing of §8, crossed T3, 40 steps, measured with `heap`/`sample`
+on the running process, `MallocStackLogging=lite`). At 2 900 T3 the heap was 3.4 GB: 2.8 GB
+of interaction-graph edges, 0.6 GB of dense C; 85 % of the time was the CSparse `cs_lu` of
+the NSN (left-looking, the symbolic analysis `cs_sqr` < 1 %, so reusing it gains nothing),
+10–14 % the dense C products of `StressLinearTIR`. Three changes:
+- interaction-graph edges built on demand (`Topology::buildInteractionEdges`), only for
+  `REDUCED_BLOCK` assemblies (`OneStepNSProblem::needsInteractionEdges`): `Plasticity` is
+  a `GlobalFrictionContact` (assembly `GLOBAL`) and builds none (3.8 GB → 1.1 GB);
+- `StressLinearTIR::element(solid, e)` stores C as (offset, 3 × 3 D) instead of a dense
+  3 × n_σ matrix (`LagrangianR::contactMatrixColumnBlock`, inserted as one block by
+  `OSNSMatrix::fillHtrans`; 1.1 GB → 0.49 GB, 66 s → 58 s);
+- sparse LU of the NSN Jacobian with KLU (default, LGPL) or UMFPACK (`WITH_UMFPACK`, GPL)
+  instead of CSparse: 2 900 T3 58 s → 35 s (KLU) / 15 s (UMFPACK); details and SuperLU in
+  `docs/devel/PLASTICITY.md`, "Linear solver of the Newton steps".
+
+9 000 T3: 524 s / 33 GB → 281 s (KLU; 2.6 GB with SuperLU), 70 s / 2.4 GB (UMFPACK); 30 600 T3 (§8):
+2 951 s / 6.1 GB with KLU, 98 % of it in the KLU factorization (`klu_kernel`): beyond
+~10 000 elements a supernodal/multifrontal LU (UMFPACK) is needed, or an iterative solver
+(TODO.md).
+
 ## 8. Drucker–Prager (Mohr–Coulomb) plasticity: footing
 
 ### Law
@@ -403,17 +423,20 @@ new element. Tutorial script `Footing/footing_convergence.py` (meshes generated,
 run on each, settlement 0.1 b, plateau reached at 0.03 b), domain [0, 2]², uniform
 refinement h_max = 5 h_min:
 
-| h_min | T3 | force / Prandtl | time (40 steps) |
-|---|---|---|---|
-| 0.04 | 1 080 | 1.097 | 11 s |
-| 0.02 | 2 900 | 1.053 | 68 s |
-| 0.01 | 9 000 | 1.026 | 524 s, 33 GB |
+| h_min | T3 | force / Prandtl | time (40 steps, KLU) | peak memory |
+|---|---|---|---|---|
+| 0.04 | 1 080 | 1.0966 | 6 s | 0.66 GB |
+| 0.02 | 2 900 | 1.0532 | 35 s | 0.78 GB |
+| 0.01 | 9 000 | 1.0264 | 281 s | 2.6 GB (SuperLU run) |
+| 0.005 | 30 600 | 1.0136 | 2 951 s | 6.1 GB |
 
-First order convergence from above; Richardson (order 1) 8 285 = Prandtl to 0.04 %.
+First order convergence from above (error 9.7, 5.3, 2.6, 1.4 %: ratios 1.83, 2.05, 1.94);
+Richardson (order 1) on the two finest meshes, 2 F(h) − F(2h) = 8 294 = Prandtl to 0.08 %.
 Refining only at the footing edge (h_max = 0.25) stalls near +4 % (the passive wedge reaches
-x ≈ 1.5); L = 4 instead of 2 changes the force by 0.4 %. The finer meshes are limited by the
-quadratic memory of the interaction graph (§7, Cost). T6 elements are not needed for the
-limit load; they would remain useful for the stress fields.
+x ≈ 1.5); L = 4 instead of 2 changes the force by 0.4 %. Until 2026-12-02 the 9 000 T3 mesh
+took 524 s and 33 GB (quadratic memory of the interaction graph and of the dense C, CSparse
+LU; §7, Cost). T6 elements are not needed for the limit load; they would remain useful for
+the stress fields.
 
 ## 9. Plasticity with frictional contacts (MixedProblem)
 
