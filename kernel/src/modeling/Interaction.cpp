@@ -573,6 +573,11 @@ void siconos::modeling::Interaction::computeInput(double time,
 const siconos::algebra::ConstMapType siconos::modeling::Interaction::getLeftInteractionBlock()
     const {
   if (auto lagr = std::dynamic_pointer_cast<LagrangianR>(relation())) {
+    if (!lagr->hasContactMatrix())
+      THROW_EXCEPTION(
+          "siconos::modeling::Interaction::getLeftInteractionBlock: the relation stores its "
+          "contact matrix as a column block only (LagrangianR::contactMatrixColumnBlock), "
+          "supported by the global formulations (OSNSMatrix::fillH) only");
     return lagr->contactMatrix();
   } else if (auto ner = std::dynamic_pointer_cast<NewtonEulerR>(relation())) {
     return ner->contactMatrix();
@@ -601,6 +606,11 @@ siconos::modeling::Interaction::getLeftInteractionBlockForDS(
       interactionBlock->setZero();
   } else if (relationType == RelationType::Lagrangian) {
     auto lagr = std::dynamic_pointer_cast<LagrangianR>(relation());
+    if (!lagr->hasContactMatrix())
+      THROW_EXCEPTION(
+          "siconos::modeling::Interaction::getLeftInteractionBlockForDS: the relation stores "
+          "its contact matrix as a column block only (LagrangianR::contactMatrixColumnBlock), "
+          "supported by the global formulations (OSNSMatrix::fillH) only");
     auto originalMatrix = lagr->contactMatrix();
     *interactionBlock = originalMatrix.block(0, pos, nslaw_size, ds_size);
 

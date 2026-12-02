@@ -35,6 +35,10 @@ class LagrangianLinearTIR : public LagrangianR {
   /** e*/
   std::shared_ptr<siconos::algebra::MapVectorType> eVector_view_{nullptr};
 
+  /** relation without C, for derived classes that store their contact matrix otherwise
+   *  (see LagrangianR::contactMatrixColumnBlock) */
+  LagrangianLinearTIR() : LagrangianR{RelationSubType::LinearTIR} {}
+
  public:
   /** Build a relation with only C matrix defined (i.e. e=0)
    *

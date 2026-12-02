@@ -7,12 +7,14 @@
 
 #include "OSNSMatrix.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 
 #include "BlockCSRMatrix.hpp"
 #include "BoundaryCondition.hpp"  // IWYU pragma: keep
 #include "Interaction.hpp"
+#include "LagrangianR.hpp"
 #include "MoreauJeanOSI.hpp"
 #include "NumericsMatrix.h"
 #include "Relation.hpp"
@@ -467,6 +469,7 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillHtrans(
           auto pos_ds2 = indexSet.properties(*ui).target_pos;
 
           pos = indexSet.properties(*ui).absolute_position;
+          siconos::algebra::Index stressPos = 0;  // StressLinearTIR: stresses of ds1, ds2
           for (auto ds = ds1; !endl; ds = ds2, posBlock = pos_ds2) {
             endl = (ds == ds2);
             size_t sizeDS = ds->dimension();
@@ -493,6 +496,22 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillHtrans(
                 abs_pos_ds += sizeDS;  // In that case, H applies to stress and is applied
                                        // after the velocity dimension
                 sizeDS = ds->real_size() - ds->dimension();
+                // contact matrix stored as a column block B (columns [first, first +
+                // B.cols()) of the stresses of ds1 then ds2): insert the part of B on ds
+                auto lagr = std::static_pointer_cast<modeling::LagrangianR>(inter.relation());
+                siconos::algebra::Index first = 0;
+                if (auto B = lagr->contactMatrixColumnBlock(first)) {
+                  auto lo = std::max(first, stressPos);
+                  auto hi =
+                      std::min<siconos::algebra::Index>(first + B->cols(), stressPos + sizeDS);
+                  if (lo < hi)
+                    CSparseMatrix_block_dense_zentry(
+                        Htriplet, pos, abs_pos_ds + lo - stressPos,
+                        B->data() + (lo - first) * sizeY, sizeY, hi - lo, DBL_EPSILON);
+                  stressPos += static_cast<siconos::algebra::Index>(sizeDS);
+                  continue;
+                }
+                stressPos += static_cast<siconos::algebra::Index>(sizeDS);
               }
               const double* raw_array = inter.getLeftInteractionBlock().data();
               CSparseMatrix_block_dense_zentry(Htriplet, pos, abs_pos_ds,

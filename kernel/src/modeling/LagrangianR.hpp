@@ -104,6 +104,21 @@ class LagrangianR : public Relation {
 
   /** @return a read-only view on the contact configuration matrix
    *  \f$ H \in \mathbb{R}^{m \times n} \f$, \f$ \dot y = H v + \ldots \f$ */
+  inline bool hasContactMatrix() const { return contactMatrix_view_ != nullptr; }
+
+  /** contact matrix stored as a column block, for relations whose H has its nonzeros in a
+   *  few consecutive columns: \f$ H = [0, B, 0] \f$, B in columns [first, first + B.cols())
+   *  (relative to the variables the relation acts on). Such a relation may store no dense H
+   *  (hasContactMatrix() false); OSNSMatrix::fillHtrans inserts only B.
+   *
+   *  @param[out] first first column of B
+   *  @return B, or nullptr when H is stored densely (default)
+   */
+  virtual const siconos::algebra::SiconosMatrix* contactMatrixColumnBlock(
+      siconos::algebra::Index& first) const {
+    return nullptr;
+  }
+
   inline auto contactMatrix() const {
     return siconos::algebra::ConstMapType(
         contactMatrix_view_->data(), contactMatrix_view_->rows(), contactMatrix_view_->cols());
