@@ -114,6 +114,11 @@ class Plasticity : public GlobalFrictionContact {
   /** options of the numerics mixed solver (problems with contacts) */
   std::shared_ptr<SolverOptions> _mixed_solver_options{nullptr};
 
+  /** w of the previous solve (stresses, local velocities of the contacts), for the warm
+   *  start of the next one: _w cannot be used, the kernel sets it to zero at each step
+   *  (TimeStepping::initializeNewtonSolve -> LinearOSNS::initVectorsMemory) */
+  std::vector<double> _w_previous{};
+
   /** solve the problem with contacts (MixedProblem) */
   int solve_mixed();
 

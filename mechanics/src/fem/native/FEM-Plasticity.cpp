@@ -20,8 +20,8 @@
 #include "DruckerPragerPlasticityNSL.hpp"
 #include "Interaction.hpp"
 #include "MixedProblem.h"
-#include "MixedProblem_NSGS.h"
-#include "MixedProblem_NSN.h"
+#include "MixedProblem_nsgs.h"
+#include "MixedProblems_nsn.h"
 #include "NewtonImpactFrictionNSL.hpp"
 #include "NonSmoothDrivers.h"  // plasticity_2d_driver
 #include "NumericsMatrix.h"
@@ -545,8 +545,10 @@ int siconos::mechanics::fem::nonsmooth_formulations::Plasticity::solve_condensed
   _n_compute++;
   dump_problem(_dump_prefix, _dump_steps, _n_compute, &problem, nullptr);
 
-  // warm start with the previous y
-  Vec y = (_w->size() == m_size) ? Vec(*_w) : Vec::Zero(m_size);
+  // warm start with the previous y (_w_previous: _w is reset by the kernel at each step)
+  Vec y = (static_cast<int>(_w_previous.size()) == m_size)
+              ? Vec(Eigen::Map<const Vec>(_w_previous.data(), m_size))
+              : Vec::Zero(m_size);
   Vec z = Vec::Zero(m_size);
   int info = plasticity_2d_driver(&problem, y.data(), z.data(), &*_numerics_solver_options);
 
@@ -561,6 +563,7 @@ int siconos::mechanics::fem::nonsmooth_formulations::Plasticity::solve_condensed
   *_z = z;
   _w->resize(m_size);
   *_w = y;
+  _w_previous.assign(y.data(), y.data() + m_size);
 
   return info;
 }
@@ -585,11 +588,12 @@ int siconos::mechanics::fem::nonsmooth_formulations::Plasticity::solve_mixed() {
   _n_compute++;
   dump_problem(_dump_prefix, _dump_steps, _n_compute, nullptr, cond.mixed);
 
-  // warm start: previous reactions (z) and stresses (w) when the sizes match
+  // warm start: previous reactions (z) and stresses (w, kept in _w_previous: _w is reset by
+  // the kernel at each step) when the sizes match
   Vec zm = Vec::Zero(nk + np), wm = Vec::Zero(nk + np);
-  if (_z->size() == m_size && _w->size() == m_size) {
+  if (_z->size() == m_size && static_cast<int>(_w_previous.size()) == m_size) {
     for (int i = 0; i < nk; i++) zm(i) = (*_z)(cond.k_cols[static_cast<size_t>(i)]);
-    for (int i = 0; i < np; i++) zm(nk + i) = (*_w)(cond.p_cols[static_cast<size_t>(i)]);
+    for (int i = 0; i < np; i++) zm(nk + i) = _w_previous[cond.p_cols[static_cast<size_t>(i)]];
   }
   auto& options = *_mixed_solver_options;
   options.dparam[SICONOS_MIXED_DPARAM_TOL] =
@@ -622,5 +626,6 @@ int siconos::mechanics::fem::nonsmooth_formulations::Plasticity::solve_mixed() {
     (*_z)(cond.p_cols[static_cast<size_t>(i)]) = wm(nk + i);
     (*_w)(cond.p_cols[static_cast<size_t>(i)]) = y(i);
   }
+  _w_previous.assign(_w->data(), _w->data() + m_size);
   return info;
 }
