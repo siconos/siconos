@@ -831,7 +831,6 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
   FILE* iterates = ws->iterates;
   char fws = ws->fws;
 
-
   switch (0) {
     case 0: {
       // Stopping test using norm type
@@ -1315,7 +1314,6 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
   double* velocity_inv = ws->velocity_inv;
   size_t H_nzmax = ws->H_nzmax;
   size_t M_nzmax = ws->M_nzmax;
-
 
   switch (0) {
     case 0: {

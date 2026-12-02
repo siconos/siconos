@@ -90,7 +90,7 @@ static gp_Dir _CADMBTB_FaceNormal(const TopoDS_Face& face, Standard_Real u, Stan
 }
 
 static void _myf_FaceFace(double* x, double* fx, double* gx, const TopoDS_Face& face1,
-                   const TopoDS_Face& face2) {
+                          const TopoDS_Face& face2) {
   ACE_times[ACE_TIMER_CAD_13].start();
   ACE_times[ACE_TIMER_CAD_15].start();
   gp_Pnt aP1;
@@ -120,7 +120,7 @@ static void _myf_FaceFace(double* x, double* fx, double* gx, const TopoDS_Face& 
 }
 
 static void _myf_FaceEdge(double* x, double* fx, double* gx, const TopoDS_Face& face1,
-                   const TopoDS_Edge& edge2) {
+                          const TopoDS_Edge& edge2) {
   ACE_times[ACE_TIMER_CAD_13].start();
   ACE_times[ACE_TIMER_CAD_15].start();
   gp_Pnt aP1;

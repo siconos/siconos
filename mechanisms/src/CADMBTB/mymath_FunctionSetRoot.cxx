@@ -165,9 +165,9 @@ Standard_Boolean MyDirFunction::Value(const math_Vector& Sol, math_Vector& FF, m
 }
 
 static Standard_Boolean MinimizeDirection(const math_Vector& P0, const math_Vector& P1,
-                                   const math_Vector& P2, const Standard_Real F1,
-                                   math_Vector& Delta, const math_Vector& Tol,
-                                   MyDirFunction& F)
+                                          const math_Vector& P2, const Standard_Real F1,
+                                          math_Vector& Delta, const math_Vector& Tol,
+                                          MyDirFunction& F)
 // Purpose : minimisation a partir de 3 points
 //-------------------------------------------------------
 {
@@ -214,9 +214,11 @@ static Standard_Boolean MinimizeDirection(const math_Vector& P0, const math_Vect
 
 //----------------------------------------------------------------------
 static Standard_Boolean MinimizeDirection(const math_Vector& P, math_Vector& Dir,
-                                   const Standard_Real& PValue, const Standard_Real& PDirValue,
-                                   const math_Vector& Gradient, const math_Vector& DGradient,
-                                   const math_Vector& Tol, MyDirFunction& F)
+                                          const Standard_Real& PValue,
+                                          const Standard_Real& PDirValue,
+                                          const math_Vector& Gradient,
+                                          const math_Vector& DGradient, const math_Vector& Tol,
+                                          MyDirFunction& F)
 // Purpose: minimisation a partir de 2 points et une derives
 //----------------------------------------------------------------------
 
@@ -314,9 +316,10 @@ static Standard_Boolean MinimizeDirection(const math_Vector& P, math_Vector& Dir
 }
 
 //------------------------------------------------------
-static void SearchDirection(const math_Matrix& DF, const math_Vector& GH, const math_Vector& FF,
-                     Standard_Boolean ChangeDirection, const math_Vector& InvLengthMax,
-                     math_Vector& Direction, Standard_Real& Dy)
+static void SearchDirection(const math_Matrix& DF, const math_Vector& GH,
+                            const math_Vector& FF, Standard_Boolean ChangeDirection,
+                            const math_Vector& InvLengthMax, math_Vector& Direction,
+                            Standard_Real& Dy)
 
 {
   Standard_Integer Ninc = DF.ColNumber(), Neq = DF.RowNumber();
@@ -382,12 +385,12 @@ static void SearchDirection(const math_Matrix& DF, const math_Vector& GH, const 
 }
 
 //=====================================================================
-static void SearchDirection(const math_Matrix& DF, const math_Vector& GH, const math_Vector& FF,
-                     const math_IntegerVector& Constraints,
-                     //			    const math_Vector& X, // Le point d'init
-                     const math_Vector&,  // Le point d'init
-                     Standard_Boolean ChangeDirection, const math_Vector& InvLengthMax,
-                     math_Vector& Direction, Standard_Real& Dy)
+static void SearchDirection(const math_Matrix& DF, const math_Vector& GH,
+                            const math_Vector& FF, const math_IntegerVector& Constraints,
+                            //			    const math_Vector& X, // Le point d'init
+                            const math_Vector&,  // Le point d'init
+                            Standard_Boolean ChangeDirection, const math_Vector& InvLengthMax,
+                            math_Vector& Direction, Standard_Real& Dy)
 // Purpose : Recherche une direction (et un pas si Newton Fonctionne) le long
 //           d'une frontiere
 //=====================================================================
@@ -449,8 +452,9 @@ static void SearchDirection(const math_Matrix& DF, const math_Vector& GH, const 
 
 //====================================================
 static Standard_Boolean Bounds(const math_Vector& InfBound, const math_Vector& SupBound,
-                        const math_Vector& Tol, math_Vector& Sol, const math_Vector& SolSave,
-                        math_IntegerVector& Constraints, math_Vector& Delta)
+                               const math_Vector& Tol, math_Vector& Sol,
+                               const math_Vector& SolSave, math_IntegerVector& Constraints,
+                               math_Vector& Delta)
 //
 // Purpose : Troncate un pas d'optimisation pour rester
 //           dans le domaine, Delta donne le pas final
