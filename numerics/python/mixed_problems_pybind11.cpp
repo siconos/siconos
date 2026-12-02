@@ -15,8 +15,8 @@
 #include <string>
 
 #include "MixedProblem.h"
-#include "MixedProblem_NSGS.h"
-#include "MixedProblem_NSN.h"
+#include "MixedProblem_nsgs.h"
+#include "MixedProblems_nsn.h"
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
 #include "SolverOptions.h"

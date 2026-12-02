@@ -9,7 +9,8 @@
 
 set(MixedProblems_src
   MixedProblem.c
-  MixedProblem_NSGS.c
+  MixedProblem_nsgs.c
+  MixedProblem_nsn.c
 )
 
 # Build object library
@@ -34,6 +35,7 @@ endif()
 install(FILES
   MixedProblem.h
   MixedProblems_options.h
-  MixedProblem_NSGS.h
+  MixedProblem_nsgs.h
+  MixedProblems_nsn.h
   DESTINATION include/siconos/numerics
 )

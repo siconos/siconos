@@ -245,9 +245,10 @@ enum PLASTICITY_NSN_DPARAM {
   /** PLASTICITY_2D_NSN: coefficient c of the Levenberg-Marquardt damping
       lambda = c ||Phi|| (default 1) */
   PLASTICITY_NSN_LM_COEF = 28,
-  /** PLASTICITY_2D_NSN: factor c of rho_e = c ||M_ee^{-1}||_2 (or c/||M_ee||_2, see
-      PLASTICITY_NSN_RHO_STRATEGY) for the full Newton steps, default 10 (the merit phase
-      uses c = 1) */
+  /** PLASTICITY_2D_NSN, SICONOS_MIXED_NSN: factor c of rho_e = c ||M_ee^{-1}||_2 (or
+      c/||M_ee||_2, see PLASTICITY_NSN_RHO_STRATEGY) for the full Newton steps, default 10
+      for PLASTICITY_2D_NSN and 1 for SICONOS_MIXED_NSN. The merit phase uses c = 1, and with
+      the watchdog the full steps go on with c = 1 after a first phase without convergence. */
   PLASTICITY_NSN_RHO_FACTOR = 29,
 };
 
@@ -263,9 +264,15 @@ enum PLASTICITY_NSN_GLOBAL_IPARAM {
 
 /** PLASTICITY_2D_NSN globalization strategies */
 enum PLASTICITY_NSN_GLOBALIZATION_ENUM {
-  /** full Newton steps; after PLASTICITY_NSN_WATCHDOG_ITERATIONS of them without
-      convergence (or a non-finite iterate / singular system), the merit function from the
-      best iterate (default) */
+  /** watchdog (default): phases of full Newton steps and of merit steps. A full-step phase
+      ends after PLASTICITY_NSN_WATCHDOG_NO_PROGRESS steps without a new best error among
+      its own iterates, after PLASTICITY_NSN_WATCHDOG_ITERATIONS steps, or on a non-finite
+      iterate / singular system. If the factor of rho (dparam[PLASTICITY_NSN_RHO_FACTOR]) is
+      > 1, the first such end starts a second full-step phase with factor 1 from the best
+      iterate (a large rho may make the full steps cycle near a collapse load); then the merit
+      phase restarts from the best iterate and returns to full steps once the error has
+      decreased by PLASTICITY_NSN_WATCHDOG_DECREASE (at most
+      PLASTICITY_NSN_WATCHDOG_MAX_CYCLES times). See docs/devel/PLASTICITY.md. */
   PLASTICITY_NSN_GLOBALIZATION_WATCHDOG = 0,
   /** merit function only: QP objective with projected arc search for convex QP problems,
       1/2 ||Phi||^2 with Armijo and Levenberg-Marquardt otherwise */
@@ -274,9 +281,21 @@ enum PLASTICITY_NSN_GLOBALIZATION_ENUM {
   PLASTICITY_NSN_GLOBALIZATION_NONE = 2
 };
 
-/** PLASTICITY_2D_NSN: number of full Newton steps before the watchdog switches to the merit
-    function */
+/** PLASTICITY_2D_NSN, SICONOS_MIXED_NSN: maximum number of steps of a full-step phase of
+    the watchdog */
 #define PLASTICITY_NSN_WATCHDOG_ITERATIONS 50
+/** watchdog: steps of a phase without progress (an error below
+    PLASTICITY_NSN_WATCHDOG_PROGRESS times the best error of the phase, its starting point
+    excluded) before the phase ends (full steps -> merit, stalled merit -> full steps); the
+    window doubles at each return to the full steps */
+#define PLASTICITY_NSN_WATCHDOG_NO_PROGRESS 10
+/** watchdog: sufficient decrease of the best error of a phase that counts as progress */
+#define PLASTICITY_NSN_WATCHDOG_PROGRESS 0.99
+/** watchdog: the merit phase returns to full steps once the error is below this factor
+    times the error of its starting point */
+#define PLASTICITY_NSN_WATCHDOG_DECREASE 0.1
+/** watchdog: maximum number of returns from the merit phase to full steps */
+#define PLASTICITY_NSN_WATCHDOG_MAX_CYCLES 5
 
 enum PLASTICITY_NSN_RHO_STRATEGY_ENUM {
   /** A constant value given in dparam[PLASTICITY_NSN_RHO] is used */

@@ -5,7 +5,7 @@
 // Siconos is a program dedicated to modeling, simulation and control
 // of non smooth dynamical systems.
 
-/*!\file MixedProblem_NSN.c
+/*!\file MixedProblem_nsn.c
  * \brief Global semi-smooth Newton method for MixedProblem (SICONOS_MIXED_NSN), the
  * generalization of plasticity_2d_nsn (PLASTICITY_2D_NSN) to the blocks of a mixed problem.
  *
@@ -23,14 +23,13 @@
  * Rolling-friction blocks are not supported (use the NSGS).
  *
  * H = (I - J_P) + blockdiag(J_P R G) M (sparse, sparsity of M), Newton direction H d = -Phi
- * (sparse LU). Globalization as in plasticity_2d_nsn (options PLASTICITY_NSN_*): full Newton
- * steps with a watchdog, then a merit function (QP objective with projected arc search when
+ * (sparse LU). Globalization as in plasticity_2d_nsn (options PLASTICITY_NSN_*): watchdog
+ * alternating phases of full Newton steps and of a merit function (QP objective with
+ * projected arc search when
  * all the elements are associated, i.e. Von Mises, Drucker-Prager with theta = 0 or friction
  * with mu = 0, and M symmetric; 1/2 ||Phi||^2 with Armijo and Levenberg-Marquardt fallback
  * otherwise). Stopping test: mixedProblem_compute_error.
  */
-
-#include "MixedProblem_NSN.h"
 
 #include <float.h>
 #include <math.h>
@@ -38,7 +37,8 @@
 #include <string.h>
 
 #include "MixedProblem.h"
-#include "MixedProblem_NSGS.h"
+#include "MixedProblem_nsgs.h"
+#include "MixedProblems_nsn.h"
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
 #include "Plasticity_options.h"
@@ -52,9 +52,6 @@
 #include "plasticity_2d_local_newton.h"
 #include "plasticity_2d_vonmises.h"
 #include "projection_soc.h"
-
-/* full Newton steps without a new best error before the watchdog switches to the merit */
-#define MIXED_NSN_NO_PROGRESS 10
 
 typedef enum { ELEM_CONE, ELEM_VONMISES } ElementKind;
 
@@ -358,8 +355,22 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   double error = INFINITY, previous_norm = INFINITY;
   int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, no_progress = 0,
       n_error_steps = 0;
+  /* watchdog (PLASTICITY_NSN_GLOBALIZATION_WATCHDOG, docs/devel/PLASTICITY.md): phases of
+     full steps and of merit steps. phase_best: best error among the iterates of the current
+     full-step phase, its starting point excluded (a warm or cold start may have a small
+     error far from the solution, the full steps first identify the active set);
+     best_error / best_z: best iterate of all the phases, from which a merit phase starts. */
+  int phase_start = 1, n_phase_full = 0, n_cycles = 0;
+  double phase_best = INFINITY, merit_start_error = INFINITY;
+  /* no-progress window of the phases, doubled at each return to the full steps (a restart of
+     the deterministic full steps from the same iterate with the same window would repeat
+     them) */
+  int np_window = PLASTICITY_NSN_WATCHDOG_NO_PROGRESS;
+  /* factor c of rho of the current full-step phase: dparam[PLASTICITY_NSN_RHO_FACTOR], then 1
+     after a full-step phase without convergence (watchdog) */
+  double full_factor = rho_factor;
   if (full_step)
-    for (int e = 0; e < ne; e++) d.rho[e] *= rho_factor;
+    for (int e = 0; e < ne; e++) d.rho[e] *= full_factor;
   if (!full_step && qp_problem) {
     qp = 1;
     nsn_project(&d, z);
@@ -373,29 +384,78 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
       *info = 0;
       break;
     }
-    if (full_step && isfinite(error) && error < best_error) {
+    if (isfinite(error) && error < best_error) {
       best_error = error;
       memcpy(best_z, z, (size_t)n * sizeof(double));
-      no_progress = 0;
-    } else if (full_step)
-      no_progress++;
-    /* watchdog: the full steps may cycle between active sets (contacts coupled with
-     * plasticity, mixed_problem_coupled_test): stop them after MIXED_NSN_NO_PROGRESS steps
-     * without a new best error, not only after the watchdog budget */
-    if (full_step && globalization == PLASTICITY_NSN_GLOBALIZATION_WATCHDOG &&
-        (n_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS ||
-         no_progress >= MIXED_NSN_NO_PROGRESS || !isfinite(error))) {
-      full_step = 0;
-      for (int e = 0; e < ne; e++) d.rho[e] /= rho_factor;
+    }
+    if (!phase_start) {
+      if (isfinite(error) && error < PLASTICITY_NSN_WATCHDOG_PROGRESS * phase_best) {
+        phase_best = error;
+        no_progress = 0;
+      } else
+        no_progress++;
+    }
+    phase_start = 0;
+    const int watchdog = (globalization == PLASTICITY_NSN_GLOBALIZATION_WATCHDOG);
+    /* full steps -> merit: the full steps may cycle between active sets (contacts coupled
+     * with plasticity, mixed_problem_coupled_test) */
+    if (full_step && watchdog &&
+        (n_phase_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS || no_progress >= np_window ||
+         !isfinite(error))) {
       memcpy(z, best_z, (size_t)n * sizeof(double));
+      if (full_factor > 1.0) {
+        /* a large rho may make the full steps cycle (collapse, contacts): full steps again
+           with c = 1 from the best iterate before the merit phase */
+        for (int e = 0; e < ne; e++) d.rho[e] /= full_factor;
+        full_factor = 1.0;
+        normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
+        phase_start = 1;
+        phase_best = INFINITY;
+        no_progress = 0;
+        n_phase_full = 0;
+        numerics_printf_verbose(1, "---- MIXED_NSN - watchdog: full steps with rho factor 1");
+        continue;
+      }
+      full_step = 0;
+      for (int e = 0; e < ne; e++) d.rho[e] /= full_factor;
       if (qp_problem) {
         qp = 1;
         nsn_project(&d, z);
       }
       normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
       previous_norm = INFINITY;
-      numerics_printf_verbose(1, "---- MIXED_NSN - watchdog: switch to the %s merit",
+      stalled = 0;
+      merit_start_error = best_error;
+      phase_best = INFINITY;
+      no_progress = 0;
+      numerics_printf_verbose(1, "---- MIXED_NSN - watchdog: %s merit from the best iterate",
                               qp ? "QP objective" : "natural map");
+      phase_start = 1; /* the error of the restored iterate is evaluated again */
+      continue;
+    }
+    /* merit -> full steps: the merit phase has decreased the error enough, or it stalls (no
+     * new best error for np_window steps: a stationary point of the merit function that does
+     * not solve the problem); in that case the full steps restart from the best iterate */
+    const int merit_decrease =
+        isfinite(error) && error <= PLASTICITY_NSN_WATCHDOG_DECREASE * merit_start_error;
+    if (!full_step && watchdog && n_cycles < PLASTICITY_NSN_WATCHDOG_MAX_CYCLES &&
+        (merit_decrease || no_progress >= np_window)) {
+      n_cycles++;
+      full_step = 1;
+      qp = 0;
+      if (!merit_decrease) memcpy(z, best_z, (size_t)n * sizeof(double));
+      np_window = 2 * np_window < PLASTICITY_NSN_WATCHDOG_ITERATIONS
+                      ? 2 * np_window
+                      : PLASTICITY_NSN_WATCHDOG_ITERATIONS;
+      for (int e = 0; e < ne; e++) d.rho[e] *= full_factor;
+      normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
+      phase_start = 1;
+      phase_best = INFINITY;
+      no_progress = 0;
+      n_phase_full = 0;
+      numerics_printf_verbose(1,
+                              "---- MIXED_NSN - watchdog: back to full steps (%s, error %.3e)",
+                              merit_decrease ? "decrease" : "merit stalled", error);
       continue;
     }
     iter++;
@@ -420,9 +480,10 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
     int accepted = 0;
     if (full_step) {
       n_full++;
+      n_phase_full++;
       if (lu_info) {
         if (globalization == PLASTICITY_NSN_GLOBALIZATION_NONE) break;
-        n_full = PLASTICITY_NSN_WATCHDOG_ITERATIONS;
+        n_phase_full = PLASTICITY_NSN_WATCHDOG_ITERATIONS;
         continue;
       }
       for (int i = 0; i < n; i++) z_t[i] = z[i] + dir[i];
@@ -476,8 +537,8 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
     previous_norm = normPhi;
     normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
   }
-  if (*info && globalization == PLASTICITY_NSN_GLOBALIZATION_NONE && best_error < error)
-    memcpy(z, best_z, (size_t)n * sizeof(double));
+  /* no convergence: return the best iterate (all the phases) */
+  if (*info && best_error < error) memcpy(z, best_z, (size_t)n * sizeof(double));
   mixedProblem_compute_error(problem, z, w, tolerance, options, &error); /* also w */
   *info = (error <= tolerance) ? 0 : 1;
   numerics_printf_verbose(1,
@@ -515,6 +576,10 @@ void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,
   options->iparam[PLASTICITY_NSN_GLOBALIZATION] = PLASTICITY_NSN_GLOBALIZATION_WATCHDOG;
   options->iparam[PLASTICITY_NSN_RHO_STRATEGY] =
       PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_INVERSE_SPECTRAL_NORM;
-  options->dparam[PLASTICITY_NSN_RHO_FACTOR] = 10.0;
+  /* factor of rho of the full steps: 1 (10 for PLASTICITY_2D_NSN). With contacts the full
+     steps with factor 10 cycle between active sets (mixed_problem_coupled_test: 16
+     iterations against 5; BlockOnRoughFloor, top edge bonded: 3x more iterations; at the
+     collapse load they fail), see docs/devel/MIXED_PROBLEMS.md */
+  options->dparam[PLASTICITY_NSN_RHO_FACTOR] = 1.0;
   options->dparam[PLASTICITY_NSN_LM_COEF] = 1.0;
 }

@@ -18,7 +18,7 @@
 
 #include <time.h>
 
-#include "MixedProblem_NSN.h"
+#include "MixedProblems_nsn.h"
 #include "NonSmoothDrivers.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"

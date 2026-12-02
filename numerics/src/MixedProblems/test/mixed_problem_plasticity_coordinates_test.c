@@ -23,7 +23,7 @@
 #include <string.h>
 
 #include "MixedProblem.h"
-#include "MixedProblem_NSGS.h"
+#include "MixedProblem_nsgs.h"
 #include "MixedProblems_options.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"

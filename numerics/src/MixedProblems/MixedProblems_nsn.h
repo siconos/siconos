@@ -8,7 +8,7 @@
 #ifndef MIXEDPROBLEM_NSN_H
 #define MIXEDPROBLEM_NSN_H
 
-/*!\file MixedProblem_NSN.h
+/*!\file MixedProblems_nsn.h
  * \brief Global semi-smooth Newton method for MixedProblem (SICONOS_MIXED_NSN).
  */
 
@@ -28,7 +28,8 @@ extern "C" {
  * cylinder or ball. Generalized Jacobian H = (I - J_P) + blockdiag(J_P R G) M (sparse LU).
  * rho_e = c ||M_ee^{-1}||_2 (iparam[PLASTICITY_NSN_RHO_STRATEGY], c =
  * dparam[PLASTICITY_NSN_RHO_FACTOR] for the full steps). Globalization
- * (iparam[PLASTICITY_NSN_GLOBALIZATION]): full Newton steps with a watchdog (default), then a
+ * (iparam[PLASTICITY_NSN_GLOBALIZATION]): full Newton steps with a watchdog (default; if
+ * c > 1, full steps with c = 1 after a first phase without convergence), then a
  * merit function (QP objective when all the elements are associated and M is symmetric,
  * 1/2 ||Phi||^2 with Armijo and Levenberg-Marquardt fallback otherwise). Stopping test:
  * mixedProblem_compute_error <= dparam[SICONOS_MIXED_DPARAM_TOL]. Rolling-friction blocks
@@ -47,8 +48,9 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
 
 /**
  * Default options of SICONOS_MIXED_NSN: those of the mixed solvers (error scaling), 100
- * iterations, tolerance 1e-10, and the options of PLASTICITY_2D_NSN (watchdog, rho factor
- * 10, Levenberg-Marquardt fallback).
+ * iterations, tolerance 1e-10, and the options of PLASTICITY_2D_NSN (watchdog,
+ * Levenberg-Marquardt fallback) except the rho factor of the full steps: 1 (10 for
+ * PLASTICITY_2D_NSN; with contacts the full steps with c = 10 cycle between active sets).
  *
  * \param[in] problem the MixedProblem
  * \param[in,out] options the options (allocated by the caller, filled here)

@@ -26,8 +26,11 @@
  *
  * Globalization (PLASTICITY_NSN_GLOBALIZATION): full Newton steps (the plastic elements are
  * corrected all at once, like a primal-dual active set method; the residual is not
- * monotone), with a watchdog: after PLASTICITY_NSN_WATCHDOG_ITERATIONS steps without
- * convergence, restart from the best iterate with a merit function, the QP objective
+ * monotone), with a watchdog alternating phases of full steps and of merit steps: a full-step
+ * phase ends after PLASTICITY_NSN_WATCHDOG_NO_PROGRESS steps without a new best error among
+ * its iterates (or PLASTICITY_NSN_WATCHDOG_ITERATIONS steps), the merit phase restarts from
+ * the best iterate and returns to full steps once the error has decreased by
+ * PLASTICITY_NSN_WATCHDOG_DECREASE. The merit function is the QP objective
  * f = 1/2 s^T M s + q^T s (feasible iterates, projected arc search, projected gradient
  * fallback) for convex QP problems, 1/2 ||Phi||^2 otherwise (Armijo, Levenberg-Marquardt
  * direction (H^T H + lambda I) d = -H^T Phi, lambda = c ||Phi||, when the iteration stalls
@@ -307,8 +310,9 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
   /* Globalization (iparam[PLASTICITY_NSN_GLOBALIZATION]):
      - full Newton steps (WATCHDOG, NONE): the active set is corrected for all the elements at
        once (primal-dual active set behaviour), the residual is not monotone;
-     - merit function (MERIT, and WATCHDOG after PLASTICITY_NSN_WATCHDOG_ITERATIONS full
-       steps without convergence, from the best iterate): the QP objective
+     - merit function (MERIT, and WATCHDOG after a full-step phase without convergence,
+       from the best iterate; if the factor of rho is > 1, a second full-step phase with
+       factor 1 comes first): the QP objective
        f = 1/2 s^T M s + q^T s (feasible iterates, projected arc search, projected gradient
        fallback) when the problem is a convex QP (associated flow: Von Mises, or
        Drucker-Prager without dilatancy, and M symmetric); 1/2 ||Phi||^2 otherwise (Armijo,
@@ -323,10 +327,25 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
 
   double error = INFINITY, previous_norm = INFINITY;
   int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, n_error_steps = 0;
+  /* watchdog (PLASTICITY_NSN_GLOBALIZATION_WATCHDOG, docs/devel/PLASTICITY.md): phases of
+     full steps and of merit steps. phase_best: best error among the iterates of the current
+     full-step phase, its starting point excluded (a warm or cold start may have a small
+     error far from the solution, the full steps first identify the active set);
+     best_error / best_stress: best iterate of all the phases, from which a merit phase
+     starts. */
+  int phase_start = 1, n_phase_full = 0, n_cycles = 0, no_progress = 0;
+  double phase_best = INFINITY, merit_start_error = INFINITY;
+  /* no-progress window of the phases, doubled at each return to the full steps (a restart of
+     the deterministic full steps from the same iterate with the same window would repeat
+     them) */
+  int np_window = PLASTICITY_NSN_WATCHDOG_NO_PROGRESS;
   /* the factor c of rho applies to the full Newton steps only (the merit phase converges
-     faster with c = 1) */
+     faster with c = 1); full_factor: c of the current full-step phase,
+     dparam[PLASTICITY_NSN_RHO_FACTOR], then 1 after a full-step phase without convergence
+     (watchdog) */
+  double full_factor = rho_factor;
   if (full_step)
-    for (int e = 0; e < nc; e++) d.rho[e] *= rho_factor;
+    for (int e = 0; e < nc; e++) d.rho[e] *= full_factor;
   if (!full_step && qp_problem) {
     qp = 1;
     nsn_project(&d, stress);
@@ -354,24 +373,81 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
       *info = 0;
       break;
     }
-    if (full_step && isfinite(error) && error < best_error) {
+    if (isfinite(error) && error < best_error) {
       best_error = error;
       memcpy(best_stress, stress, (size_t)n * sizeof(double));
     }
-    /* watchdog: switch to the merit function from the best iterate */
-    if (full_step && globalization == PLASTICITY_NSN_GLOBALIZATION_WATCHDOG &&
-        (n_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS || !isfinite(error))) {
-      full_step = 0;
-      for (int e = 0; e < nc; e++) d.rho[e] /= rho_factor;
+    if (!phase_start) {
+      if (isfinite(error) && error < PLASTICITY_NSN_WATCHDOG_PROGRESS * phase_best) {
+        phase_best = error;
+        no_progress = 0;
+      } else
+        no_progress++;
+    }
+    phase_start = 0;
+    const int watchdog = (globalization == PLASTICITY_NSN_GLOBALIZATION_WATCHDOG);
+    /* full steps -> merit, from the best iterate */
+    if (full_step && watchdog &&
+        (n_phase_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS || no_progress >= np_window ||
+         !isfinite(error))) {
       memcpy(stress, best_stress, (size_t)n * sizeof(double));
+      if (full_factor > 1.0) {
+        /* a large rho may make the full steps cycle near a collapse load: full steps again
+           with c = 1 from the best iterate before the merit phase */
+        for (int e = 0; e < nc; e++) d.rho[e] /= full_factor;
+        full_factor = 1.0;
+        normPhi = nsn_natural_map(&d, stress, Phi, JP, JPRG);
+        phase_start = 1;
+        phase_best = INFINITY;
+        no_progress = 0;
+        n_phase_full = 0;
+        numerics_printf_verbose(1,
+                                "---- PLASTICITY_2D_NSN - watchdog: full steps with rho "
+                                "factor 1");
+        continue;
+      }
+      full_step = 0;
+      for (int e = 0; e < nc; e++) d.rho[e] /= full_factor;
       if (qp_problem) {
         qp = 1;
         nsn_project(&d, stress);
       }
       normPhi = nsn_natural_map(&d, stress, Phi, JP, JPRG);
       previous_norm = INFINITY;
-      numerics_printf_verbose(1, "---- PLASTICITY_2D_NSN - watchdog: switch to the %s merit",
+      stalled = 0;
+      merit_start_error = best_error;
+      phase_best = INFINITY;
+      no_progress = 0;
+      numerics_printf_verbose(1,
+                              "---- PLASTICITY_2D_NSN - watchdog: %s merit from the best "
+                              "iterate",
                               qp ? "QP objective" : "natural map");
+      phase_start = 1;
+      continue;
+    }
+    /* merit -> full steps: the merit phase has decreased the error enough, or it stalls (no
+     * new best error for np_window steps: a stationary point of the merit function that does
+     * not solve the problem); in that case the full steps restart from the best iterate */
+    const int merit_decrease =
+        isfinite(error) && error <= PLASTICITY_NSN_WATCHDOG_DECREASE * merit_start_error;
+    if (!full_step && watchdog && n_cycles < PLASTICITY_NSN_WATCHDOG_MAX_CYCLES &&
+        (merit_decrease || no_progress >= np_window)) {
+      n_cycles++;
+      full_step = 1;
+      qp = 0;
+      if (!merit_decrease) memcpy(stress, best_stress, (size_t)n * sizeof(double));
+      np_window = 2 * np_window < PLASTICITY_NSN_WATCHDOG_ITERATIONS
+                      ? 2 * np_window
+                      : PLASTICITY_NSN_WATCHDOG_ITERATIONS;
+      for (int e = 0; e < nc; e++) d.rho[e] *= full_factor;
+      normPhi = nsn_natural_map(&d, stress, Phi, JP, JPRG);
+      phase_start = 1;
+      phase_best = INFINITY;
+      no_progress = 0;
+      n_phase_full = 0;
+      numerics_printf_verbose(
+          1, "---- PLASTICITY_2D_NSN - watchdog: back to full steps (%s, error %.3e)",
+          merit_decrease ? "decrease" : "merit stalled", error);
       continue;
     }
     iter++;
@@ -397,10 +473,11 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
     int accepted = 0;
     if (full_step) {
       n_full++;
+      n_phase_full++;
       if (lu_info) {
         /* singular system: let the watchdog switch to the merit function */
         if (globalization == PLASTICITY_NSN_GLOBALIZATION_NONE) break;
-        n_full = PLASTICITY_NSN_WATCHDOG_ITERATIONS;
+        n_phase_full = PLASTICITY_NSN_WATCHDOG_ITERATIONS;
         continue;
       }
       for (int i = 0; i < n; i++) sigma_t[i] = stress[i] + dir[i];
@@ -466,9 +543,8 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
     previous_norm = normPhi;
     normPhi = nsn_natural_map(&d, stress, Phi, JP, JPRG);
   }
-  /* full steps only: return the best iterate */
-  if (*info && globalization == PLASTICITY_NSN_GLOBALIZATION_NONE && best_error < error)
-    memcpy(stress, best_stress, (size_t)n * sizeof(double));
+  /* no convergence: return the best iterate (all the phases) */
+  if (*info && best_error < error) memcpy(stress, best_stress, (size_t)n * sizeof(double));
   free(best_stress);
   if (*info) {
     plasticity_2d_compute_error(problem, stress, strainrate, tolerance, options, norm_q,

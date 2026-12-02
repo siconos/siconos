@@ -21,7 +21,7 @@
  * Dense and sparse M.
  */
 
-#include "MixedProblem_NSN.h"
+#include "MixedProblems_nsn.h"
 #include "mixed_test_tools.h"
 
 static int failures = 0;

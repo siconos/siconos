@@ -10,8 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "MixedProblem_NSGS.h"
-#include "MixedProblem_NSN.h"
+#include "MixedProblem_nsgs.h"
+#include "MixedProblems_nsn.h"
 #include "natural_map_error.h"  // for natural_map_error_cache_begin
 #include "numerics_errors.h"
 #include "numerics_verbose.h"

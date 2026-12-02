@@ -8,7 +8,7 @@
 #ifndef MIXEDPROBLEM_NSGS_H
 #define MIXEDPROBLEM_NSGS_H
 
-/*!\file MixedProblem_NSGS.h
+/*!\file MixedProblem_nsgs.h
   Generic Non-Smooth Gauss-Seidel (NSGS) solver for MixedProblems.
   Handles heterogeneous combinations of friction, rolling friction,
   and plasticity models.
