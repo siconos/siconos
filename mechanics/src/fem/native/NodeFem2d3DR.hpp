@@ -110,7 +110,8 @@ class NodeFem2d3DR : public siconos::modeling::LagrangianScleronomousR {
   */
   void computeContactMatrix(const siconos::algebra::BlockVector& q) override;
 
-  /** Return the distance between pc1 and pc, with sign according to normal */
+  /** signed distance of pc1 (node) to pc2 along the normal: n . (pc1 - pc2), positive
+   *  when the node is on the side of the normal (the normal must be a unit vector) */
   double distance() const;
 
   inline const siconos::algebra::SiconosVector3& pc1() const { return contactPoint1_; }

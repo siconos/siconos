@@ -8,6 +8,7 @@
 #include "SolidLinearTIDSTest.hpp"
 
 #include <cmath>
+#include <set>
 
 #include "DruckerPragerPlasticityNSL.hpp"
 #include "FEM-MoreauJeanGOSI.hpp"
@@ -15,9 +16,13 @@
 #include "FENode.hpp"
 #include "FemTools.hpp"
 #include "FiniteElementModel.hpp"
+#include "GlobalFrictionContact.hpp"
 #include "Interaction.hpp"
+#include "LagrangianLinearTIDS.hpp"
 #include "Material.hpp"
 #include "MeshUtils.hpp"
+#include "NewtonImpactFrictionNSL.hpp"
+#include "NodeRigidEdge2DR.hpp"
 #include "NonSmoothDynamicalSystem.hpp"
 #include "SolidLinearTIDS.hpp"
 #include "StressLinearTIR.hpp"
@@ -241,4 +246,146 @@ void SolidLinearTIDSTest::testDruckerPragerLaw() {
     CPPUNIT_ASSERT_DOUBLES_EQUAL(std::sqrt(2.0) * f_mc, f_cone, 1e-9 * c);
   }
   std::cout << "✅ Drucker-Prager / Mohr-Coulomb law test ended with success." << std::endl;
+}
+
+// NodeRigidEdge2DR between node 3 (1, 1) of square_6.msh (displaced) and an edge of a
+// translated and rotated rigid body: y = (g, s) against the position of the node in the
+// body frame, the normal row of H against finite differences of g (solid and body dofs),
+// the tangent row against the relative velocity of the node and of the material point of
+// the body at the contact point.
+void SolidLinearTIDSTest::testNodeRigidEdgeRelation() {
+  std::cout << "--> Test: NodeRigidEdge2DR." << std::endl;
+  using namespace siconos::mechanics::fem;
+  using Vector2 = siconos::algebra::SiconosVector2;
+  std::map<int, const Material> materials = {{1, mat}};
+  auto solid = std::make_shared<SolidLinearTIDS>(mesh, materials);
+  auto n = solid->dimension();
+  for (siconos::algebra::Index i = 0; i < n; i++) (*solid->q())(i) = 1e-2 * std::sin(i + 1.);
+  siconos::algebra::SiconosVector qb(3), vb(3);
+  qb << 0.3, 1.2, 0.4;
+  vb << 0.7, -0.3, 1.1;
+  auto body = std::make_shared<siconos::modeling::LagrangianLinearTIDS>(
+      qb, vb, siconos::algebra::SiconosDenseMatrix::Identity(3, 3), siconos::algebra::copy_t);
+  auto node = solid->FEModel()->nodes()[2];
+  const Vector2 a(-0.5, -0.1), b(1.5, 0.2);
+  auto relation = std::make_shared<NodeRigidEdge2DR>(node, a, b);
+  auto nslaw = std::make_shared<siconos::modeling::NewtonImpactFrictionNSL>(0., 0., 0.3, 2);
+  auto inter = std::make_shared<siconos::modeling::Interaction>(nslaw, relation);
+  inter->setHas2Bodies(true);
+  inter->setDSSizes(n + 3);
+  inter->initialize_read_access_to_ds_variables(*solid, *body);
+
+  siconos::algebra::BlockVector q(2);
+  q.setVectorPtr(0, solid->q());
+  q.setVectorPtr(1, body->q());
+  siconos::algebra::SiconosVector y(2);
+  relation->computeh(q, y);
+  relation->computeContactMatrix(q);
+  siconos::algebra::SiconosMatrix H = relation->contactMatrix();
+
+  // node in the body frame: p = R^T (P - x_b); the edge in the body frame
+  auto dofs = node->global_dof_index();
+  Vector2 P(node->x() + (*solid->q())(dofs[0]), node->y() + (*solid->q())(dofs[1]));
+  Eigen::Matrix2d R;
+  R << std::cos(qb(2)), -std::sin(qb(2)), std::sin(qb(2)), std::cos(qb(2));
+  Vector2 p = R.transpose() * (P - Vector2(qb(0), qb(1)));
+  Vector2 t0 = (b - a).normalized(), n0(t0.y(), -t0.x());
+  double err_y = std::max(std::abs(y(0) - n0.dot(p - a)), std::abs(y(1) - t0.dot(p - a)));
+
+  // H_N: gradient of g
+  double err_hn = 0., eps = 1e-6;
+  auto gap = [&](siconos::algebra::Index j, double d) {
+    auto& v = j < n ? *solid->q() : *body->q();
+    auto k = j < n ? j : j - n;
+    v(k) += d;
+    siconos::algebra::SiconosVector yy(2);
+    relation->computeh(q, yy);
+    v(k) -= d;
+    return yy(0);
+  };
+  for (siconos::algebra::Index j = 0; j < n + 3; j++)
+    err_hn = std::max(err_hn, std::abs((gap(j, eps) - gap(j, -eps)) / (2 * eps) - H(0, j)));
+
+  // H_T: t . (v_P - v_b - omega k x r), r = C - x_b, with a velocity of the solid
+  siconos::algebra::SiconosVector v(n + 3);
+  for (siconos::algebra::Index i = 0; i < n; i++) v(i) = std::cos(3. * i);
+  v.tail(3) = vb;
+  relation->computeh(q, y);
+  Vector2 vP(v(dofs[0]), v(dofs[1]));
+  Vector2 r = relation->contactPoint() - Vector2(qb(0), qb(1));
+  Vector2 vC = Vector2(vb(0), vb(1)) + vb(2) * Vector2(-r.y(), r.x());
+  double err_ht = std::abs(H.row(1).dot(v) - relation->tangent().dot(vP - vC));
+  double err_hn_v = std::abs(H.row(0).dot(v) - relation->nc().dot(vP - vC));
+  std::cout << "errors: y " << err_y << ", H_N (finite differences) " << err_hn << ", H_N v "
+            << err_hn_v << ", H_T v " << err_ht << std::endl;
+  CPPUNIT_ASSERT_MESSAGE("NodeRigidEdge2DR: y", err_y < 1e-14);
+  CPPUNIT_ASSERT_MESSAGE("NodeRigidEdge2DR: H_N", err_hn < 1e-8);
+  CPPUNIT_ASSERT_MESSAGE("NodeRigidEdge2DR: H_N v", err_hn_v < 1e-14);
+  CPPUNIT_ASSERT_MESSAGE("NodeRigidEdge2DR: H_T v", err_ht < 1e-14);
+  std::cout << "✅ NodeRigidEdge2DR test ended with success." << std::endl;
+}
+
+// RigidEdgeContactDetection: a rigid rectangle (body frame [-0.5, 0.5] x [0, 0.2],
+// counterclockwise) above the square_6.msh square [0, 1]^2, activation distance 0.05.
+// Its bottom edge covers the top nodes 3 (1, 1) and 4 (0, 1), then only node 3 when the
+// body moves right, then none when it is lifted; a rotated body changes the gap of node 3.
+void SolidLinearTIDSTest::testRigidEdgeContactDetection() {
+  std::cout << "--> Test: RigidEdgeContactDetection." << std::endl;
+  using namespace siconos::mechanics::fem;
+  using Vector2 = siconos::algebra::SiconosVector2;
+  std::map<int, const Material> materials = {{1, mat}};
+  auto solid = std::make_shared<SolidLinearTIDS>(mesh, materials);
+  siconos::algebra::SiconosVector qb(3), vb = siconos::algebra::SiconosVector::Zero(3);
+  qb << 0.5, 1.01, 0.;
+  auto body = std::make_shared<siconos::modeling::LagrangianLinearTIDS>(
+      qb, vb, siconos::algebra::SiconosDenseMatrix::Identity(3, 3), siconos::algebra::copy_t);
+  auto nsds = std::make_shared<siconos::modeling::NonSmoothDynamicalSystem>(0., 1.);
+  nsds->insertDynamicalSystem(solid);
+  nsds->insertDynamicalSystem(body);
+  auto osi = std::make_shared<integrators::MoreauJeanGOSI>(1.0);
+  auto td = std::make_shared<siconos::simulation::TimeDiscretisation>(0., 1e-3);
+  auto osnspb = std::make_shared<siconos::nonsmooth_formulations::GlobalFrictionContact>(2);
+  auto s = std::make_shared<siconos::simulation::TimeStepping>(nsds, td, osi, osnspb);
+  auto nslaw = std::make_shared<siconos::modeling::NewtonImpactFrictionNSL>(0., 0., 0.3, 2);
+  std::vector<std::shared_ptr<FENode>> nodes(solid->FEModel()->nodes().begin(),
+                                             solid->FEModel()->nodes().end());
+  std::vector<Vector2> rectangle = {Vector2(-0.5, 0.), Vector2(0.5, 0.), Vector2(0.5, 0.2),
+                                    Vector2(-0.5, 0.2)};
+  auto detection = std::make_shared<RigidEdgeContactDetection>(solid);
+  detection->addObstacle(nodes, rectangle, true, body, nslaw, 0.05, 1e-12);
+  auto contact_nodes = [&]() {
+    std::set<std::pair<double, double>> xy;
+    for (const auto& [k, c] : detection->contacts()) xy.insert({c.node->x(), c.node->y()});
+    return xy;
+  };
+  using XY = std::set<std::pair<double, double>>;
+  detection->updateInteractions(s);
+  CPPUNIT_ASSERT_MESSAGE("two top nodes", (contact_nodes() == XY{{0., 1.}, {1., 1.}}));
+  CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(2), nsds->getNumberOfInteractions());
+  (*body->q())(0) = 1.2;  // bottom edge on [0.7, 1.7]
+  detection->updateInteractions(s);
+  CPPUNIT_ASSERT_MESSAGE("node (1, 1)", (contact_nodes() == XY{{1., 1.}}));
+  CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(1), nsds->getNumberOfInteractions());
+  // rotation about the body origin: node 3 at x - x_b = -0.2 in the bottom edge frame
+  double theta = 0.05;
+  (*body->q())(2) = theta;
+  detection->updateInteractions(s);
+  CPPUNIT_ASSERT_MESSAGE("node (1, 1), rotated", (contact_nodes() == XY{{1., 1.}}));
+  auto relation = std::static_pointer_cast<NodeRigidEdge2DR>(
+      detection->contacts().begin()->second.interaction->relation());
+  siconos::algebra::BlockVector q(2);
+  q.setVectorPtr(0, solid->q());
+  q.setVectorPtr(1, body->q());
+  siconos::algebra::SiconosVector y(2);
+  relation->computeh(q, y);
+  // node in the body frame: p = R^T (P - x_b), gap below the bottom edge = -p_y
+  double py = -std::sin(theta) * (1. - 1.2) + std::cos(theta) * (1. - 1.01);
+  std::cout << "gap of node (1, 1), rotated body: " << y(0) << " (expected " << -py << ")"
+            << std::endl;
+  CPPUNIT_ASSERT_MESSAGE("gap, rotated body", std::abs(y(0) + py) < 1e-15);
+  (*body->q())(1) = 1.1;  // lifted: gap ~0.08 > 0.05
+  detection->updateInteractions(s);
+  CPPUNIT_ASSERT_MESSAGE("no contact", contact_nodes().empty());
+  CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(0), nsds->getNumberOfInteractions());
+  std::cout << "✅ RigidEdgeContactDetection test ended with success." << std::endl;
 }

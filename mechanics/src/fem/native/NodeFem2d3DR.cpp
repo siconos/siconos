@@ -60,7 +60,9 @@ double siconos::mechanics::fem::NodeFem2d3DR::distance() const {
   DEBUG_EXPR(siconos::algebra::print(contactPoint2_););
   DEBUG_EXPR(siconos::algebra::print(dpc););
   DEBUG_END("NodeFem2d3DR::distance(...)\n")
-  return dpc.norm() * (nc_.dot(dpc) >= 0 ? -1 : 1);
+  // signed distance along the normal (n points from the obstacle to the solid): exact when
+  // the node slides along a flat obstacle, unlike the signed norm of pc2 - pc1
+  return -nc_.dot(dpc);
 }
 
 void siconos::mechanics::fem::NodeFem2d3DR::computeh(

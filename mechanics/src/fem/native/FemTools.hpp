@@ -127,5 +127,113 @@ class ContactDetection : public siconos::simulation::InteractionManager {
    * the Newton loop. */
   void updateInteractions(std::shared_ptr<siconos::simulation::Simulation> simulation);
 };
+
+/** @brief Contact detection between nodes of a finite element solid and the edges of rigid
+ *  convex polygons (obstacles): 2D rigid bodies with q = (x, y, theta), or fixed obstacles.
+ *
+ *  One manager per simulation (Simulation takes a single InteractionManager): the obstacles
+ *  are added with addObstacle. The polygon of an obstacle is given by its vertices in the
+ *  body frame (world frame for a fixed obstacle), counterclockwise, so that the outward
+ *  normal of each edge is on the right of its direction (see NodeRigidEdge2DR). Closed
+ *  polygon: edges v_i -> v_{i+1} and v_{n-1} -> v_0; open polyline (e.g. a floor, the
+ *  obstacle below it: vertices from right to left): edges v_i -> v_{i+1} only.
+ *
+ *  At each step (positions at the beginning of the step), for each obstacle and each of its
+ *  candidate nodes P:
+ *  - for every edge i: g_i = n_i . (P - A_i), s_i = t_i . (P - A_i); only the edges with
+ *    -edge_tolerance <= s_i <= L_i + edge_tolerance (the projection of the node falls on
+ *    the edge) are considered;
+ *  - a node already in contact keeps its edge while it is considered: at a vertex two
+ *    edges have nearly the same gap, and a switch decided by round-off would rotate the
+ *    contact frame under the (warm-started) reaction;
+ *  - otherwise the edge of the node is i* = argmax g_i over the considered edges (for a
+ *    convex polygon, the signed distance to the boundary);
+ *  - the node is a contact if g_{i*} < activation_distance.
+ *  The edge tolerance extends the edges at their ends: a node that slides past a vertex
+ *  stays in contact with the edge while it is within the tolerance (node-to-segment
+ *  contacts do not see the penetration of a vertex of the polygon into the solid).
+ *  A contact gets an Interaction (NodeRigidEdge2DR, the nonsmooth law of the obstacle)
+ *  linking the solid and the body; its edge is updated when the node changes edge, and the
+ *  Interaction is unlinked when the node is no longer a contact (it leaves the edge, or the
+ *  gap exceeds the activation distance). Contacts at a vertex of the polygon (projection
+ *  outside every edge) are not detected.
+ *
+ *  The activation distance must be larger than the largest gap that can close within a
+ *  step (|relative normal velocity| h), so that a contact exists before it closes; the
+ *  one-step integrator then decides whether it is active.
+ */
+class RigidEdgeContactDetection : public siconos::simulation::InteractionManager {
+ public:
+  using Vector2 = siconos::algebra::SiconosVector2;
+
+  /** a detected contact */
+  struct Contact {
+    std::shared_ptr<siconos::mechanics::fem::FENode> node{nullptr};
+    std::shared_ptr<siconos::modeling::Interaction> interaction{nullptr};
+    std::size_t edge{0};
+  };
+
+  /** an obstacle and its contacts */
+  struct Obstacle {
+    std::vector<std::shared_ptr<siconos::mechanics::fem::FENode>> candidates = {};
+    /** rigid body (q = (x, y, theta)), nullptr for a fixed obstacle */
+    std::shared_ptr<siconos::modeling::LagrangianDS> body{nullptr};
+    /** edges (a, b) in the body frame */
+    std::vector<std::pair<Vector2, Vector2>> edges = {};
+    std::shared_ptr<siconos::modeling::NonSmoothLaw> nslaw{nullptr};
+    double activation_distance{0.};
+    double edge_tolerance{0.};
+    /** contacts, by node (first dof index of the node) */
+    std::map<std::size_t, Contact> contacts = {};
+  };
+
+ protected:
+  std::shared_ptr<siconos::mechanics::fem::FiniteElementLinearTIDS> fesolid_{nullptr};
+  std::vector<Obstacle> obstacles_ = {};
+
+ public:
+  /** @brief constructor
+   *  @param fesolid finite element solid
+   */
+  explicit RigidEdgeContactDetection(
+      std::shared_ptr<siconos::mechanics::fem::FiniteElementLinearTIDS> fesolid);
+
+  virtual ~RigidEdgeContactDetection() noexcept = default;
+
+  /** @brief add an obstacle
+   *  @param candidates nodes of the solid that may come into contact with it
+   *  @param polygon vertices, counterclockwise, in the body frame (world frame without
+   *   body)
+   *  @param closed true: closed polygon, false: open polyline
+   *  @param body rigid body with q = (x, y, theta), nullptr for a fixed obstacle
+   *  @param nslaw nonsmooth law of the contacts (NewtonImpactNSL: size 1,
+   *   NewtonImpactFrictionNSL of size 2)
+   *  @param activation_distance a contact is created when the gap is below this distance
+   *  @param edge_tolerance extension of the edges at both ends for the projection test
+   *  @return index of the obstacle
+   */
+  std::size_t addObstacle(
+      const std::vector<std::shared_ptr<siconos::mechanics::fem::FENode>>& candidates,
+      const std::vector<Vector2>& polygon, bool closed,
+      std::shared_ptr<siconos::modeling::LagrangianDS> body,
+      std::shared_ptr<siconos::modeling::NonSmoothLaw> nslaw, double activation_distance,
+      double edge_tolerance = 0.);
+
+  /** gap g and abscissa s of the point P with respect to the edge (a, b) (body frame) of a
+   *  body at q_b = (x, y, theta) (q_b empty: fixed edge) */
+  static std::pair<double, double> edgeCoordinates(const Vector2& P, const Vector2& a,
+                                                   const Vector2& b,
+                                                   const siconos::algebra::SiconosVector& qb);
+
+  /** current contacts of an obstacle, by node (first dof index of the node) */
+  inline const std::map<std::size_t, Contact>& contacts(std::size_t obstacle = 0) const {
+    return obstacles_.at(obstacle).contacts;
+  }
+
+  /** Called by Simulation after updating positions prior to starting
+   * the Newton loop. */
+  void updateInteractions(
+      std::shared_ptr<siconos::simulation::Simulation> simulation) override;
+};
 }  // namespace siconos::mechanics::fem
 #endif

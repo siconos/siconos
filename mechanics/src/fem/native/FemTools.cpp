@@ -12,6 +12,7 @@
 #include <MeshUtils.hpp>
 #include <NodeFem1d2DR.hpp>
 #include <NodeFem2d2DR.hpp>
+#include <NodeRigidEdge2DR.hpp>
 #include <SiconosKernel.hpp>
 #include <SiconosVector.hpp>
 #include <Simulation.hpp>
@@ -19,7 +20,9 @@
 #include <Tools.hpp>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <optional>
 
@@ -125,7 +128,10 @@ void siconos::mechanics::fem::ContactDetection::updateInteractions(
       }
     } else {  // No contact -> remove not if present in the vector of contacting nodes
       auto cn = find_contacting_node(node->global_dof_index()[0]);
-      if (cn) contacting_nodes_.erase(cn);
+      if (cn) {
+        if (cn->inter_) simulation->unlink(cn->inter_);
+        contacting_nodes_.erase(cn);
+      }
     }
   }
 
@@ -133,9 +139,13 @@ void siconos::mechanics::fem::ContactDetection::updateInteractions(
   for (auto cn : contacting_nodes_) {
     auto node = cn->node_;
     auto node_idx = node->global_dof_index()[0];
-    siconos::algebra::SiconosVector2 pc2;
-    pc2(0) = cn->node_->x() + displacement(node_idx);
-    pc2(1) = -initial_gap_;
+    // contact point: projection of the node on the plane n . x = -initial_gap
+    siconos::algebra::SiconosVector2 position, normal;
+    position << node->x() + displacement(node_idx),
+        node->y() + displacement(node->global_dof_index()[1]);
+    normal << normal_(0), normal_(1);
+    siconos::algebra::SiconosVector2 pc2 =
+        position - (normal.dot(position) + initial_gap_) * normal;
     if (cn->inter_)  // update interaction->relation
     {
       // std::cout << "update interaction" << std::endl;
@@ -167,6 +177,112 @@ void siconos::mechanics::fem::ContactDetection::updateInteractions(
       cn->inter_ = inter;
       // link the interaction and the dynamical system
       solid->link(inter, fesolid_);
+    }
+  }
+}
+
+siconos::mechanics::fem::RigidEdgeContactDetection::RigidEdgeContactDetection(
+    std::shared_ptr<siconos::mechanics::fem::FiniteElementLinearTIDS> fesolid)
+    : InteractionManager(), fesolid_(fesolid) {
+  if (!fesolid_) THROW_EXCEPTION("RigidEdgeContactDetection: null solid");
+}
+
+std::size_t siconos::mechanics::fem::RigidEdgeContactDetection::addObstacle(
+    const std::vector<std::shared_ptr<siconos::mechanics::fem::FENode>>& candidates,
+    const std::vector<Vector2>& polygon, bool closed,
+    std::shared_ptr<siconos::modeling::LagrangianDS> body,
+    std::shared_ptr<siconos::modeling::NonSmoothLaw> nslaw, double activation_distance,
+    double edge_tolerance) {
+  if (!nslaw) THROW_EXCEPTION("RigidEdgeContactDetection: null nonsmooth law");
+  if (body && body->dimension() != 3)
+    THROW_EXCEPTION(
+        "RigidEdgeContactDetection: the rigid body must have 3 dofs (x, y, theta)");
+  auto nv = polygon.size();
+  if (nv < 2 || (closed && nv < 3))
+    THROW_EXCEPTION("RigidEdgeContactDetection: not enough vertices");
+  Obstacle o;
+  o.candidates = candidates;
+  o.body = body;
+  o.nslaw = nslaw;
+  o.activation_distance = activation_distance;
+  o.edge_tolerance = edge_tolerance;
+  for (std::size_t i = 0; i + 1 < nv; i++) o.edges.emplace_back(polygon[i], polygon[i + 1]);
+  if (closed) o.edges.emplace_back(polygon[nv - 1], polygon[0]);
+  obstacles_.push_back(std::move(o));
+  return obstacles_.size() - 1;
+}
+
+std::pair<double, double> siconos::mechanics::fem::RigidEdgeContactDetection::edgeCoordinates(
+    const Vector2& P, const Vector2& a, const Vector2& b,
+    const siconos::algebra::SiconosVector& qb) {
+  Vector2 t = (b - a).normalized();
+  Vector2 n(t.y(), -t.x());
+  Vector2 A = a;
+  if (qb.size() == 3) {
+    double c = std::cos(qb(2)), s = std::sin(qb(2));
+    Eigen::Matrix2d R;
+    R << c, -s, s, c;
+    A = Vector2(qb(0), qb(1)) + R * a;
+    t = R * t;
+    n = R * n;
+  }
+  Vector2 d = P - A;
+  return {n.dot(d), t.dot(d)};
+}
+
+void siconos::mechanics::fem::RigidEdgeContactDetection::updateInteractions(
+    std::shared_ptr<siconos::simulation::Simulation> simulation) {
+  auto u = fesolid_->q_read();
+  for (auto& o : obstacles_) {
+    siconos::algebra::SiconosVector qb =
+        o.body ? siconos::algebra::SiconosVector(o.body->q_read())
+               : siconos::algebra::SiconosVector(0);
+    for (const auto& node : o.candidates) {
+      auto dofs = node->global_dof_index();
+      Vector2 P(node->x() + u(dofs[0]), node->y() + u(dofs[1]));
+      // the edges on which the projection of the node falls (with the tolerance)
+      auto key = static_cast<std::size_t>(dofs[0]);
+      auto it = o.contacts.find(key);
+      std::size_t best = 0;
+      bool contact = false;
+      double g_best = -std::numeric_limits<double>::infinity();
+      for (std::size_t i = 0; i < o.edges.size(); i++) {
+        auto [g, s] = edgeCoordinates(P, o.edges[i].first, o.edges[i].second, qb);
+        double length = (o.edges[i].second - o.edges[i].first).norm();
+        if (s < -o.edge_tolerance || s > length + o.edge_tolerance) continue;
+        // a contact keeps its edge while its projection stays on it: at a vertex the two
+        // edges have nearly the same gap, and a switch decided by round-off would rotate
+        // the contact frame under the (warm-started) reaction
+        if (it != o.contacts.end() && it->second.edge == i) {
+          best = i;
+          g_best = g;
+          contact = g < o.activation_distance;
+          break;
+        }
+        if (g > g_best) {  // otherwise: largest signed distance (convex polygon)
+          g_best = g;
+          best = i;
+          contact = g < o.activation_distance;
+        }
+      }
+
+      if (contact) {
+        if (it == o.contacts.end()) {
+          auto relation = std::make_shared<siconos::mechanics::fem::NodeRigidEdge2DR>(
+              node, o.edges[best].first, o.edges[best].second);
+          auto inter = std::make_shared<siconos::modeling::Interaction>(o.nslaw, relation);
+          simulation->link(inter, fesolid_, o.body);
+          o.contacts[key] = {node, inter, best};
+        } else if (it->second.edge != best) {
+          auto relation = std::static_pointer_cast<siconos::mechanics::fem::NodeRigidEdge2DR>(
+              it->second.interaction->relation());
+          relation->setEdge(o.edges[best].first, o.edges[best].second);
+          it->second.edge = best;
+        }
+      } else if (it != o.contacts.end()) {
+        simulation->unlink(it->second.interaction);
+        o.contacts.erase(it);
+      }
     }
   }
 }

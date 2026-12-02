@@ -74,7 +74,8 @@ class NodeFem2d2DR : public modeling::LagrangianScleronomousR {
   void computeh(const siconos::algebra::BlockVector& q,
                 Eigen::Ref<siconos::algebra::SiconosVector> y) override;
 
-  /** Return the distance between pc1 and pc, with sign according to normal */
+  /** signed distance of pc1 (node) to pc2 along the normal: n . (pc1 - pc2), positive
+   *  when the node is on the side of the normal (the normal must be a unit vector) */
   double distance() const;
 
   inline std::shared_ptr<FENode> node() const { return node_; }
