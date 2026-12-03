@@ -133,19 +133,21 @@ void NM_SuperLU_free(void* p);
  */
 void NM_SuperLU_extra_display(NM_SuperLU_WS* superlu_ws);
 
-/** Factorize a matrix using SuperLU
+/** Factorize a matrix using SuperLU (factors stored in its linear solver data; existing
+ * factors are returned as they are: free them first to refactorize)
  * \param A the matrix to factorize
- * \return the workspace containing the factorized form and other infos
+ * \return the workspace containing the factorized form and other infos, NULL on failure
  */
 NM_SuperLU_WS* NM_SuperLU_factorize(NumericsMatrix* A);
 
-/** Solve Ax = b using SuperLU
+/** Solve AX = B using SuperLU
  * \param A the matrix
- * \param[in,out] b on input the rhs, on output the solution
- * \param superlu_ws the workspace for SuperLU
- * \return the information code
+ * \param[in,out] b on input the rhs (column major, A->size0 x nrhs), on output the solution
+ * \param nrhs number of right-hand sides
+ * \param superlu_ws the workspace for SuperLU (factors of NM_SuperLU_factorize)
+ * \return the information code (0: success)
  */
-int NM_SuperLU_solve(NumericsMatrix* A, double* b, NM_SuperLU_WS* superlu_ws);
+int NM_SuperLU_solve(NumericsMatrix* A, double* b, size_t nrhs, NM_SuperLU_WS* superlu_ws);
 
 #endif
 

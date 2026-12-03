@@ -2812,13 +2812,16 @@ static int test_NM_LU_solve(void) {
     goto clean_mem;
   }
 
-  /* sparse storage with UMFPACK and KLU (NM_LU_factorize / NM_LU_solve), two solves with
-   * the same factors */
+  /* sparse storage with UMFPACK, SuperLU and KLU (NM_LU_factorize / NM_LU_solve), two
+   * solves with the same factors */
   {
-    NSM_linear_solver solvers[2];
+    NSM_linear_solver solvers[3];
     int n_solvers = 0;
 #ifdef WITH_UMFPACK
     solvers[n_solvers++] = NSM_UMFPACK;
+#endif
+#ifdef WITH_SUPERLU
+    solvers[n_solvers++] = NSM_SUPERLU;
 #endif
 #ifdef SICONOS_HAS_KLU
     solvers[n_solvers++] = NSM_KLU;

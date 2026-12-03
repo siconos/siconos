@@ -347,7 +347,9 @@ NSM_linear_solver_params* NSM_linearSolverParams_new(void) {
   p->solver = NSM_CSPARSE;  // default solver
 #endif
 
-  p->LDLT_solver = (p->solver == NSM_KLU) ? NSM_CSPARSE : p->solver;
+  /* KLU and SuperLU are LU only */
+  p->LDLT_solver =
+      (p->solver == NSM_KLU || p->solver == NSM_SUPERLU) ? NSM_CSPARSE : p->solver;
 #if defined(WITH_MA57)
   p->LDLT_solver = NSM_HSL;
 #endif
