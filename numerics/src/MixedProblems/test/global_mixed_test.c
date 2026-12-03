@@ -9,9 +9,11 @@
  * globalMixedProblem_driver, on problems dumped from the siconos-tutorials FEM plasticity
  * examples (fem::nonsmooth_formulations::Plasticity::setProblemDump):
  * - StripWithHole (Von Mises plane stress, 60 T3, no contact; data of the Plasticity tests):
- *   SICONOS_MIXED_NSN against PLASTICITY_2D_NSN (globalPlasticity_driver);
- * - BlockOnRoughFloor (Drucker-Prager + 34 frictional contacts, 256 T3): SICONOS_MIXED_NSN,
- *   write / read, and the refusal of a plasticity solver.
+ *   SICONOS_MIXED_NSN with the Newton systems on the velocities and on z, against
+ *   PLASTICITY_2D_NSN (globalPlasticity_driver);
+ * - BlockOnRoughFloor (Drucker-Prager + 34 frictional contacts, 256 T3): SICONOS_MIXED_NSN
+ *   with the Newton systems on the velocities (bordered by the closed contacts) and on z
+ *   (same y), write / read, and the refusal of a plasticity solver.
  * Checked: the global equations W x = q + H_k r + H_p z_p, u = H_k^T x + b_k and
  * y_p = H_p^T x + b_p. */
 
@@ -113,17 +115,29 @@ static double rel_diff(int n, const double* a, const double* b) {
   return d / (s > 0.0 ? s : 1.0);
 }
 
-/* SICONOS_MIXED_NSN, cold start, check the global equations */
-static int solve(GlobalMixedProblem* p, Solution* s, const char* label) {
+static SolverOptions* options_of(int newton_system) {
   SolverOptions* options = solver_options_create(SICONOS_MIXED_NSN);
   options->dparam[SICONOS_MIXED_DPARAM_TOL] = 1e-12;
   options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = 200;
-  memset(s->y, 0, (size_t)s->m * sizeof(double));
-  memset(s->z, 0, (size_t)s->m * sizeof(double));
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM] = newton_system;
+  return options;
+}
+
+/* SICONOS_MIXED_NSN from the warm start s, check the global equations */
+static int solve_from(GlobalMixedProblem* p, Solution* s, int newton_system,
+                      const char* label) {
+  SolverOptions* options = options_of(newton_system);
   int info = globalMixedProblem_driver(p, s->z, s->y, s->x, options);
   solver_options_delete(options);
   if (info) printf("  %s: solver info %d FAILED\n", label, info);
   return info || check_global(p, s, label);
+}
+
+/* cold start */
+static int solve(GlobalMixedProblem* p, Solution* s, int newton_system, const char* label) {
+  memset(s->y, 0, (size_t)s->m * sizeof(double));
+  memset(s->z, 0, (size_t)s->m * sizeof(double));
+  return solve_from(p, s, newton_system, label);
 }
 
 /* PLASTICITY_2D_NSN on the plasticity problem (reference), cold start */
@@ -147,10 +161,16 @@ static int test_strip(void) {
   GlobalMixedProblem* p = view_of(pp);
   Solution ref = solution_new(p), s = solution_new(p);
   fail |= solve_plasticity(pp, &ref);
-  fail |= solve(p, &s, "SICONOS_MIXED_NSN");
-  double d = rel_diff(s.m, ref.y, s.y);
-  printf("  y PLASTICITY_2D_NSN vs SICONOS_MIXED_NSN: %.1e\n", d);
-  fail |= !(d < 1e-8);
+  const int systems[2] = {SICONOS_MIXED_NSN_NEWTON_SYSTEM_VELOCITY,
+                          SICONOS_MIXED_NSN_NEWTON_SYSTEM_REDUCED};
+  const char* names[2] = {"SICONOS_MIXED_NSN, Newton on the velocities",
+                          "SICONOS_MIXED_NSN, Newton on z"};
+  for (int k = 0; k < 2; k++) {
+    fail |= solve(p, &s, systems[k], names[k]);
+    double d = rel_diff(s.m, ref.y, s.y);
+    printf("  y PLASTICITY_2D_NSN vs SICONOS_MIXED_NSN: %.1e\n", d);
+    fail |= !(d < 1e-8);
+  }
   solution_free(&ref);
   solution_free(&s);
   globalMixedProblem_free(p); /* does not own pp */
@@ -164,7 +184,13 @@ static int test_block(void) {
   GlobalMixedProblem* p = globalMixedProblem_new_from_filename(BLOCK);
   if (!p) return 1;
   Solution s = solution_new(p), t = solution_new(p);
-  fail |= solve(p, &s, "SICONOS_MIXED_NSN");
+  fail |= solve(p, &s, SICONOS_MIXED_NSN_NEWTON_SYSTEM_VELOCITY,
+                "SICONOS_MIXED_NSN, Newton on the velocities");
+  fail |=
+      solve(p, &t, SICONOS_MIXED_NSN_NEWTON_SYSTEM_REDUCED, "SICONOS_MIXED_NSN, Newton on z");
+  double d = rel_diff(s.m, s.y, t.y);
+  printf("  y velocities vs z: %.1e\n", d);
+  fail |= !(d < 1e-8);
 
   /* write / read */
   globalMixedProblem_printInFilename(p, "global_mixed_test_copy.dat");
@@ -172,8 +198,8 @@ static int test_block(void) {
   if (!p2) {
     fail = 1;
   } else {
-    fail |= solve(p2, &t, "read back");
-    double d = rel_diff(s.m, s.y, t.y);
+    fail |= solve(p2, &t, SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO, "read back");
+    d = rel_diff(s.m, s.y, t.y);
     printf("  y read back: %.1e\n", d);
     fail |= !(d < 1e-8);
     globalMixedProblem_free(p2);

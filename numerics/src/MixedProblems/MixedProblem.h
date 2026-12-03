@@ -167,6 +167,18 @@ struct MixedProblem {
   /** 1: mixedProblem_free also frees M, q and the parameter arrays of the blocks (problems
       read from a file, Python); 0 (default): they belong to the caller */
   int owns_data;
+
+  /** optional block structure of M (NULL if none), owned by the caller, never freed by
+      mixedProblem_free: \f$ M = C - B_2 A^{-1} B_1 \f$ (see PlasticitySchurStructure), with
+      C block diagonal on the elements: schur->C holds 9 values per element in the order of
+      the blocks (column-major 3x3, the dim x dim part used; zero for frictional contacts).
+      For the FEM problems (globalMixedProblem_driver): A = W_rr,
+      B_1 = [-H_kr, W_rc H_c^{-T}], B_2 = [H_kr^T; H_c^{-1} W_cr].
+      Built by globalMixedProblem_driver; used by SICONOS_MIXED_NSN to solve its Newton
+      systems on the velocities (SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM, see
+      MixedProblem_nsn.c) and
+      mapped by the change of variables of mixedProblem_driver. */
+  PlasticitySchurStructure* schur;
 };
 /* typedef MixedProblem: NumericsFwd.h */
 

@@ -779,7 +779,8 @@ The error, the merit functions, the line search and the watchdog are unchanged.
   by `setProblemDump` loses it).
 - mechanics `fem::nonsmooth_formulations::Plasticity` sets it from its condensation when
   C is 3x3 block diagonal (all stresses constrained, one interaction per element), also when
-  W_rr is not diagonal (K_v needs A, not A^{-1}). `MIXED_NSN` (contacts) does not use it yet.
+  W_rr is not diagonal (K_v needs A, not A^{-1}). `MIXED_NSN` (contacts) uses it too,
+  with a bordered system (below).
 
 FEM footing (crossed T3, Mohr-Coulomb, 40 steps, KLU, macOS arm64, same forces and number
 of plastic elements with both systems):
@@ -791,8 +792,46 @@ of plastic elements with both systems):
 | 9 000 | 276 s | 9.9 s | 2.45 / 0.77 GB |
 | 30 600 | 2 951 s | 52 s | 6.1 / 1.6 GB |
 
-Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton), the
-Schur structure for `MIXED_NSN` (the contact rows act on u: a bordered K_v), see TODO.md.
+#### `SICONOS_MIXED_NSN`: bordered system (2026-12-03)
+
+`MixedProblem::schur` (same `PlasticitySchurStructure`, on all the elements of the mixed
+problem) is built by `globalMixedProblem_driver` for the FEM problems with contacts:
+A = W_rr, B_1 = [-H_kr, W_rc H_c^{-T}], B_2 = [H_kr^T; H_c^{-1} W_cr], C = blockdiag(0 on
+the d x d contact blocks, C_e on the elements): M_kk = H_kr^T W_rr^{-1} H_kr, … are the
+blocks of `build_mixed`. `mixedProblem_driver` maps it with its change of variables like
+`plasticity_2d_driver`.
+
+For a frictional contact C_e = 0, so D_e = I - J_P_e: identity when the contact is open,
+singular when it sticks (J_P = I, D_e = 0) or slides (rank 1 in 2D). `MIXED_NSN` eliminates
+the elements E whose D_e is invertible with cond_1(D_e) <= `MIXED_NSN_ELIMINATION_MAX_COND`
+(1e10; the plasticity elements are below 2e5 on the footing) and keeps the others K:
+
+    [ A - B_1E D_E^{-1} J_E B_2E   B_1K ] [ u   ]   [ B_1E D_E^{-1} Phi_E ]
+    [ J_K B_2K                     D_K  ] [ d_K ] = [ -Phi_K              ],
+
+d_E = -D_E^{-1} (Phi_E + J_E (B_2E u)), with J = J_P R G. The size is n_r plus a few rows
+per closed contact (68 kept unknowns for the 34 contacts of the BlockOnRoughFloor test).
+The bordered matrix has zero or tiny diagonal entries in the kept rows: with CSparse it is
+factorized with the pivot threshold `MIXED_NSN_BORDERED_PIVOT_TOL` = 0.1 (NM_LU_solve
+uses CSparse with tol = DBL_EPSILON, i.e. diagonal pivoting: directions with
+||H d + Phi|| up to 1e-3 ||Phi||, the solver then failed; with 1e-3, 0.1 or 1 the
+residuals are 1e-11 ||Phi||); the other solvers (KLU…) go through NM_LU_solve (KLU keeps
+a pivoting threshold). Without kept elements K_v is solved by NM_LU_solve as in
+`PLASTICITY_2D_NSN`. A singular system falls back to the LU of H for that iteration; the
+Levenberg–Marquardt steps still use H. The end log gives the time of the Newton systems
+and the largest number of kept unknowns.
+
+Footing with a rigid footing in contact (`footing_contact`, crossed T3, Mohr–Coulomb,
+CSparse, macOS arm64, same forces), time of each run, on z → on the velocities (the
+footing without contact, `PLASTICITY_2D_NSN` on the velocities: 0.61 s and 2.4 s):
+
+| T3 | μ = 0 | μ = 10 (bonded) | μ = 0.3 |
+|---|---|---|---|
+| 1 132 | 28.8 → 1.9 s | 12.2 → 0.97 s | 12.2 → 0.96 s |
+| 2 985 | 190 → 7.8 s | 73.6 → 3.5 s | 73.2 → 3.6 s |
+
+Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton), see
+TODO.md.
 
 ## NSGS and local solvers (`plasticity_2d_nsgs.c`, `plasticity_2d_nsgs_generic_adapter.c`)
 
@@ -1073,8 +1112,8 @@ problem and of a Drucker–Prager problem with cohesion in Mandel coordinates.
   `PLASTICITY_2D_NSN` (Newton systems on the velocities and on the stresses: same y to
   1e-12), a written / read copy, a second call with another q (kept condensation = new one)
   and W_rr made non-diagonal (factorized path).
-* `global_mixed_test` (MixedProblems): `SICONOS_MIXED_NSN` on the strip (no contact, same y
-  as `PLASTICITY_2D_NSN` to 5e-11) and on BlockOnRoughFloor
+* `global_mixed_test` (MixedProblems): `SICONOS_MIXED_NSN` with both Newton systems on the
+  strip (no contact, same y as `PLASTICITY_2D_NSN` to 5e-11) and on BlockOnRoughFloor
   (`MixedProblems/test/data/global_mixed_block_contacts.dat`, step 20, Drucker–Prager, 34
   contacts, 256 T3), a written / read copy and the refusal of a plasticity solver. Checks
   W x = q + H_k r + H_p z_p and the local outputs. Python: `test_global_problem_strip` in

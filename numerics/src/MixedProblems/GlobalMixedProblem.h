@@ -41,8 +41,9 @@
     \end{bmatrix},
   \f]
   \f$X_k = W_{rr}^{-1} H_{kr}\f$, \f$q_k = H_{kr}^T W_{rr}^{-1} q_r + H_{kr}^T X H_c^{-T}
-  b_p + b_k\f$. The contacts (their number, H_k, b_k, mu) may change between calls; the
-  contact part is rebuilt at each call.
+  b_p + b_k\f$, with its block structure (MixedProblem::schur) for the Newton systems of
+  SICONOS_MIXED_NSN on the velocities. The contacts (their number, H_k, b_k, mu) may change
+  between calls; the contact part is rebuilt at each call.
 
   See docs/devel/FEM_PLASTICITY_SCHEME.md (section 9) and docs/devel/PLASTICITY.md.
 */

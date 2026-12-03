@@ -23,12 +23,32 @@
  * Rolling-friction blocks are not supported (use the NSGS).
  *
  * H = (I - J_P) + blockdiag(J_P R G) M (sparse, sparsity of M), Newton direction H d = -Phi
- * (sparse LU). Globalization as in plasticity_2d_nsn (options SICONOS_MIXED_NSN_*, same values
- * as PLASTICITY_NSN_*): watchdog alternating phases of full Newton steps and of a merit
- * function (QP objective with projected arc search when all the elements are associated, i.e.
- * Von Mises, Drucker-Prager with theta = 0 or friction with mu = 0, and M symmetric; 1/2
- * ||Phi||^2 with Armijo and Levenberg-Marquardt fallback otherwise). Stopping test:
- * mixedProblem_compute_error.
+ * (sparse LU).
+ *
+ * Newton systems condensed on the velocities (SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM, default
+ * when the problem has a Schur structure M = C - B_2 A^{-1} B_1, MixedProblem::schur, built by
+ * globalMixedProblem_driver; as PLASTICITY_2D_NSN, see plasticity_2d_nsn.c): H d = -Phi is the
+ * Schur complement on d of
+ *
+ *   [ A          B_1 ] [ u ]   [  0   ]
+ *   [ J_P R G B_2  D ] [ d ] = [ -Phi ],   D = (I - J_P) + J_P R G C (blocks of the elements).
+ *
+ * The elements E whose block D_e is well conditioned (plasticity elements, open contacts:
+ * D_e = I) are eliminated, d_e = -D_e^{-1}(Phi_e + J_e (B_2 u)_e); the frictional contacts
+ * have C_e = 0, so D_e = I - J_P_e is singular when they stick (J_P = I) or slide: those
+ * elements K are kept, and the Newton direction solves the bordered system
+ *
+ *   [ A - B_1E D_E^{-1} J_E B_2E   B_1K ] [ u   ]   [ B_1E D_E^{-1} Phi_E ]
+ *   [ J_K B_2K                     D_K  ] [ d_K ] = [ -Phi_K              ],
+ *
+ * of the size of A plus the kept unknowns (a few rows per closed contact), instead of the LU
+ * of H whose fill is that of the reduced FEM matrix. A singular system falls back to H.
+ * Globalization as in plasticity_2d_nsn (options SICONOS_MIXED_NSN_*, same values as
+ * PLASTICITY_NSN_*): watchdog alternating
+ * phases of full Newton steps and of a merit function (QP objective with projected arc search
+ * when all the elements are associated, i.e. Von Mises, Drucker-Prager with theta = 0 or
+ * friction with mu = 0, and M symmetric; 1/2 ||Phi||^2 with Armijo and Levenberg-Marquardt
+ * fallback otherwise). Stopping test: mixedProblem_compute_error.
  */
 
 #include "MixedProblem_nsn.h"
@@ -37,12 +57,15 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
+#include "CSparseMatrix.h"
 #include "MixedProblem.h"
 #include "MixedProblem_compute_error.h"
 #include "MixedProblem_nsgs.h"
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
+#include "NumericsSparseMatrix.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
@@ -62,6 +85,9 @@ _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY == (int)PLASTICITY_NSN
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER ==
                    (int)PLASTICITY_NSN_LINESEARCH_MAX_ITER,
                "SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER");
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM ==
+                   (int)PLASTICITY_NSN_NEWTON_SYSTEM,
+               "SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM");
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK == (int)PLASTICITY_NSN_LM_FALLBACK,
                "SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK");
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION ==
@@ -77,6 +103,15 @@ _Static_assert((int)SICONOS_MIXED_NSN_RHO_STRATEGY_SPECTRAL_NORM ==
 _Static_assert((int)SICONOS_MIXED_NSN_RHO_STRATEGY_INVERSE_SPECTRAL_NORM ==
                    (int)PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_INVERSE_SPECTRAL_NORM,
                "SICONOS_MIXED_NSN_RHO_STRATEGY_INVERSE_SPECTRAL_NORM");
+_Static_assert((int)SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO ==
+                   (int)PLASTICITY_NSN_NEWTON_SYSTEM_AUTO,
+               "SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO");
+_Static_assert((int)SICONOS_MIXED_NSN_NEWTON_SYSTEM_REDUCED ==
+                   (int)PLASTICITY_NSN_NEWTON_SYSTEM_REDUCED,
+               "SICONOS_MIXED_NSN_NEWTON_SYSTEM_REDUCED");
+_Static_assert((int)SICONOS_MIXED_NSN_NEWTON_SYSTEM_VELOCITY ==
+                   (int)PLASTICITY_NSN_NEWTON_SYSTEM_VELOCITY,
+               "SICONOS_MIXED_NSN_NEWTON_SYSTEM_VELOCITY");
 _Static_assert((int)SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG ==
                    (int)PLASTICITY_NSN_GLOBALIZATION_WATCHDOG,
                "SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG");
@@ -88,6 +123,18 @@ _Static_assert((int)SICONOS_MIXED_NSN_GLOBALIZATION_NONE ==
                "SICONOS_MIXED_NSN_GLOBALIZATION_NONE");
 
 typedef enum { ELEM_CONE, ELEM_VONMISES } ElementKind;
+
+/* largest condition number (1-norm) of a block D_e eliminated in the Newton systems on the
+   velocities; the elements above (sticking or sliding contacts: D_e singular) are kept in
+   the bordered system. Plasticity elements: cond(D_e) <= 2e5 on the FEM footing. */
+#define MIXED_NSN_ELIMINATION_MAX_COND 1e10
+
+/* pivot threshold of the CSparse LU of the bordered system (NM_LU_solve uses DBL_EPSILON,
+   i.e. any nonzero diagonal pivot: the tiny diagonal entries of the kept contacts gave
+   directions with residuals ||H d + Phi|| of 1e-3 ||Phi||) */
+#ifndef MIXED_NSN_BORDERED_PIVOT_TOL
+#define MIXED_NSN_BORDERED_PIVOT_TOL 0.1
+#endif
 
 /* one element of the problem */
 typedef struct {
@@ -195,6 +242,218 @@ static NumericsMatrix* nsn_jacobian(NSNData* d, const double* JP, const double* 
   NM_free(B);
   NM_free(BM);
   return H;
+}
+
+/* inverse of the dim x dim part of A (column-major 3x3 storage), Gauss-Jordan with partial
+ * pivoting; *cond = ||A||_1 ||A^-1||_1. Returns 1 if a pivot vanishes. */
+static int nsn_small_inverse(int dim, const double* A, double* Ainv, double* cond) {
+  double a[3][6];
+  double amax = 0.0, norm = 0.0;
+  for (int j = 0; j < dim; j++) {
+    double col = 0.0;
+    for (int i = 0; i < dim; i++) {
+      a[i][j] = A[i + 3 * j];
+      a[i][dim + j] = (i == j) ? 1.0 : 0.0;
+      col += fabs(a[i][j]);
+      if (fabs(a[i][j]) > amax) amax = fabs(a[i][j]);
+    }
+    if (col > norm) norm = col;
+  }
+  if (!(amax > 0.0)) return 1;
+  for (int k = 0; k < dim; k++) {
+    int p = k;
+    for (int i = k + 1; i < dim; i++)
+      if (fabs(a[i][k]) > fabs(a[p][k])) p = i;
+    if (!(fabs(a[p][k]) > DBL_EPSILON * amax)) return 1;
+    if (p != k)
+      for (int j = 0; j < 2 * dim; j++) {
+        double t = a[k][j];
+        a[k][j] = a[p][j];
+        a[p][j] = t;
+      }
+    double piv = a[k][k];
+    for (int j = 0; j < 2 * dim; j++) a[k][j] /= piv;
+    for (int i = 0; i < dim; i++)
+      if (i != k) {
+        double f = a[i][k];
+        for (int j = 0; j < 2 * dim; j++) a[i][j] -= f * a[k][j];
+      }
+  }
+  double norm_inv = 0.0;
+  for (int k = 0; k < 9; k++) Ainv[k] = 0.0;
+  for (int j = 0; j < dim; j++) {
+    double col = 0.0;
+    for (int i = 0; i < dim; i++) {
+      Ainv[i + 3 * j] = a[i][dim + j];
+      col += fabs(a[i][dim + j]);
+    }
+    if (col > norm_inv) norm_inv = col;
+  }
+  *cond = norm * norm_inv;
+  return !isfinite(*cond);
+}
+
+/* add alpha * A at (r0, c0) of the triplet matrix T */
+static void nsn_add_block(NumericsMatrix* T, NumericsMatrix* A, int r0, int c0, double alpha) {
+  if (!A) return;
+  CSparseMatrix* a = NM_csc(A);
+  for (CS_INT j = 0; j < a->n; j++)
+    for (CS_INT p = a->p[j]; p < a->p[j + 1]; p++)
+      if (a->x[p] != 0.0) NM_zentry(T, r0 + (int)a->i[p], c0 + (int)j, alpha * a->x[p], 0.0);
+}
+
+/* LU solve K x = b (b overwritten): CSparse with the pivot threshold
+ * MIXED_NSN_BORDERED_PIVOT_TOL when it is the solver of K, NM_LU_solve otherwise (KLU keeps
+ * a threshold and refactorizes on a large pivot growth, see NM_KLU.c). Returns 0 on
+ * success. */
+static int nsn_bordered_solve(NumericsMatrix* K, double* b) {
+  if (NSM_linearSolverParams(K)->solver != NSM_CSPARSE) return NM_LU_solve(K, b, 1);
+  CSparseMatrix_factors* f = (CSparseMatrix_factors*)calloc(1, sizeof(CSparseMatrix_factors));
+  double tol = MIXED_NSN_BORDERED_PIVOT_TOL;
+  int info = !CSparseMatrix_lu_factorization(1, NM_csc(K), tol, f);
+  if (!info) {
+    double* x = (double*)malloc((size_t)K->size0 * sizeof(double));
+    info = !CSparseMatrix_solve(f, x, b);
+    free(x);
+  }
+  CSparseMatrix_free_lu_factors(f);
+  return info;
+}
+
+/* Newton direction condensed on the velocities (see the header of this file): dir solves
+ * H dir = -Phi. The elements with a well-conditioned D_e are eliminated; the others (sticking
+ * or sliding contacts: D_e = I - J_P_e singular) are kept in the bordered system. Returns 0 on
+ * success (*n_kept: number of kept unknowns), 1 if the system is singular. */
+static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JPRG,
+                                  const double* Phi, double* dir, int* n_kept) {
+  PlasticitySchurStructure* s = d->problem->schur;
+  int n = d->n, ne = d->ne, n_r = s->n_r;
+  double* Dinv = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
+  double* Dk = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
+  int* pos = (int*)malloc((size_t)(ne > 0 ? ne : 1) * sizeof(int)); /* -1: eliminated */
+  int mk = 0;
+  for (int e = 0; e < ne; e++) {
+    const Element* el = &d->el[e];
+    double D[9], cond = INFINITY;
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++) {
+        double jc = 0.0;
+        for (int k = 0; k < 3; k++) jc += JPRG[9 * e + i + 3 * k] * s->C[9 * e + k + 3 * j];
+        D[i + 3 * j] = (i == j ? 1.0 : 0.0) - JP[9 * e + i + 3 * j] + jc;
+      }
+    if (!nsn_small_inverse(el->dim, D, &Dinv[9 * e], &cond) &&
+        cond <= MIXED_NSN_ELIMINATION_MAX_COND)
+      pos[e] = -1;
+    else {
+      pos[e] = mk;
+      mk += el->dim;
+      memcpy(&Dk[9 * e], D, 9 * sizeof(double));
+    }
+  }
+  int m = n_r + mk;
+  double* u = (double*)calloc((size_t)n, sizeof(double)); /* D^-1 Phi (eliminated) */
+  double* rhs = (double*)calloc((size_t)(m > 0 ? m : 1), sizeof(double));
+  NumericsMatrix* Z = NM_create(NM_SPARSE, n, n);               /* D^-1 J_P R G (eliminated) */
+  NumericsMatrix* S = NM_create(NM_SPARSE, n, mk > 0 ? mk : 1); /* selection of the kept */
+  NumericsMatrix* JS = NM_create(NM_SPARSE, mk > 0 ? mk : 1, n); /* J_P R G (kept rows) */
+  NumericsMatrix* K = NM_create(NM_SPARSE, m, m);
+  NM_triplet_alloc(Z, 9 * ne);
+  NM_triplet_alloc(S, mk > 0 ? mk : 1);
+  NM_triplet_alloc(JS, 9 * ne);
+  NM_triplet_alloc(K, 9 * ne + n_r + 1); /* grows with the blocks added */
+  for (int e = 0; e < ne; e++) {
+    const Element* el = &d->el[e];
+    int r = el->row, dim = el->dim;
+    for (int i = 0; i < dim; i++) {
+      if (pos[e] < 0) {
+        double sum = 0.0;
+        for (int j = 0; j < dim; j++) {
+          double z = 0.0;
+          for (int k = 0; k < dim; k++) z += Dinv[9 * e + i + 3 * k] * JPRG[9 * e + k + 3 * j];
+          if (z != 0.0) NM_zentry(Z, r + i, r + j, z, 0.0);
+          sum += Dinv[9 * e + i + 3 * j] * Phi[r + j];
+        }
+        u[r + i] = sum;
+      } else {
+        NM_zentry(S, r + i, pos[e] + i, 1.0, 0.0);
+        rhs[n_r + pos[e] + i] = -Phi[r + i];
+        for (int j = 0; j < dim; j++) {
+          if (JPRG[9 * e + i + 3 * j] != 0.0)
+            NM_zentry(JS, pos[e] + i, r + j, JPRG[9 * e + i + 3 * j], 0.0);
+          if (Dk[9 * e + i + 3 * j] != 0.0)
+            NM_zentry(K, n_r + pos[e] + i, n_r + pos[e] + j, Dk[9 * e + i + 3 * j], 0.0);
+        }
+      }
+    }
+  }
+  /* [ A - B_1 Z B_2   B_1 S ] [u_r]   [ B_1 D^-1 Phi ]
+     [ J_K B_2         D_K   ] [d_K] = [ -Phi_K       ] */
+  if (n_r > 0) {
+    NumericsMatrix* ZB2 = NM_multiply(Z, s->B2);
+    NumericsMatrix* B1ZB2 = NM_multiply(s->B1, ZB2);
+    NumericsMatrix* Kv = NM_add(1.0, s->A, -1.0, B1ZB2);
+    /* blocks on disjoint positions: no duplicate triplet (CSparse's LU does not sum them) */
+    nsn_add_block(K, Kv, 0, 0, 1.0);
+    NM_free(Kv);
+    NM_free(ZB2);
+    NM_free(B1ZB2);
+    if (mk > 0) {
+      NumericsMatrix* B1S = NM_multiply(s->B1, S);
+      NumericsMatrix* JB2 = NM_multiply(JS, s->B2);
+      nsn_add_block(K, B1S, 0, n_r, 1.0);
+      nsn_add_block(K, JB2, n_r, 0, 1.0);
+      NM_free(B1S);
+      NM_free(JB2);
+    }
+    NM_gemv(1.0, s->B1, u, 0.0, rhs);
+  }
+  int info = (m == 0) ? 0 : (mk > 0) ? nsn_bordered_solve(K, rhs) : NM_LU_solve(K, rhs, 1);
+  for (int i = 0; i < m && !info; i++)
+    if (!isfinite(rhs[i])) info = 1;
+  if (!info) {
+    /* eliminated: dir_e = -D_e^-1 (Phi_e + J_e (B_2 u_r)_e); kept: d_K */
+    double* v = u; /* B_2 u_r */
+    if (n_r > 0)
+      NM_gemv(1.0, s->B2, rhs, 0.0, v);
+    else
+      for (int i = 0; i < n; i++) v[i] = 0.0;
+    for (int e = 0; e < ne; e++) {
+      const Element* el = &d->el[e];
+      int r = el->row, dim = el->dim;
+      if (pos[e] >= 0) {
+        for (int i = 0; i < dim; i++) dir[r + i] = rhs[n_r + pos[e] + i];
+        continue;
+      }
+      double t[3];
+      for (int i = 0; i < dim; i++) {
+        double sum = Phi[r + i];
+        for (int j = 0; j < dim; j++) sum += JPRG[9 * e + i + 3 * j] * v[r + j];
+        t[i] = sum;
+      }
+      for (int i = 0; i < dim; i++) {
+        double sum = 0.0;
+        for (int j = 0; j < dim; j++) sum += Dinv[9 * e + i + 3 * j] * t[j];
+        dir[r + i] = -sum;
+      }
+    }
+  }
+  *n_kept = mk;
+  NM_free(Z);
+  NM_free(S);
+  NM_free(JS);
+  NM_free(K);
+  free(Dinv);
+  free(Dk);
+  free(pos);
+  free(u);
+  free(rhs);
+  return info;
+}
+
+static double nsn_clock(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
 }
 
 static void nsn_project(NSNData* d, double* x) {
@@ -411,6 +670,17 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
     qp = 1;
     nsn_project(&d, z);
   }
+  /* linear system of the Newton steps */
+  int newton_system = options->iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM];
+  if (newton_system == SICONOS_MIXED_NSN_NEWTON_SYSTEM_VELOCITY && !problem->schur)
+    numerics_warning("mixedProblem_NSN",
+                     "Newton system condensed on the velocities asked without a Schur "
+                     "structure (MixedProblem::schur): reduced system used");
+  int velocity_system =
+      problem->schur && newton_system != SICONOS_MIXED_NSN_NEWTON_SYSTEM_REDUCED;
+  int n_velocity_failures = 0, max_kept = 0;
+  double time_linear = 0.0;
+
   double normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
   while (iter < max_iter) {
     mixedProblem_compute_error(problem, z, w, tolerance, options, &error);
@@ -496,26 +766,39 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
     }
     iter++;
 
-    NumericsMatrix* H = nsn_jacobian(&d, JP, JPRG);
-    /* sparse LU of the Jacobian: the default solver (NSM_set_default_linear_solver,
-       SICONOS_SPARSE_LINEAR_SOLVER); KLU / UMFPACK are 2 / 4 times faster than CSparse on
-       the FEM footing Jacobians (docs/devel/PLASTICITY.md, "Linear solver of the Newton
-       steps") */
+    /* Newton direction H d = -Phi, condensed on the velocities (Schur structure) or on z
+       (sparse LU of H with the default solver, NSM_set_default_linear_solver); Levenberg-
+       Marquardt when stalled / singular, with H */
     int lm_now = !qp && !full_step && use_lm &&
                  nonsmooth_newton_lm_is_stalled(normPhi, previous_norm, &stalled);
     int lu_info = 1;
-    for (int i = 0; i < n; i++) dir[i] = -Phi[i];
+    NumericsMatrix* H = NULL;
+    double t_lin = nsn_clock();
     if (!lm_now) {
-      lu_info = NM_LU_solve(NM_preserve(H), dir, 1);
+      if (velocity_system) {
+        int kept = 0;
+        lu_info = nsn_velocity_direction(&d, JP, JPRG, Phi, dir, &kept);
+        if (lu_info)
+          n_velocity_failures++;
+        else if (kept > max_kept)
+          max_kept = kept;
+      }
+      if (!velocity_system || lu_info) {
+        H = nsn_jacobian(&d, JP, JPRG);
+        for (int i = 0; i < n; i++) dir[i] = -Phi[i];
+        lu_info = NM_LU_solve(NM_preserve(H), dir, 1);
+      }
       for (int i = 0; i < n && !lu_info; i++)
         if (!isfinite(dir[i])) lu_info = 1;
     }
     if (lm_now || (lu_info && use_lm)) {
       n_lm++;
+      if (!H) H = nsn_jacobian(&d, JP, JPRG);
       for (int i = 0; i < n; i++) dir[i] = 0.0;
       lu_info = nonsmooth_newton_lm_direction(NM_unpreserve(H), Phi, lm_coef * normPhi, dir);
     }
-    NM_free(H);
+    if (H) NM_free(H);
+    time_linear += nsn_clock() - t_lin;
 
     int accepted = 0;
     if (full_step) {
@@ -581,11 +864,15 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   if (*info && best_error < error) memcpy(z, best_z, (size_t)n * sizeof(double));
   mixedProblem_compute_error(problem, z, w, tolerance, options, &error); /* also w */
   *info = (error <= tolerance) ? 0 : 1;
-  numerics_printf_verbose(1,
-                          "---- MIXED_NSN - end: info %d, %d iterations (%d full steps, %d "
-                          "Levenberg-Marquardt, %d projected gradient, %d accepted on the "
-                          "error), error = %.3e",
-                          *info, iter, n_full, n_lm, n_gradient, n_error_steps, error);
+  numerics_printf_verbose(
+      1,
+      "---- MIXED_NSN - end: info %d, %d iterations (%d full steps, %d "
+      "Levenberg-Marquardt, %d projected gradient, %d accepted on the "
+      "error), error = %.3e, Newton systems %s %.3f s (at most %d kept "
+      "unknowns)%s",
+      *info, iter, n_full, n_lm, n_gradient, n_error_steps, error,
+      velocity_system ? "on the velocities" : "on z", time_linear, max_kept,
+      n_velocity_failures ? " (singular systems: reduced system used)" : "");
   options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE] = iter;
   options->dparam[SICONOS_MIXED_DPARAM_RESIDU] = error;
 
@@ -624,6 +911,8 @@ void mixedProblem_NSN_set_default(SolverOptions* options) {
      collapse load they fail), see docs/devel/MIXED_PROBLEMS.md */
   options->dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR] = 1.0;
   options->dparam[SICONOS_MIXED_NSN_DPARAM_LM_COEF] = 1.0;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM] =
+      SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO;
 }
 
 void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,

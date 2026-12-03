@@ -129,6 +129,8 @@ enum SICONOS_MIXED_NSN_IPARAM {
   SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY = 9,
   /** largest number of steps of the line searches (default 30) */
   SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER = 12,
+  /** linear system of the Newton steps (SICONOS_MIXED_NSN_NEWTON_SYSTEM_ENUM) */
+  SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM = 20,
   /** Levenberg-Marquardt fallback when a merit line search fails (1, default) */
   SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK = 28,
   /** globalization (SICONOS_MIXED_NSN_GLOBALIZATION_ENUM) */
@@ -150,6 +152,18 @@ enum SICONOS_MIXED_NSN_RHO_STRATEGY_ENUM {
   SICONOS_MIXED_NSN_RHO_STRATEGY_SPECTRAL_NORM = 1,
   /** rho_e = c ||M_ee^-1||_2 (default) */
   SICONOS_MIXED_NSN_RHO_STRATEGY_INVERSE_SPECTRAL_NORM = 5
+};
+
+/** values of iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM] */
+enum SICONOS_MIXED_NSN_NEWTON_SYSTEM_ENUM {
+  /** on the velocities when MixedProblem::schur is given, on z otherwise (default) */
+  SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO = 0,
+  /** sparse LU of the Jacobian on z */
+  SICONOS_MIXED_NSN_NEWTON_SYSTEM_REDUCED = 1,
+  /** condensed on the velocities (needs MixedProblem::schur): elements with a
+      well-conditioned D_e eliminated, the others (closed frictional contacts) kept in a
+      bordered system */
+  SICONOS_MIXED_NSN_NEWTON_SYSTEM_VELOCITY = 2
 };
 
 /** values of iparam[SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION] */

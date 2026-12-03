@@ -276,7 +276,7 @@ enum PLASTICITY_NSN_GLOBAL_IPARAM {
 };
 
 /** PLASTICITY_2D_NSN: linear system of the Newton steps
-    (docs/devel/PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex) */
+    (docs/devel/PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex, docs/devel/PLASTICITY.md) */
 enum PLASTICITY_NSN_NEWTON_SYSTEM_ENUM {
   /** condensed on the velocities when the problem has a Schur structure
       (PlasticityProblem::schur), reduced otherwise (default) */

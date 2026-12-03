@@ -27,6 +27,7 @@ MixedProblem* mixedProblem_new(void) {
   problem->M = NULL;
   problem->q = NULL;
   problem->owns_data = 0;
+  problem->schur = NULL;
 
   return problem;
 }

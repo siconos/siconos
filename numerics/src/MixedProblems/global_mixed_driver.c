@@ -39,6 +39,7 @@ struct GlobalMixedContactPart {
   CSparseMatrix *Hkr, *Xk; /* H_k(r, :), W_rr^-1 H_kr */
   NumericsMatrix* Mm;      /* matrix of the MixedProblem (NULL without contacts: M_p) */
   MixedProblem* mixed;
+  PlasticitySchurStructure schur; /* B1 = [-H_kr, B1_p], B2 = [H_kr^T; B2_p] */
   double *q_mixed, *zm, *wm, *dxr;
 };
 
@@ -48,6 +49,9 @@ static void free_contact_part(GlobalMixedContactPart* cp) {
   if (cp->Mm) NM_free(cp->Mm);
   if (cp->Hkr) cs_spfree(cp->Hkr);
   if (cp->Xk) cs_spfree(cp->Xk);
+  if (cp->schur.B1) NM_free(cp->schur.B1);
+  if (cp->schur.B2) NM_free(cp->schur.B2);
+  free(cp->schur.C);
   free(cp->q_mixed);
   free(cp->zm);
   free(cp->wm);
@@ -76,6 +80,39 @@ void globalMixedProblem_free(GlobalMixedProblem* problem) {
     free(problem->mu);
   }
   free(problem);
+}
+
+/* Schur structure of the mixed matrix (MixedProblem::schur): M_m = C_m - B_2 A^-1 B_1 with
+ * A = W_rr, B_1 = [-H_kr, B_1p] (n_r x (mk + np)), B_2 = [H_kr^T; B_2p], C_m = blockdiag(0 on
+ * the contacts, C_e on the elements): the blocks of build_mixed, M_kk = H_kr^T A^-1 H_kr,
+ * M_kp = -H_kr^T A^-1 B_1p, M_pk = B_2p A^-1 H_kr, M_pp = M_p. */
+static void build_mixed_schur(GlobalMixedProblem* problem, GlobalPlasticityCondensation* cond,
+                              GlobalMixedContactPart* cp) {
+  int nk = problem->numberOfContacts, mk = nk * problem->contactDimension;
+  int np = cond->np, nr = cond->nr, size = mk + np;
+  int nc = problem->plasticity->numberOfCones;
+  PlasticitySchurStructure* s = &cp->schur;
+  CSparseMatrix* B1p = NM_csc(cond->B1);
+  CS_INT nz_k = (mk > 0) ? cp->Hkr->p[mk] : 0;
+  s->n_r = nr;
+  s->A = cond->Wrr;
+  s->B1 = NM_create(NM_SPARSE, nr, size);
+  s->B2 = NM_create(NM_SPARSE, size, nr);
+  NM_triplet_alloc(s->B1, (CS_INT)(nz_k + B1p->p[B1p->n]) + 1);
+  NM_triplet_alloc(s->B2, (CS_INT)(nz_k + cond->B2->p[cond->B2->n]) + 1);
+  for (CS_INT j = 0; j < mk; j++)
+    for (CS_INT p = cp->Hkr->p[j]; p < cp->Hkr->p[j + 1]; p++) {
+      NM_zentry(s->B1, (int)cp->Hkr->i[p], (int)j, -cp->Hkr->x[p], 0.0);
+      NM_zentry(s->B2, (int)j, (int)cp->Hkr->i[p], cp->Hkr->x[p], 0.0);
+    }
+  for (CS_INT j = 0; j < B1p->n; j++)
+    for (CS_INT p = B1p->p[j]; p < B1p->p[j + 1]; p++)
+      NM_zentry(s->B1, (int)B1p->i[p], mk + (int)j, B1p->x[p], 0.0);
+  for (CS_INT j = 0; j < cond->B2->n; j++)
+    for (CS_INT p = cond->B2->p[j]; p < cond->B2->p[j + 1]; p++)
+      NM_zentry(s->B2, mk + (int)cond->B2->i[p], (int)j, cond->B2->x[p], 0.0);
+  s->C = (double*)calloc((size_t)(9 * (nk + nc > 0 ? nk + nc : 1)), sizeof(double));
+  memcpy(s->C + 9 * nk, cond->C, (size_t)(9 * nc) * sizeof(double));
 }
 
 /* the MixedProblem in [r; y_p] (see the top of the file); NULL on failure */
@@ -150,6 +187,11 @@ static GlobalMixedContactPart* build_mixed(GlobalMixedProblem* problem,
   int n_blocks = (mk > 0) ? 2 : 1;
   MixedProblem* mixed = mixedProblem_new_with_data(n_blocks, M, cp->q_mixed);
   cp->mixed = mixed;
+  if (cond->C) {
+    /* Newton systems of SICONOS_MIXED_NSN on the velocities */
+    build_mixed_schur(problem, cond, cp);
+    mixed->schur = &cp->schur;
+  }
   int b = 0;
   if (mk > 0) {
     if (problem->contactDimension == 2) {

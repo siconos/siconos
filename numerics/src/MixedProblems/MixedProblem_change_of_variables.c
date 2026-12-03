@@ -13,8 +13,10 @@
  * s_e = T_e y_e, y_e the variables of the solvers (cone coordinates; ball for the plane
  * stress Von Mises model). The problem w = M s + q becomes w_y = M_y y + q_y with
  *   M_y = T^T M T,  q_y = T^T q,  w_y = T^T w,
- * T = blockdiag(T_e) (identity on the other rows). The variational inequality is invariant
- * (see docs/devel/PLASTICITY.md, "Cartesian stress coordinates").
+ * T = blockdiag(T_e) (identity on the other rows). The optional Schur structure
+ * M = C - B_2 A^{-1} B_1 (MixedProblem::schur) becomes B_1 T, T^T B_2, T_e^T C_e T_e. The
+ * variational inequality is invariant (see docs/devel/PLASTICITY.md, "Cartesian stress
+ * coordinates").
  */
 
 #include <stdlib.h>
@@ -192,6 +194,52 @@ static NumericsMatrix* transform_matrix(const MixedTransform* t, NumericsMatrix*
   return My;
 }
 
+/* Schur structure of the problem in the variables y (s = T y): M_y = T^T M T, i.e. B_1 T,
+ * T^T B_2, T_e^T C_e T_e on the transformed elements (A unchanged), as
+ * plasticity_2d_driver. New structure: free with schur_free. */
+static PlasticitySchurStructure* schur_change_of_variables(const MixedProblem* problem,
+                                                           const MixedTransform* t) {
+  const PlasticitySchurStructure* s = problem->schur;
+  PlasticitySchurStructure* y =
+      (PlasticitySchurStructure*)malloc(sizeof(PlasticitySchurStructure));
+  y->n_r = s->n_r;
+  y->A = s->A;
+  NumericsMatrix* T = block_diagonal(t, 0);
+  NumericsMatrix* Tt = block_diagonal(t, 1);
+  y->B1 = NM_multiply(s->B1, T);
+  y->B2 = NM_multiply(Tt, s->B2);
+  NM_free(T);
+  NM_free(Tt);
+  int ne = 0;
+  for (int b = 0; b < problem->num_blocks; b++) ne += problem->blocks[b].num_elements;
+  y->C = (double*)malloc((size_t)(9 * (ne > 0 ? ne : 1)) * sizeof(double));
+  memcpy(y->C, s->C, (size_t)(9 * ne) * sizeof(double));
+  int k = 0;
+  for (int b = 0; b < problem->num_blocks; b++) {
+    const MixedProblemBlock* block = &problem->blocks[b];
+    for (int e = 0; e < block->num_elements; e++, k++) {
+      const double* Te = t->Te[block->start_index + block->dimension * e]; /* row-major */
+      if (!Te) continue;
+      const double* C = &s->C[9 * k]; /* column-major */
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+          double sum = 0.0;
+          for (int p = 0; p < 3; p++)
+            for (int l = 0; l < 3; l++) sum += Te[3 * p + i] * C[p + 3 * l] * Te[3 * l + j];
+          y->C[9 * k + i + 3 * j] = sum;
+        }
+    }
+  }
+  return y;
+}
+
+static void schur_free(PlasticitySchurStructure* y) {
+  NM_free(y->B1);
+  NM_free(y->B2);
+  free(y->C);
+  free(y);
+}
+
 int mixedProblem_has_change_of_variables(MixedProblem* problem) {
   double T[9], Tinv[9];
   for (int b = 0; b < problem->num_blocks; b++)
@@ -225,6 +273,7 @@ int mixedProblem_driver_change_of_variables(MixedProblem* problem, double* z, do
     }
   }
   solved.M = transform_matrix(&t, problem->M);
+  if (problem->schur) solved.schur = schur_change_of_variables(problem, &t);
   solved.q = (double*)malloc((size_t)problem->total_dimension * sizeof(double));
   map_vector(problem, t.storage, 1, problem->q, solved.q); /* q_y = T^T q */
   map_vector(problem, Tinv_blocks, 0, z, z);               /* y = T^{-1} s (warm start) */
@@ -234,6 +283,7 @@ int mixedProblem_driver_change_of_variables(MixedProblem* problem, double* z, do
   map_vector(problem, t.storage, 0, z, z);   /* s = T y */
   map_vector(problem, Tinv_blocks, 1, w, w); /* w = T^{-T} w_y */
   NM_free(solved.M);
+  if (solved.schur) schur_free(solved.schur);
   free(solved.q);
   free(solved.blocks);
   free(von_mises);
