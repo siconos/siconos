@@ -12,6 +12,7 @@
  * plasticity Jacobians (docs/devel/PLASTICITY.md). */
 
 #ifdef SICONOS_HAS_KLU
+#include <float.h>
 #include <stdlib.h>
 
 #include "CSparseMatrix.h"
@@ -28,6 +29,50 @@ typedef SuiteSparse_long klu_int;
 typedef int klu_int;
 #endif
 
+/* Pivoting. KLU's default partial-pivoting threshold (0.001: a diagonal pivot is kept unless
+ * it is 1000 times smaller than the largest entry of its column) lets the growth factor blow
+ * up on the saddle-point Jacobians of the global friction solvers ([-M H; H^T -I; A B], gfc2d
+ * NSN AC: relative residual 1e2 to 4e5 with status OK). numerics keeps the default and
+ * refactorizes with full partial pivoting (1.0) when the factorization looks unstable: the
+ * reciprocal pivot growth klu_rgrowth (min over the columns of max|A_j| / max|U_j|) below
+ * NM_KLU_RGROWTH_MIN, or the reciprocal condition estimate klu_rcond (min/max |U_ii|) below
+ * DBL_EPSILON. Measured: unstable factorizations rgrowth 2e-22 (rcond 3e-16, just above
+ * DBL_EPSILON: rcond alone missed it), stable ones (cable after refactorization, FEM
+ * plasticity Jacobians) rgrowth >= 2e-6. A larger threshold everywhere (0.1) also fixes the
+ * cable but makes the FEM plasticity Jacobians 3.6 times longer to factorize (footing
+ * 2 900 T3: 38 s -> 160 s). */
+#define NM_KLU_PIVOT_TOL 0.001
+#define NM_KLU_PIVOT_TOL_SAFE 1.0
+#define NM_KLU_RGROWTH_MIN 1e-10
+
+/* symbolic analysis + numeric factorization of C with KLU, with the pivoting above */
+static int nm_klu_factor(CSparseMatrix* C, KLU_FN(common) * common,
+                         KLU_FN(symbolic) * *symbolic, KLU_FN(numeric) * *numeric) {
+  KLU_FN(defaults)(common);
+  common->tol = NM_KLU_PIVOT_TOL;
+  *numeric = NULL;
+  *symbolic = KLU_FN(analyze)((klu_int)C->n, (klu_int*)C->p, (klu_int*)C->i, common);
+  if (!*symbolic) return 1;
+  *numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, *symbolic, common);
+  if (*numeric && KLU_FN(rcond)(*symbolic, *numeric, common) &&
+      KLU_FN(rgrowth)((klu_int*)C->p, (klu_int*)C->i, C->x, *symbolic, *numeric, common) &&
+      (common->rgrowth < NM_KLU_RGROWTH_MIN || common->rcond < DBL_EPSILON)) {
+    numerics_printf_verbose(
+        2,
+        "NM_KLU: rgrowth %g, rcond %g with pivot tolerance %g, refactorize "
+        "with %g",
+        common->rgrowth, common->rcond, common->tol, NM_KLU_PIVOT_TOL_SAFE);
+    KLU_FN(free_numeric)(numeric, common);
+    common->tol = NM_KLU_PIVOT_TOL_SAFE;
+    *numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, *symbolic, common);
+  }
+  if (!*numeric) {
+    KLU_FN(free_symbolic)(symbolic, common);
+    return 1;
+  }
+  return 0;
+}
+
 NM_KLU_WS* NM_KLU_factorize(NumericsMatrix* A) {
   NSM_linear_solver_params* params = NSM_linearSolverParams(A);
   if (params->linear_solver_data && params->solver_free_hook) {
@@ -39,16 +84,9 @@ NM_KLU_WS* NM_KLU_factorize(NumericsMatrix* A) {
   if (!C || C->m != C->n) return NULL;
 
   NM_KLU_WS* ws = (NM_KLU_WS*)calloc(1, sizeof(NM_KLU_WS));
-  KLU_FN(defaults)(&ws->common);
-  ws->symbolic = KLU_FN(analyze)((klu_int)C->n, (klu_int*)C->p, (klu_int*)C->i, &ws->common);
-  if (ws->symbolic)
-    ws->numeric =
-        KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, ws->symbolic, &ws->common);
-  if (!ws->symbolic || !ws->numeric) {
+  if (nm_klu_factor(C, &ws->common, &ws->symbolic, &ws->numeric)) {
     numerics_printf_verbose(2, "NM_KLU_factorize: KLU failed, status %d",
                             (int)ws->common.status);
-    if (ws->numeric) KLU_FN(free_numeric)(&ws->numeric, &ws->common);
-    if (ws->symbolic) KLU_FN(free_symbolic)(&ws->symbolic, &ws->common);
     free(ws);
     return NULL;
   }
@@ -69,16 +107,12 @@ int NM_KLU_lusol(NumericsMatrix* A, double* b) {
   CSparseMatrix* C = NM_csc(A);
   if (!C || C->m != C->n) return 1;
   KLU_FN(common) common;
-  KLU_FN(defaults)(&common);
-  int info = 1;
-  KLU_FN(symbolic)* symbolic =
-      KLU_FN(analyze)((klu_int)C->n, (klu_int*)C->p, (klu_int*)C->i, &common);
+  KLU_FN(symbolic)* symbolic = NULL;
   KLU_FN(numeric)* numeric = NULL;
-  if (symbolic)
-    numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, symbolic, &common);
-  if (numeric) info = KLU_FN(solve)(symbolic, numeric, (klu_int)C->n, 1, b, &common) ? 0 : 1;
-  if (numeric) KLU_FN(free_numeric)(&numeric, &common);
-  if (symbolic) KLU_FN(free_symbolic)(&symbolic, &common);
+  if (nm_klu_factor(C, &common, &symbolic, &numeric)) return 1;
+  int info = KLU_FN(solve)(symbolic, numeric, (klu_int)C->n, 1, b, &common) ? 0 : 1;
+  KLU_FN(free_numeric)(&numeric, &common);
+  KLU_FN(free_symbolic)(&symbolic, &common);
   return info;
 }
 
