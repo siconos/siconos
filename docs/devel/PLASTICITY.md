@@ -708,21 +708,18 @@ symbolic analysis (`cs_sqr`) is under 1 %, so reusing it gains nothing. On the s
 |---|---|---|---|
 | 269 ms | 143 ms | 77 ms | 47 ms |
 
-`PLASTICITY_2D_NSN` and `MIXED_NSN` select for their Jacobian UMFPACK when built
-`WITH_UMFPACK`, otherwise KLU when SuiteSparse provides it (found automatically,
-`SICONOS_HAS_KLU`, `NSM_KLU`, `src/linalg/optional/NM_KLU.c`), otherwise CSparse
-(`NSM_linearSolverParams(H)->solver`; `NM_LU_factorize/solve` support both since
-2026-12-02). KLU has the license of CXSparse and LDL, already required, so it is the
-default sparse LU of the whole of numerics when found (`NSM_linearSolverParams_new`,
-unless MUMPS, SuperLU or MKL PARDISO are built): `NM_LU_factorize/solve`,
-`NM_LU_solve_matrix_rhs` (sparse right-hand side solved dense, returned dense as with
-MUMPS) and `NM_gesv_expert` (with or without kept factors); KLU is LU only, so the
-Cholesky and posv functions use CSparse for `NSM_KLU`, and `LDLT_solver` stays CSparse. UMFPACK is not the default linear solver
-of the sparse matrices (Cholesky, LDLT have no UMFPACK branch) and `WITH_UMFPACK` stays OFF
-in the config samples: UMFPACK is GPL-2.0+ (CXSparse, LDL, KLU are LGPL-2.1+), Siconos
-Apache-2.0. FEM footing (crossed T3, 40 steps), 1 080 / 2 900 T3: CSparse 9.2 s / 58 s, KLU
-6.1 s / 35 s, UMFPACK 3.7 s / 15 s (same forces); 9 000 T3 with UMFPACK 70 s and 2.4 GB (524 s and 33 GB before the cost work of 2026-12-02: interaction-graph edges
-on demand, StressLinearTIR column blocks, UMFPACK).
+`PLASTICITY_2D_NSN` and `MIXED_NSN` factorize their Newton systems with the default sparse
+solver of numerics (since 2026-12-03, branch `features/LU_solvers`; before, they forced
+UMFPACK when built `WITH_UMFPACK`, else KLU). The default is CSparse unless MUMPS, SuperLU
+or MKL PARDISO are built; choose KLU (LGPL, found with SuiteSparse) or UMFPACK (GPL,
+`WITH_UMFPACK`) with `NSM_set_default_linear_solver(NSM_KLU)`,
+`sn.set_default_linear_solver("klu")` or `SICONOS_SPARSE_LINEAR_SOLVER=klu`
+(`docs/devel/SPARSE_LINEAR_SOLVERS.md`). With the Newton systems on the stresses, FEM
+footing (crossed T3, 40 steps), 1 080 / 2 900 T3: CSparse 9.2 s / 58 s, KLU 6.1 s / 35 s,
+UMFPACK 3.7 s / 15 s (same forces); 9 000 T3 with UMFPACK 70 s and 2.4 GB (524 s and 33 GB
+before the cost work of 2026-12-02: interaction-graph edges on demand, StressLinearTIR
+column blocks, UMFPACK). With the Newton systems on the velocities (below), the solver
+matters less: 30 600 T3 KLU 53 s, CSparse 76 s.
 
 SuperLU 7.0.1 (BSD; `WITH_SUPERLU`, now supported by `NM_LU_factorize/solve`,
 `NM_LU_solve_matrix_rhs`; it is the default sparse LU of a `WITH_SUPERLU` build, as before)
@@ -730,8 +727,7 @@ is not faster than KLU on these Jacobians: 2 900 T3 35-37 s whatever the column 
 (COLAMD, MMD on AᵀA + A, with or without a diagonal pivot threshold 0.1/0.001 and
 `SymmetricMode`) and the BLAS (Accelerate, OpenBLAS); 9 000 T3 339 s (KLU 281 s, UMFPACK
 70 s). 98 % of its time is in `dgstrf` (`dpanel_bmod` and BLAS-2 on small supernodes): the
-supernodes of these 2D FEM matrices are too small for BLAS to pay off. The NSN solvers
-therefore keep KLU when SuperLU is built. The default ordering of the wrapper is MMD on
+supernodes of these 2D FEM matrices are too small for BLAS to pay off. The default ordering of the wrapper is MMD on
 AᵀA + A (`NM_SUPERLU_PERMC_SPEC`, was COLAMD).
 
 KLU pivoting (2026-12-02): KLU's default threshold (`tol` = 0.001, a diagonal pivot is

@@ -203,20 +203,6 @@ static void nsn_mult3(const double* A, const double* B, double* C) {
     }
 }
 
-/* sparse LU used for the Newton systems: UMFPACK (GPL, WITH_UMFPACK) or KLU (LGPL, found
-   with SuiteSparse), 4 and 2 times faster than CSparse on the reduced FEM footing Jacobians;
-   also chosen when SuperLU is the default (slower than KLU there) (docs/devel/PLASTICITY.md,
-   "Linear solver of the Newton steps") */
-static void nsn_set_linear_solver(NumericsMatrix* A) {
-#if defined(WITH_UMFPACK)
-  NSM_linearSolverParams(A)->solver = NSM_UMFPACK;
-#elif defined(SICONOS_HAS_KLU)
-  NSM_linearSolverParams(A)->solver = NSM_KLU;
-#else
-  (void)A;
-#endif
-}
-
 /* Newton direction condensed on the velocities (see the header of this file): dir solves
  * H dir = -Phi. Returns 0 on success, 1 if a block D_e or K_v is singular. */
 static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JPRG,
@@ -253,7 +239,6 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
     NumericsMatrix* K = NM_add(1.0, s->A, -1.0, B1ZB2);
     NM_free(ZB2);
     NM_free(B1ZB2);
-    nsn_set_linear_solver(K);
     NM_gemv(1.0, s->B1, u, 0.0, r); /* B_1 D^{-1} Phi */
     info = NM_LU_solve(K, r, 1);
     for (int i = 0; i < n_r && !info; i++)
@@ -635,7 +620,6 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
       }
       if (!velocity_system || lu_info) {
         H = nsn_jacobian(&d, JP, JPRG);
-        nsn_set_linear_solver(H);
         for (int i = 0; i < n; i++) dir[i] = -Phi[i];
         lu_info = NM_LU_solve(NM_preserve(H), dir, 1);
       }

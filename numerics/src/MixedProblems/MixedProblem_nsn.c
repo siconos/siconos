@@ -43,7 +43,6 @@
 #include "MixedProblem_nsgs.h"
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
-#include "NumericsSparseMatrix.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
@@ -498,15 +497,10 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
     iter++;
 
     NumericsMatrix* H = nsn_jacobian(&d, JP, JPRG);
-    /* sparse LU of the Jacobian: UMFPACK (GPL, WITH_UMFPACK) or KLU (LGPL, found with
-       SuiteSparse), 4 and 2 times faster than CSparse on the FEM footing Jacobians; also
-       chosen when SuperLU is the default (slower than KLU there) (docs/devel/PLASTICITY.md,
-       "Linear solver of the Newton steps") */
-#if defined(WITH_UMFPACK)
-    NSM_linearSolverParams(H)->solver = NSM_UMFPACK;
-#elif defined(SICONOS_HAS_KLU)
-    NSM_linearSolverParams(H)->solver = NSM_KLU;
-#endif
+    /* sparse LU of the Jacobian: the default solver (NSM_set_default_linear_solver,
+       SICONOS_SPARSE_LINEAR_SOLVER); KLU / UMFPACK are 2 / 4 times faster than CSparse on
+       the FEM footing Jacobians (docs/devel/PLASTICITY.md, "Linear solver of the Newton
+       steps") */
     int lm_now = !qp && !full_step && use_lm &&
                  nonsmooth_newton_lm_is_stalled(normPhi, previous_norm, &stalled);
     int lu_info = 1;
