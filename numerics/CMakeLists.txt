@@ -352,6 +352,8 @@ endif()
 
 if(WITH_MUMPS)
   target_sources(numerics PRIVATE src/linalg/optional/NM_MUMPS.c)
+  # NM_MUMPS.h is included by NumericsMatrix.c and the tests (also without MPI)
+  target_include_directories(numerics PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/linalg/optional>)
   if(SICONOS_HAS_MPI)
     find_package(MUMPS REQUIRED COMPONENTS PAR)
   else()
