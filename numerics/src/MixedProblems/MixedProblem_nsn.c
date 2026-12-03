@@ -43,6 +43,7 @@
 #include "MixedProblem_nsgs.h"
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
+#include "NumericsSparseMatrix.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
@@ -465,6 +466,11 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
     iter++;
 
     NumericsMatrix* H = nsn_jacobian(&d, JP, JPRG);
+#ifdef WITH_UMFPACK
+    /* UMFPACK: 4 to 6 times faster than CSparse on these Jacobians (FEM footing, 3 n_el
+       = 3 000 to 9 000 unknowns, docs/devel/PLASTICITY.md) */
+    NSM_linearSolverParams(H)->solver = NSM_UMFPACK;
+#endif
     int lm_now = !qp && !full_step && use_lm &&
                  nonsmooth_newton_lm_is_stalled(normPhi, previous_norm, &stalled);
     int lu_info = 1;

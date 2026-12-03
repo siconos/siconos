@@ -46,6 +46,7 @@
 #include <string.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsSparseMatrix.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -454,6 +455,11 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
 
     /* Newton direction H d = -Phi (Levenberg-Marquardt when stalled / singular) */
     NumericsMatrix* H = nsn_jacobian(&d, JP, JPRG);
+#ifdef WITH_UMFPACK
+    /* UMFPACK: 4 to 6 times faster than CSparse on these Jacobians (FEM footing, 3 n_el
+       = 3 000 to 9 000 unknowns, docs/devel/PLASTICITY.md) */
+    NSM_linearSolverParams(H)->solver = NSM_UMFPACK;
+#endif
     int lm_now = !qp && !full_step && use_lm &&
                  nonsmooth_newton_lm_is_stalled(normPhi, previous_norm, &stalled);
     int lu_info = 1;

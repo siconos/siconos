@@ -693,6 +693,31 @@ the initialization, assembly of W and H at each step, see `FEM_PLASTICITY_SCHEME
 * Possible improvements: reuse the symbolic factorization of H (same pattern at each
   iteration), a better ρ (between ‖M_ee⁻¹‖ and ‖(M⁻¹)_ee‖), a theory of the window of ρ.
 
+### Linear solver of the Newton steps (2026-12-02)
+
+Each Newton iteration factorizes the sparse Jacobian H = (I - J_P) + blockdiag(J_P R G) M
+(3 n_el unknowns, the sparsity of M; same for `MIXED_NSN`) with `NM_LU_solve`. With CSparse
+(`cs_lu`, left-looking, AMD ordering) this was 85 % of the time of the FEM footing; the
+symbolic analysis (`cs_sqr`) is under 1 %, so reusing it gains nothing. On the same pattern
+(n = 8 700, 43 nonzeros per row, fill x5.7):
+
+| CSparse `cs_lu` | KLU | SuperLU | UMFPACK |
+|---|---|---|---|
+| 269 ms | 143 ms | 77 ms | 47 ms |
+
+Built with `WITH_UMFPACK`, `PLASTICITY_2D_NSN` and `MIXED_NSN` select UMFPACK for their
+Jacobian (`NSM_linearSolverParams(H)->solver = NSM_UMFPACK`; `NM_LU_factorize/solve`
+support it since 2026-12-02); otherwise CSparse. UMFPACK is not the default linear solver
+of the sparse matrices (Cholesky, LDLT have no UMFPACK branch) and `WITH_UMFPACK` stays OFF
+in the config samples: UMFPACK is GPL-2.0+ (CXSparse, LDL, KLU are LGPL-2.1+), Siconos
+Apache-2.0. FEM footing (crossed T3, 40 steps) with UMFPACK: 2 900 T3 58 s -> 15 s, 9 000 T3
+70 s and 2.4 GB (524 s and 33 GB before the cost work of 2026-12-02: interaction-graph edges
+on demand, StressLinearTIR column blocks, UMFPACK).
+
+Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton); a
+Schur complement after factoring the constant (velocity, stress) block is dense
+(D + (I - J_P) M_c^-1), see TODO.md.
+
 ## NSGS and local solvers (`plasticity_2d_nsgs.c`, `plasticity_2d_nsgs_generic_adapter.c`)
 
 | internal solver id | Drucker–Prager | Von Mises |
