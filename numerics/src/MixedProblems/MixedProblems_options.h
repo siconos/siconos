@@ -115,6 +115,65 @@ enum SICONOS_MIXED_DPARAM {
 };
 
 /* ===========================================================================
+ * SICONOS_MIXED_NSN (MixedProblem_nsn.c)
+ * ===========================================================================
+ * Same indices and values as the options of PLASTICITY_2D_NSN (Plasticity_options.h), of
+ * which SICONOS_MIXED_NSN is the generalization to mixed problems (checked in
+ * MixedProblem_nsn.c): the same option arrays can be given to both. See MixedProblem_nsn.h
+ * and docs/devel/PLASTICITY.md.
+ */
+
+/** iparam indices of SICONOS_MIXED_NSN */
+enum SICONOS_MIXED_NSN_IPARAM {
+  /** rho_e of the natural map (SICONOS_MIXED_NSN_RHO_STRATEGY_ENUM) */
+  SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY = 9,
+  /** largest number of steps of the line searches (default 30) */
+  SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER = 12,
+  /** Levenberg-Marquardt fallback when a merit line search fails (1, default) */
+  SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK = 28,
+  /** globalization (SICONOS_MIXED_NSN_GLOBALIZATION_ENUM) */
+  SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION = 29
+};
+
+/** dparam indices of SICONOS_MIXED_NSN */
+enum SICONOS_MIXED_NSN_DPARAM {
+  /** coefficient of the Levenberg-Marquardt regularization (default 1) */
+  SICONOS_MIXED_NSN_DPARAM_LM_COEF = 28,
+  /** factor c of rho_e = c ||M_ee^-1||_2 of the full Newton steps (default 1: c = 10, the
+      default of PLASTICITY_2D_NSN, cycles between active sets with contacts) */
+  SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR = 29
+};
+
+/** values of iparam[SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY] */
+enum SICONOS_MIXED_NSN_RHO_STRATEGY_ENUM {
+  /** rho_e = c / ||M_ee||_2 */
+  SICONOS_MIXED_NSN_RHO_STRATEGY_SPECTRAL_NORM = 1,
+  /** rho_e = c ||M_ee^-1||_2 (default) */
+  SICONOS_MIXED_NSN_RHO_STRATEGY_INVERSE_SPECTRAL_NORM = 5
+};
+
+/** values of iparam[SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION] */
+enum SICONOS_MIXED_NSN_GLOBALIZATION_ENUM {
+  /** full Newton steps with a watchdog, merit phases (default) */
+  SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG = 0,
+  /** line search on the merit function at every step */
+  SICONOS_MIXED_NSN_GLOBALIZATION_MERIT = 1,
+  /** full Newton steps only */
+  SICONOS_MIXED_NSN_GLOBALIZATION_NONE = 2
+};
+
+/** watchdog of SICONOS_MIXED_NSN: largest number of steps of a full-step phase */
+#define SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS 50
+/** steps without progress that end a full-step phase (doubled at each cycle) */
+#define SICONOS_MIXED_NSN_WATCHDOG_NO_PROGRESS 10
+/** progress: below this factor times the best error of the phase */
+#define SICONOS_MIXED_NSN_WATCHDOG_PROGRESS 0.99
+/** decrease of the error that ends a merit phase */
+#define SICONOS_MIXED_NSN_WATCHDOG_DECREASE 0.1
+/** largest number of returns to full steps */
+#define SICONOS_MIXED_NSN_WATCHDOG_MAX_CYCLES 5
+
+/* ===========================================================================
  * Error Evaluation Types
  * ===========================================================================
  */

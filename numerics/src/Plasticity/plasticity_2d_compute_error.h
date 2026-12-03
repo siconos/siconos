@@ -79,8 +79,7 @@ int plasticity_2d_compute_error_rho(PlasticityProblem* problem, double* rho);
 
 /** rho of one element for the error: 1/||T^T B T||_F, B the diagonal block M_ee and T the
  *  change of variables to the variables of the solvers (s = T y), 1 if the norm is 0. Used by
- *  plasticity_2d_compute_error_rho and by the plasticity blocks with a change of variables of
- *  mixedProblem_compute_error.
+ *  plasticity_2d_compute_error_rho (and by the plasticity blocks of the mixed problems).
  *  \param B diagonal block (3x3, column-major)
  *  \param T change of variables (3x3, row-major), NULL: identity
  *  \return rho_e
@@ -90,7 +89,7 @@ double plasticity_2d_compute_error_rho_element(const double B[9], const double* 
 /** Variables of the natural map of Drucker-Prager cones, in place (cone coordinates, stride
  *  3): r_e += c_e/eta_e e_N (cohesion shift: the cone without cohesion) and the modified
  *  strain rate v_e += theta_e ||v_T|| e_N (dilatancy). Used by plasticity_2d_compute_error
- *  and by the Drucker-Prager blocks of mixedProblem_compute_error.
+ *  (and by the Drucker-Prager blocks of the mixed problems).
  *  \param nc number of cones
  *  \param eta cone coefficients
  *  \param theta dilatancy coefficients
@@ -106,7 +105,7 @@ void plasticity_2d_DruckerPrager_modified_variables(int nc, const double* eta,
 /** Sets of the natural map of Von Mises elements (in the variables of the solvers): the
  *  cylinders R x B(0, sqrt(2/3) sigma_y) in plane strain, the balls B(0, sigma_y) otherwise
  *  (plane stress in the scaled variables, PLASTICITY_VONMISES_BALL). Used by
- *  plasticity_2d_compute_error and by the Von Mises blocks of mixedProblem_compute_error.
+ *  plasticity_2d_compute_error (and by the Von Mises blocks of the mixed problems).
  *  \param nc number of elements
  *  \param sigma_y yield stresses
  *  \param hypothesis yield set of the elements

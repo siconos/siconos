@@ -26,10 +26,10 @@ extern "C" {
  * |w_T| for Drucker-Prager), K_e the 2D/3D Coulomb cone (the Drucker-Prager cone with
  * eta = theta = mu), the Drucker-Prager cone (translated by the cohesion), the Von Mises
  * cylinder or ball. Generalized Jacobian H = (I - J_P) + blockdiag(J_P R G) M (sparse LU).
- * rho_e = c ||M_ee^{-1}||_2 (iparam[PLASTICITY_NSN_RHO_STRATEGY], c =
- * dparam[PLASTICITY_NSN_RHO_FACTOR] for the full steps). Globalization
- * (iparam[PLASTICITY_NSN_GLOBALIZATION]): full Newton steps with a watchdog (default; if
- * c > 1, full steps with c = 1 after a first phase without convergence), then a
+ * rho_e = c ||M_ee^{-1}||_2 (iparam[SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY], c =
+ * dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR] for the full steps). Globalization
+ * (iparam[SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION]): full Newton steps with a watchdog
+ * (default; if c > 1, full steps with c = 1 after a first phase without convergence), then a
  * merit function (QP objective when all the elements are associated and M is symmetric,
  * 1/2 ||Phi||^2 with Armijo and Levenberg-Marquardt fallback otherwise). Stopping test:
  * mixedProblem_compute_error <= dparam[SICONOS_MIXED_DPARAM_TOL]. Rolling-friction blocks

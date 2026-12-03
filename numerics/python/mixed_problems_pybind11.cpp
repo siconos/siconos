@@ -296,6 +296,15 @@ void wrap_mixed_problems(py::module_& m, py::module_& solver_ids) {
   m.attr("SICONOS_MIXED_IPARAM_SCALING_REDUCTION") =
       (int)SICONOS_MIXED_IPARAM_SCALING_REDUCTION;
   m.attr("SICONOS_MIXED_IPARAM_SCALING_RHO") = (int)SICONOS_MIXED_IPARAM_SCALING_RHO;
+  // SICONOS_MIXED_NSN options (same indices and values as PLASTICITY_NSN_*)
+  m.attr("SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY") = (int)SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY;
+  m.attr("SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER") =
+      (int)SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER;
+  m.attr("SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK") = (int)SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK;
+  m.attr("SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION") =
+      (int)SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION;
+  m.attr("SICONOS_MIXED_NSN_DPARAM_LM_COEF") = (int)SICONOS_MIXED_NSN_DPARAM_LM_COEF;
+  m.attr("SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR") = (int)SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR;
 
   // Global problem with frictional contacts and plasticity elements (GlobalMixedProblem.h),
   // read from a file (globalMixedProblem_printInFile) or built on a GlobalPlasticityProblem

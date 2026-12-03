@@ -255,10 +255,10 @@ enum PLASTICITY_NSN_DPARAM {
   /** PLASTICITY_2D_NSN: coefficient c of the Levenberg-Marquardt damping
       lambda = c ||Phi|| (default 1) */
   PLASTICITY_NSN_LM_COEF = 28,
-  /** PLASTICITY_2D_NSN, SICONOS_MIXED_NSN: factor c of rho_e = c ||M_ee^{-1}||_2 (or
-      c/||M_ee||_2, see PLASTICITY_NSN_RHO_STRATEGY) for the full Newton steps, default 10
-      for PLASTICITY_2D_NSN and 1 for SICONOS_MIXED_NSN. The merit phase uses c = 1, and with
-      the watchdog the full steps go on with c = 1 after a first phase without convergence. */
+  /** PLASTICITY_2D_NSN: factor c of rho_e = c ||M_ee^{-1}||_2 (or c/||M_ee||_2, see
+      PLASTICITY_NSN_RHO_STRATEGY) for the full Newton steps, default 10. The merit phase
+      uses c = 1, and with the watchdog the full steps go on with c = 1 after a first phase
+     without convergence. */
   PLASTICITY_NSN_RHO_FACTOR = 29,
 };
 
@@ -308,8 +308,7 @@ enum PLASTICITY_NSN_GLOBALIZATION_ENUM {
   PLASTICITY_NSN_GLOBALIZATION_NONE = 2
 };
 
-/** PLASTICITY_2D_NSN, SICONOS_MIXED_NSN: maximum number of steps of a full-step phase of
-    the watchdog */
+/** PLASTICITY_2D_NSN: maximum number of steps of a full-step phase of the watchdog */
 #define PLASTICITY_NSN_WATCHDOG_ITERATIONS 50
 /** watchdog: steps of a phase without progress (an error below
     PLASTICITY_NSN_WATCHDOG_PROGRESS times the best error of the phase, its starting point

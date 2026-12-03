@@ -23,12 +23,12 @@
  * Rolling-friction blocks are not supported (use the NSGS).
  *
  * H = (I - J_P) + blockdiag(J_P R G) M (sparse, sparsity of M), Newton direction H d = -Phi
- * (sparse LU). Globalization as in plasticity_2d_nsn (options PLASTICITY_NSN_*): watchdog
- * alternating phases of full Newton steps and of a merit function (QP objective with
- * projected arc search when
- * all the elements are associated, i.e. Von Mises, Drucker-Prager with theta = 0 or friction
- * with mu = 0, and M symmetric; 1/2 ||Phi||^2 with Armijo and Levenberg-Marquardt fallback
- * otherwise). Stopping test: mixedProblem_compute_error.
+ * (sparse LU). Globalization as in plasticity_2d_nsn (options SICONOS_MIXED_NSN_*, same values
+ * as PLASTICITY_NSN_*): watchdog alternating phases of full Newton steps and of a merit
+ * function (QP objective with projected arc search when all the elements are associated, i.e.
+ * Von Mises, Drucker-Prager with theta = 0 or friction with mu = 0, and M symmetric; 1/2
+ * ||Phi||^2 with Armijo and Levenberg-Marquardt fallback otherwise). Stopping test:
+ * mixedProblem_compute_error.
  */
 
 #include "MixedProblem_nsn.h"
@@ -56,6 +56,37 @@
 #include "plasticity_2d_vonmises.h"
 #include "projection_soc.h"
 #include "solver_registry.h"  // for REGISTER_SOLVER
+
+/* the options of SICONOS_MIXED_NSN are those of PLASTICITY_2D_NSN (MixedProblems_options.h) */
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY == (int)PLASTICITY_NSN_RHO_STRATEGY,
+               "SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY");
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER ==
+                   (int)PLASTICITY_NSN_LINESEARCH_MAX_ITER,
+               "SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER");
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK == (int)PLASTICITY_NSN_LM_FALLBACK,
+               "SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK");
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION ==
+                   (int)PLASTICITY_NSN_GLOBALIZATION,
+               "SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION");
+_Static_assert((int)SICONOS_MIXED_NSN_DPARAM_LM_COEF == (int)PLASTICITY_NSN_LM_COEF,
+               "SICONOS_MIXED_NSN_DPARAM_LM_COEF");
+_Static_assert((int)SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR == (int)PLASTICITY_NSN_RHO_FACTOR,
+               "SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR");
+_Static_assert((int)SICONOS_MIXED_NSN_RHO_STRATEGY_SPECTRAL_NORM ==
+                   (int)PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_SPECTRAL_NORM,
+               "SICONOS_MIXED_NSN_RHO_STRATEGY_SPECTRAL_NORM");
+_Static_assert((int)SICONOS_MIXED_NSN_RHO_STRATEGY_INVERSE_SPECTRAL_NORM ==
+                   (int)PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_INVERSE_SPECTRAL_NORM,
+               "SICONOS_MIXED_NSN_RHO_STRATEGY_INVERSE_SPECTRAL_NORM");
+_Static_assert((int)SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG ==
+                   (int)PLASTICITY_NSN_GLOBALIZATION_WATCHDOG,
+               "SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG");
+_Static_assert((int)SICONOS_MIXED_NSN_GLOBALIZATION_MERIT ==
+                   (int)PLASTICITY_NSN_GLOBALIZATION_MERIT,
+               "SICONOS_MIXED_NSN_GLOBALIZATION_MERIT");
+_Static_assert((int)SICONOS_MIXED_NSN_GLOBALIZATION_NONE ==
+                   (int)PLASTICITY_NSN_GLOBALIZATION_NONE,
+               "SICONOS_MIXED_NSN_GLOBALIZATION_NONE");
 
 typedef enum { ELEM_CONE, ELEM_VONMISES } ElementKind;
 
@@ -228,7 +259,7 @@ static double spectral_norm(int dim, const double* A) {
 static double element_rho(int dim, const double* M, int strategy) {
   double n2 = spectral_norm(dim, M);
   double rho_max = (n2 > 0.0) ? 1.0 / n2 : 1.0;
-  if (strategy == PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_SPECTRAL_NORM) return rho_max;
+  if (strategy == SICONOS_MIXED_NSN_RHO_STRATEGY_SPECTRAL_NORM) return rho_max;
   double inv[9];
   if (dim == 2) {
     double det = M[0] * M[3] - M[2] * M[1];
@@ -320,9 +351,9 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
       (problem->M->storageType == NM_SPARSE) ? problem->M : NM_copy_to_sparse(problem->M, 0.0);
   d.rho = (double*)malloc((size_t)(ne > 0 ? ne : 1) * sizeof(double));
   d.w = (double*)malloc((size_t)n * sizeof(double));
-  int rho_strategy = options->iparam[PLASTICITY_NSN_RHO_STRATEGY];
-  double rho_factor = options->dparam[PLASTICITY_NSN_RHO_FACTOR] > 0.0
-                          ? options->dparam[PLASTICITY_NSN_RHO_FACTOR]
+  int rho_strategy = options->iparam[SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY];
+  double rho_factor = options->dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR] > 0.0
+                          ? options->dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR]
                           : 1.0;
   for (int e = 0; e < ne; e++) {
     double block[9];
@@ -342,16 +373,16 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
 
   int max_iter = SOLVER_MAX_ITER(options);
   double tolerance = SOLVER_TOL(options);
-  int ls_max_iter = options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER] > 0
-                        ? options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER]
+  int ls_max_iter = options->iparam[SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER] > 0
+                        ? options->iparam[SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER]
                         : 30;
-  int use_lm = options->iparam[PLASTICITY_NSN_LM_FALLBACK];
-  double lm_coef = options->dparam[PLASTICITY_NSN_LM_COEF] > 0.0
-                       ? options->dparam[PLASTICITY_NSN_LM_COEF]
+  int use_lm = options->iparam[SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK];
+  double lm_coef = options->dparam[SICONOS_MIXED_NSN_DPARAM_LM_COEF] > 0.0
+                       ? options->dparam[SICONOS_MIXED_NSN_DPARAM_LM_COEF]
                        : 1.0;
   const double armijo = 1e-4;
-  int globalization = options->iparam[PLASTICITY_NSN_GLOBALIZATION];
-  int full_step = (globalization != PLASTICITY_NSN_GLOBALIZATION_MERIT);
+  int globalization = options->iparam[SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION];
+  int full_step = (globalization != SICONOS_MIXED_NSN_GLOBALIZATION_MERIT);
   int qp_problem = nsn_is_qp(&d);
   int qp = 0;
   double best_error = INFINITY;
@@ -360,7 +391,7 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   double error = INFINITY, previous_norm = INFINITY;
   int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, no_progress = 0,
       n_error_steps = 0;
-  /* watchdog (PLASTICITY_NSN_GLOBALIZATION_WATCHDOG, docs/devel/PLASTICITY.md): phases of
+  /* watchdog (SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG, docs/devel/PLASTICITY.md): phases of
      full steps and of merit steps. phase_best: best error among the iterates of the current
      full-step phase, its starting point excluded (a warm or cold start may have a small
      error far from the solution, the full steps first identify the active set);
@@ -370,9 +401,10 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   /* no-progress window of the phases, doubled at each return to the full steps (a restart of
      the deterministic full steps from the same iterate with the same window would repeat
      them) */
-  int np_window = PLASTICITY_NSN_WATCHDOG_NO_PROGRESS;
-  /* factor c of rho of the current full-step phase: dparam[PLASTICITY_NSN_RHO_FACTOR], then 1
-     after a full-step phase without convergence (watchdog) */
+  int np_window = SICONOS_MIXED_NSN_WATCHDOG_NO_PROGRESS;
+  /* factor c of rho of the current full-step phase:
+     dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR], then 1 after a full-step phase without
+     convergence (watchdog) */
   double full_factor = rho_factor;
   if (full_step)
     for (int e = 0; e < ne; e++) d.rho[e] *= full_factor;
@@ -394,18 +426,18 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
       memcpy(best_z, z, (size_t)n * sizeof(double));
     }
     if (!phase_start) {
-      if (isfinite(error) && error < PLASTICITY_NSN_WATCHDOG_PROGRESS * phase_best) {
+      if (isfinite(error) && error < SICONOS_MIXED_NSN_WATCHDOG_PROGRESS * phase_best) {
         phase_best = error;
         no_progress = 0;
       } else
         no_progress++;
     }
     phase_start = 0;
-    const int watchdog = (globalization == PLASTICITY_NSN_GLOBALIZATION_WATCHDOG);
+    const int watchdog = (globalization == SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG);
     /* full steps -> merit: the full steps may cycle between active sets (contacts coupled
      * with plasticity, mixed_problem_coupled_test) */
     if (full_step && watchdog &&
-        (n_phase_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS || no_progress >= np_window ||
+        (n_phase_full >= SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS || no_progress >= np_window ||
          !isfinite(error))) {
       memcpy(z, best_z, (size_t)n * sizeof(double));
       if (full_factor > 1.0) {
@@ -442,16 +474,16 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
      * new best error for np_window steps: a stationary point of the merit function that does
      * not solve the problem); in that case the full steps restart from the best iterate */
     const int merit_decrease =
-        isfinite(error) && error <= PLASTICITY_NSN_WATCHDOG_DECREASE * merit_start_error;
-    if (!full_step && watchdog && n_cycles < PLASTICITY_NSN_WATCHDOG_MAX_CYCLES &&
+        isfinite(error) && error <= SICONOS_MIXED_NSN_WATCHDOG_DECREASE * merit_start_error;
+    if (!full_step && watchdog && n_cycles < SICONOS_MIXED_NSN_WATCHDOG_MAX_CYCLES &&
         (merit_decrease || no_progress >= np_window)) {
       n_cycles++;
       full_step = 1;
       qp = 0;
       if (!merit_decrease) memcpy(z, best_z, (size_t)n * sizeof(double));
-      np_window = 2 * np_window < PLASTICITY_NSN_WATCHDOG_ITERATIONS
+      np_window = 2 * np_window < SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS
                       ? 2 * np_window
-                      : PLASTICITY_NSN_WATCHDOG_ITERATIONS;
+                      : SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS;
       for (int e = 0; e < ne; e++) d.rho[e] *= full_factor;
       normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
       phase_start = 1;
@@ -496,8 +528,8 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
       n_full++;
       n_phase_full++;
       if (lu_info) {
-        if (globalization == PLASTICITY_NSN_GLOBALIZATION_NONE) break;
-        n_phase_full = PLASTICITY_NSN_WATCHDOG_ITERATIONS;
+        if (globalization == SICONOS_MIXED_NSN_GLOBALIZATION_NONE) break;
+        n_phase_full = SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS;
         continue;
       }
       for (int i = 0; i < n; i++) z_t[i] = z[i] + dir[i];
@@ -586,17 +618,18 @@ void mixedProblem_NSN_set_default(SolverOptions* options) {
   mixedProblem_NSGS_set_default(options);
   options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = 100;
   options->dparam[SICONOS_MIXED_DPARAM_TOL] = 1e-10;
-  options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER] = 30;
-  options->iparam[PLASTICITY_NSN_LM_FALLBACK] = 1;
-  options->iparam[PLASTICITY_NSN_GLOBALIZATION] = PLASTICITY_NSN_GLOBALIZATION_WATCHDOG;
-  options->iparam[PLASTICITY_NSN_RHO_STRATEGY] =
-      PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_INVERSE_SPECTRAL_NORM;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER] = 30;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK] = 1;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION] =
+      SICONOS_MIXED_NSN_GLOBALIZATION_WATCHDOG;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY] =
+      SICONOS_MIXED_NSN_RHO_STRATEGY_INVERSE_SPECTRAL_NORM;
   /* factor of rho of the full steps: 1 (10 for PLASTICITY_2D_NSN). With contacts the full
      steps with factor 10 cycle between active sets (mixed_problem_coupled_test: 16
      iterations against 5; BlockOnRoughFloor, top edge bonded: 3x more iterations; at the
      collapse load they fail), see docs/devel/MIXED_PROBLEMS.md */
-  options->dparam[PLASTICITY_NSN_RHO_FACTOR] = 1.0;
-  options->dparam[PLASTICITY_NSN_LM_COEF] = 1.0;
+  options->dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR] = 1.0;
+  options->dparam[SICONOS_MIXED_NSN_DPARAM_LM_COEF] = 1.0;
 }
 
 void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,
