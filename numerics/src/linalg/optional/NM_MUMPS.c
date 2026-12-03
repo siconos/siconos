@@ -127,8 +127,12 @@ void NM_MUMPS(NumericsMatrix* A, int job) {
     }
   }
 #else
-  NM_MUMPS_id(A)->job = job;
-  dmumps_c(NM_MUMPS_id(A));
+  /* job = 0 is the convention of numerics to release the listening processes (MPI): not a
+     MUMPS job (MUMPS aborts on it) */
+  if (job) {
+    NM_MUMPS_id(A)->job = job;
+    dmumps_c(NM_MUMPS_id(A));
+  }
 #endif
 }
 
@@ -186,9 +190,52 @@ void NM_MUMPS_set_verbosity(NumericsMatrix* A, unsigned int verbosity) {
   }
 }
 
+/* orderings of ICNTL(7) honoured by the MUMPS library: -1 not probed yet, 0 no, 1 yes */
+static int nm_mumps_ordering_available[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+
+int NM_MUMPS_ordering_is_available(int ordering) {
+  if (ordering < 0 || ordering > 7 || ordering == 1) return 0;
+#ifdef SICONOS_HAS_MPI
+  /* the probe would need all the processes of the communicator */
+  return ordering == 0 || ordering == 2 || ordering == 6;
+#else
+  if (nm_mumps_ordering_available[ordering] < 0) {
+    /* analysis of a small matrix (1D Laplacian) asking for this ordering: MUMPS falls back
+       to another one when the library lacks it and reports in INFOG(7) the one it used */
+    int n = 200;
+    NumericsMatrix* T = NM_create(NM_SPARSE, n, n);
+    NM_triplet_alloc(T, 3 * n);
+    for (int i = 0; i < n; i++) {
+      NM_entry(T, i, i, 2.0);
+      if (i > 0) NM_entry(T, i, i - 1, -1.0);
+      if (i < n - 1) NM_entry(T, i, i + 1, -1.0);
+    }
+    NSM_linear_solver_params* p = NSM_linearSolverParams(T);
+    p->solver = NSM_MUMPS;
+    NM_MUMPS_set_control_params(T);
+    NM_MUMPS(T, -1);
+    p->parent_matrix = T;
+    p->solver_free_hook = &NM_MUMPS_free; /* job -2 and free, by NM_free */
+    NM_MUMPS_set_verbosity(T, 0);
+    NM_MUMPS_id(T)->ICNTL(7) = ordering;
+    NM_MUMPS_set_matrix(T);
+    NM_MUMPS(T, 1); /* analysis */
+    DMUMPS_STRUC_C* id = NM_MUMPS_id(T);
+    nm_mumps_ordering_available[ordering] = (id->info[0] >= 0 && id->infog[6] == ordering);
+    NM_free(T);
+  }
+  return nm_mumps_ordering_available[ordering];
+#endif
+}
+
+int NM_MUMPS_default_ordering(int n) {
+  if (n >= NM_MUMPS_METIS_MIN_SIZE && NM_MUMPS_ordering_is_available(5)) return 5;
+  return NM_MUMPS_ORDERING_DEFAULT;
+}
+
 void NM_MUMPS_set_numerics_params(NumericsMatrix* A, unsigned int verbosity) {
   NM_MUMPS_set_verbosity(A, verbosity);
-  NM_MUMPS_id(A)->ICNTL(7) = NM_MUMPS_DEFAULT_ORDERING;
+  NM_MUMPS_id(A)->ICNTL(7) = NM_MUMPS_default_ordering((int)A->size0);
 }
 
 /* to be checked */
@@ -203,7 +250,7 @@ void NM_MUMPS_set_default_params(NumericsMatrix* A) {
   // mumps_id->CNTL(3) = ...;
   // mumps_id->CNTL(5) = ...;
 
-  mumps_id->ICNTL(7) = NM_MUMPS_DEFAULT_ORDERING;
+  mumps_id->ICNTL(7) = NM_MUMPS_default_ordering((int)A->size0);
 }
 
 void NM_MUMPS_set_matrix(NumericsMatrix* A) {

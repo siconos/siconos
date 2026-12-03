@@ -129,15 +129,37 @@ void NM_MUMPS_set_sparse_rhs(NumericsMatrix* A, NumericsMatrix* B);
  */
 void NM_MUMPS_set_verbosity(NumericsMatrix* A, unsigned int verbosity);
 
-/** Default fill-reducing ordering of numerics for MUMPS (ICNTL(7)): AMD, always built in
- *  MUMPS. SCOTCH (3) or METIS (5) are often better on large 3D problems, but MUMPS builds
- *  without them fall back to PORD, which was 40 times slower than AMD on the gfc2d NSN test
- *  problems (docs/devel/SPARSE_LINEAR_SOLVERS.md). Change it per matrix with
- *  NM_MUMPS_set_icntl(A, 7, value) after the initialization of the MUMPS instance. */
-#define NM_MUMPS_DEFAULT_ORDERING 0
+/** Default fill-reducing ordering of numerics for MUMPS (ICNTL(7)): AMF, built in every
+ *  MUMPS, the fastest of AMD / AMF / QAMD on 2D and 3D Laplacians and on the gfc2d NSN test
+ *  problems (docs/devel/SPARSE_LINEAR_SOLVERS.md, "MUMPS settings"). */
+#define NM_MUMPS_ORDERING_DEFAULT 2
+
+/** Size from which METIS (ICNTL(7) = 5) is used instead of NM_MUMPS_ORDERING_DEFAULT, when
+ *  the MUMPS library has it (NM_MUMPS_ordering_is_available): 1.6 times faster than AMF on
+ *  a 3D Laplacian of 216 000 unknowns, slower on smaller or 2D matrices. */
+#define NM_MUMPS_METIS_MIN_SIZE 100000
+
+/** Whether the MUMPS library honours an ordering (ICNTL(7)): probed once per process by the
+ *  analysis of a small matrix asking for it (MUMPS falls back to another ordering when it
+ *  was built without it and reports the one used in INFOG(7)). With MPI (no probe: it
+ *  would need all the processes), only the built-in orderings AMD, AMF, QAMD are reported.
+ *
+ *  \param ordering value of ICNTL(7): 0 AMD, 2 AMF, 3 SCOTCH, 4 PORD, 5 METIS, 6 QAMD
+ *  \return 1 if available, 0 otherwise
+ */
+int NM_MUMPS_ordering_is_available(int ordering);
+
+/** Ordering chosen by numerics for a matrix of size n: METIS when available and
+ *  n >= NM_MUMPS_METIS_MIN_SIZE, otherwise NM_MUMPS_ORDERING_DEFAULT (AMF). Change it per
+ *  matrix with NM_MUMPS_set_icntl(A, 7, value) after the initialization of the instance.
+ *
+ *  \param n size of the matrix
+ *  \return the value of ICNTL(7)
+ */
+int NM_MUMPS_default_ordering(int n);
 
 /** Settings of numerics for a MUMPS instance, to call after its initialization (job -1):
- *  verbosity (NM_MUMPS_set_verbosity) and ordering (NM_MUMPS_DEFAULT_ORDERING).
+ *  verbosity (NM_MUMPS_set_verbosity) and ordering (NM_MUMPS_default_ordering).
  *
  *  \param A, the matrix holding the MUMPS config,
  *  \param verbosity, see NM_MUMPS_set_verbosity (numerics verbose).

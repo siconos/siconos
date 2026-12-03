@@ -57,14 +57,40 @@ factorize.
 Set by numerics on each MUMPS instance after its initialization
 (`NM_MUMPS_set_numerics_params`, `src/linalg/optional/NM_MUMPS.{h,c}`):
 
-- **Ordering** `ICNTL(7)` = `NM_MUMPS_DEFAULT_ORDERING` = 0 (AMD), in all the MUMPS paths
-  (LU, gesv, posv, Cholesky, LDLT). It was 3 (SCOTCH) in LU, Cholesky and LDLT, and the
-  MUMPS default (7, automatic) elsewhere. A MUMPS built without SCOTCH and METIS (e.g. the
-  conda `mumps-seq` used for the test, sequential, Accelerate) falls back to PORD, which
-  took 98 % of the time: `gfc2d_TEST_NSN_COLLECTION_1` (2 008 factorizations, n up to
-  9 000) 279 s with SCOTCH requested, 286 s PORD, 274 s automatic, 7.1-7.2 s with AMD, AMF
-  or QAMD (same iterations and results; CSparse 0.8 s: the analysis is redone at each
-  factorization). Change it per matrix with `NM_MUMPS_set_icntl(A, 7, ...)`.
+- **Ordering** `ICNTL(7)` = `NM_MUMPS_default_ordering(n)`, in all the MUMPS paths (LU,
+  gesv, posv, Cholesky, LDLT): METIS when the MUMPS library has it and
+  n >= `NM_MUMPS_METIS_MIN_SIZE` (100 000), otherwise AMF (`NM_MUMPS_ORDERING_DEFAULT`,
+  built in every MUMPS). Whether an ordering is in the library is probed once per process
+  (`NM_MUMPS_ordering_is_available`: analysis of a 1D Laplacian of 200 unknowns asking for
+  it, MUMPS reports in INFOG(7) the ordering it used, falling back when it lacks it; with
+  MPI no probe, only AMD/AMF/QAMD reported). Change it per matrix with
+  `NM_MUMPS_set_icntl(A, 7, ...)` after the initialization of the instance. Before, numerics
+  asked for SCOTCH (3) in LU, Cholesky and LDLT and kept MUMPS's automatic choice (7)
+  elsewhere.
+
+  Measurements (macOS arm64, one thread: `OMP_NUM_THREADS=1`, see below).
+  `gfc2d_TEST_NSN_COLLECTION_1` (2 008 factorizations, n <= 9 000, same iterations and
+  results whatever the ordering; CSparse 0.8 s, the analysis is redone at each
+  factorization):
+
+  | MUMPS | AMD | AMF | QAMD | METIS | automatic | SCOTCH | PORD |
+  |---|---|---|---|---|---|---|---|
+  | 4.9.2 (no METIS / SCOTCH) | 7.2 s | 7.1 s | 7.1 s | - | 274 s (PORD) | 279 s (PORD) | 286 s |
+  | 5.8.2 (conda-forge `mumps-seq`) | 10.6 s | 10.7 s | 10.7 s | 19.1 s | 18.9 s (METIS) | 106 s | 238 s |
+
+  One LU solve of Laplacians (`NM_LU_solve`, MUMPS 5.8.2):
+
+  | matrix | AMD | AMF | QAMD | METIS | automatic | SCOTCH |
+  |---|---|---|---|---|---|---|
+  | 2D, n = 90 000 | 0.18 | 0.11 | 0.17 | 0.35 | 0.35 | 0.41 |
+  | 2D, n = 1 000 000 | 7.9 | 5.3 | 7.9 | 8.4 | 8.5 | 10.5 |
+  | 3D, n = 27 000 | 0.33 | 0.25 | 0.33 | 0.31 | 0.31 | 0.42 |
+  | 3D, n = 216 000 | 30.6 | 18.8 | 30.7 | 11.8 | 11.9 | 14.2 |
+
+  AMF is the best built-in ordering; METIS wins only on large 3D matrices, SCOTCH never
+  beats METIS, MUMPS's automatic choice takes METIS whenever it is there (2 times slower on
+  the small gfc2d problems). The conda MUMPS 5.8.2 is multithreaded (OpenMP, OpenBLAS): with
+  the default threads the gfc2d test takes 27 s instead of 10.6 s (small matrices).
 - **Verbosity** from numerics `verbose`: 0 silent, 1 MUMPS error messages only, >= 2 errors,
   diagnostics and statistics (several kB per call). Before, `verbose = 1` printed the full
   statistics of each call (MBs in the gfc2d test).
@@ -77,3 +103,9 @@ Set by numerics on each MUMPS instance after its initialization
 `fc3d_TEST_NSN_COLLECTION_1` fails (10 Capsules cases of `FC3D_NSN_AC_NEW`, which uses MUMPS
 whenever it is built), as on main: the expectations of `test_nsn_1.c` were written for
 another MUMPS.
+
+`NM_MUMPS(A, 0)` (numerics convention: release the listening MPI processes) called MUMPS
+with job 0 in sequential builds: MUMPS aborted ("Instance Error 1") through the MPI stub,
+which exits with status 0, so `NM_MUMPS_test` passed while aborting before its checks
+(themselves ineffective: `rval << ...`). Job 0 is now skipped without MPI too, and the
+checks fixed (2026-12-03).

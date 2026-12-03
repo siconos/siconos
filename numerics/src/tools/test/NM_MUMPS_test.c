@@ -83,11 +83,11 @@ int main(int argc, char* argv[]) {
       printf("solution b[%u] = %g\n", i, b[i]);
     }
 
-    rval += (fabs(b[0] - 2. / 3.) > 1e-7);
-    rval = rval << (fabs(b[1] - 1. / 3.) > 1e-7);
+    rval |= (fabs(b[0] - 2. / 3.) > 1e-7);
+    rval |= (fabs(b[1] - 1. / 3.) > 1e-7);
 
-    rval = rval << (fabs(b[2] - 1. / 3.) > 1e-7);
-    rval = rval << (fabs(b[3] + 1. / 3.) > 1e-7);
+    rval |= (fabs(b[2] - 1. / 3.) > 1e-7);
+    rval |= (fabs(b[3] + 1. / 3.) > 1e-7);
   }
 
   NM_clear(M);
@@ -133,7 +133,7 @@ int main(int argc, char* argv[]) {
     b[1] = 1.;
     b[2] = 1.;
 
-    /* solution: [1, -2/3, 5/3] */
+    /* solution: [1, -2/3, 4/3] */
     b[3] = 1.;
     b[4] = 0.;
     b[5] = 1.;
@@ -148,13 +148,33 @@ int main(int argc, char* argv[]) {
       printf("solution b[%u] = %g\n", i, b[i]);
     }
 
-    rval = rval << (fabs(b[0] - 1.) > 1e-7);
-    rval = rval << (fabs(b[1] - 2. / 3.) > 1e-7);
-    rval = rval << (fabs(b[2] - 2. / 3.) > 1e-7);
+    rval |= (fabs(b[0] - 1.) > 1e-7);
+    rval |= (fabs(b[1] - 2. / 3.) > 1e-7);
+    rval |= (fabs(b[2] - 2. / 3.) > 1e-7);
 
-    rval = rval << (fabs(b[3] - 1) > 1e-7);
-    rval = rval << (fabs(b[3] + 2. / 3.) > 1e-7);
-    rval = rval << (fabs(b[3] - 5. / 3.) > 1e-7);
+    rval |= (fabs(b[3] - 1) > 1e-7);
+    rval |= (fabs(b[4] + 2. / 3.) > 1e-7);
+    rval |= (fabs(b[5] - 4. / 3.) > 1e-7);
+  }
+
+  /* orderings honoured by this MUMPS (probe) and the ordering chosen by numerics */
+  if (rank == 0) {
+    const char* names[] = {"AMD", "", "AMF", "SCOTCH", "PORD", "METIS", "QAMD"};
+    for (int o = 0; o <= 6; o++)
+      if (o != 1)
+        printf("MUMPS ordering %s: %s\n", names[o],
+               NM_MUMPS_ordering_is_available(o) ? "available" : "not available");
+    /* built in every MUMPS */
+    if (!NM_MUMPS_ordering_is_available(0) || !NM_MUMPS_ordering_is_available(2) ||
+        !NM_MUMPS_ordering_is_available(6))
+      rval = 1;
+    int small = NM_MUMPS_default_ordering(10);
+    int large = NM_MUMPS_default_ordering(NM_MUMPS_METIS_MIN_SIZE);
+    printf("ordering chosen: n = 10 -> %d, n = %d -> %d\n", small, NM_MUMPS_METIS_MIN_SIZE,
+           large);
+    if (small != NM_MUMPS_ORDERING_DEFAULT ||
+        large != (NM_MUMPS_ordering_is_available(5) ? 5 : NM_MUMPS_ORDERING_DEFAULT))
+      rval = 1;
   }
 
   NM_clear(M);
