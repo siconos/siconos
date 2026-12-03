@@ -56,7 +56,12 @@
  * or H is singular, nonsmooth_newton_levenberg_marquardt.h). The stopping test is
  * plasticity_2d_compute_error
  * (the error of the NSGS solvers).
- * See docs/devel/PLASTICITY.md.
+ *
+ * Continuation on q (PLASTICITY_NSN_CONTINUATION, default on,
+ * nonsmooth_newton_continuation.h): when a first solve (at most
+ * PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER iterations) fails, the solutions of q(t) = q_0 +
+ * t (q - q_0), q_0 = -M P_K(sigma_warm), are followed from t = 0 to 1 (large load steps of the
+ * FEM problems: many elements turning plastic at once). See docs/devel/PLASTICITY.md.
  */
 
 #include <float.h>
@@ -72,6 +77,7 @@
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "naming_conventions.h"
+#include "nonsmooth_newton_continuation.h"
 #include "nonsmooth_newton_levenberg_marquardt.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
@@ -296,18 +302,22 @@ static NumericsMatrix* nsn_jacobian(NSNData* d, const double* JP, const double* 
 }
 
 /* projection of each element of x on its yield set */
-static void nsn_project(NSNData* d, double* x) {
-  PlasticityProblem* problem = d->problem;
-  for (int e = 0; e < d->nc; e++) {
+/* projection on K (cone coordinates, without cohesion) */
+static void nsn_project_problem(PlasticityProblem* problem, double* x) {
+  int ball = (problem->model_type == PLASTICITY_MODEL_VON_MISES &&
+              problem->model.von_mises->hypothesis == PLASTICITY_VONMISES_BALL);
+  for (int e = 0; e < problem->numberOfCones; e++) {
     double* s = &x[3 * e];
     if (problem->model_type == PLASTICITY_MODEL_DRUCKER_PRAGER)
       soc_projection_3d(s, problem->model.drucker_prager->eta[e]);
-    else if (d->ball)
+    else if (ball)
       plasticity_2d_projectionOnVonMisesBall(s, problem->model.von_mises->sigma_y[e]);
     else
       plasticity_2d_projectionOnVonMises(s, problem->model.von_mises->sigma_y[e]);
   }
 }
+
+static void nsn_project(NSNData* d, double* x) { nsn_project_problem(d->problem, x); }
 
 /* f = 1/2 s^T M s + q^T s = 1/2 s^T (w + q), w = M s + q (left in d->w) */
 static double nsn_qp_objective(NSNData* d, const double* s) {
@@ -382,30 +392,37 @@ static double nsn_element_rho(const double M[9], int strategy) {
   return plasticity_2d_local_spectral_norm(inv);
 }
 
-void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strainrate,
-                       int* info, SolverOptions* options) {
-  *info = 1;
-  int nc = problem->numberOfCones;
-  int n = 3 * nc;
+/* problems accepted by the solver (cone coordinates, no cohesion, Drucker-Prager or plane
+ * strain / ball Von Mises): 0, or 1 after a numerics_error */
+static int nsn_check(const PlasticityProblem* problem) {
   if (problem->dimension != 3) {
-    *info = numerics_error("plasticity_2d_nsn", "dimension must be 3");
-    return;
+    return numerics_error("plasticity_2d_nsn", "dimension must be 3");
+  }
+  if (problem->model_type != PLASTICITY_MODEL_VON_MISES &&
+      problem->model_type != PLASTICITY_MODEL_DRUCKER_PRAGER) {
+    return numerics_error("plasticity_2d_nsn", "unknown plasticity model");
   }
   if (problem->stress_coordinates != PLASTICITY_STRESS_COORDINATES_CONE ||
       (problem->model_type == PLASTICITY_MODEL_VON_MISES &&
        problem->model.von_mises->hypothesis == PLASTICITY_VONMISES_PLANE_STRESS) ||
       (problem->model_type == PLASTICITY_MODEL_DRUCKER_PRAGER &&
        problem->model.drucker_prager->cohesion)) {
-    *info = numerics_error("plasticity_2d_nsn",
-                           "Cartesian, plane stress or cohesive problem: call "
-                           "plasticity_2d_driver (change of variables)");
-    return;
+    return numerics_error("plasticity_2d_nsn",
+                          "Cartesian, plane stress or cohesive problem: call "
+                          "plasticity_2d_driver (change of variables)");
   }
-  if (problem->model_type != PLASTICITY_MODEL_VON_MISES &&
-      problem->model_type != PLASTICITY_MODEL_DRUCKER_PRAGER) {
-    *info = numerics_error("plasticity_2d_nsn", "unknown plasticity model");
-    return;
-  }
+  return 0;
+}
+
+/* the Newton method itself (plasticity_2d_nsn adds the continuation on q) */
+static void nsn_solve(PlasticityProblem* problem, double* stress, double* strainrate,
+                      int* info, SolverOptions* options) {
+  *info = 1;
+  int nc = problem->numberOfCones;
+  int n = 3 * nc;
+  *info = nsn_check(problem);
+  if (*info) return;
+  *info = 1;
 
   NSNData d;
   d.problem = problem;
@@ -740,6 +757,56 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
   free(JPRG);
 }
 
+/* nonsmooth_newton_continuation callbacks */
+typedef struct {
+  PlasticityProblem* problem;
+  SolverOptions* options;
+} NSNContinuation;
+
+static int nsn_continuation_solve(void* data, double* q, double* z, double* w, int max_iter,
+                                  int* iterations, double* error) {
+  NSNContinuation* c = (NSNContinuation*)data;
+  double* q_problem = c->problem->q;
+  int max_iter_options = c->options->iparam[SICONOS_IPARAM_MAX_ITER];
+  c->problem->q = q;
+  c->options->iparam[SICONOS_IPARAM_MAX_ITER] = max_iter;
+  int info = 1;
+  nsn_solve(c->problem, z, w, &info, c->options);
+  c->problem->q = q_problem;
+  c->options->iparam[SICONOS_IPARAM_MAX_ITER] = max_iter_options;
+  *iterations = c->options->iparam[SICONOS_IPARAM_ITER_DONE];
+  *error = c->options->dparam[SICONOS_DPARAM_RESIDU];
+  return info;
+}
+
+static void nsn_continuation_project(void* data, double* z) {
+  nsn_project_problem(((NSNContinuation*)data)->problem, z);
+}
+
+void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strainrate,
+                       int* info, SolverOptions* options) {
+  if (!options->iparam[PLASTICITY_NSN_CONTINUATION]) {
+    nsn_solve(problem, stress, strainrate, info, options);
+    return;
+  }
+  *info = nsn_check(problem);
+  if (*info) { /* not solvable here: no continuation */
+    SET_SOLVER_ITER_DONE(options, 0);
+    return;
+  }
+  NSNContinuation c = {problem, options};
+  NonsmoothNewtonContinuationStats stats;
+  double error = INFINITY;
+  int first_max_iter = options->iparam[PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER];
+  *info = nonsmooth_newton_continuation(
+      3 * problem->numberOfCones, problem->M, problem->q, stress, strainrate,
+      nsn_continuation_solve, nsn_continuation_project, &c, first_max_iter,
+      SOLVER_MAX_ITER(options), options->dparam[PLASTICITY_NSN_CONTINUATION_MIN_INCREMENT],
+      &error, &stats);
+  SET_SOLVER_ITER_DONE(options, stats.iterations);
+  SET_SOLVER_RESIDUAL(options, error);
+}
+
 void plasticity_2d_nsn_set_default(SolverOptions* options) {
   options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER] = 30;
   options->iparam[PLASTICITY_NSN_LM_FALLBACK] = 1;
@@ -748,6 +815,11 @@ void plasticity_2d_nsn_set_default(SolverOptions* options) {
       PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_INVERSE_SPECTRAL_NORM;
   options->dparam[PLASTICITY_NSN_RHO_FACTOR] = 10.0;
   options->dparam[PLASTICITY_NSN_LM_COEF] = 1.0;
+  options->iparam[PLASTICITY_NSN_CONTINUATION] = 1;
+  options->iparam[PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER] =
+      NONSMOOTH_NEWTON_CONTINUATION_FIRST_MAX_ITER;
+  options->dparam[PLASTICITY_NSN_CONTINUATION_MIN_INCREMENT] =
+      NONSMOOTH_NEWTON_CONTINUATION_MIN_INCREMENT;
   /* error of plasticity_2d_compute_error (stopping test): the defaults of the NSGS, rho_e =
    * 1/||M_ee|| balancing the strain rate and the stress. Left at 0 they meant rho = 1 and
    * alpha = 0: with a cohesion shift c/eta e_N much larger than the scaled strain rate, the

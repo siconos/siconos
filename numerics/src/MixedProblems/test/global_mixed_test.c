@@ -13,7 +13,10 @@
  *   PLASTICITY_2D_NSN (globalPlasticity_driver);
  * - BlockOnRoughFloor (Drucker-Prager + 34 frictional contacts, 256 T3): SICONOS_MIXED_NSN
  *   with the Newton systems on the velocities (bordered by the closed contacts) and on z
- *   (same y), write / read, and the refusal of a plasticity solver.
+ *   (same y), write / read, and the refusal of a plasticity solver;
+ * - Footing (Mohr-Coulomb, 360 T3, no contact; data of the Plasticity tests), large load
+ *   step warm-started from the previous step: SICONOS_MIXED_NSN fails without the
+ *   continuation on q, converges with it to the solution of a cold start.
  * Checked: the global equations W x = q + H_k r + H_p z_p, u = H_k^T x + b_k and
  * y_p = H_p^T x + b_p. */
 
@@ -37,6 +40,9 @@
 #endif
 
 static const char* STRIP = PLASTICITY_DATA_DIR "/global_plasticity_strip_vonmises.dat";
+static const char* FOOTING = PLASTICITY_DATA_DIR "/global_plasticity_footing_large_step.dat";
+static const char* FOOTING_Q =
+    PLASTICITY_DATA_DIR "/global_plasticity_footing_large_step_q_previous.dat";
 static const char* BLOCK = "./data/global_mixed_block_contacts.dat";
 
 typedef struct {
@@ -59,6 +65,12 @@ static void solution_free(Solution* s) {
   free(s->x);
   free(s->y);
   free(s->z);
+}
+
+static void solution_copy(const Solution* from, Solution* to) {
+  memcpy(to->x, from->x, (size_t)from->n * sizeof(double));
+  memcpy(to->y, from->y, (size_t)from->m * sizeof(double));
+  memcpy(to->z, from->z, (size_t)from->m * sizeof(double));
 }
 
 /* problem without contacts on a plasticity problem (not owned) */
@@ -115,11 +127,14 @@ static double rel_diff(int n, const double* a, const double* b) {
   return d / (s > 0.0 ? s : 1.0);
 }
 
+static int continuation = 1; /* SICONOS_MIXED_NSN_IPARAM_CONTINUATION of the options */
+
 static SolverOptions* options_of(int newton_system) {
   SolverOptions* options = solver_options_create(SICONOS_MIXED_NSN);
   options->dparam[SICONOS_MIXED_DPARAM_TOL] = 1e-12;
   options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = 200;
   options->iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM] = newton_system;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_CONTINUATION] = continuation;
   return options;
 }
 
@@ -217,10 +232,60 @@ static int test_block(void) {
   return fail;
 }
 
+/* large load step warm-started from the previous step: continuation on q */
+static int test_continuation(void) {
+  int fail = 0;
+  printf("%s\n", FOOTING);
+  GlobalPlasticityProblem* pp = globalPlasticity_new_from_filename(FOOTING);
+  FILE* f = fopen(FOOTING_Q, "r");
+  double* q_previous = NULL;
+  int n = 0, read_ok = pp && f && fscanf(f, "%d", &n) == 1 && n == pp->W->size0;
+  if (read_ok) {
+    q_previous = (double*)malloc((size_t)n * sizeof(double));
+    for (int i = 0; i < n && read_ok; i++) read_ok = fscanf(f, "%lf", &q_previous[i]) == 1;
+  }
+  if (f) fclose(f);
+  if (!read_ok) {
+    printf("  cannot read %s / %s FAILED\n", FOOTING, FOOTING_Q);
+    free(q_previous);
+    if (pp) globalPlasticityProblem_free(pp);
+    return 1;
+  }
+  GlobalMixedProblem* p = view_of(pp);
+  Solution previous = solution_new(p), cold = solution_new(p), s = solution_new(p);
+  double* q = pp->q;
+  pp->q = q_previous;
+  fail |=
+      solve(p, &previous, SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO, "previous step (warm start)");
+  pp->q = q;
+  fail |= solve(p, &cold, SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO, "cold start");
+  /* without continuation: reported, not required to fail */
+  continuation = 0;
+  solution_copy(&previous, &s);
+  SolverOptions* options = options_of(SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO);
+  int info = globalMixedProblem_driver(p, s.z, s.y, s.x, options);
+  solver_options_delete(options);
+  printf("  warm start, without continuation: info %d%s\n", info, info ? " (expected)" : "");
+  continuation = 1;
+  solution_copy(&previous, &s);
+  fail |= solve_from(p, &s, SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO, "warm start, continuation");
+  double d = rel_diff(s.m, cold.y, s.y);
+  printf("  y continuation vs cold start: %.1e\n", d);
+  fail |= !(d < 1e-8);
+  free(q_previous);
+  solution_free(&previous);
+  solution_free(&cold);
+  solution_free(&s);
+  globalMixedProblem_free(p);
+  globalPlasticityProblem_free(pp);
+  return fail;
+}
+
 int main(void) {
   numerics_set_verbose(0);
   int fail = test_strip();
   fail |= test_block();
+  fail |= test_continuation();
   printf("%s\n", fail ? "FAILED" : "OK");
   return fail;
 }

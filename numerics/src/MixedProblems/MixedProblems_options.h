@@ -131,6 +131,12 @@ enum SICONOS_MIXED_NSN_IPARAM {
   SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER = 12,
   /** linear system of the Newton steps (SICONOS_MIXED_NSN_NEWTON_SYSTEM_ENUM) */
   SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM = 20,
+  /** continuation on q when the first solve fails (1, default: on; 0: off), see
+      nonsmooth_newton_continuation.h */
+  SICONOS_MIXED_NSN_IPARAM_CONTINUATION = 21,
+  /** largest number of iterations of the first solve and of the intermediate solves
+      (t < 1) of the continuation (default 50) */
+  SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER = 22,
   /** Levenberg-Marquardt fallback when a merit line search fails (1, default) */
   SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK = 28,
   /** globalization (SICONOS_MIXED_NSN_GLOBALIZATION_ENUM) */
@@ -139,6 +145,8 @@ enum SICONOS_MIXED_NSN_IPARAM {
 
 /** dparam indices of SICONOS_MIXED_NSN */
 enum SICONOS_MIXED_NSN_DPARAM {
+  /** smallest increment of t of the continuation on q (default 1/64) */
+  SICONOS_MIXED_NSN_DPARAM_CONTINUATION_MIN_INCREMENT = 23,
   /** coefficient of the Levenberg-Marquardt regularization (default 1) */
   SICONOS_MIXED_NSN_DPARAM_LM_COEF = 28,
   /** factor c of rho_e = c ||M_ee^-1||_2 of the full Newton steps (default 1: c = 10, the

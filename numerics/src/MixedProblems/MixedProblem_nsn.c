@@ -43,6 +43,11 @@
  *
  * of the size of A plus the kept unknowns (a few rows per closed contact), instead of the LU
  * of H whose fill is that of the reduced FEM matrix. A singular system falls back to H.
+ *
+ * Continuation on q (SICONOS_MIXED_NSN_IPARAM_CONTINUATION, default on, as PLASTICITY_2D_NSN,
+ * nonsmooth_newton_continuation.h): when a first solve fails, the solutions of
+ * q(t) = q_0 + t (q - q_0), q_0 = -M P_K(z_warm) (w = 0, also for the De Saxcé and
+ * dilatancy terms), are followed from t = 0 to 1.
  * Globalization as in plasticity_2d_nsn (options SICONOS_MIXED_NSN_*, same values as
  * PLASTICITY_NSN_*): watchdog alternating
  * phases of full Newton steps and of a merit function (QP objective with projected arc search
@@ -70,6 +75,7 @@
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "naming_conventions.h"
+#include "nonsmooth_newton_continuation.h"
 #include "nonsmooth_newton_levenberg_marquardt.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
@@ -88,11 +94,19 @@ _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_LINESEARCH_MAX_ITER ==
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM ==
                    (int)PLASTICITY_NSN_NEWTON_SYSTEM,
                "SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM");
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_CONTINUATION == (int)PLASTICITY_NSN_CONTINUATION,
+               "SICONOS_MIXED_NSN_IPARAM_CONTINUATION");
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER ==
+                   (int)PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER,
+               "SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER");
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK == (int)PLASTICITY_NSN_LM_FALLBACK,
                "SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK");
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION ==
                    (int)PLASTICITY_NSN_GLOBALIZATION,
                "SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION");
+_Static_assert((int)SICONOS_MIXED_NSN_DPARAM_CONTINUATION_MIN_INCREMENT ==
+                   (int)PLASTICITY_NSN_CONTINUATION_MIN_INCREMENT,
+               "SICONOS_MIXED_NSN_DPARAM_CONTINUATION_MIN_INCREMENT");
 _Static_assert((int)SICONOS_MIXED_NSN_DPARAM_LM_COEF == (int)PLASTICITY_NSN_LM_COEF,
                "SICONOS_MIXED_NSN_DPARAM_LM_COEF");
 _Static_assert((int)SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR == (int)PLASTICITY_NSN_RHO_FACTOR,
@@ -586,7 +600,8 @@ static int nsn_elements(MixedProblem* problem, Element** el_out, int* ne_out) {
   return 0;
 }
 
-void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
+/* the Newton method itself (mixedProblem_NSN adds the continuation on q) */
+static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
                       SolverOptions* options) {
   *info = 1;
   int n = problem->total_dimension;
@@ -890,6 +905,59 @@ void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
   free(JPRG);
 }
 
+/* nonsmooth_newton_continuation callbacks (d: the elements, for the projection) */
+typedef struct {
+  MixedProblem* problem;
+  SolverOptions* options;
+  NSNData d;
+} NSNContinuation;
+
+static int nsn_continuation_solve(void* data, double* q, double* z, double* w, int max_iter,
+                                  int* iterations, double* error) {
+  NSNContinuation* c = (NSNContinuation*)data;
+  double* q_problem = c->problem->q;
+  int max_iter_options = c->options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER];
+  c->problem->q = q;
+  c->options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = max_iter;
+  int info = 1;
+  nsn_solve(c->problem, z, w, &info, c->options);
+  c->problem->q = q_problem;
+  c->options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER] = max_iter_options;
+  *iterations = c->options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE];
+  *error = c->options->dparam[SICONOS_MIXED_DPARAM_RESIDU];
+  return info;
+}
+
+static void nsn_continuation_project(void* data, double* z) {
+  nsn_project(&((NSNContinuation*)data)->d, z);
+}
+
+void mixedProblem_NSN(MixedProblem* problem, double* z, double* w, int* info,
+                      SolverOptions* options) {
+  NSNContinuation c;
+  c.problem = problem;
+  c.options = options;
+  c.d.problem = problem;
+  c.d.n = problem->total_dimension;
+  if (!options->iparam[SICONOS_MIXED_NSN_IPARAM_CONTINUATION] ||
+      mixedProblem_has_change_of_variables(problem) ||
+      nsn_elements(problem, &c.d.el, &c.d.ne)) {
+    nsn_solve(problem, z, w, info, options); /* also the errors of the unsupported problems */
+    return;
+  }
+  NonsmoothNewtonContinuationStats stats;
+  double error = INFINITY;
+  *info = nonsmooth_newton_continuation(
+      problem->total_dimension, problem->M, problem->q, z, w, nsn_continuation_solve,
+      nsn_continuation_project, &c,
+      options->iparam[SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER],
+      options->iparam[SICONOS_MIXED_IPARAM_MAX_ITER],
+      options->dparam[SICONOS_MIXED_NSN_DPARAM_CONTINUATION_MIN_INCREMENT], &error, &stats);
+  options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE] = stats.iterations;
+  options->dparam[SICONOS_MIXED_DPARAM_RESIDU] = error;
+  free(c.d.el);
+}
+
 /* parameters of the Newton method (iparam, dparam allocated): the set_default of the
    registry (solver_options_create(SICONOS_MIXED_NSN)), also used by
    mixedProblem_NSN_set_default_solver_options */
@@ -913,6 +981,11 @@ void mixedProblem_NSN_set_default(SolverOptions* options) {
   options->dparam[SICONOS_MIXED_NSN_DPARAM_LM_COEF] = 1.0;
   options->iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM] =
       SICONOS_MIXED_NSN_NEWTON_SYSTEM_AUTO;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_CONTINUATION] = 1;
+  options->iparam[SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER] =
+      NONSMOOTH_NEWTON_CONTINUATION_FIRST_MAX_ITER;
+  options->dparam[SICONOS_MIXED_NSN_DPARAM_CONTINUATION_MIN_INCREMENT] =
+      NONSMOOTH_NEWTON_CONTINUATION_MIN_INCREMENT;
 }
 
 void mixedProblem_NSN_set_default_solver_options(MixedProblem* problem,

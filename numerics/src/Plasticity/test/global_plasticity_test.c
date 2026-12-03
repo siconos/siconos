@@ -11,7 +11,12 @@
  * - StripWithHole (Von Mises plane stress, 60 T3), plastic step: PLASTICITY_2D_NSN with the
  *   Newton systems on the velocities and on the stresses (same y);
  *   W_rr made non-diagonal (factorized path of the condensation); second call with
- *   another q (reuse of the condensation) against a new condensation; write / read.
+ *   another q (reuse of the condensation) against a new condensation; write / read;
+ * - Footing (Mohr-Coulomb, crossed T3 mesh h_min = 0.1, 360 T3), third step of a loading with
+ *   a settlement of 0.2 per step (twice the element size), warm-started from the solution
+ *   of the second step (q of the second step in ..._q_previous.dat): PLASTICITY_2D_NSN fails
+ *   without the continuation on q (PLASTICITY_NSN_CONTINUATION), converges with it, to the
+ *   solution of a cold start.
  * Checked: the global equations W x = q + H z and y = H^T x + b. The same problems with the
  * mixed solvers, and with frictional contacts: MixedProblems/test/global_mixed_test.c. */
 
@@ -29,6 +34,8 @@
 #include "SolverOptions.h"
 
 static const char* STRIP = "./data/global_plasticity_strip_vonmises.dat";
+static const char* FOOTING = "./data/global_plasticity_footing_large_step.dat";
+static const char* FOOTING_Q = "./data/global_plasticity_footing_large_step_q_previous.dat";
 
 typedef struct {
   int n, m;
@@ -89,25 +96,41 @@ static double rel_diff(int n, const double* a, const double* b) {
   return d / (s > 0.0 ? s : 1.0);
 }
 
+static int continuation = 1; /* PLASTICITY_NSN_CONTINUATION of options_of */
+
 static SolverOptions* options_of(int solver, int newton_system) {
   SolverOptions* options = solver_options_create(solver);
   options->dparam[SICONOS_DPARAM_TOL] = 1e-12;
   options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
-  if (solver == PLASTICITY_2D_NSN)
+  if (solver == PLASTICITY_2D_NSN) {
     options->iparam[PLASTICITY_NSN_NEWTON_SYSTEM] = newton_system;
+    options->iparam[PLASTICITY_NSN_CONTINUATION] = continuation;
+  }
   return options;
+}
+
+/* solve from the warm start s (cold start: zero), check the global equations */
+static int solve_from(GlobalPlasticityProblem* p, Solution* s, int solver, int newton_system,
+                      const char* label) {
+  SolverOptions* options = options_of(solver, newton_system);
+  int info = globalPlasticity_driver(p, s->z, s->y, s->x, options);
+  solver_options_delete(options);
+  if (info) printf("  %s: solver info %d FAILED\n", label, info);
+  return info || check_global(p, s, label);
 }
 
 /* solve (cold start), check the global equations */
 static int solve(GlobalPlasticityProblem* p, Solution* s, int solver, int newton_system,
                  const char* label) {
-  SolverOptions* options = options_of(solver, newton_system);
   memset(s->y, 0, (size_t)s->m * sizeof(double));
   memset(s->z, 0, (size_t)s->m * sizeof(double));
-  int info = globalPlasticity_driver(p, s->z, s->y, s->x, options);
-  solver_options_delete(options);
-  if (info) printf("  %s: solver info %d FAILED\n", label, info);
-  return info || check_global(p, s, label);
+  return solve_from(p, s, solver, newton_system, label);
+}
+
+static void solution_copy(const Solution* from, Solution* to) {
+  memcpy(to->x, from->x, (size_t)from->n * sizeof(double));
+  memcpy(to->y, from->y, (size_t)from->m * sizeof(double));
+  memcpy(to->z, from->z, (size_t)from->m * sizeof(double));
 }
 
 /* W + coupling of consecutive unknowns r (rows not touched by H): W_rr not diagonal */
@@ -192,10 +215,60 @@ static int test_strip(void) {
   return fail;
 }
 
+/* large load step warm-started from the previous step: continuation on q */
+static int test_continuation(void) {
+  int fail = 0;
+  printf("%s\n", FOOTING);
+  GlobalPlasticityProblem* p = globalPlasticity_new_from_filename(FOOTING);
+  FILE* f = fopen(FOOTING_Q, "r");
+  double* q_previous = NULL;
+  int n = 0, read_ok = p && f && fscanf(f, "%d", &n) == 1 && n == p->W->size0;
+  if (read_ok) {
+    q_previous = (double*)malloc((size_t)n * sizeof(double));
+    for (int i = 0; i < n && read_ok; i++) read_ok = fscanf(f, "%lf", &q_previous[i]) == 1;
+  }
+  if (f) fclose(f);
+  if (!read_ok) {
+    printf("  cannot read %s / %s FAILED\n", FOOTING, FOOTING_Q);
+    free(q_previous);
+    if (p) globalPlasticityProblem_free(p);
+    return 1;
+  }
+  Solution previous = solution_new(p), cold = solution_new(p), s = solution_new(p);
+  /* the previous step (same W, H), its solution is the warm start */
+  double* q = p->q;
+  p->q = q_previous;
+  fail |= solve(p, &previous, PLASTICITY_2D_NSN, PLASTICITY_NSN_NEWTON_SYSTEM_AUTO,
+                "previous step (warm start)");
+  p->q = q;
+  fail |= solve(p, &cold, PLASTICITY_2D_NSN, PLASTICITY_NSN_NEWTON_SYSTEM_AUTO, "cold start");
+  /* without continuation: reported, not required to fail */
+  continuation = 0;
+  solution_copy(&previous, &s);
+  SolverOptions* options = options_of(PLASTICITY_2D_NSN, PLASTICITY_NSN_NEWTON_SYSTEM_AUTO);
+  int info = globalPlasticity_driver(p, s.z, s.y, s.x, options);
+  solver_options_delete(options);
+  printf("  warm start, without continuation: info %d%s\n", info, info ? " (expected)" : "");
+  continuation = 1;
+  solution_copy(&previous, &s);
+  fail |= solve_from(p, &s, PLASTICITY_2D_NSN, PLASTICITY_NSN_NEWTON_SYSTEM_AUTO,
+                     "warm start, continuation");
+  double d = rel_diff(s.m, cold.y, s.y);
+  printf("  y continuation vs cold start: %.1e\n", d);
+  fail |= !(d < 1e-8);
+  free(q_previous);
+  solution_free(&previous);
+  solution_free(&cold);
+  solution_free(&s);
+  globalPlasticityProblem_free(p);
+  return fail;
+}
+
 int main(int argc, char* argv[]) {
   numerics_set_verbose(0);
   if (argc > 1) STRIP = argv[1]; /* another file */
   int fail = test_strip();
+  fail |= test_continuation();
   printf("%s\n", fail ? "FAILED" : "OK");
   return fail;
 }

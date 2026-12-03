@@ -257,8 +257,8 @@ enum PLASTICITY_NSN_DPARAM {
   PLASTICITY_NSN_LM_COEF = 28,
   /** PLASTICITY_2D_NSN: factor c of rho_e = c ||M_ee^{-1}||_2 (or c/||M_ee||_2, see
       PLASTICITY_NSN_RHO_STRATEGY) for the full Newton steps, default 10. The merit phase
-      uses c = 1, and with the watchdog the full steps go on with c = 1 after a first phase
-     without convergence. */
+      uses c = 1, and with
+      the watchdog the full steps go on with c = 1 after a first phase without convergence. */
   PLASTICITY_NSN_RHO_FACTOR = 29,
 };
 
@@ -271,9 +271,25 @@ enum PLASTICITY_NSN_GLOBAL_IPARAM {
       (PLASTICITY_NSN_GLOBALIZATION_ENUM) */
   PLASTICITY_NSN_GLOBALIZATION = 29,
   /** PLASTICITY_2D_NSN: index in iparam of the linear system of the Newton steps
-      (PLASTICITY_NSN_NEWTON_SYSTEM_ENUM) */
-  PLASTICITY_NSN_NEWTON_SYSTEM = 20
+     (PLASTICITY_NSN_NEWTON_SYSTEM_ENUM) */
+  PLASTICITY_NSN_NEWTON_SYSTEM = 20,
+  /** PLASTICITY_2D_NSN: index in iparam of the continuation on q when the Newton
+      iteration fails (1: used, default; 0: never). The solution of
+      q(t) = q_0 + t (q - q_0), q_0 = -M P_K(z_warm), is followed from t = 0 to 1; the result
+      solves the given problem. See nonsmooth_newton_continuation.h and
+      docs/devel/PLASTICITY.md, "Continuation on q". */
+  PLASTICITY_NSN_CONTINUATION = 21,
+  /** PLASTICITY_2D_NSN: index in iparam of the largest number of iterations of the first solve
+     and of the intermediate solves (t < 1) of the continuation (default
+      NONSMOOTH_NEWTON_CONTINUATION_FIRST_MAX_ITER = 50; 0: the maximum number of iterations).
+      If the continuation does not reach t = 1, a last solve from the warm start uses the
+      maximum number of iterations. */
+  PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER = 22
 };
+
+/** PLASTICITY_2D_NSN: index in dparam of the smallest increment of t of the continuation
+    on q (default NONSMOOTH_NEWTON_CONTINUATION_MIN_INCREMENT = 1/64) */
+enum PLASTICITY_NSN_CONTINUATION_DPARAM { PLASTICITY_NSN_CONTINUATION_MIN_INCREMENT = 23 };
 
 /** PLASTICITY_2D_NSN: linear system of the Newton steps
     (docs/devel/PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex, docs/devel/PLASTICITY.md) */
@@ -308,7 +324,8 @@ enum PLASTICITY_NSN_GLOBALIZATION_ENUM {
   PLASTICITY_NSN_GLOBALIZATION_NONE = 2
 };
 
-/** PLASTICITY_2D_NSN: maximum number of steps of a full-step phase of the watchdog */
+/** PLASTICITY_2D_NSN: maximum number of steps of a full-step phase of
+    the watchdog */
 #define PLASTICITY_NSN_WATCHDOG_ITERATIONS 50
 /** watchdog: steps of a phase without progress (an error below
     PLASTICITY_NSN_WATCHDOG_PROGRESS times the best error of the phase, its starting point

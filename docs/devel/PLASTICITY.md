@@ -833,6 +833,69 @@ footing without contact, `PLASTICITY_2D_NSN` on the velocities: 0.61 s and 2.4 s
 Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton), see
 TODO.md.
 
+### Continuation on q (2026-12-03)
+
+`PLASTICITY_2D_NSN` and `SICONOS_MIXED_NSN` (shared helper
+`NonSmoothSolvers/nonsmooth_newton_continuation.{h,c}`).
+
+**Failure it addresses.** FEM footing, crossed T3 mesh with h_min = 0.001 at the edge of
+the footing, 40 steps of 5e-4: from step 2 on, the Newton method reached its 200 iterations
+(error stuck near 2e-3); the kernel only warned and went on with the unconverged solution,
+and the force stayed frozen (0.77 Prandtl at the end instead of 1.04). Diagnosis on the
+dump of step 2 (replayed in C):
+
+- not the linear systems: the direction on the velocities equals the LU of H to 4e-9,
+  ||H d + Phi|| = 6e-7 ||Phi||; the reduced system fails the same way;
+- not the warm start: a cold start fails, and NSGS (1e4 sweeps, error 6e-5) as a starting
+  point too; not the cone apex (no element at the apex);
+- not the conditioning (∼ h² E / (ρ h_min²)): with a time step 10 times smaller and the same
+  settlement per step, all the steps fail;
+- the step changes the plastic zone a lot: 657 elements within 1e-3 of the elastic/plastic
+  switch at the start, the first full step turns 1 410 elastic elements plastic at once,
+  is 60 times larger than ||Phi|| and multiplies ||Phi|| by 8. The linearization around the
+  starting partition of the elements (elastic / plastic / apex) only holds close to it;
+  the settlement per step is half an element size at the corner of the footing. Smaller
+  increments converge (1.5e-4 per step, 0.15 h_min).
+
+**Method.** Any z_0 in K solves the problem with q_0 = -M z_0 (w = 0 is in every normal
+cone; with a dilatancy or De Saxcé term the modified w vanishes too). With
+z_0 = P_K(z_warm), the solver follows the solutions of
+
+    q(t) = q_0 + t (q - q_0),   t from 0 to 1,
+
+each solve warm-started from the previous solution; the increment of t starts at 1/2, is
+halved on failure, doubled on success, and clipped to the remaining 1 - t (a failure
+halves the remaining increment, not an increment already larger than it). The last solve
+uses q itself: the result solves the given problem. This is a continuation of the Newton
+path, not a subdivision of the time step: the discrete problem (one implicit step) is
+unchanged.
+
+Sequence: a first solve with at most `PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER` (iparam
+22, default 50, about one watchdog phase) iterations; on failure the continuation, each
+intermediate solve (t < 1) with the same limit, the solves of the given problem (t = 1)
+with the maximum number of iterations (a problem needing 51 to max_iter iterations is
+solved there, not by the last solve); if it stops before t = 1 (increment below
+`PLASTICITY_NSN_CONTINUATION_MIN_INCREMENT`, dparam 23, default 1/64), a last solve from the
+warm start with the maximum number of iterations, i.e. the behaviour without continuation.
+Option `PLASTICITY_NSN_CONTINUATION` (iparam 21): 1 (default), 0 to disable. The iteration
+count returned is the total of all the solves; verbose 1 logs each solve.
+
+**Results.**
+
+- step 2 of the h_min = 0.001 footing: two solves, t = 0 → 1/2 → 1 (36 + 22 iterations,
+  108 with the first 50); `MIXED_NSN` (rho factor 1): 9 solves, 4 failed, 379 iterations;
+- the whole footing, h_min = 0.001, 40 steps: every step converges, 14 s (141 s before,
+  unconverged), final force −8 591.7 against −8 592.0 with 200 steps of 1e-4 (the curves
+  differ by up to 3 % early in the loading: discretization error of one large implicit step,
+  not a solver error);
+- unchanged where the first solve converges: the FEM tutorials, footing_contact 2 985 T3
+  (7.9 / 3.6 / 3.6 s).
+
+Tests: `global_plasticity_test` (PLASTICITY_2D_NSN) and `global_mixed_test`
+(SICONOS_MIXED_NSN), footing of 360 T3 (h_min = 0.1) with a settlement of 0.2 per step,
+step 3 warm-started from step 2: both solvers fail without the continuation and converge
+with it, to the cold-start solution (4e-13).
+
 ## NSGS and local solvers (`plasticity_2d_nsgs.c`, `plasticity_2d_nsgs_generic_adapter.c`)
 
 | internal solver id | Drucker–Prager | Von Mises |
@@ -913,9 +976,7 @@ With the former absolute error (or the fc3d scaling, see "Error and scaling") an
 ## Global problems (`GlobalPlasticityProblem`, `GlobalMixedProblem`, 2026-12-03)
 
 The problem of a FEM step as the kernel assembles it (`GlobalFrictionContact::preCompute`),
-in the convention of `GlobalFrictionContactProblem`. mechanics
-`fem::nonsmooth_formulations::Plasticity` builds it from the kernel matrices (no copy of W;
-the columns of H selected when they are not in this order).
+in the convention of `GlobalFrictionContactProblem`.
 
 **Plasticity only** (`Plasticity/GlobalPlasticityProblem.h`):
 
@@ -942,7 +1003,9 @@ problem without contacts (n_k = 0) is the plasticity problem solved by a mixed s
 
 The dependency goes one way: MixedProblems uses the plasticity element tools and the
 condensation (`Plasticity/global_plasticity_condensation.h`, a numerics-internal API);
-Plasticity does not know the mixed problems.
+Plasticity does not know the mixed problems. The options of `SICONOS_MIXED_NSN` have their own names
+(`SICONOS_MIXED_NSN_IPARAM_*`, `_DPARAM_*`, `MixedProblems_options.h`) with the indices and
+values of the `PLASTICITY_NSN_*` ones (checked at compile time in `MixedProblem_nsn.c`).
 
 Condensation (docs/devel/FEM_PLASTICITY_SCHEME.md §7 and §9 for the formulas): the rows of
 x are split into c (touched by H_p: the constrained stresses; H_c = H_p(c, :) must be square
@@ -1106,17 +1169,20 @@ problem and of a Drucker–Prager problem with cohesion in Mandel coordinates.
   reference problems for global solvers.
 * MixedProblems: `mixed_problem_mohr_coulomb_test` (coupled cones with cohesion, mixed NSGS
   vs Plasticity NSGS).
-* `global_plasticity_test`: global problem dumped by `setProblemDump` from the tutorial
+* `global_plasticity_test`: global problems dumped by `setProblemDump` from the tutorials
   StripWithHole (`data/global_plasticity_strip_vonmises.dat`, step 10, 18 plastic elements
-  out of 60). Checks W x = q + H z and y = Hᵀ x + b (relative residuals ~1e-13) for
-  `PLASTICITY_2D_NSN` (Newton systems on the velocities and on the stresses: same y to
-  1e-12), a written / read copy, a second call with another q (kept condensation = new one)
-  and W_rr made non-diagonal (factorized path).
+  out of 60) and Footing. Checks W x = q + H z and y = Hᵀ x + b (relative residuals ~1e-13)
+  for `PLASTICITY_2D_NSN` (Newton systems on the velocities and on the stresses: same y to
+  1e-12), a written / read copy, a second call with another q (kept condensation = new one),
+  W_rr made non-diagonal (factorized path), and the continuation on q on a large footing
+  step (`data/global_plasticity_footing_large_step.dat`, 360 T3, step 3 of settlements of
+  0.2, warm start from step 2 whose q is in `..._q_previous.dat`: NSN fails without it).
 * `global_mixed_test` (MixedProblems): `SICONOS_MIXED_NSN` with both Newton systems on the
   strip (no contact, same y as `PLASTICITY_2D_NSN` to 5e-11) and on BlockOnRoughFloor
   (`MixedProblems/test/data/global_mixed_block_contacts.dat`, step 20, Drucker–Prager, 34
-  contacts, 256 T3), a written / read copy and the refusal of a plasticity solver. Checks
-  W x = q + H_k r + H_p z_p and the local outputs. Python: `test_global_problem_strip` in
+  contacts, 256 T3), a written / read copy, the refusal of a plasticity solver, and the
+  continuation on q on the footing step. Checks W x = q + H_k r + H_p z_p and the local
+  outputs. Python: `test_global_problem_strip` in
   `numerics/python/tests/test_plasticity_2d.py` (both drivers).
 
 ## Known problems
