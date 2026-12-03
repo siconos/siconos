@@ -121,12 +121,28 @@ void NM_MUMPS_set_dense_rhs(NumericsMatrix* A, unsigned int nrhs, double* b);
  */
 void NM_MUMPS_set_sparse_rhs(NumericsMatrix* A, NumericsMatrix* B);
 
-/** Set MUMPS verbosity.
+/** Set MUMPS verbosity (ICNTL(1)-ICNTL(4)).
  *
  *  \param A, the matrix holding the MUMPS config,
- *  \param verbosity, an integer: 0 for silent or 1 for verbose.
+ *  \param verbosity, 0: silent; 1: error messages only; 2 or more: errors, diagnostics and
+ *  the statistics of each analysis, factorization and solve (several kB per call).
  */
 void NM_MUMPS_set_verbosity(NumericsMatrix* A, unsigned int verbosity);
+
+/** Default fill-reducing ordering of numerics for MUMPS (ICNTL(7)): AMD, always built in
+ *  MUMPS. SCOTCH (3) or METIS (5) are often better on large 3D problems, but MUMPS builds
+ *  without them fall back to PORD, which was 40 times slower than AMD on the gfc2d NSN test
+ *  problems (docs/devel/SPARSE_LINEAR_SOLVERS.md). Change it per matrix with
+ *  NM_MUMPS_set_icntl(A, 7, value) after the initialization of the MUMPS instance. */
+#define NM_MUMPS_DEFAULT_ORDERING 0
+
+/** Settings of numerics for a MUMPS instance, to call after its initialization (job -1):
+ *  verbosity (NM_MUMPS_set_verbosity) and ordering (NM_MUMPS_DEFAULT_ORDERING).
+ *
+ *  \param A, the matrix holding the MUMPS config,
+ *  \param verbosity, see NM_MUMPS_set_verbosity (numerics verbose).
+ */
+void NM_MUMPS_set_numerics_params(NumericsMatrix* A, unsigned int verbosity);
 
 /** Set some default parameters for the solve.
  *

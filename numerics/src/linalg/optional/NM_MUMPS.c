@@ -169,16 +169,26 @@ void NM_MUMPS_set_control_params(NumericsMatrix* A) {
 void NM_MUMPS_set_verbosity(NumericsMatrix* A, unsigned int verbosity) {
   DMUMPS_STRUC_C* mumps_id = NM_MUMPS_id(A);
   if (verbosity == 0) {
-    mumps_id->ICNTL(1) = -1;  // Error messages, standard output stream.
-    mumps_id->ICNTL(2) = -1;  // Diagnostics,    standard output stream.
-    mumps_id->ICNTL(3) = -1;  // Global infos,   standard output stream.
+    mumps_id->ICNTL(1) = -1;  // Error messages: none
+    mumps_id->ICNTL(2) = -1;  // Diagnostics and warnings: none
+    mumps_id->ICNTL(3) = -1;  // Global information: none
+    mumps_id->ICNTL(4) = 0;
   } else if (verbosity == 1) {
+    mumps_id->ICNTL(1) = 6;  // Error messages, standard output stream.
+    mumps_id->ICNTL(2) = -1;
+    mumps_id->ICNTL(3) = -1;
+    mumps_id->ICNTL(4) = 1;  // errors only
+  } else {
     mumps_id->ICNTL(1) = 6;  // Error messages, standard output stream.
     mumps_id->ICNTL(2) = 6;  // Diagnostics,    standard output stream.
     mumps_id->ICNTL(3) = 6;  // Global infos,   standard output stream.
-    //      mumps_id->ICNTL(4) = 4; // Errors, warnings and information on
-    // input, output parameters printed.
+    mumps_id->ICNTL(4) = 2;  // errors, warnings and main statistics
   }
+}
+
+void NM_MUMPS_set_numerics_params(NumericsMatrix* A, unsigned int verbosity) {
+  NM_MUMPS_set_verbosity(A, verbosity);
+  NM_MUMPS_id(A)->ICNTL(7) = NM_MUMPS_DEFAULT_ORDERING;
 }
 
 /* to be checked */
@@ -193,7 +203,7 @@ void NM_MUMPS_set_default_params(NumericsMatrix* A) {
   // mumps_id->CNTL(3) = ...;
   // mumps_id->CNTL(5) = ...;
 
-  mumps_id->ICNTL(7) = 3;  // scotch
+  mumps_id->ICNTL(7) = NM_MUMPS_DEFAULT_ORDERING;
 }
 
 void NM_MUMPS_set_matrix(NumericsMatrix* A) {

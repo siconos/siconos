@@ -4177,17 +4177,12 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
               /* the mumps instance is initialized (call with job=-1) */
               NM_MUMPS_set_control_params(A);
               NM_MUMPS(A, -1);
-              if ((NM_MUMPS_icntl(A, 1) == -1 || NM_MUMPS_icntl(A, 2) == -1 ||
-                   NM_MUMPS_icntl(A, 3) == -1 || verbose) ||
-                  (NM_MUMPS_icntl(A, 1) != -1 || NM_MUMPS_icntl(A, 2) != -1 ||
-                   NM_MUMPS_icntl(A, 3) != -1 || !verbose)) {
-                NM_MUMPS_set_verbosity(A, verbose);
-              }
-              NM_MUMPS_set_icntl(A, 24, 1);    // Null pivot row detection
-              NM_MUMPS_set_icntl(A, 7, 3);     // Use scotch */
-              NM_MUMPS_set_cntl(A, 5, 1.e20);  // Fixation, recommended value
-              NM_MUMPS_set_icntl(
-                  A, 14, 1000);  // percentage increase in the estimated working space */
+              NM_MUMPS_set_numerics_params(A, verbose); /* verbosity, ordering */
+              NM_MUMPS_set_icntl(A, 24, 1);             // Null pivot row detection
+              NM_MUMPS_set_cntl(A, 5, 1.e20);           // Fixation, recommended value
+              /* workspace: 11 times the estimate (MUMPS default 20 %); with less, INFO(1) =
+                 -9 (workspace too small) in NM_test and fc3d_TEST_IPM_SNM_COLLECTION_1 */
+              NM_MUMPS_set_icntl(A, 14, 1000);
             }
 
             NM_MUMPS_set_matrix(A);
@@ -4871,14 +4866,9 @@ int NM_gesv_expert(NumericsMatrix* A, double* b, unsigned keep) {
             /* the mumps instance is initialized (call with job=-1) */
             NM_MUMPS_set_control_params(A);
             NM_MUMPS(A, -1);
-            if ((NM_MUMPS_icntl(A, 1) == -1 || NM_MUMPS_icntl(A, 2) == -1 ||
-                 NM_MUMPS_icntl(A, 3) == -1 || verbose) ||
-                (NM_MUMPS_icntl(A, 1) != -1 || NM_MUMPS_icntl(A, 2) != -1 ||
-                 NM_MUMPS_icntl(A, 3) != -1 || !verbose)) {
-              NM_MUMPS_set_verbosity(A, verbose);
-            }
-            NM_MUMPS_set_icntl(A, 24, 1);    // Null pivot row detection
-            NM_MUMPS_set_cntl(A, 5, 1.e20);  // Fixation, recommended value
+            NM_MUMPS_set_numerics_params(A, verbose); /* verbosity, ordering */
+            NM_MUMPS_set_icntl(A, 24, 1);             // Null pivot row detection
+            NM_MUMPS_set_cntl(A, 5, 1.e20);           // Fixation, recommended value
           }
           NM_MUMPS_set_matrix(A);
           NM_MUMPS_set_dense_rhs(A, 1, b);
@@ -5204,12 +5194,7 @@ int NM_posv_expert(NumericsMatrix* A, double* b, unsigned keep) {
             NM_MUMPS_set_control_params(A);
             NM_MUMPS_set_sym(A, 2); /* general symmetric */
             NM_MUMPS(A, -1);
-            if ((NM_MUMPS_icntl(A, 1) == -1 || NM_MUMPS_icntl(A, 2) == -1 ||
-                 NM_MUMPS_icntl(A, 3) == -1 || verbose) ||
-                (NM_MUMPS_icntl(A, 1) != -1 || NM_MUMPS_icntl(A, 2) != -1 ||
-                 NM_MUMPS_icntl(A, 3) != -1 || !verbose)) {
-              NM_MUMPS_set_verbosity(A, verbose);
-            }
+            NM_MUMPS_set_numerics_params(A, verbose); /* verbosity, ordering */
 
             NM_MUMPS_set_icntl(A, 24, 1);    // Null pivot row detection
             NM_MUMPS_set_cntl(A, 5, 1.e20);  // Fixation, recommended value
@@ -5454,14 +5439,8 @@ int NM_Cholesky_factorize(NumericsMatrix* Ao) {
               NM_MUMPS_set_control_params(A);
               NM_MUMPS_set_sym(A, 1); /*  symmetric positive definite */
               NM_MUMPS(A, -1);
-              if ((NM_MUMPS_icntl(A, 1) == -1 || NM_MUMPS_icntl(A, 2) == -1 ||
-                   NM_MUMPS_icntl(A, 3) == -1 || verbose) ||
-                  (NM_MUMPS_icntl(A, 1) != -1 || NM_MUMPS_icntl(A, 2) != -1 ||
-                   NM_MUMPS_icntl(A, 3) != -1 || !verbose)) {
-                NM_MUMPS_set_verbosity(A, verbose);
-              }
+              NM_MUMPS_set_numerics_params(A, verbose); /* verbosity, ordering */
               /* NM_MUMPS_set_icntl(A, 24, 1); // Null pivot row detection */
-              NM_MUMPS_set_icntl(A, 7, 3);  // Use scotch */
               /* NM_MUMPS_set_cntl(A, 5, 1.e20); // Fixation, recommended value */
             }
 
@@ -5905,16 +5884,9 @@ int NM_LDLT_factorize(NumericsMatrix* Ao) {
               NM_MUMPS_set_control_params(A);
               NM_MUMPS_set_sym(A, 2); /*  general symmetric (LDLT)  */
               NM_MUMPS(A, -1);
-              if ((NM_MUMPS_icntl(A, 1) == -1 || NM_MUMPS_icntl(A, 2) == -1 ||
-                   NM_MUMPS_icntl(A, 3) == -1 || verbose) ||
-                  (NM_MUMPS_icntl(A, 1) != -1 || NM_MUMPS_icntl(A, 2) != -1 ||
-                   NM_MUMPS_icntl(A, 3) != -1 || !verbose)) {
-                NM_MUMPS_set_verbosity(A, verbose);
-              }
-              NM_MUMPS_set_icntl(A, 24, 1);  // Null pivot row detection
-              NM_MUMPS_set_icntl(A, 7, 3);   // Use scotch */
-              NM_MUMPS_set_icntl(A, 14, 1000);
-              // percentage increase in the estimated working space */
+              NM_MUMPS_set_numerics_params(A, verbose); /* verbosity, ordering */
+              NM_MUMPS_set_icntl(A, 24, 1);             // Null pivot row detection
+              NM_MUMPS_set_icntl(A, 14, 1000);  // workspace: 11 times the estimate (see LU)
               /* NM_MUMPS_set_cntl(A, 5, 1.e20); // Fixation, recommended value */
             }
 
