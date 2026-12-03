@@ -5,6 +5,7 @@
 # Siconos is a program dedicated to modeling, simulation and control
 # of non smooth dynamical systems.
 
+import pytest
 import siconos.numerics as sn
 from siconos.numerics import params as pnames
 from siconos.numerics import solver_ids
@@ -36,3 +37,25 @@ def test_solver_options_create():
 if __name__ == "__main__":
     test_solver_options_create()
     print("All tests passed!")
+
+
+def test_default_linear_solver():
+    """Default sparse linear solver of the new matrices: by enum or by name, refused when not
+    built, restored."""
+    initial = sn.default_linear_solver()
+    assert sn.linear_solver_is_available(initial)
+    assert sn.linear_solver_is_available(sn.SparseLinearSolver.CSPARSE)
+    for solver in sn.SparseLinearSolver.__members__.values():
+        if solver == sn.SparseLinearSolver.HSL or not sn.linear_solver_is_available(
+            solver
+        ):
+            with pytest.raises(ValueError):
+                sn.set_default_linear_solver(solver)
+        else:
+            sn.set_default_linear_solver(solver)
+            assert sn.default_linear_solver() == solver
+    sn.set_default_linear_solver("CSparse")
+    assert sn.default_linear_solver() == sn.SparseLinearSolver.CSPARSE
+    with pytest.raises(ValueError):
+        sn.set_default_linear_solver("unknown")
+    sn.set_default_linear_solver(initial)

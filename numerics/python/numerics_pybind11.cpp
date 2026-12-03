@@ -8,7 +8,11 @@
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 
+#include <stdexcept>
+#include <string>
+
 #include "NM_types.h"
+#include "NumericsSparseMatrix.h"
 #include "NumericsVector.h"
 #include "NumericsVerbose.h"
 #include "SolverOptions.h"
@@ -186,6 +190,44 @@ PYBIND11_MODULE(_numerics, m) {
       });
 
   m.def("numerics_set_verbose", &numerics_set_verbose);
+
+  // Default sparse linear solver of the new matrices (NSM_set_default_linear_solver)
+  py::enum_<NSM_linear_solver>(m, "SparseLinearSolver", "Sparse linear solvers of numerics")
+      .value("CSPARSE", NSM_CSPARSE)
+      .value("MUMPS", NSM_MUMPS)
+      .value("UMFPACK", NSM_UMFPACK)
+      .value("MKL_PARDISO", NSM_MKL_PARDISO)
+      .value("SUPERLU", NSM_SUPERLU)
+      .value("SUPERLU_MT", NSM_SUPERLU_MT)
+      .value("HSL", NSM_HSL)
+      .value("KLU", NSM_KLU);
+  auto set_default = [](NSM_linear_solver solver) {
+    if (NSM_set_default_linear_solver(solver))
+      throw std::invalid_argument(std::string("sparse linear solver ") +
+                                  NSM_linear_solver_name(solver) +
+                                  " not available in this build");
+  };
+  m.def("set_default_linear_solver", set_default, py::arg("solver"),
+        "Default sparse linear solver of the new matrices (SparseLinearSolver); ValueError "
+        "if it is not built in numerics");
+  m.def(
+      "set_default_linear_solver",
+      [set_default](const std::string& name) {
+        NSM_linear_solver solver;
+        if (NSM_linear_solver_from_name(name.c_str(), &solver))
+          throw std::invalid_argument("unknown sparse linear solver " + name);
+        set_default(solver);
+      },
+      py::arg("name"),
+      "Default sparse linear solver by name: csparse, klu, umfpack, superlu, superlu_mt, "
+      "mumps, mkl_pardiso");
+  m.def("default_linear_solver", &NSM_default_linear_solver,
+        "Default sparse linear solver (set_default_linear_solver, environment variable "
+        "SICONOS_SPARSE_LINEAR_SOLVER, or the compile-time default)");
+  m.def(
+      "linear_solver_is_available",
+      [](NSM_linear_solver solver) { return NSM_linear_solver_is_available(solver) != 0; },
+      py::arg("solver"), "True if the sparse linear solver is built in numerics");
   m.def("solver_options_id_to_name", &solver_options_id_to_name);
 
   py::module_ params = m.def_submodule(

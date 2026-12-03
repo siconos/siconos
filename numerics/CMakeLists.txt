@@ -294,15 +294,15 @@ endif()
 include(gams_path_setup)
 
 # - KLU (SuiteSparse, LGPL-2.1+) -
-# Sparse LU used by the semi-smooth Newton solvers of Plasticity and MixedProblem when
-# UMFPACK (GPL) is not enabled; found with the other SuiteSparse libraries, optional.
+# Sparse LU (NSM_KLU), found with the other SuiteSparse libraries, optional; not the
+# default (see NSM_set_default_linear_solver, SICONOS_SPARSE_LINEAR_SOLVER).
 find_package(SuiteSparse COMPONENTS KLU)
 if(SuiteSparse_KLU_FOUND)
   target_sources(numerics PRIVATE src/linalg/optional/NM_KLU.c)
   target_link_libraries(numerics PRIVATE SuiteSparse::KLU)
   # build interface: also seen by the numerics tests, not exported
   target_compile_definitions(numerics PUBLIC $<BUILD_INTERFACE:SICONOS_HAS_KLU>)
-  message(STATUS "numerics: KLU found (sparse LU of the semi-smooth Newton solvers)")
+  message(STATUS "numerics: KLU found (sparse LU NSM_KLU)")
 endif()
 
 # - UMFPack -

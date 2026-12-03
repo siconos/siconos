@@ -43,8 +43,8 @@ typedef enum {
   NSM_SUPERLU,
   NSM_SUPERLU_MT,
   NSM_HSL,
-  NSM_KLU /**< KLU (SuiteSparse): default when found; LU only (NM_LU_*, NM_gesv), the
-             Cholesky / posv / LDLT functions use CSparse for it */
+  NSM_KLU /**< KLU (SuiteSparse, when found); LU only (NM_LU_*, NM_gesv), the Cholesky /
+             posv / LDLT functions use CSparse for it */
 } NSM_linear_solver;
 
 typedef void (*freeNSLSP)(void* p);
@@ -219,6 +219,42 @@ NSM_linear_solver_params* NSM_linearSolverParams_free(NSM_linear_solver_params* 
  *  \return a pointer on the allocated space.
  */
 NSM_linear_solver_params* NSM_linearSolverParams_new(void);
+
+/** Default sparse linear solver, given to the new sparse matrices
+ *  (NSM_linearSolverParams_new; the solver of one matrix can still be set with
+ *  NSM_linearSolverParams(A)->solver). Chosen, in this order, by
+ *  NSM_set_default_linear_solver, by the environment variable SICONOS_SPARSE_LINEAR_SOLVER
+ *  (read at the first call: csparse, klu, umfpack, superlu, superlu_mt, mumps, mkl_pardiso,
+ *  case ignored), or at compile time: MUMPS, SuperLU, SuperLU_MT or MKL PARDISO if built,
+ *  CSparse otherwise. The LU-only solvers (KLU, UMFPACK, SuperLU) use CSparse for the
+ *  Cholesky / LDLT functions.
+ *  \return the default solver
+ */
+NSM_linear_solver NSM_default_linear_solver(void);
+
+/** set the default sparse linear solver of the new matrices (see NSM_default_linear_solver)
+ *  \param solver the solver
+ *  \return 0, or 1 if the solver is not available in this build (default unchanged)
+ */
+int NSM_set_default_linear_solver(NSM_linear_solver solver);
+
+/** \param solver a solver id
+ *  \return 1 if the solver is built in numerics (and can be a default), 0 otherwise
+ */
+int NSM_linear_solver_is_available(NSM_linear_solver solver);
+
+/** \param solver a solver id
+ *  \return its name (csparse, klu, umfpack, ...), as accepted by
+ *  NSM_linear_solver_from_name
+ */
+const char* NSM_linear_solver_name(NSM_linear_solver solver);
+
+/** solver id from its name (case ignored)
+ *  \param name the name (csparse, klu, umfpack, superlu, superlu_mt, mumps, mkl_pardiso, hsl)
+ *  \param[out] solver the solver id
+ *  \return 0, or 1 if the name is unknown
+ */
+int NSM_linear_solver_from_name(const char* name, NSM_linear_solver* solver);
 
 /** Get linear solver parameters with initialization if needed.
  *

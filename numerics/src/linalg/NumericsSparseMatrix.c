@@ -15,8 +15,9 @@
 #ifndef __cplusplus
 #include <stdbool.h>  // for bool, false, true
 #endif
+#include <ctype.h>   // for tolower
 #include <stdio.h>   // for NULL, size_t, printf, fprintf, fscanf
-#include <stdlib.h>  // for free, exit, malloc, realloc, EXIT_FAILURE
+#include <stdlib.h>  // for free, exit, malloc, realloc, EXIT_FAILURE, getenv
 
 #include "NumericsMatrix.h"    // for NumericsMatrix, NM_csc, numericsSparse...
 #include "numerics_verbose.h"  // for numerics_error_nonfatal, check_io
@@ -324,32 +325,131 @@ void NSM_copy(NumericsSparseMatrix* A, NumericsSparseMatrix* B) {
   }
 }
 
+/* default solver of the new matrices: set by NSM_set_default_linear_solver or, at the first
+ * call of NSM_default_linear_solver, by the environment variable
+ * SICONOS_SPARSE_LINEAR_SOLVER, else the compile-time default; -1: not chosen yet */
+static int nsm_default_solver = -1;
+
+static NSM_linear_solver nsm_compile_time_default(void) {
+#if defined(WITH_MUMPS)
+  return NSM_MUMPS;
+#elif defined(WITH_SUPERLU)
+  return NSM_SUPERLU;
+#elif defined(WITH_SUPERLU_MT)
+  return NSM_SUPERLU_MT;
+#elif defined(WITH_MKL_PARDISO)
+  return NSM_MKL_PARDISO;
+#else
+  return NSM_CSPARSE;
+#endif
+}
+
+static const struct {
+  NSM_linear_solver solver;
+  const char* name;
+} nsm_solver_names[] = {{NSM_CSPARSE, "csparse"}, {NSM_MUMPS, "mumps"},
+                        {NSM_UMFPACK, "umfpack"}, {NSM_MKL_PARDISO, "mkl_pardiso"},
+                        {NSM_SUPERLU, "superlu"}, {NSM_SUPERLU_MT, "superlu_mt"},
+                        {NSM_HSL, "hsl"},         {NSM_KLU, "klu"}};
+
+const char* NSM_linear_solver_name(NSM_linear_solver solver) {
+  for (size_t k = 0; k < sizeof(nsm_solver_names) / sizeof(nsm_solver_names[0]); k++)
+    if (nsm_solver_names[k].solver == solver) return nsm_solver_names[k].name;
+  return "unknown";
+}
+
+int NSM_linear_solver_from_name(const char* name, NSM_linear_solver* solver) {
+  if (!name) return 1;
+  for (size_t k = 0; k < sizeof(nsm_solver_names) / sizeof(nsm_solver_names[0]); k++) {
+    const char *a = name, *b = nsm_solver_names[k].name;
+    while (*a && *b && tolower((unsigned char)*a) == *b) {
+      a++;
+      b++;
+    }
+    if (!*a && !*b) {
+      *solver = nsm_solver_names[k].solver;
+      return 0;
+    }
+  }
+  return 1;
+}
+
+int NSM_linear_solver_is_available(NSM_linear_solver solver) {
+  switch (solver) {
+    case NSM_CSPARSE:
+      return 1;
+#ifdef WITH_MUMPS
+    case NSM_MUMPS:
+      return 1;
+#endif
+#ifdef WITH_UMFPACK
+    case NSM_UMFPACK:
+      return 1;
+#endif
+#ifdef WITH_MKL_PARDISO
+    case NSM_MKL_PARDISO:
+      return 1;
+#endif
+#ifdef WITH_SUPERLU
+    case NSM_SUPERLU:
+      return 1;
+#endif
+#ifdef WITH_SUPERLU_MT
+    case NSM_SUPERLU_MT:
+      return 1;
+#endif
+#ifdef SICONOS_HAS_KLU
+    case NSM_KLU:
+      return 1;
+#endif
+    default: /* NSM_HSL is an LDLT solver only, not a default */
+      return 0;
+  }
+}
+
+int NSM_set_default_linear_solver(NSM_linear_solver solver) {
+  if (!NSM_linear_solver_is_available(solver)) {
+    numerics_error_nonfatal("NSM_set_default_linear_solver",
+                            "the sparse linear solver %s is not available in this build",
+                            NSM_linear_solver_name(solver));
+    return 1;
+  }
+  nsm_default_solver = (int)solver;
+  return 0;
+}
+
+NSM_linear_solver NSM_default_linear_solver(void) {
+  if (nsm_default_solver < 0) {
+    nsm_default_solver = (int)nsm_compile_time_default();
+    const char* env = getenv("SICONOS_SPARSE_LINEAR_SOLVER");
+    NSM_linear_solver solver;
+    if (env && *env) {
+      if (NSM_linear_solver_from_name(env, &solver) || !NSM_linear_solver_is_available(solver))
+        numerics_warning("NSM_default_linear_solver",
+                         "SICONOS_SPARSE_LINEAR_SOLVER=%s: unknown or not available "
+                         "in this build, %s used",
+                         env, NSM_linear_solver_name(nsm_compile_time_default()));
+      else
+        nsm_default_solver = (int)solver;
+    }
+  }
+  return (NSM_linear_solver)nsm_default_solver;
+}
+
 NSM_linear_solver_params* NSM_linearSolverParams_new(void) {
   NSM_linear_solver_params* p =
       (NSM_linear_solver_params*)malloc(sizeof(NSM_linear_solver_params));
 
-#if defined(WITH_MUMPS)
-  p->solver = NSM_MUMPS;
-  /* UMFPACK is not a default: it is supported by NM_gesv and NM_LU_factorize/solve only
-   * (not by Cholesky, LDLT, ...); select it per matrix (NSM_linearSolverParams(A)->solver =
-   * NSM_UMFPACK), as the semi-smooth Newton solvers of Plasticity and MixedProblem do */
-#elif defined(WITH_SUPERLU)
-  p->solver = NSM_SUPERLU;
-#elif defined(WITH_SUPERLU_MT)
-  p->solver = NSM_SUPERLU_MT;
-#elif defined(WITH_MKL_PARDISO)
-  p->solver = NSM_MKL_PARDISO;
-#elif defined(SICONOS_HAS_KLU)
-  /* KLU (SuiteSparse, LGPL like CXSparse): LU only (NM_LU_*, NM_gesv); the Cholesky and
-   * posv functions fall back to CSparse for it, LDLT uses CSparse (LDLT_solver) */
-  p->solver = NSM_KLU;
-#else
-  p->solver = NSM_CSPARSE;  // default solver
-#endif
+  /* CSparse unless MUMPS, SuperLU or MKL PARDISO are built, or another solver is chosen with
+   * NSM_set_default_linear_solver / SICONOS_SPARSE_LINEAR_SOLVER */
+  p->solver = NSM_default_linear_solver();
 
-  /* KLU and SuperLU are LU only */
+  /* KLU, UMFPACK and SuperLU are LU only (the Cholesky / posv functions fall back to CSparse
+   * for them) */
   p->LDLT_solver =
-      (p->solver == NSM_KLU || p->solver == NSM_SUPERLU) ? NSM_CSPARSE : p->solver;
+      (p->solver == NSM_KLU || p->solver == NSM_SUPERLU || p->solver == NSM_UMFPACK)
+          ? NSM_CSPARSE
+          : p->solver;
 #if defined(WITH_MA57)
   p->LDLT_solver = NSM_HSL;
 #endif

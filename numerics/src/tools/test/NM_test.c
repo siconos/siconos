@@ -16,6 +16,7 @@
 #include <stdint.h>  // for SIZE_MAX
 #include <stdio.h>   // for printf, fclose, fopen, NULL
 #include <stdlib.h>  // for free, malloc, calloc
+#include <string.h>  // for strcmp
 
 #include "NumericsFwd.h"           // for NumericsMatrix, SparseBlockS...
 #include "NumericsMatrix.h"        // for NumericsMatrix, NM_clear, NM_...
@@ -2813,8 +2814,21 @@ static int test_NM_LU_solve(void) {
   }
 
   /* sparse storage with UMFPACK, SuperLU and KLU (NM_LU_factorize / NM_LU_solve), two
-   * solves with the same factors */
+   * solves with the same factors; the solver is chosen as the default of the new matrices
+   * (NSM_set_default_linear_solver) */
   {
+    NSM_linear_solver initial = NSM_default_linear_solver();
+    NSM_linear_solver by_name;
+    if (NSM_linear_solver_from_name("CSparse", &by_name) || by_name != NSM_CSPARSE ||
+        !NSM_linear_solver_from_name("unknown", &by_name) ||
+        strcmp(NSM_linear_solver_name(NSM_KLU), "klu") != 0 ||
+        !NSM_linear_solver_is_available(NSM_CSPARSE) ||
+        NSM_set_default_linear_solver(NSM_HSL) == 0 /* not a default */ ||
+        NSM_default_linear_solver() != initial) {
+      printf("default linear solver: names / availability FAILED\n");
+      info = 1;
+      goto clean_mem;
+    }
     NSM_linear_solver solvers[3];
     int n_solvers = 0;
 #ifdef WITH_UMFPACK
@@ -2827,8 +2841,13 @@ static int test_NM_LU_solve(void) {
     solvers[n_solvers++] = NSM_KLU;
 #endif
     for (int s = 0; s < n_solvers && info == 0; s++) {
+      if (NSM_set_default_linear_solver(solvers[s]) ||
+          NSM_default_linear_solver() != solvers[s]) {
+        info = 1;
+        break;
+      }
       M1 = NM_copy_to_sparse(NMM[0], DBL_EPSILON);
-      NSM_linearSolverParams(M1)->solver = solvers[s];
+      if (NSM_linearSolverParams(M1)->solver != solvers[s]) info = 1;
       n = M1->size0;
       b = (double*)malloc(n * sizeof(double));
       for (int k = 0; k < 2 && info == 0; k++) {
@@ -2838,6 +2857,7 @@ static int test_NM_LU_solve(void) {
       free(b);
       M1 = NM_free(M1);
     }
+    NSM_set_default_linear_solver(initial);
     if (info != 0) {
       goto clean_mem;
     }
