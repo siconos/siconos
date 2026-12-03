@@ -45,14 +45,14 @@ static PlasticitySchurStructure* schur_of(PlasticityProblem* problem) {
   s->n_r = n;
   s->C = (double*)malloc((size_t)(9 * nc) * sizeof(double));
   NumericsMatrix* Cm = NM_create(NM_SPARSE, n, n);
-  NumericsMatrix* I = NM_create(NM_SPARSE, n, n);
+  NumericsMatrix* Id = NM_create(NM_SPARSE, n, n);
   NM_triplet_alloc(Cm, 9 * nc);
-  NM_triplet_alloc(I, n);
+  NM_triplet_alloc(Id, n);
   for (int e = 0; e < nc; e++) {
     double* block = &s->C[9 * e];
     NM_copy_diag_block3(problem->M, e, &block);
     for (int i = 0; i < 3; i++) {
-      NM_zentry(I, 3 * e + i, 3 * e + i, 1.0, 0.0);
+      NM_zentry(Id, 3 * e + i, 3 * e + i, 1.0, 0.0);
       for (int j = 0; j < 3; j++) NM_zentry(Cm, 3 * e + i, 3 * e + j, block[i + 3 * j], 0.0);
     }
   }
@@ -61,8 +61,8 @@ static PlasticitySchurStructure* schur_of(PlasticityProblem* problem) {
   s->B2 = NM_add(1.0, Cm, -1.0, M);
   if (M != problem->M) NM_free(M);
   NM_free(Cm);
-  s->A = I;
-  s->B1 = NM_copy(I);
+  s->A = Id;
+  s->B1 = NM_copy(Id);
   return s;
 }
 

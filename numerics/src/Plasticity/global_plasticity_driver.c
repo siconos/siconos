@@ -223,15 +223,15 @@ static CSparseMatrix* block_inverse(const CSparseMatrix* Hc) {
                           "globalPlasticity_driver: H_c is not made of 3x3 blocks, sparse LU "
                           "of H_c (dense inverse)");
   NumericsMatrix* lu = nm_of_csc(csc_copy(Hc));
-  CSparseMatrix* I = cs_spalloc(m, m, m > 0 ? m : 1, 1, 0);
+  CSparseMatrix* Id = cs_spalloc(m, m, m > 0 ? m : 1, 1, 0);
   for (CS_INT j = 0; j < m; j++) {
-    I->p[j] = j;
-    I->i[j] = j;
-    I->x[j] = 1.0;
+    Id->p[j] = j;
+    Id->i[j] = j;
+    Id->x[j] = 1.0;
   }
-  I->p[m] = m;
-  CSparseMatrix* Hinv = NM_LU_factorize(lu) ? NULL : lu_solve_columns(lu, I);
-  cs_spfree(I);
+  Id->p[m] = m;
+  CSparseMatrix* Hinv = NM_LU_factorize(lu) ? NULL : lu_solve_columns(lu, Id);
+  cs_spfree(Id);
   NM_free(lu);
   return Hinv;
 }
