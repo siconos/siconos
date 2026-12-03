@@ -16,7 +16,8 @@ physical solution).
   `fem::integrators::MoreauJeanOSI` (non-global; untested with plasticity).
 - One-step problems: `fem::nonsmooth_formulations::GlobalFrictionContact` (box bounds of
   `MohrCoulombPlasticityNSL`) and `fem::nonsmooth_formulations::Plasticity` (Von Mises and
-  Drucker–Prager, condensation on the stresses and numerics `PlasticityProblem`, §7, §8).
+  Drucker–Prager: numerics `GlobalPlasticityProblem`, or `GlobalMixedProblem` with
+  frictional contacts, condensed by numerics on the stresses, §7, §8, §9).
 
 ---
 
@@ -222,18 +223,56 @@ boundary rows) it is inverted entry-wise and W_red = S + h²θ² B M⁻¹ Bᵀ (
 sparse; otherwise a sparse LU of W_rr is used (the result W_rr⁻¹ W_rc is dense in general).
 For the lumped T3 case, M_p is pytripopfem's W (up to the scaling of the stresses).
 
-W and H are time-invariant (linear elasticity, `StressLinearTIR`): the full assembly
-(`GlobalFrictionContact::preCompute`) and the condensation (selections, W_rr⁻¹ W_rc, M_p,
-H_c⁻¹, the numerics matrix and the model parameters) are done at the first step by
-`Plasticity::assemble` and kept in a `PlasticityCondensation`; `Plasticity::preCompute`
-afterwards only recomputes q and b, and `solve_condensed` q̃, q_p and the solution. The
-condensation is rebuilt when the number of interactions changes.
+**Condensation in numerics (since 2026-12-03).** `Plasticity` gives numerics the global
+problem as assembled by the kernel: a `GlobalPlasticityProblem` (W, H, q, b, the parameters of
+the laws), solved by `globalPlasticity_driver`, which performs the condensation above for the
+plasticity solver it is given, and returns x, z and y. With frictional contacts (§9) it gives
+a `GlobalMixedProblem` (the plasticity problem + H_k, b_k, μ, numerics MixedProblems/), solved
+by `globalMixedProblem_driver`, which reuses this condensation. Before, the condensation was
+written with Eigen in mechanics (`PlasticityCondensation`). The numerics version (`global_plasticity_driver.c`, CSparse)
+uses the same formulas: selections of the blocks of W and H, H_c⁻¹ block by block (3 × 3; a
+sparse LU of H_c otherwise), W_rr diagonal inverted entry-wise or factorized once
+(`NM_LU_factorize`, columns of W_rr⁻¹ W_rc solved one by one), M_p and its block structure
+(`PlasticitySchurStructure`) for `PLASTICITY_2D_NSN`.
 
-`Plasticity::setProblemDump(prefix, steps)` writes the numerics problem passed to the driver
-(numerics `.dat` format, with the coordinates and the hypothesis) into `<prefix>_<n>.dat` for
-the chosen calls n of `compute` (time steps). The problems of the strip below (steps 1, 4, 10,
-100) are the numerics test data `plasticity_2d_vonmises_strip_<n>.dat`
-(`plasticity_2d_strip_test`, see `docs/devel/PLASTICITY.md`).
+W and H are time-invariant (linear elasticity, `StressLinearTIR`): the full assembly
+(`GlobalFrictionContact::preCompute`) is done at the first step by `Plasticity::assemble`,
+and numerics builds the plasticity part of the condensation at the first call of its driver
+and keeps it in the problem (`GlobalPlasticityProblem::condensation`). `Plasticity` keeps
+the problem between the steps; `Plasticity::preCompute` afterwards only recomputes q and b,
+and numerics q̃, q_p and the solution. The problem (and its condensation) is rebuilt when
+the plasticity interactions change.
+
+Cost of the condensation, footing (§8) 1 080 / 2 900 / 9 000 / 30 600 T3, 40 steps
+(macOS arm64, Newton systems of `PLASTICITY_2D_NSN` on the velocities):
+
+| T3 | Eigen (mechanics), once | C (numerics), once | Eigen, q_p and x (40 steps) | C, q_p and x (40 steps) | solver |
+|---|---|---|---|---|---|
+| 1 080 | 6.7 ms | 2.2 ms | 3.9 ms | 3.6 ms | 0.52 s |
+| 2 900 | 18 ms | 6.4 ms | 10 ms | 9.5 ms | 1.98 s |
+| 9 000 | 59 ms | 20 ms | 31 ms | 29 ms | 8.6 s |
+| 30 600 | 211 ms | 73 ms | 107 ms | 99 ms | 48.8 s |
+
+Same forces. The condensation is below 1 % of the run in both versions: C builds it 3 times
+faster, and the peak memory at 30 600 T3 is 1.50 GB against 1.63 GB (the Eigen version kept
+the selection matrices and copies of M_p and of its blocks in both formats). With contacts
+(`footing_contact`, `block_on_rough_floor`), the contact part rebuilt at each step costs
+0.1 to 1 ms per step in C, for 10 ms to 1 s of solver: 11.2 s (Eigen) / 11.9 s (C) and
+2.24 s / 2.20 s, the differences being in the solver (the matrices differ by round-off: the
+results of `footing_contact` differ by up to 1e-6 relative, within the tolerances of its
+reference checks).
+
+`Plasticity::setProblemDump(prefix, steps)` writes the problem passed to the driver (numerics
+`.dat` format: `globalPlasticity_printInFile` without contacts, `globalMixedProblem_printInFile`
+with contacts) into `<prefix>_<n>.dat` for the chosen calls n of `compute` (time steps);
+`globalPlasticity_new_from_filename` / `globalMixedProblem_new_from_filename` read them
+back. Until 2026-12-03 it wrote the condensed `PlasticityProblem` (or the `MixedProblem`
+with contacts): the problems of the strip below (steps 1, 4, 10, 100) are the numerics test
+data `plasticity_2d_vonmises_strip_<n>.dat` (`plasticity_2d_strip_test`, see
+`docs/devel/PLASTICITY.md`). The global problem `global_plasticity_strip_vonmises.dat`
+(strip, step 10) is a data of `global_plasticity_test` and `global_mixed_test`,
+`MixedProblems/test/data/global_mixed_block_contacts.dat` (block on rough floor, step 20, 34
+contacts) of `global_mixed_test`.
 
 ### Prescribed velocities in `fem::integrators::MoreauJeanGOSI`
 
@@ -483,11 +522,13 @@ DRUCKER_PRAGER block in Mandel coordinates.
 - The default solver is the global semi-smooth Newton `SICONOS_MIXED_NSN` (constructor
   argument `mixedSolverId`). The tolerance and the maximum number of iterations are taken
   from `numericsSolverOptions()`, and the iterations and error are copied back into them.
-- The plasticity part of the condensation is reused while the plasticity interactions are
-  unchanged.
+- The condensation is done by numerics (`GlobalMixedProblem`, `globalMixedProblem_driver`,
+  on top of the condensation of §7). The plasticity part is reused while the plasticity
+  interactions are unchanged.
 - The contact part (H_k, X, M, q) is rebuilt at each step, because the active contacts
   change.
-- `setProblemDump` writes the `MixedProblem` (`mixedProblem_printInFile`).
+- `setProblemDump` writes the global problem (`globalMixedProblem_printInFile`: H_k and H_p
+  as two matrices).
 
 **Kernel fix.** `GlobalFrictionContact::postCompute` copied the multipliers with a stride of
 `_contactProblemDim`. It now uses the `absolute_position` of each interaction, which is

@@ -257,7 +257,8 @@ conditioning level of the reduced matrix.
 Not measured: the cost of forming the matrices. (A) needs the product $\cJ\Mp$
 (3.5\,M nonzeros at 30\,600 T3) at each iteration; (C) needs one 3$\times$3 inversion per
 element and the products of \eqref{eq:Kv}, whose result has 0.42\,M nonzeros. Neither
-includes the one-off condensation of $\Mp$ (mechanics).
+includes the one-off condensation of $\Mp$ (mechanics at the time of these measurements,
+numerics since: section~\ref{sec:impl}).
 
 \section{Comparison}
 
@@ -312,9 +313,13 @@ variables $s = Ty$ of \texttt{plasticity\_2d\_driver} (Cartesian coordinates, pl
 maps the structure to $(A, B_1T, T^TB_2, T^TC_eT)$. $K_v$ is formed at each Newton
 iteration by two sparse products and one sum.
 
-\paragraph{mechanics.} \texttt{fem::nonsmooth\_formulations::Plasticity} sets the structure
-from its condensation when $C$ is block diagonal; the reduced matrix $\Mp$ is still built
-(error, merit functions, NSGS).
+\paragraph{Condensation.} The structure is built with $\Mp$ when $C$ is block diagonal; the
+reduced matrix $\Mp$ is still built (error, merit functions, NSGS). First by
+\texttt{fem::nonsmooth\_formulations::Plasticity} (mechanics, Eigen); since 2026-12-03 by
+numerics: mechanics gives the global problem $(W, H, q, b)$
+(\texttt{GlobalPlasticityProblem}) and \texttt{globalPlasticity\_driver} condenses it for
+the target solver (\texttt{docs/devel/PLASTICITY.md}). The condensation costs 73\,ms once
+at 30\,600 T3 (211\,ms with Eigen), for a 52\,s run.
 
 \paragraph{Footing, whole runs} (crossed T3, Mohr--Coulomb, 40 steps, KLU, macOS arm64; the
 forces and the numbers of plastic elements are identical with both systems):
@@ -335,7 +340,7 @@ forces and the numbers of plastic elements are identical with both systems):
 The gain on whole runs exceeds the gain on one factorization (table~\ref{tab:measures}):
 the reduced Jacobian $(I-J_P) + \cJ\Mp$ (3.5\,M nonzeros at 30\,600 T3) is no longer
 assembled at each iteration, and the memory of its factors disappears. The remaining memory (1.6\,GB at 30\,600 T3) has not
-been profiled; it includes $\Mp$, still built in mechanics.
+been profiled; it includes $\Mp$, still built by the condensation.
 
 \end{document}
 
