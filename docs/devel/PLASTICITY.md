@@ -721,6 +721,25 @@ Apache-2.0. FEM footing (crossed T3, 40 steps), 1 080 / 2 900 T3: CSparse 9.2 s 
 6.1 s / 35 s, UMFPACK 3.7 s / 15 s (same forces); 9 000 T3 with UMFPACK 70 s and 2.4 GB (524 s and 33 GB before the cost work of 2026-12-02: interaction-graph edges
 on demand, StressLinearTIR column blocks, UMFPACK).
 
+SuperLU 7.0.1 (BSD; `WITH_SUPERLU`, now supported by `NM_LU_factorize/solve`,
+`NM_LU_solve_matrix_rhs`; it is the default sparse LU of a `WITH_SUPERLU` build, as before)
+is not faster than KLU on these Jacobians: 2 900 T3 35-37 s whatever the column ordering
+(COLAMD, MMD on AᵀA + A, with or without a diagonal pivot threshold 0.1/0.001 and
+`SymmetricMode`) and the BLAS (Accelerate, OpenBLAS); 9 000 T3 339 s (KLU 281 s, UMFPACK
+70 s). 98 % of its time is in `dgstrf` (`dpanel_bmod` and BLAS-2 on small supernodes): the
+supernodes of these 2D FEM matrices are too small for BLAS to pay off. The NSN solvers
+therefore keep KLU when SuperLU is built. The default ordering of the wrapper is MMD on
+AᵀA + A (`NM_SUPERLU_PERMC_SPEC`, was COLAMD).
+
+KLU pivoting (2026-12-02): KLU's default threshold (`tol` = 0.001, a diagonal pivot is
+kept unless it is 1000 times smaller than its column maximum) silently gave wrong solutions
+on the saddle-point Jacobian of `GFC2D_NSN_AC` ([−M, H; Hᵀ, −I; A, B], cable of 8 400 dofs:
+‖J d − b‖/‖b‖ = 1.3e2, rcond 1.8e-17, status OK; the Newton direction went uphill and the
+solver stalled at a residual 1, 12 failures in 400 steps). CSparse (as numerics calls it)
+and UMFPACK solve it to 1e-16. `NM_KLU.c` uses `tol` = 0.1 (UMFPACK's default) and
+refactorizes with 1.0 (partial pivoting) when `klu_rcond` < DBL_EPSILON: 9e-15 there, no
+failure in 400 steps, footing times unchanged.
+
 Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton); a
 Schur complement after factoring the constant (velocity, stress) block is dense
 (D + (I - J_P) M_c^-1), see TODO.md.
