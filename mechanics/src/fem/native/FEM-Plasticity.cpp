@@ -175,6 +175,12 @@ struct siconos::mechanics::fem::nonsmooth_formulations::PlasticityCondensation {
   Vec dinv;  // inverse diagonal of W_rr (diagonal case)
   Eigen::SparseLU<SpMat> lu_rr;
   NumericsMatrix* nm = nullptr;  // Mp for the numerics
+  // block structure Mp = C - B2 A^-1 B1 (A = W_rr, B1 = W_rc H_c^-T, B2 = H_c^-1 W_cr,
+  // C = H_c^-1 W_cc H_c^-T), given to PLASTICITY_2D_NSN for its Newton systems condensed on
+  // the velocities; only when C is block diagonal (3x3 per element)
+  NumericsMatrix *nm_A = nullptr, *nm_B1 = nullptr, *nm_B2 = nullptr;
+  std::vector<double> schur_C;
+  PlasticitySchurStructure schur{};
   PlasticityProblem problem{};
   Plasticity_VonMises_model von_mises{};
   Plasticity_DruckerPrager_model drucker_prager{};
@@ -200,6 +206,9 @@ struct siconos::mechanics::fem::nonsmooth_formulations::PlasticityCondensation {
   ~PlasticityCondensation() {
     free_contacts();
     if (nm) NM_free(nm);
+    if (nm_A) NM_free(nm_A);
+    if (nm_B1) NM_free(nm_B1);
+    if (nm_B2) NM_free(nm_B2);
   }
   Vec Wrr_solve(const Vec& v) const {
     if (diagonal_rr) return dinv.cwiseProduct(v);
@@ -214,6 +223,39 @@ struct siconos::mechanics::fem::nonsmooth_formulations::PlasticityCondensation {
     return X;
   }
 };
+
+namespace {
+/* Block structure of Mp for the Newton systems of PLASTICITY_2D_NSN condensed on the
+   velocities (numerics PlasticitySchurStructure). Not set (nm_A null) when
+   C = H_c^-1 W_cc H_c^-T has entries outside its 3x3 diagonal blocks. */
+void set_schur_structure(
+    siconos::mechanics::fem::nonsmooth_formulations::PlasticityCondensation& cond,
+    const SpMat& Wrr, const SpMat& Wcc) {
+  SpMat C = cond.Hc_inv * Wcc * cond.Hc_inv_t;
+  int p_size = static_cast<int>(C.rows());
+  std::vector<double> blocks(static_cast<size_t>(3 * p_size), 0.0);
+  for (int j = 0; j < C.outerSize(); ++j)
+    for (SpMat::InnerIterator it(C, j); it; ++it) {
+      int i = static_cast<int>(it.row());
+      if (it.value() == 0.0) continue;
+      if (i / 3 != j / 3) return;  // not block diagonal
+      blocks[static_cast<size_t>(9 * (i / 3) + i % 3 + 3 * (j % 3))] = it.value();
+    }
+  SpMat B1 = cond.Wrc * cond.Hc_inv_t;
+  SpMat B2 = cond.Hc_inv * cond.Wcr;
+  B1.prune(0.0);
+  B2.prune(0.0);
+  cond.nm_A = to_numerics(Wrr);
+  cond.nm_B1 = to_numerics(B1);
+  cond.nm_B2 = to_numerics(B2);
+  cond.schur_C = std::move(blocks);
+  cond.schur.n_r = static_cast<int>(Wrr.rows());
+  cond.schur.A = cond.nm_A;
+  cond.schur.B1 = cond.nm_B1;
+  cond.schur.B2 = cond.nm_B2;
+  cond.schur.C = cond.schur_C.data();
+}
+}  // namespace
 
 siconos::mechanics::fem::nonsmooth_formulations::Plasticity::~Plasticity() noexcept = default;
 
@@ -413,6 +455,7 @@ void siconos::mechanics::fem::nonsmooth_formulations::Plasticity::assemble() {
 
   // --- numerics problem 0 in Mp y + qp + N_K(y), y in Mandel coordinates
   cond->nm = to_numerics(Mp);
+  set_schur_structure(*cond, Wrr, Wcc);
   for (const auto& c : cones) {
     cond->sigma_y.push_back(c.sigma_y);
     cond->eta.push_back(c.eta);
@@ -446,6 +489,7 @@ void siconos::mechanics::fem::nonsmooth_formulations::Plasticity::assemble() {
     problem.model.drucker_prager = &drucker_prager;
   }
   problem.stress_coordinates = PLASTICITY_STRESS_COORDINATES_CARTESIAN_MANDEL;
+  problem.schur = cond->nm_A ? &cond->schur : nullptr;
   if (cond->nk > 0) assemble_contacts();
 }
 
