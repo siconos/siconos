@@ -364,9 +364,16 @@ the NSN (left-looking, the symbolic analysis `cs_sqr` < 1 %, so reusing it gains
   `docs/devel/PLASTICITY.md`, "Linear solver of the Newton steps".
 
 9 000 T3: 524 s / 33 GB → 281 s (KLU; 2.6 GB with SuperLU), 70 s / 2.4 GB (UMFPACK); 30 600 T3 (§8):
-2 951 s / 6.1 GB with KLU, 98 % of it in the KLU factorization (`klu_kernel`): beyond
-~10 000 elements a supernodal/multifrontal LU (UMFPACK) is needed, or an iterative solver
-(TODO.md).
+2 951 s / 6.1 GB with KLU, 98 % of it in the KLU factorization (`klu_kernel`).
+
+Newton systems condensed on the velocities (2026-12-03, `PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex`,
+`docs/devel/PLASTICITY.md`): the condensation gives numerics, besides M_p, its block
+structure M_p = C − B_2 W_rr⁻¹ B_1 (`PlasticitySchurStructure`), and `PLASTICITY_2D_NSN`
+factorizes at each iteration K_v = W_rr − B_1 D⁻¹ J_P R G B_2 on the velocities (D: 3 × 3
+local Newton block of each element) instead of the Jacobian on the stresses. Same forces;
+1 080 / 2 900 / 9 000 / 30 600 T3: 6.4 s → 0.66 s, 36.5 s → 2.4 s, 276 s → 9.9 s,
+2 951 s / 6.1 GB → 52 s / 1.6 GB (KLU). Not yet for the problems with contacts
+(`MIXED_NSN`).
 
 ## 8. Drucker–Prager (Mohr–Coulomb) plasticity: footing
 
@@ -423,12 +430,12 @@ new element. Tutorial script `Footing/footing_convergence.py` (meshes generated,
 run on each, settlement 0.1 b, plateau reached at 0.03 b), domain [0, 2]², uniform
 refinement h_max = 5 h_min:
 
-| h_min | T3 | force / Prandtl | time (40 steps, KLU) | peak memory |
-|---|---|---|---|---|
-| 0.04 | 1 080 | 1.0966 | 6 s | 0.66 GB |
-| 0.02 | 2 900 | 1.0532 | 35 s | 0.78 GB |
-| 0.01 | 9 000 | 1.0264 | 281 s | 2.6 GB (SuperLU run) |
-| 0.005 | 30 600 | 1.0136 | 2 951 s | 6.1 GB |
+| h_min | T3 | force / Prandtl | time, Newton on the stresses (KLU) | time, Newton on the velocities (§7) | peak memory (stresses / velocities) |
+|---|---|---|---|---|---|
+| 0.04 | 1 080 | 1.0966 | 6 s | 0.66 s | 0.66 / 0.06 GB |
+| 0.02 | 2 900 | 1.0532 | 35 s | 2.4 s | 0.78 / 0.28 GB |
+| 0.01 | 9 000 | 1.0264 | 281 s | 9.9 s | 2.5 / 0.77 GB |
+| 0.005 | 30 600 | 1.0136 | 2 951 s | 52 s | 6.1 / 1.6 GB |
 
 First order convergence from above (error 9.7, 5.3, 2.6, 1.4 %: ratios 1.83, 2.05, 1.94);
 Richardson (order 1) on the two finest meshes, 2 F(h) − F(2h) = 8 294 = Prandtl to 0.08 %.
