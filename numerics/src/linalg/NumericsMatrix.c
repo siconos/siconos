@@ -4126,6 +4126,16 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
               p->linear_solver_data = cs_lu_A;
             }
             break;
+#ifdef SICONOS_HAS_KLU
+          case NSM_KLU: {
+            numerics_printf_verbose(2, "NM_LU_factorize, using KLU");
+            if (!NM_KLU_factorize(A)) {
+              numerics_printf_verbose(2, "NM_LU_factorize: KLU factorization failed.");
+              info = 1;
+            }
+            break;
+          }
+#endif /* SICONOS_HAS_KLU */
 #ifdef WITH_UMFPACK
           case NSM_UMFPACK: {
             /* symbolic analysis and numeric factorization, kept in the linear solver data
@@ -4295,6 +4305,13 @@ int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
               numerics_printf_verbose(2, "NM_LU_solve: Csparse  with info = %i \n", info);
             break;
           }
+#ifdef SICONOS_HAS_KLU
+          case NSM_KLU: {
+            numerics_printf_verbose(2, "NM_LU_solve, using KLU");
+            info = NM_KLU_solve(A, b, nrhs);
+            break;
+          }
+#endif /* SICONOS_HAS_KLU */
 #ifdef WITH_UMFPACK
           case NSM_UMFPACK: {
             numerics_printf_verbose(2, "NM_LU_solve, using UMFPACK");
@@ -4422,6 +4439,24 @@ int NM_LU_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
 
               break;
             }
+#ifdef SICONOS_HAS_KLU
+            case NSM_KLU: {
+              /* KLU has no sparse right-hand side: solve on a dense copy of B; the
+               * solution is returned in the DENSE format in B (as with MUMPS) */
+              numerics_printf_verbose(2, "NM_LU_solve_matrix_rhs, using KLU");
+              NumericsMatrix* X = NM_create(NM_DENSE, B->size0, B->size1);
+              NM_to_dense(B, X);
+              info = NM_KLU_solve(A, X->dense, (size_t)B->size1);
+              NM_clear(B);
+              B->storageType = NM_DENSE;
+              B->size0 = X->size0;
+              B->size1 = X->size1;
+              B->dense = X->dense;
+              X->dense = NULL;
+              NM_free(X);
+              break;
+            }
+#endif /* SICONOS_HAS_KLU */
 #ifdef WITH_MUMPS
             case NSM_MUMPS: {
               numerics_printf_verbose(2, "NM_LU_solve: using MUMPS\n");
@@ -4779,6 +4814,21 @@ int NM_gesv_expert(NumericsMatrix* A, double* b, unsigned keep) {
           }
           break;
 
+#ifdef SICONOS_HAS_KLU
+        case NSM_KLU:
+          numerics_printf_verbose(2, "NM_gesv, using KLU");
+          if (keep == NM_KEEP_FACTORS) {
+            if (!p->linear_solver_data) {
+              numerics_printf_verbose(2, "NM_gesv_expert, we compute factors and keep them");
+              if (!NM_KLU_factorize(A)) return 1;
+            }
+            info = NM_KLU_solve(A, b, 1);
+          } else {
+            info = NM_KLU_lusol(A, b); /* factors not kept, A unchanged */
+          }
+          break;
+#endif
+
 #ifdef WITH_MUMPS
         case NSM_MUMPS: {
           if (verbose >= 2) {
@@ -5070,6 +5120,7 @@ int NM_posv_expert(NumericsMatrix* A, double* b, unsigned keep) {
     case NM_SPARSE: {
       NSM_linear_solver_params* p = NSM_linearSolverParams(A);
       switch (p->solver) {
+        case NSM_KLU: /* KLU is LU only: CSparse */
         case NSM_CSPARSE:
           numerics_printf_verbose(2, "NM_posv, using CSparse cholsol");
 
@@ -5325,6 +5376,7 @@ int NM_Cholesky_factorize(NumericsMatrix* Ao) {
         NSM_linear_solver_params* p = NSM_linearSolverParams(A);
         assert(!NM_internalData(A)->isCholeskyfactorized);
         switch (p->solver) {
+          case NSM_KLU: /* KLU is LU only: CSparse */
           case NSM_CSPARSE:
             numerics_printf_verbose(
                 2, "NM_Cholesky_factorize, using CSparse (chol_factorization)");
@@ -5485,6 +5537,7 @@ int NM_Cholesky_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
       case NM_SPARSE: {
         NSM_linear_solver_params* p = NSM_linearSolverParams(A);
         switch (p->solver) {
+          case NSM_KLU: /* KLU is LU only: CSparse */
           case NSM_CSPARSE: {
             numerics_printf_verbose(2, "NM_Cholesky_solve, using CSparse");
 
@@ -5579,6 +5632,7 @@ int NM_Cholesky_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
         case NM_SPARSE: {
           NSM_linear_solver_params* p = NSM_linearSolverParams(A);
           switch (p->solver) {
+            case NSM_KLU: /* KLU is LU only: CSparse */
             case NSM_CSPARSE: {
               numerics_printf_verbose(2, "NM_Cholesky_solve_matrix_rhs, using CSparse");
               numerics_printf_verbose(

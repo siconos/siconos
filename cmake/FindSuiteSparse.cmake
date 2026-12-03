@@ -19,6 +19,7 @@ with name among :
 - CXSparse
 - LDL
 - UMFPACK
+- KLU
 and that's it for the moment ...
 
 Set SuiteSparse_ROOT=<where SuiteSparse is installed>
@@ -55,6 +56,9 @@ set(_LDL_lib ldl)
 
 set(_UMFPACK_header umfpack.h)
 set(_UMFPACK_lib umfpack)
+
+set(_KLU_header klu.h)
+set(_KLU_lib klu)
 
 foreach(_component IN LISTS SuiteSparse_FIND_COMPONENTS)
   find_path(SuiteSparse_${_component}_INCLUDE_DIR NAMES ${_${_component}_header}

@@ -69,6 +69,51 @@ NM_UMFPACK_WS* NM_UMFPACK_factorize(NumericsMatrix* A);
 
 #endif
 
+#ifdef SICONOS_HAS_KLU
+#include <klu.h>
+
+/** \struct NM_KLU_WS NumericsMatrix_internal.h
+ * Factors of a sparse matrix computed by KLU (kept in the linear solver data)
+ */
+typedef struct {
+#ifdef CS_LONG
+  klu_l_common common;
+  klu_l_symbolic* symbolic;
+  klu_l_numeric* numeric;
+#else
+  klu_common common;
+  klu_symbolic* symbolic;
+  klu_numeric* numeric;
+#endif
+} NM_KLU_WS;
+
+/** LU factorization of A (csc) with KLU, stored in its linear solver data
+ * \param A the matrix
+ * \return the factors, or NULL on failure (nothing left allocated)
+ */
+NM_KLU_WS* NM_KLU_factorize(NumericsMatrix* A);
+
+/** solve A X = B in place with the factors of NM_KLU_factorize
+ * \param A the factorized matrix
+ * \param b right-hand sides (column major, A->size0 x nrhs), overwritten by X
+ * \param nrhs number of right-hand sides
+ * \return 0 on success
+ */
+int NM_KLU_solve(NumericsMatrix* A, double* b, size_t nrhs);
+
+/** solve A x = b once with KLU (factors not kept, linear solver data untouched)
+ * \param A the matrix
+ * \param b right-hand side, overwritten by x
+ * \return 0 on success
+ */
+int NM_KLU_lusol(NumericsMatrix* A, double* b);
+
+/** free the KLU factors
+ * \param p a NSM_linear_solver_params object holding the data
+ */
+void NM_KLU_free(void* p);
+#endif
+
 #ifdef WITH_SUPERLU
 
 typedef struct NM_SuperLU_WS NM_SuperLU_WS;

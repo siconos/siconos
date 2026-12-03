@@ -339,11 +339,15 @@ NSM_linear_solver_params* NSM_linearSolverParams_new(void) {
   p->solver = NSM_SUPERLU_MT;
 #elif defined(WITH_MKL_PARDISO)
   p->solver = NSM_MKL_PARDISO;
+#elif defined(SICONOS_HAS_KLU)
+  /* KLU (SuiteSparse, LGPL like CXSparse): LU only (NM_LU_*, NM_gesv); the Cholesky and
+   * posv functions fall back to CSparse for it, LDLT uses CSparse (LDLT_solver) */
+  p->solver = NSM_KLU;
 #else
   p->solver = NSM_CSPARSE;  // default solver
 #endif
 
-  p->LDLT_solver = p->solver;
+  p->LDLT_solver = (p->solver == NSM_KLU) ? NSM_CSPARSE : p->solver;
 #if defined(WITH_MA57)
   p->LDLT_solver = NSM_HSL;
 #endif

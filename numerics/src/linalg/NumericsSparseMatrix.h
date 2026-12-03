@@ -42,7 +42,9 @@ typedef enum {
   NSM_MKL_PARDISO,
   NSM_SUPERLU,
   NSM_SUPERLU_MT,
-  NSM_HSL
+  NSM_HSL,
+  NSM_KLU /**< KLU (SuiteSparse): default when found; LU only (NM_LU_*, NM_gesv), the
+             Cholesky / posv / LDLT functions use CSparse for it */
 } NSM_linear_solver;
 
 typedef void (*freeNSLSP)(void* p);
