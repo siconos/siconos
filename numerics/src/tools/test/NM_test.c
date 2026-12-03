@@ -2812,6 +2812,24 @@ static int test_NM_LU_solve(void) {
     goto clean_mem;
   }
 
+#ifdef WITH_UMFPACK
+  /* sparse storage with UMFPACK (NM_LU_factorize / NM_LU_solve), two solves with the same
+   * factors */
+  M1 = NM_copy_to_sparse(NMM[0], DBL_EPSILON);
+  NSM_linearSolverParams(M1)->solver = NSM_UMFPACK;
+  n = M1->size0;
+  b = (double*)malloc(n * sizeof(double));
+  for (int k = 0; k < 2 && info == 0; k++) {
+    for (int j = 0; j < n; j++) b[j] = 1.0 + k * j;
+    info = test_NM_LU_solve_unit(M1, b);
+  }
+  free(b);
+  M1 = NM_free(M1);
+  if (info != 0) {
+    goto clean_mem;
+  }
+#endif
+
 clean_mem:
   /* free memory */
 

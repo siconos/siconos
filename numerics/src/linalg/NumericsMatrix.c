@@ -1984,6 +1984,12 @@ CSparseMatrix* NM_csc(NumericsMatrix* A) {
 #ifdef WITH_UMFPACK
         // Fix issue https://github.com/siconos/siconos/issues/496
         CSparseMatrix* Atri = NM_triplet(A);
+        if (Atri->m <= 0 || Atri->n <= 0) {
+          /* umfpack_*_triplet_to_col rejects empty matrices (n_nonpositive) */
+          A->sparse->csc = cs_compress(Atri);
+          NSM_set_version(A->sparse, NSM_CSC, NSM_version(A->sparse, NSM_TRIPLET));
+          break;
+        }
 
         NM_csc_alloc(A, Atri->nz);
 
@@ -4120,6 +4126,22 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
               p->linear_solver_data = cs_lu_A;
             }
             break;
+#ifdef WITH_UMFPACK
+          case NSM_UMFPACK: {
+            /* symbolic analysis and numeric factorization, kept in the linear solver data
+             * (freed by NM_UMFPACK_free with the matrix) */
+            numerics_printf_verbose(2, "NM_LU_factorize, using UMFPACK");
+            /* NM_UMFPACK_factorize reuses existing data: drop stale factors */
+            if (p->linear_solver_data) NM_UMFPACK_free(p);
+            if (!p->solver_free_hook) p->solver_free_hook = &NM_UMFPACK_free;
+            if (!NM_UMFPACK_factorize(A)) {
+              numerics_printf_verbose(2, "NM_LU_factorize: UMFPACK factorization failed.");
+              NM_UMFPACK_free(p);
+              info = 1;
+            }
+            break;
+          }
+#endif /* WITH_UMFPACK */
 #ifdef WITH_MUMPS
           case NSM_MUMPS: {
             if (verbose >= 2) {
@@ -4273,6 +4295,24 @@ int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
               numerics_printf_verbose(2, "NM_LU_solve: Csparse  with info = %i \n", info);
             break;
           }
+#ifdef WITH_UMFPACK
+          case NSM_UMFPACK: {
+            numerics_printf_verbose(2, "NM_LU_solve, using UMFPACK");
+            NM_UMFPACK_WS* umfpack_ws = (NM_UMFPACK_WS*)NSM_linear_solver_data(p);
+            CSparseMatrix* C = NM_csc(A);
+            for (size_t j = 0; j < nrhs && !info; j++) {
+              double* bj = &b[j * A->size1];
+              info = (int)UMFPACK_FN(wsolve)(UMFPACK_A, C->p, C->i, C->x, umfpack_ws->x, bj,
+                                             umfpack_ws->numeric, umfpack_ws->control,
+                                             umfpack_ws->info, umfpack_ws->wi, umfpack_ws->wd);
+              if (info)
+                UMFPACK_FN(report_status)(umfpack_ws->control, (CS_INT)info);
+              else
+                cblas_dcopy(C->n, umfpack_ws->x, 1, bj, 1);
+            }
+            break;
+          }
+#endif /* WITH_UMFPACK */
 #ifdef WITH_MUMPS
           case NSM_MUMPS: {
             if (verbose >= 2) {

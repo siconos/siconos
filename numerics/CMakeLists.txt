@@ -297,7 +297,9 @@ include(gams_path_setup)
 if(WITH_UMFPACK)
   find_package(UMFPACK REQUIRED)
   target_sources(numerics PRIVATE src/linalg/optional/NM_UMFPACK.c)
-  target_link_libraries(numerics PUBLIC UMFPACK::UMFPACK)
+  # private: umfpack.h is only included by the internal NumericsMatrix_internal.h, so the
+  # installed package does not need to find UMFPACK (siconos-config.cmake)
+  target_link_libraries(numerics PRIVATE UMFPACK::UMFPACK)
   target_include_directories(numerics PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/linalg/optional>)
 endif()
 

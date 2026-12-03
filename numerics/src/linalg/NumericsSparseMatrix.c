@@ -330,8 +330,9 @@ NSM_linear_solver_params* NSM_linearSolverParams_new(void) {
 
 #if defined(WITH_MUMPS)
   p->solver = NSM_MUMPS;
-#elif defined(WITH_UMFPACK)
-  p->solver = NSM_UMFPACK;
+  /* UMFPACK is not a default: it is supported by NM_gesv and NM_LU_factorize/solve only
+   * (not by Cholesky, LDLT, ...); select it per matrix (NSM_linearSolverParams(A)->solver =
+   * NSM_UMFPACK), as the semi-smooth Newton solvers of Plasticity and MixedProblem do */
 #elif defined(WITH_SUPERLU)
   p->solver = NSM_SUPERLU;
 #elif defined(WITH_SUPERLU_MT)
