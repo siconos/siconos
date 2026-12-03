@@ -24,6 +24,25 @@
  * R = blockdiag(rho_e I), G = blockdiag(dv_e/dw_e). H has the sparsity of M. The Newton
  * direction solves H d = -Phi (sparse LU).
  *
+ * Newton system condensed on the velocities (PLASTICITY_NSN_NEWTON_SYSTEM, default when the
+ * problem has a Schur structure M = C - B_2 A^{-1} B_1, see PlasticitySchurStructure and
+ * docs/devel/PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex): H d = -Phi is the Schur complement on
+ * d of
+ *
+ *   [ A          B_1 ] [ u ]   [  0   ]
+ *   [ J_P R G B_2  D ] [ d ] = [ -Phi ],   D = (I - J_P) + J_P R G C (3x3 blocks).
+ *
+ * Eliminating d element by element instead:
+ *
+ *   K_v u = B_1 D^{-1} Phi,  K_v = A - B_1 D^{-1} J_P R G B_2,  d = -D^{-1}(Phi + J_P R G B_2
+ * u).
+ *
+ * K_v has the size and the nodal sparsity of A (a dynamic stiffness with the algorithmic
+ * tangent of the elements): its LU is 17 to 20 times faster than the LU of H on the FEM
+ * footing (2 900 to 30 600 T3). D_e is nonsingular when C_e is symmetric positive definite
+ * and G_e = I (Von Mises, associated Drucker-Prager); a singular D_e falls back to the
+ * reduced system.
+ *
  * Globalization (PLASTICITY_NSN_GLOBALIZATION): full Newton steps (the plastic elements are
  * corrected all at once, like a primal-dual active set method; the residual is not
  * monotone), with a watchdog alternating phases of full steps and of merit steps: a full-step
@@ -44,6 +63,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "NumericsMatrix.h"
 #include "NumericsSparseMatrix.h"
@@ -62,6 +82,12 @@
 #include "plasticity_2d_vonmises.h"
 #include "projection_soc.h"
 #include "solver_registry.h"
+
+static double nsn_clock(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+}
 
 /* data of the global natural map */
 typedef struct {
@@ -129,6 +155,136 @@ static double nsn_natural_map(NSNData* d, const double* sigma, double* Phi, doub
     }
   }
   return sqrt(norm2);
+}
+
+/* inverse of a 3x3 matrix (column-major) by Gauss-Jordan elimination with partial pivoting;
+ * returns 1 if a pivot is below DBL_EPSILON times the largest entry */
+static int nsn_inverse3(const double* A, double* Ainv) {
+  double a[3][6];
+  double amax = 0.0;
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) {
+      a[i][j] = A[i + 3 * j];
+      a[i][3 + j] = (i == j) ? 1.0 : 0.0;
+      if (fabs(a[i][j]) > amax) amax = fabs(a[i][j]);
+    }
+  if (!(amax > 0.0)) return 1;
+  for (int k = 0; k < 3; k++) {
+    int p = k;
+    for (int i = k + 1; i < 3; i++)
+      if (fabs(a[i][k]) > fabs(a[p][k])) p = i;
+    if (!(fabs(a[p][k]) > DBL_EPSILON * amax)) return 1;
+    if (p != k)
+      for (int j = 0; j < 6; j++) {
+        double t = a[k][j];
+        a[k][j] = a[p][j];
+        a[p][j] = t;
+      }
+    double inv = 1.0 / a[k][k];
+    for (int j = 0; j < 6; j++) a[k][j] *= inv;
+    for (int i = 0; i < 3; i++)
+      if (i != k) {
+        double f = a[i][k];
+        for (int j = 0; j < 6; j++) a[i][j] -= f * a[k][j];
+      }
+  }
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) Ainv[i + 3 * j] = a[i][3 + j];
+  return 0;
+}
+
+/* C = A B, 3x3 column-major */
+static void nsn_mult3(const double* A, const double* B, double* C) {
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) {
+      double sum = 0.0;
+      for (int k = 0; k < 3; k++) sum += A[i + 3 * k] * B[k + 3 * j];
+      C[i + 3 * j] = sum;
+    }
+}
+
+/* sparse LU used for the Newton systems: UMFPACK (GPL, WITH_UMFPACK) or KLU (LGPL, found
+   with SuiteSparse), 4 and 2 times faster than CSparse on the reduced FEM footing Jacobians;
+   also chosen when SuperLU is the default (slower than KLU there) (docs/devel/PLASTICITY.md,
+   "Linear solver of the Newton steps") */
+static void nsn_set_linear_solver(NumericsMatrix* A) {
+#if defined(WITH_UMFPACK)
+  NSM_linearSolverParams(A)->solver = NSM_UMFPACK;
+#elif defined(SICONOS_HAS_KLU)
+  NSM_linearSolverParams(A)->solver = NSM_KLU;
+#else
+  (void)A;
+#endif
+}
+
+/* Newton direction condensed on the velocities (see the header of this file): dir solves
+ * H dir = -Phi. Returns 0 on success, 1 if a block D_e or K_v is singular. */
+static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JPRG,
+                                  const double* Phi, double* dir) {
+  PlasticitySchurStructure* s = d->problem->schur;
+  int nc = d->nc, n = d->n, n_r = s->n_r;
+  double* Dinv = (double*)malloc((size_t)(9 * nc) * sizeof(double));
+  double* u = (double*)malloc((size_t)n * sizeof(double));
+  double* r = (double*)malloc((size_t)(n_r > 0 ? n_r : 1) * sizeof(double));
+  NumericsMatrix* Z = NM_create(NM_SPARSE, n, n); /* D^{-1} J_P R G */
+  NM_triplet_alloc(Z, 9 * nc);
+  int info = 0;
+  for (int e = 0; e < nc && !info; e++) {
+    double D[9], JC[9], Ze[9];
+    nsn_mult3(&JPRG[9 * e], &s->C[9 * e], JC);
+    for (int k = 0; k < 9; k++) D[k] = ((k % 4 == 0) ? 1.0 : 0.0) - JP[9 * e + k] + JC[k];
+    if (nsn_inverse3(D, &Dinv[9 * e])) {
+      info = 1;
+      break;
+    }
+    nsn_mult3(&Dinv[9 * e], &JPRG[9 * e], Ze);
+    for (int i = 0; i < 3; i++) {
+      double sum = 0.0;
+      for (int j = 0; j < 3; j++) {
+        if (Ze[i + 3 * j] != 0.0) NM_zentry(Z, 3 * e + i, 3 * e + j, Ze[i + 3 * j], 0.0);
+        sum += Dinv[9 * e + i + 3 * j] * Phi[3 * e + j];
+      }
+      u[3 * e + i] = sum; /* D^{-1} Phi */
+    }
+  }
+  if (!info && n_r > 0) {
+    NumericsMatrix* ZB2 = NM_multiply(Z, s->B2);
+    NumericsMatrix* B1ZB2 = NM_multiply(s->B1, ZB2);
+    NumericsMatrix* K = NM_add(1.0, s->A, -1.0, B1ZB2);
+    NM_free(ZB2);
+    NM_free(B1ZB2);
+    nsn_set_linear_solver(K);
+    NM_gemv(1.0, s->B1, u, 0.0, r); /* B_1 D^{-1} Phi */
+    info = NM_LU_solve(K, r, 1);
+    for (int i = 0; i < n_r && !info; i++)
+      if (!isfinite(r[i])) info = 1;
+    NM_free(K);
+  }
+  if (!info) {
+    /* dir = -D^{-1} (Phi + J_P R G B_2 u_r) */
+    if (n_r > 0)
+      NM_gemv(1.0, s->B2, r, 0.0, u);
+    else
+      for (int i = 0; i < n; i++) u[i] = 0.0;
+    for (int e = 0; e < nc; e++) {
+      double t[3];
+      for (int i = 0; i < 3; i++) {
+        double sum = Phi[3 * e + i];
+        for (int j = 0; j < 3; j++) sum += JPRG[9 * e + i + 3 * j] * u[3 * e + j];
+        t[i] = sum;
+      }
+      for (int i = 0; i < 3; i++) {
+        double sum = 0.0;
+        for (int j = 0; j < 3; j++) sum += Dinv[9 * e + i + 3 * j] * t[j];
+        dir[3 * e + i] = -sum;
+      }
+    }
+  }
+  NM_free(Z);
+  free(Dinv);
+  free(u);
+  free(r);
+  return info;
 }
 
 /* H = (I - J_P) + blockdiag(J_P R G) M (new NM_SPARSE matrix) */
@@ -326,6 +482,18 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
   double best_error = INFINITY;
   memcpy(best_stress, stress, (size_t)n * sizeof(double));
 
+  /* linear system of the Newton steps */
+  int newton_system = options->iparam[PLASTICITY_NSN_NEWTON_SYSTEM];
+  if (newton_system == PLASTICITY_NSN_NEWTON_SYSTEM_VELOCITY && !problem->schur) {
+    numerics_warning("plasticity_2d_nsn",
+                     "Newton system condensed on the velocities asked without a Schur "
+                     "structure (PlasticityProblem::schur): reduced system used");
+  }
+  int velocity_system =
+      problem->schur && newton_system != PLASTICITY_NSN_NEWTON_SYSTEM_REDUCED;
+  int n_velocity_failures = 0;
+  double time_linear = 0.0;
+
   double error = INFINITY, previous_norm = INFINITY;
   int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, n_error_steps = 0;
   /* watchdog (PLASTICITY_NSN_GLOBALIZATION_WATCHDOG, docs/devel/PLASTICITY.md): phases of
@@ -453,32 +621,35 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
     }
     iter++;
 
-    /* Newton direction H d = -Phi (Levenberg-Marquardt when stalled / singular) */
-    NumericsMatrix* H = nsn_jacobian(&d, JP, JPRG);
-    /* sparse LU of the Jacobian: UMFPACK (GPL, WITH_UMFPACK) or KLU (LGPL, found with
-       SuiteSparse), 4 and 2 times faster than CSparse on the FEM footing Jacobians; also
-       chosen when SuperLU is the default (slower than KLU there) (docs/devel/PLASTICITY.md,
-       "Linear solver of the Newton steps") */
-#if defined(WITH_UMFPACK)
-    NSM_linearSolverParams(H)->solver = NSM_UMFPACK;
-#elif defined(SICONOS_HAS_KLU)
-    NSM_linearSolverParams(H)->solver = NSM_KLU;
-#endif
+    /* Newton direction H d = -Phi, condensed on the velocities or on the stresses
+       (Levenberg-Marquardt when stalled / singular, with H) */
     int lm_now = !qp && !full_step && use_lm &&
                  nonsmooth_newton_lm_is_stalled(normPhi, previous_norm, &stalled);
     int lu_info = 1;
-    for (int i = 0; i < n; i++) dir[i] = -Phi[i];
+    NumericsMatrix* H = NULL;
+    double t_lin = nsn_clock();
     if (!lm_now) {
-      lu_info = NM_LU_solve(NM_preserve(H), dir, 1);
+      if (velocity_system) {
+        lu_info = nsn_velocity_direction(&d, JP, JPRG, Phi, dir);
+        if (lu_info) n_velocity_failures++;
+      }
+      if (!velocity_system || lu_info) {
+        H = nsn_jacobian(&d, JP, JPRG);
+        nsn_set_linear_solver(H);
+        for (int i = 0; i < n; i++) dir[i] = -Phi[i];
+        lu_info = NM_LU_solve(NM_preserve(H), dir, 1);
+      }
       for (int i = 0; i < n && !lu_info; i++)
         if (!isfinite(dir[i])) lu_info = 1;
     }
     if (lm_now || (lu_info && use_lm)) {
       n_lm++;
+      if (!H) H = nsn_jacobian(&d, JP, JPRG);
       for (int i = 0; i < n; i++) dir[i] = 0.0;
       lu_info = nonsmooth_newton_lm_direction(NM_unpreserve(H), Phi, lm_coef * normPhi, dir);
     }
-    NM_free(H);
+    if (H) NM_free(H);
+    time_linear += nsn_clock() - t_lin;
 
     int accepted = 0;
     if (full_step) {
@@ -565,8 +736,10 @@ void plasticity_2d_nsn(PlasticityProblem* problem, double* stress, double* strai
       1,
       "---- PLASTICITY_2D_NSN - end: info %d, %d iterations (%d full "
       "steps, %d Levenberg-Marquardt, %d projected gradient, %d accepted on the error), "
-      "error = %.3e",
-      *info, iter, n_full, n_lm, n_gradient, n_error_steps, error);
+      "error = %.3e, Newton systems %s %.3f s%s",
+      *info, iter, n_full, n_lm, n_gradient, n_error_steps, error,
+      velocity_system ? "on the velocities" : "on the stresses", time_linear,
+      n_velocity_failures ? " (singular local blocks: reduced system used)" : "");
   SET_SOLVER_ITER_DONE(options, iter);
   SET_SOLVER_RESIDUAL(options, error);
 

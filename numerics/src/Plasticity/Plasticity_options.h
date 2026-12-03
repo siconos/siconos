@@ -259,7 +259,24 @@ enum PLASTICITY_NSN_GLOBAL_IPARAM {
   PLASTICITY_NSN_LM_FALLBACK = 28,
   /** PLASTICITY_2D_NSN: index in iparam of the globalization strategy
       (PLASTICITY_NSN_GLOBALIZATION_ENUM) */
-  PLASTICITY_NSN_GLOBALIZATION = 29
+  PLASTICITY_NSN_GLOBALIZATION = 29,
+  /** PLASTICITY_2D_NSN: index in iparam of the linear system of the Newton steps
+      (PLASTICITY_NSN_NEWTON_SYSTEM_ENUM) */
+  PLASTICITY_NSN_NEWTON_SYSTEM = 20
+};
+
+/** PLASTICITY_2D_NSN: linear system of the Newton steps
+    (docs/devel/PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex) */
+enum PLASTICITY_NSN_NEWTON_SYSTEM_ENUM {
+  /** condensed on the velocities when the problem has a Schur structure
+      (PlasticityProblem::schur), reduced otherwise (default) */
+  PLASTICITY_NSN_NEWTON_SYSTEM_AUTO = 0,
+  /** reduced: sparse LU of H = (I - J_P) + J_P R G M on the stresses */
+  PLASTICITY_NSN_NEWTON_SYSTEM_REDUCED = 1,
+  /** condensed on the velocities: the 3x3 block D_e = (I - J_P) + J_P R G C of each element
+      is inverted and K_v = A - B_1 D^{-1} J_P R G B_2 is factorized (requires
+      PlasticityProblem::schur) */
+  PLASTICITY_NSN_NEWTON_SYSTEM_VELOCITY = 2
 };
 
 /** PLASTICITY_2D_NSN globalization strategies */

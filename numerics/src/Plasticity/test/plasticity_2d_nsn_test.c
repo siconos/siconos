@@ -11,12 +11,17 @@
    globalizations (default only for the FEM footing):
    full Newton steps with watchdog (default; the one-cone footing_1 problem cycles and
    needs the watchdog) and merit function only. Checks the convergence at 1e-10 from a zero
-   initial guess, and the error recomputed by plasticity_2d_compute_error. */
+   initial guess, and the error recomputed by plasticity_2d_compute_error.
+   Newton systems condensed on the velocities (PLASTICITY_NSN_NEWTON_SYSTEM_VELOCITY) with the
+   Schur structure A = I, B_1 = I, C = blockdiag(M), B_2 = C - M (C - B_2 A^{-1} B_1 = M):
+   watchdog on every file (the files in Cartesian coordinates, with a cohesion or the plane
+   stress Von Mises model check the change of variables of the driver). */
 
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "NonSmoothDrivers.h"
+#include "NumericsMatrix.h"
 #include "NumericsVerbose.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
@@ -32,9 +37,47 @@
    NATURAL_MAP_ERROR_DEFAULT_DELTA): the floor of the recomputed error is ~eps / delta. */
 #define RECHECK_TOLERANCE 1e-8
 
-static int test_file(const char* filename, int globalization) {
+/* Schur structure of M with A = I, B_1 = I, C = blockdiag(M), B_2 = C - M */
+static PlasticitySchurStructure* schur_of(PlasticityProblem* problem) {
+  int nc = problem->numberOfCones, n = 3 * nc;
+  PlasticitySchurStructure* s =
+      (PlasticitySchurStructure*)malloc(sizeof(PlasticitySchurStructure));
+  s->n_r = n;
+  s->C = (double*)malloc((size_t)(9 * nc) * sizeof(double));
+  NumericsMatrix* Cm = NM_create(NM_SPARSE, n, n);
+  NumericsMatrix* I = NM_create(NM_SPARSE, n, n);
+  NM_triplet_alloc(Cm, 9 * nc);
+  NM_triplet_alloc(I, n);
+  for (int e = 0; e < nc; e++) {
+    double* block = &s->C[9 * e];
+    NM_copy_diag_block3(problem->M, e, &block);
+    for (int i = 0; i < 3; i++) {
+      NM_zentry(I, 3 * e + i, 3 * e + i, 1.0, 0.0);
+      for (int j = 0; j < 3; j++) NM_zentry(Cm, 3 * e + i, 3 * e + j, block[i + 3 * j], 0.0);
+    }
+  }
+  NumericsMatrix* M =
+      (problem->M->storageType == NM_SPARSE) ? problem->M : NM_copy_to_sparse(problem->M, 0.0);
+  s->B2 = NM_add(1.0, Cm, -1.0, M);
+  if (M != problem->M) NM_free(M);
+  NM_free(Cm);
+  s->A = I;
+  s->B1 = NM_copy(I);
+  return s;
+}
+
+static void schur_free(PlasticitySchurStructure* s) {
+  NM_free(s->A);
+  NM_free(s->B1);
+  NM_free(s->B2);
+  free(s->C);
+  free(s);
+}
+
+static int test_file_system(const char* filename, int globalization, int velocity) {
   PlasticityProblem* problem = plasticity_new_from_filename(filename);
   if (!problem) return 1;
+  if (velocity) problem->schur = schur_of(problem);
   int n = 3 * problem->numberOfCones;
   double* stress = (double*)calloc((size_t)n, sizeof(double));
   double* w = (double*)calloc((size_t)n, sizeof(double));
@@ -42,18 +85,26 @@ static int test_file(const char* filename, int globalization) {
   options->dparam[SICONOS_DPARAM_TOL] = TOLERANCE;
   options->iparam[SICONOS_IPARAM_MAX_ITER] = MAX_ITER;
   options->iparam[PLASTICITY_NSN_GLOBALIZATION] = globalization;
+  options->iparam[PLASTICITY_NSN_NEWTON_SYSTEM] =
+      velocity ? PLASTICITY_NSN_NEWTON_SYSTEM_VELOCITY : PLASTICITY_NSN_NEWTON_SYSTEM_AUTO;
   int info = plasticity_2d_driver(problem, stress, w, options);
   double error = 0.;
   plasticity_2d_compute_error(problem, stress, w, RECHECK_TOLERANCE, options, 0., &error);
-  printf("%-50s %-8s %4d cones: info %d, %3d iterations, error %.2e\n", filename,
+  printf("%-50s %-8s %-8s %4d cones: info %d, %3d iterations, error %.2e\n", filename,
          globalization == PLASTICITY_NSN_GLOBALIZATION_MERIT ? "merit" : "watchdog",
-         problem->numberOfCones, info, options->iparam[SICONOS_IPARAM_ITER_DONE], error);
+         velocity ? "velocity" : "reduced", problem->numberOfCones, info,
+         options->iparam[SICONOS_IPARAM_ITER_DONE], error);
   int failed = info != 0 || error > RECHECK_TOLERANCE;
   solver_options_delete(options);
+  if (problem->schur) schur_free(problem->schur);
   free(stress);
   free(w);
   plasticityProblem_free(problem);
   return failed;
+}
+
+static int test_file(const char* filename, int globalization) {
+  return test_file_system(filename, globalization, 0);
 }
 
 int main(void) {
@@ -73,6 +124,7 @@ int main(void) {
   for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
     failed += test_file(files[i], PLASTICITY_NSN_GLOBALIZATION_WATCHDOG);
     failed += test_file(files[i], PLASTICITY_NSN_GLOBALIZATION_MERIT);
+    failed += test_file_system(files[i], PLASTICITY_NSN_GLOBALIZATION_WATCHDOG, 1);
   }
   /* FEM footing (siconos-tutorials mechanics/FEM/Plasticity/Footing, 639 T3, plane strain
      Mohr-Coulomb, step 40; associated and dilatancy angle 10 degrees): default
@@ -80,8 +132,10 @@ int main(void) {
      NSGS reaches 3e-4 in 20000 sweeps) */
   const char* fem_files[] = {"./data/plasticity_2d_druckerprager_footing_fem_40.dat",
                              "./data/plasticity_2d_druckerprager_footing_fem_psi10_40.dat"};
-  for (size_t i = 0; i < sizeof(fem_files) / sizeof(fem_files[0]); i++)
+  for (size_t i = 0; i < sizeof(fem_files) / sizeof(fem_files[0]); i++) {
     failed += test_file(fem_files[i], PLASTICITY_NSN_GLOBALIZATION_WATCHDOG);
+    failed += test_file_system(fem_files[i], PLASTICITY_NSN_GLOBALIZATION_WATCHDOG, 1);
+  }
   printf("failures: %d\n", failed);
   return failed ? 1 : 0;
 }

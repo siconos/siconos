@@ -1,0 +1,345 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{hyperref}
+
+\geometry{margin=1in}
+\emergencystretch=3em
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\cK}{\mathcal{K}}
+\newcommand{\cJ}{\mathcal{J}}
+\newcommand{\Mp}{M_p}
+\newcommand{\Hc}{H_c}
+\newcommand{\St}{\tilde S}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+
+\title{Linear systems of the semi-smooth Newton method for FEM plasticity:\\
+reduced, global and velocity-condensed forms\\
+\large Siconos numerics \texttt{PLASTICITY\_2D\_NSN}, footing measurements (2026-12-02)}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  At each iteration the semi-smooth Newton solver of the FEM plasticity problem solves a
+  sparse linear system, which takes 98\,\% of the time on fine meshes (30\,600 T3).
+  Today numerics receives the problem reduced on the element stresses and factorizes a
+  matrix with the sparsity of the reduced operator $\Mp$. We write the same Newton step in
+  two other forms built from the global matrices $(W, H)$: (A) reduced, (B) global in the
+  velocities and stresses, (C) condensed on the velocities after a local elimination of
+  each element's stresses. The three give the same direction. On the matrices dumped from
+  the footing, (C) is 17 to 20 times faster than the best solve of (A); (B) is fast only
+  with diagonal pivoting.
+\end{abstract}
+
+\section{The problem}
+
+\subsection{Global form}
+After time discretization (\texttt{fem::MoreauJeanGOSI}, $\theta$-method, step $h$),
+\texttt{GlobalFrictionContact} assembles
+\begin{equation}
+  W x = q + H z, \qquad y = H^T x + b, \qquad -z \in N_{\cK}(y)
+  \quad\text{(element-wise)}, \label{eq:global}
+\end{equation}
+with $x = (v, \sigma)$ the nodal velocities and the element stresses. With a lumped mass
+and every stress constrained by one plasticity interaction, split $x$ into $x_r = v$ (rows
+not touched by $H$) and $x_c = \sigma$ (constrained stresses):
+\begin{equation}
+  W = \begin{pmatrix} W_{rr} & W_{rc} \\ W_{cr} & W_{cc} \end{pmatrix}
+    = \begin{pmatrix} M & h\theta B^T \\ -h\theta B & S \end{pmatrix},
+  \qquad H = \begin{pmatrix} 0 \\ \Hc \end{pmatrix},
+\end{equation}
+$M$ diagonal, $B$ the discrete strain operator (3 rows per element, 6 columns of its
+nodes), $S$ the element compliances (3$\times$3 blocks, symmetric positive definite), and
+$\Hc$ a 3$\times$3 block per element (here a diagonal scaling, $y$ is the physical stress).
+$\cK = \prod_e \cK_e$, one Drucker--Prager or Von Mises set per element.
+
+\subsection{Reduced form (what numerics receives today)}
+Eliminating $x_r$ and setting $x_c = \Hc^{-T}(y - b)$ gives the \texttt{PlasticityProblem}
+\begin{equation}
+  z = \Mp y + q_p, \qquad
+  \Mp = \Hc^{-1} W_{\mathrm{red}} \Hc^{-T}, \qquad
+  W_{\mathrm{red}} = W_{cc} - W_{cr} W_{rr}^{-1} W_{rc} = S + h^2\theta^2 B M^{-1} B^T .
+  \label{eq:reduced}
+\end{equation}
+$B M^{-1} B^T$ couples two elements as soon as they share a node: $\Mp$ has about 38
+nonzeros per row on the footing meshes.
+
+\subsection{Natural map and Newton matrix}
+\texttt{PLASTICITY\_2D\_NSN} solves $\Phi(y) = 0$ with, per element,
+\begin{equation}
+  \Phi_e(y) = y_e - P_{\cK_e}\bigl(y_e - \rho_e\, g_e(z_e)\bigr), \qquad z = \Mp y + q_p,
+\end{equation}
+$g_e$ the dilatancy map ($g_e(z) = z$ for Von Mises; $z + \vartheta \norm{z_T} e_N$ for
+Drucker--Prager), $\rho_e > 0$. With the block-diagonal matrices
+\[
+  J_P = \operatorname{blkdiag}(\partial P_{\cK_e}), \quad
+  R = \operatorname{blkdiag}(\rho_e I_3), \quad
+  G = \operatorname{blkdiag}(\partial g_e), \quad
+  \cJ = J_P R G \quad(\texttt{JPRG} \text{ in the code}),
+\]
+an element of the generalized Jacobian of $\Phi$ is
+\begin{equation}
+  \mathcal{H} = (I - J_P) + \cJ \Mp ,
+\end{equation}
+and the Newton direction solves $\mathcal{H} d = -\Phi$.
+For an elastic element $J_P = I$; on the smooth part of the boundary of a cone $J_P$ has
+rank 2; at the apex $J_P = 0$.
+
+\section{Three forms of the same Newton step}
+
+\subsection{Option A: reduced (current)}
+\begin{equation}
+  \bigl[(I - J_P) + \cJ \Mp\bigr]\, d = -\Phi .
+  \label{eq:optA}
+\end{equation}
+Size $3 n_e$, sparsity of $\Mp$ (38 nonzeros per row). Assembled at each Newton iteration
+(product $\cJ\Mp$), then factorized by a general sparse LU (KLU by default, UMFPACK with
+\texttt{WITH\_UMFPACK}). The matrix is unsymmetric and its pattern is that of an
+element-to-element graph with second neighbours: fill is large (52\,M at 30\,600 T3).
+
+\subsection{Option B: global in $(v, \sigma)$}
+Keep $x_r$ and $x_c$ as unknowns. The rows $r$ of \eqref{eq:global} are linear and
+exactly satisfied by the iterates, so their residual is zero. With
+$z = \Hc^{-1}(W_{cr} x_r + W_{cc} x_c - q_c)$ and $y = \Hc^T x_c + b$, the Newton system on
+$(\Delta x_r, \Delta x_c)$ is
+\begin{equation}
+  \underbrace{\begin{pmatrix}
+    W_{rr} & W_{rc} \\
+    \cJ \Hc^{-1} W_{cr} & (I - J_P)\Hc^T + \cJ \Hc^{-1} W_{cc}
+  \end{pmatrix}}_{\mathcal{G}}
+  \begin{pmatrix} \Delta x_r \\ \Delta x_c \end{pmatrix}
+  = \begin{pmatrix} 0 \\ -\Phi \end{pmatrix},
+  \qquad d = \Hc^T \Delta x_c .
+  \label{eq:optB}
+\end{equation}
+
+\begin{proposition}[Same direction]
+  The Schur complement of $W_{rr}$ in $\mathcal{G}$ is $\mathcal{H}\Hc^T$. Hence
+  \eqref{eq:optB} gives $\Hc^T \Delta x_c = -\mathcal{H}^{-1}\Phi = d$.
+\end{proposition}
+\begin{proof}
+  $(I-J_P)\Hc^T + \cJ\Hc^{-1}W_{cc} - \cJ\Hc^{-1}W_{cr}W_{rr}^{-1}W_{rc}
+  = (I-J_P)\Hc^T + \cJ\Hc^{-1}W_{\mathrm{red}}
+  = \bigl[(I-J_P) + \cJ\Mp\bigr]\Hc^T$ by \eqref{eq:reduced}.
+\end{proof}
+
+Size $2 n_n + 3 n_e$ (about 1.35 times (A)), about 10 nonzeros per row (3.6 times fewer
+than (A)): the pattern is that of the mesh, not of its second neighbours. A fill-reducing
+ordering on $\mathcal{G} + \mathcal{G}^T$ (AMD) eliminates the 3$\times$3 stress block of
+each element first and leaves a nodal matrix, \emph{provided the pivots stay on the
+diagonal}. They do not with threshold partial pivoting: in the rows of a plastic element
+the diagonal block $(I-J_P)\Hc^T + \cJ\Hc^{-1}S$ is small (rank-one part $(I-J_P)$, plus
+$\rho$ times a compliance) compared with the off-diagonal $\cJ\Hc^{-1}W_{cr} =
+-h\theta\,\cJ\Hc^{-1}B$, so KLU and UMFPACK pick off-diagonal pivots and the fill comes back
+(table~\ref{tab:measures}).
+
+A variant keeps $z$ as an unknown, $[W_{rr}, W_{rc}, 0;\ W_{cr}, W_{cc}, -\Hc;\
+0, (I-J_P)\Hc^T, \cJ]$: no inverse of $\Hc$, but a saddle-point matrix with
+rank-deficient diagonal blocks (the kind on which KLU's default pivoting failed for the
+GFC2D cable problem); CSparse with diagonal pivoting gave a residual of $3\cdot10^{2}$ on it.
+It is not considered further.
+
+\subsection{Option C: condensation on the velocities}
+Eliminate $\Delta x_c$ in \eqref{eq:optB} instead of $\Delta x_r$. Let
+\begin{equation}
+  D = (I-J_P)\Hc^T + \cJ \Hc^{-1} W_{cc} = \bigl[(I - J_P) + \cJ\St\bigr]\Hc^T,
+  \qquad \St = \Hc^{-1} S \Hc^{-T},
+  \qquad R_v = \cJ\Hc^{-1}W_{cr}.
+\end{equation}
+$D$ is block diagonal (one 3$\times$3 block per element, up to the permutation of
+$\Hc$): $\St$ is the compliance of the element in the $y$ coordinates and
+$(I-J_P) + J_P \rho_e G_e \St_e$ is the Jacobian of the \emph{one-element} problem with
+the compliance as Delassus operator (the local problem of the NSGS solvers). Then
+\begin{align}
+  K_v &= W_{rr} - W_{rc} D^{-1} R_v
+       = M + h^2\theta^2 B^T \Hc^{-T} C_{\mathrm{alg}} \Hc^{-1} B,
+  \qquad C_{\mathrm{alg}} = \bigl[(I-J_P) + \cJ\St\bigr]^{-1}\cJ, \label{eq:Kv}\\
+  K_v\,\Delta x_r &= W_{rc} D^{-1}\Phi, \qquad
+  \Delta x_c = -D^{-1}\bigl(\Phi + R_v \Delta x_r\bigr), \qquad d = \Hc^T\Delta x_c .
+  \label{eq:optC}
+\end{align}
+$K_v$ is a dynamic stiffness: mass plus $h^2\theta^2$ times the stiffness built with the
+algorithmic (consistent) tangent $C_{\mathrm{alg}}$ of each element. For an elastic
+element ($J_P = I$, $G = I$) $C_{\mathrm{alg}} = \St^{-1}$, the elastic stiffness; at the
+apex ($J_P = 0$) $C_{\mathrm{alg}} = 0$. Its pattern is the nodal pattern of a stiffness
+matrix: size $2 n_n$ (one third of (A)), 13 nonzeros per row.
+
+\begin{lemma}[Invertibility of the local blocks]
+  Let $J$ be symmetric with $0 \preceq J \preceq I$ (an element of the generalized
+  Jacobian of the projection onto a closed convex set) and $A$ positive definite
+  ($u^TAu > 0$ for $u \neq 0$, $A$ not necessarily symmetric). Then $(I - J) + JA$ is
+  nonsingular.
+\end{lemma}
+\begin{proof}
+  Let $(I-J)u + JAu = 0$ and $s = u - Au$. Then $u = Js$ and $Au = u - s = -(I-J)s$.
+  Hence $(Js)^T A (Js) = -s^T J(I-J)s \le 0$ ($J$ and $I-J$ commute, eigenvalues
+  $\lambda(1-\lambda) \ge 0$), so $Js = 0$, i.e.\ $u = 0$.
+\end{proof}
+With $A_e = \rho_e G_e \St_e$: for Von Mises and associated Drucker--Prager ($G_e = I$,
+$\St_e$ symmetric positive definite) every block of $D$ is nonsingular, whatever the
+active set; the same lemma with $A = RG\Mp$ gives the invertibility of $\mathcal{H}$.
+With dilatancy ($\vartheta \ne 0$, $G_e \ne I$) $A_e$ need not be positive definite and
+invertibility is not proved; it was observed on the footing (largest condition number of
+the 3$\times$3 blocks $1.2\cdot10^4$ to $1.8\cdot10^5$).
+
+On the footing (Mohr--Coulomb with $\psi = \varphi$, associated) $K_v$ was symmetric to
+$10^{-15}$, as expected from the symmetric consistent tangent of associated plasticity
+(observed, not proved here): a Cholesky or $LDL^T$ factorization could replace the LU.
+
+\section{Measurements}
+
+Matrices dumped from the footing (\texttt{Plasticity/Footing}, crossed T3 meshes,
+$L=2$, uniform refinement) at a plastic Newton iteration: for 2\,900 and 9\,000 T3 the last
+iteration of step 30 of 40, for 30\,600 T3 that of step 8 of 10. Time = symbolic analysis +
+numerical factorization + one solve (best of 3, of 1 at 30\,600 T3), macOS arm64, one core;
+fill = nonzeros of $L + U$. KLU with the numerics settings (pivot tolerance 0.001);
+CSparse as \texttt{NM\_LU\_factorize} (AMD on $A + A^T$, pivot tolerance
+\texttt{DBL\_EPSILON}, i.e.\ diagonal pivots unless zero). The three forms give the same
+direction to $7\cdot10^{-11}$, $4\cdot10^{-10}$, $1.2\cdot10^{-9}$ (relative), the
+conditioning level of the reduced matrix.
+
+\begin{table}[h]
+  \centering\small
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    & \multicolumn{2}{c}{2\,900 T3 (1\,358 plastic)}
+    & \multicolumn{2}{c}{9\,000 T3 (3\,255)}
+    & \multicolumn{2}{c}{30\,600 T3 (14\,710)} \\
+    & time & fill & time & fill & time & fill \\
+    \midrule
+    (A) reduced, $n = 3n_e$ & \multicolumn{2}{c}{$n$ = 8\,700}
+      & \multicolumn{2}{c}{27\,000} & \multicolumn{2}{c}{91\,800} \\
+    \quad KLU      & 203 ms & 2.5 M & 1\,983 ms & 11.9 M & 15\,360 ms & 52.0 M \\
+    \quad UMFPACK  &  71 ms & 2.5 M &    295 ms & 11.5 M &  1\,263 ms & 52.0 M \\
+    \quad CSparse  & 389 ms &       & 2\,502 ms &        & 19\,480 ms &        \\
+    \midrule
+    (B) global, $n = 2n_n + 3n_e$ & \multicolumn{2}{c}{11\,710}
+      & \multicolumn{2}{c}{36\,192} & \multicolumn{2}{c}{122\,752} \\
+    \quad KLU      &  89 ms & 2.0 M &   786 ms & 12.5 M & 10\,290 ms & 80.8 M \\
+    \quad UMFPACK  &  78 ms & 2.1 M &   410 ms & 11.5 M &  3\,560 ms & 74.7 M \\
+    \quad CSparse (diagonal pivots) & 8.6 ms & & 39 ms & & 215 ms & \\
+    \midrule
+    (C) velocities, $n = 2n_n$ & \multicolumn{2}{c}{3\,010}
+      & \multicolumn{2}{c}{9\,192} & \multicolumn{2}{c}{30\,952} \\
+    \quad KLU      & 3.9 ms & 0.13 M &  18 ms & 0.52 M & 144 ms & 2.3 M \\
+    \quad UMFPACK  & 4.5 ms & 0.13 M &  17 ms & 0.52 M &  72 ms & 2.3 M \\
+    \quad CSparse  & 6.1 ms &        &  28 ms &        & 189 ms &       \\
+    \bottomrule
+  \end{tabular}
+  \caption{LU of the Newton matrix of one plastic iteration.}
+  \label{tab:measures}
+\end{table}
+
+\begin{table}[h]
+  \centering\small
+  \begin{tabular}{lccc}
+    \toprule
+    & (A) reduced & (B) global & (C) velocities \\
+    \midrule
+    nonzeros per row & 38 & 10 & 13 \\
+    KLU condition estimate (2\,900 / 30\,600 T3) & $1.7\cdot10^{8}$ / $3.2\cdot10^{9}$
+      & $1.2\cdot10^{10}$ / $1.9\cdot10^{10}$ & $6.4\cdot10^{6}$ / $9.7\cdot10^{7}$ \\
+    reciprocal pivot growth (KLU) & $10^{-2}$ & $10^{-6}$ & 1 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Structure and conditioning.}
+\end{table}
+
+Not measured: the cost of forming the matrices. (A) needs the product $\cJ\Mp$
+(3.5\,M nonzeros at 30\,600 T3) at each iteration; (C) needs one 3$\times$3 inversion per
+element and the products of \eqref{eq:Kv}, whose result has 0.42\,M nonzeros. Neither
+includes the one-off condensation of $\Mp$ (mechanics).
+
+\section{Comparison}
+
+\begin{center}\small
+  \begin{tabular}{p{0.2\textwidth}p{0.24\textwidth}p{0.24\textwidth}p{0.24\textwidth}}
+    \toprule
+    & (A) reduced & (B) global & (C) velocities \\
+    \midrule
+    data given to numerics & $\Mp$, $q_p$ (today) & $W$, $H$, $q$, $b$ & $W$, $H$, $q$, $b$ \\
+    matrix factorized & $3n_e$, element graph with second neighbours & $2n_n + 3n_e$, mesh
+      graph & $2n_n$, nodal stiffness pattern \\
+    pivoting & general LU & needs diagonal pivots to be fast; not guaranteed stable &
+      local 3$\times$3 inverses (nonsingular, lemma) + LU or Cholesky of $K_v$
+      (pivot growth 1 measured) \\
+    speed (30\,600 T3) & 1.3 s (UMFPACK), 15 s (KLU) & 0.2 s (CSparse), 3.6--10 s
+      (UMFPACK, KLU) & 0.07--0.19 s, any solver \\
+    mechanics side & condensation, $\Mp$ assembly & no condensation & no condensation \\
+    error, line search, watchdog & unchanged & unchanged (on $y$) & unchanged (on $y$) \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\paragraph{Recommendation.} Option C (implemented, section~\ref{sec:impl}). The error, the merit functions, the line search
+and the watchdog of \texttt{PLASTICITY\_2D\_NSN} work on $y$ and stay as they are; only the
+linear solve of the Newton step changes, from \eqref{eq:optA} to \eqref{eq:optC}. It
+requires numerics to receive the blocks $W_{rr}, W_{rc}, W_{cr}, W_{cc}, \Hc$ (a global
+plasticity problem, as \texttt{GlobalFrictionContactProblem} is to
+\texttt{FrictionContactProblem}), with the requirement that $W_{cc}$ and $\Hc$ be block
+diagonal per element (all stresses constrained, one interaction per element). Contacts
+(\texttt{MIXED\_NSN}) add a few rows acting on $x_r$; they can be kept in a bordered system
+on $(\Delta x_r, \Delta z_{\mathrm{contact}})$.
+
+\section{Implementation and results (2026-12-03)}\label{sec:impl}
+
+\paragraph{numerics.} \texttt{PlasticityProblem} has an optional
+\texttt{PlasticitySchurStructure} $(A, B_1, B_2, C)$ with $M = C - B_2 A^{-1} B_1$ (owned
+by the caller). For the FEM problems $A = W_{rr}$, $B_1 = W_{rc}\Hc^{-T}$,
+$B_2 = \Hc^{-1}W_{cr}$, $C = \St$, i.e.\ \eqref{eq:optB} written in the unknowns
+$(\Delta x_r, \Delta y)$ with $\Delta y = \Hc^T\Delta x_c$:
+\[
+  \begin{pmatrix} A & B_1 \\ \cJ B_2 & \hat D \end{pmatrix}
+  \begin{pmatrix} \Delta x_r \\ \Delta y \end{pmatrix}
+  = \begin{pmatrix} 0 \\ -\Phi \end{pmatrix}, \qquad
+  \hat D = (I - J_P) + \cJ C,
+\]
+and \texttt{PLASTICITY\_2D\_NSN} solves it by \eqref{eq:optC}:
+$K_v = A - B_1 \hat D^{-1}\cJ B_2$, $K_v\Delta x_r = B_1\hat D^{-1}\Phi$,
+$d = -\hat D^{-1}(\Phi + \cJ B_2\Delta x_r)$ (option
+\texttt{PLASTICITY\_NSN\_NEWTON\_SYSTEM}: automatic when the structure is given). A
+singular $\hat D_e$ or $K_v$ falls back to \eqref{eq:optA} for that iteration. The change of
+variables $s = Ty$ of \texttt{plasticity\_2d\_driver} (Cartesian coordinates, plane stress)
+maps the structure to $(A, B_1T, T^TB_2, T^TC_eT)$. $K_v$ is formed at each Newton
+iteration by two sparse products and one sum.
+
+\paragraph{mechanics.} \texttt{fem::nonsmooth\_formulations::Plasticity} sets the structure
+from its condensation when $C$ is block diagonal; the reduced matrix $\Mp$ is still built
+(error, merit functions, NSGS).
+
+\paragraph{Footing, whole runs} (crossed T3, Mohr--Coulomb, 40 steps, KLU, macOS arm64; the
+forces and the numbers of plastic elements are identical with both systems):
+
+\begin{center}\small
+  \begin{tabular}{rrrrr}
+    \toprule
+    T3 & reduced (A) & velocities (C) & speed-up & memory (A) / (C) \\
+    \midrule
+    1\,080  & 6.4 s     & 0.66 s & 10  & 658 / 62 MB \\
+    2\,900  & 36.5 s    & 2.4 s  & 15  & 775 / 276 MB \\
+    9\,000  & 276 s     & 9.9 s  & 28  & 2.45 / 0.77 GB \\
+    30\,600 & 2\,951 s & 52 s   & 56  & 6.1 / 1.6 GB \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+The gain on whole runs exceeds the gain on one factorization (table~\ref{tab:measures}):
+the reduced Jacobian $(I-J_P) + \cJ\Mp$ (3.5\,M nonzeros at 30\,600 T3) is no longer
+assembled at each iteration, and the memory of its factors disappears. The remaining memory (1.6\,GB at 30\,600 T3) has not
+been profiled; it includes $\Mp$, still built in mechanics.
+
+\end{document}
+
+%%% Local Variables:
+%%% mode: LaTeX
+%%% TeX-master: t
+%%% End:

@@ -736,13 +736,64 @@ kept unless it is 1000 times smaller than its column maximum) silently gave wron
 on the saddle-point Jacobian of `GFC2D_NSN_AC` ([−M, H; Hᵀ, −I; A, B], cable of 8 400 dofs:
 ‖J d − b‖/‖b‖ = 1.3e2, rcond 1.8e-17, status OK; the Newton direction went uphill and the
 solver stalled at a residual 1, 12 failures in 400 steps). CSparse (as numerics calls it)
-and UMFPACK solve it to 1e-16. `NM_KLU.c` uses `tol` = 0.1 (UMFPACK's default) and
-refactorizes with 1.0 (partial pivoting) when `klu_rcond` < DBL_EPSILON: 9e-15 there, no
-failure in 400 steps, footing times unchanged.
+and UMFPACK solve it to 1e-16. `NM_KLU.c` keeps `tol` = 0.001 and refactorizes with 1.0
+(partial pivoting) when the factorization looks unstable: reciprocal pivot growth
+`klu_rgrowth` < 1e-10 or `klu_rcond` < DBL_EPSILON. On the cable the unstable
+factorizations have rgrowth 2e-22 (one of them rcond 3.3e-16, just above DBL_EPSILON: the
+rcond test alone missed it, 1 failure in 400 steps); stable ones, cable after the
+refactorization and FEM plasticity Jacobians, have rgrowth >= 2e-6. Result: no failure in
+400 steps, footing unchanged (2 900 T3 38 s). `tol` = 0.1 everywhere (UMFPACK's default)
+also fixed the cable but made the footing 4 times slower (160 s): more off-diagonal pivots,
+fill 4.8 M instead of 2.5 M on a plastic Jacobian.
 
-Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton); a
-Schur complement after factoring the constant (velocity, stress) block is dense
-(D + (I - J_P) M_c^-1), see TODO.md.
+### Newton systems condensed on the velocities (2026-12-03)
+
+Derivation, measurements of the three forms of the Newton matrix (reduced on the stresses,
+global in (v, sigma), condensed on the velocities) and invertibility of the local blocks:
+`PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex`.
+
+When M is the Schur complement M = C - B_2 A^{-1} B_1 of a larger sparse problem
+(`PlasticitySchurStructure`, `PlasticityProblem::schur`: A (n_r x n_r) sparse, C one 3x3
+block per element), the Newton system H d = -Phi is the Schur complement on d of
+
+    [ A          B_1 ] [ u ]   [  0   ]
+    [ J_P R G B_2  D ] [ d ] = [ -Phi ],    D = (I - J_P) + J_P R G C   (3x3 blocks),
+
+and `PLASTICITY_2D_NSN` eliminates d element by element instead of u:
+
+    K_v u = B_1 D^{-1} Phi,   K_v = A - B_1 D^{-1} J_P R G B_2,   d = -D^{-1} (Phi + J_P R G B_2 u).
+
+For the FEM problems A = W_rr (lumped mass), B_1 = W_rc H_c^{-T}, B_2 = H_c^{-1} W_cr,
+C = H_c^{-1} S H_c^{-T} (element compliances): K_v is the dynamic stiffness
+M + h^2 theta^2 B^T C_alg B with the algorithmic tangent of each element, with the size and
+the nodal sparsity of the velocities (13 nonzeros per row against 38 for H, fill 2.3 M
+against 52 M at 30 600 T3, pivot growth 1). D_e is nonsingular when C_e is symmetric
+positive definite and G_e = I (Von Mises, associated Drucker-Prager: lemma of the note); a
+singular D_e (`nsn_inverse3`) or K_v falls back to the reduced system for that iteration.
+The error, the merit functions, the line search and the watchdog are unchanged.
+
+- Option `iparam[PLASTICITY_NSN_NEWTON_SYSTEM]` (20): AUTO (default: velocities when the
+  problem has a Schur structure), REDUCED, VELOCITY.
+- `plasticity_2d_driver` maps the structure with its change of variables s = T y
+  (B_1 T, T^T B_2, T^T C_e T; A unchanged); the cohesion shift does not change it.
+- The structure is owned by the caller: not freed, copied or saved with the problem (a dump
+  by `setProblemDump` loses it).
+- mechanics `fem::nonsmooth_formulations::Plasticity` sets it from its condensation when
+  C is 3x3 block diagonal (all stresses constrained, one interaction per element), also when
+  W_rr is not diagonal (K_v needs A, not A^{-1}). `MIXED_NSN` (contacts) does not use it yet.
+
+FEM footing (crossed T3, Mohr-Coulomb, 40 steps, KLU, macOS arm64, same forces and number
+of plastic elements with both systems):
+
+| T3 | reduced | velocities | memory reduced / velocities |
+|---|---|---|---|
+| 1 080 | 6.4 s | 0.66 s | 658 / 62 MB |
+| 2 900 | 36.5 s | 2.4 s | 775 / 276 MB |
+| 9 000 | 276 s | 9.9 s | 2.45 / 0.77 GB |
+| 30 600 | 2 951 s | 52 s | 6.1 / 1.6 GB |
+
+Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton), the
+Schur structure for `MIXED_NSN` (the contact rows act on u: a bordered K_v), see TODO.md.
 
 ## NSGS and local solvers (`plasticity_2d_nsgs.c`, `plasticity_2d_nsgs_generic_adapter.c`)
 

@@ -477,6 +477,7 @@ PlasticityProblem* plasticityProblem_new(void) {
   problem->model_type = PLASTICITY_MODEL_UNKNOWN;
   problem->model.generic = NULL;
   problem->stress_coordinates = PLASTICITY_STRESS_COORDINATES_CONE;
+  problem->schur = NULL;
 
   return problem;
 }
@@ -491,6 +492,7 @@ PlasticityProblem* plasticityProblem_new_with_data(int dim, int nc, NumericsMatr
   problem->M = M;
   problem->q = q;
   problem->stress_coordinates = PLASTICITY_STRESS_COORDINATES_CONE;
+  problem->schur = NULL;
   if (model) {
     problem->model_type = PLASTICITY_MODEL_DRUCKER_PRAGER;
     problem->model.drucker_prager = model;
@@ -512,6 +514,7 @@ PlasticityProblem* plasticity_copy(PlasticityProblem* problem) {
   new_problem->numberOfCones = problem->numberOfCones;
   new_problem->model_type = problem->model_type;
   new_problem->stress_coordinates = problem->stress_coordinates;
+  new_problem->schur = NULL; /* owned by the caller of the source problem */
   new_problem->M = NM_copy(problem->M);
   new_problem->q = (double*)malloc(n * sizeof(double));
   memcpy(new_problem->q, problem->q, n * sizeof(double));

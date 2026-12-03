@@ -132,6 +132,42 @@ union PlasticityModelUnion {
 typedef union PlasticityModelUnion PlasticityModelUnion;
 
 /**
+    Optional block structure of the matrix of a PlasticityProblem: M is the Schur complement
+
+    \f[ M = C - B_2 A^{-1} B_1, \f]
+
+    A (n_r x n_r) sparse and invertible, B_1 (n_r x 3 n_c), B_2 (3 n_c x n_r), C block
+    diagonal with one 3x3 block per element. For the FEM problems condensed on the element
+    stresses (mechanics fem::nonsmooth_formulations::Plasticity), with the global iteration
+    matrix W = [W_rr, W_rc; W_cr, W_cc] (r: velocities, c: stresses) and y = H_c^T x_c + b:
+    A = W_rr, B_1 = W_rc H_c^{-T}, B_2 = H_c^{-1} W_cr, C = H_c^{-1} W_cc H_c^{-T}.
+
+    PLASTICITY_2D_NSN uses it to solve its Newton systems on the r unknowns (velocities)
+    after the elimination of the 3x3 stress block of each element, instead of a sparse LU of
+    the Jacobian on the stresses (PLASTICITY_NSN_NEWTON_SYSTEM,
+    docs/devel/PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex). M must be given as well (it is used by
+    the error, the merit functions and the other solvers).
+
+    Ownership: the structure and its matrices belong to the caller (not freed by
+    plasticityProblem_free, not copied by plasticity_copy, not saved by
+    plasticity_printInFile).
+*/
+struct PlasticitySchurStructure {
+  /** \f$ n_r \f$, size of A */
+  int n_r;
+  /** \f$ A \in {\mathrm{I\!R}}^{n_r \times n_r} \f$ (NM_SPARSE) */
+  NumericsMatrix* A;
+  /** \f$ B_1 \in {\mathrm{I\!R}}^{n_r \times 3 n_c} \f$ (NM_SPARSE) */
+  NumericsMatrix* B1;
+  /** \f$ B_2 \in {\mathrm{I\!R}}^{3 n_c \times n_r} \f$ (NM_SPARSE) */
+  NumericsMatrix* B2;
+  /** diagonal blocks of C, 9 values per element (column-major) */
+  double* C;
+};
+
+typedef struct PlasticitySchurStructure PlasticitySchurStructure;
+
+/**
     The structure that defines a Plasticity problem.
     This is a generic structure that can be used with different plasticity models.
 */
@@ -156,6 +192,8 @@ struct PlasticityProblem {
       plasticity_2d_compute_error only; the solvers called directly require cone
       coordinates. Not saved by plasticity_printInFile. */
   PlasticityStressCoordinates stress_coordinates;
+  /** optional block structure of M (NULL if none), owned by the caller */
+  PlasticitySchurStructure* schur;
 };
 
 typedef struct PlasticityProblem PlasticityProblem;

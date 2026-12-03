@@ -135,6 +135,54 @@ static int plasticity_2d_driver_without_cohesion(PlasticityProblem* problem, dou
   return solve_status;
 }
 
+/* blkdiag(T) (transpose: blkdiag(T^T)), T 3x3 row-major, nc blocks: new NM_SPARSE matrix */
+static NumericsMatrix* block_diagonal(const double T[9], int transpose, int nc) {
+  NumericsMatrix* Tb = NM_create(NM_SPARSE, 3 * nc, 3 * nc);
+  NM_triplet_alloc(Tb, 9 * nc);
+  for (int e = 0; e < nc; e++)
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++) {
+        double v = transpose ? T[3 * j + i] : T[3 * i + j];
+        if (v != 0.0) NM_zentry(Tb, 3 * e + i, 3 * e + j, v, 0.0);
+      }
+  return Tb;
+}
+
+/* Schur structure of the problem in the variables y (s = T y): M_y = T^T M T, i.e.
+ * B_1 T, T^T B_2, T^T C_e T (A unchanged). New structure: free with schur_free. */
+static PlasticitySchurStructure* schur_change_of_variables(const PlasticitySchurStructure* s,
+                                                           const double T[9], int nc) {
+  PlasticitySchurStructure* t =
+      (PlasticitySchurStructure*)malloc(sizeof(PlasticitySchurStructure));
+  t->n_r = s->n_r;
+  t->A = s->A;
+  NumericsMatrix* Tb = block_diagonal(T, 0, nc);
+  NumericsMatrix* Tbt = block_diagonal(T, 1, nc);
+  t->B1 = NM_multiply(s->B1, Tb);
+  t->B2 = NM_multiply(Tbt, s->B2);
+  NM_free(Tb);
+  NM_free(Tbt);
+  t->C = (double*)malloc((size_t)(9 * nc) * sizeof(double));
+  for (int e = 0; e < nc; e++) {
+    const double* C = &s->C[9 * e]; /* column-major */
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++) {
+        double sum = 0.0;
+        for (int k = 0; k < 3; k++)
+          for (int l = 0; l < 3; l++) sum += T[3 * k + i] * C[k + 3 * l] * T[3 * l + j];
+        t->C[9 * e + i + 3 * j] = sum;
+      }
+  }
+  return t;
+}
+
+static void schur_free(PlasticitySchurStructure* t) {
+  NM_free(t->B1);
+  NM_free(t->B2);
+  free(t->C);
+  free(t);
+}
+
 /* Change of variables s = T y on each element (Cartesian coordinates, plane stress Von Mises
  * scaled to a ball, see plasticity_2d_change_of_variables): the problem is written once for
  * all in the variables y, M_y = T^T M T, q_y = T^T q (the model parameters are the same; the
@@ -157,8 +205,10 @@ static int plasticity_2d_driver_change_of_variables(PlasticityProblem* problem, 
   solved.q = (double*)malloc((size_t)(3 * nc) * sizeof(double));
   plasticity_2d_block_map(T, 1, nc, problem->q, solved.q);
   plasticity_2d_block_map(Tinv, 0, nc, stress, stress);
+  if (problem->schur) solved.schur = schur_change_of_variables(problem->schur, T, nc);
 
   int info = plasticity_2d_driver(&solved, stress, strainrate, options);
+  if (solved.schur) schur_free(solved.schur);
 
   plasticity_2d_block_map(T, 0, nc, stress, stress);
   plasticity_2d_block_map(Tinv, 1, nc, strainrate, strainrate);
