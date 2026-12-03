@@ -705,13 +705,20 @@ symbolic analysis (`cs_sqr`) is under 1 %, so reusing it gains nothing. On the s
 |---|---|---|---|
 | 269 ms | 143 ms | 77 ms | 47 ms |
 
-Built with `WITH_UMFPACK`, `PLASTICITY_2D_NSN` and `MIXED_NSN` select UMFPACK for their
-Jacobian (`NSM_linearSolverParams(H)->solver = NSM_UMFPACK`; `NM_LU_factorize/solve`
-support it since 2026-12-02); otherwise CSparse. UMFPACK is not the default linear solver
+`PLASTICITY_2D_NSN` and `MIXED_NSN` select for their Jacobian UMFPACK when built
+`WITH_UMFPACK`, otherwise KLU when SuiteSparse provides it (found automatically,
+`SICONOS_HAS_KLU`, `NSM_KLU`, `src/linalg/optional/NM_KLU.c`), otherwise CSparse
+(`NSM_linearSolverParams(H)->solver`; `NM_LU_factorize/solve` support both since
+2026-12-02). KLU has the license of CXSparse and LDL, already required, so it is the
+default sparse LU of the whole of numerics when found (`NSM_linearSolverParams_new`,
+unless MUMPS, SuperLU or MKL PARDISO are built): `NM_LU_factorize/solve`,
+`NM_LU_solve_matrix_rhs` (sparse right-hand side solved dense, returned dense as with
+MUMPS) and `NM_gesv_expert` (with or without kept factors); KLU is LU only, so the
+Cholesky and posv functions use CSparse for `NSM_KLU`, and `LDLT_solver` stays CSparse. UMFPACK is not the default linear solver
 of the sparse matrices (Cholesky, LDLT have no UMFPACK branch) and `WITH_UMFPACK` stays OFF
 in the config samples: UMFPACK is GPL-2.0+ (CXSparse, LDL, KLU are LGPL-2.1+), Siconos
-Apache-2.0. FEM footing (crossed T3, 40 steps) with UMFPACK: 2 900 T3 58 s -> 15 s, 9 000 T3
-70 s and 2.4 GB (524 s and 33 GB before the cost work of 2026-12-02: interaction-graph edges
+Apache-2.0. FEM footing (crossed T3, 40 steps), 1 080 / 2 900 T3: CSparse 9.2 s / 58 s, KLU
+6.1 s / 35 s, UMFPACK 3.7 s / 15 s (same forces); 9 000 T3 with UMFPACK 70 s and 2.4 GB (524 s and 33 GB before the cost work of 2026-12-02: interaction-graph edges
 on demand, StressLinearTIR column blocks, UMFPACK).
 
 Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton); a
