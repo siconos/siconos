@@ -138,7 +138,7 @@ typedef union PlasticityModelUnion PlasticityModelUnion;
 
     A (n_r x n_r) sparse and invertible, B_1 (n_r x 3 n_c), B_2 (3 n_c x n_r), C block
     diagonal with one 3x3 block per element. For the FEM problems condensed on the element
-    stresses (mechanics fem::nonsmooth_formulations::Plasticity), with the global iteration
+    stresses (globalPlasticity_driver, GlobalPlasticityProblem.h), with the global iteration
     matrix W = [W_rr, W_rc; W_cr, W_cc] (r: velocities, c: stresses) and y = H_c^T x_c + b:
     A = W_rr, B_1 = W_rc H_c^{-T}, B_2 = H_c^{-1} W_cr, C = H_c^{-1} W_cc H_c^{-T}.
 
@@ -292,6 +292,25 @@ void plasticity_display(PlasticityProblem* problem);
  *  \return 0 if successfull
  */
 int plasticity_printInFile(PlasticityProblem* problem, FILE* file);
+
+/** print the model part of a PlasticityProblem (parameters of the cones, then the optional
+ *  keyword lines: stress coordinates, Von Mises hypothesis, cohesion), as written by
+ *  plasticity_printInFile after M and q. Also used by globalPlasticity_printInFile.
+ *
+ *  \param problem the problem (numberOfCones, model_type, model, stress_coordinates)
+ *  \param file the dest file
+ *  \return 0 if successful
+ */
+int plasticity_model_printInFile(const PlasticityProblem* problem, FILE* file);
+
+/** read the model part written by plasticity_model_printInFile
+ *
+ *  \param problem the problem: numberOfCones and model_type must be set; the model is
+ *  allocated (freed by plasticityProblem_free) and stress_coordinates is set
+ *  \param file the source file
+ *  \return 0 if successful
+ */
+int plasticity_model_newFromFile(PlasticityProblem* problem, FILE* file);
 
 /** print a PlasticityProblem in a file (numerics dat format)
  *

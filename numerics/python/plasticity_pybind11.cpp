@@ -14,8 +14,10 @@
 #include <stdexcept>
 #include <string>
 
+#include "GlobalPlasticityProblem.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsMatrix_pybind11.h"  // get_matrix_sparse
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SolverOptions.h"
@@ -30,6 +32,14 @@ struct PlasticityProblemDeleter {
   }
 };
 using PlasticityProblemPtr = std::unique_ptr<PlasticityProblem, PlasticityProblemDeleter>;
+
+struct GlobalPlasticityProblemDeleter {
+  void operator()(GlobalPlasticityProblem* problem) const {
+    if (problem) globalPlasticityProblem_free(problem);
+  }
+};
+using GlobalPlasticityProblemPtr =
+    std::unique_ptr<GlobalPlasticityProblem, GlobalPlasticityProblemDeleter>;
 
 /* malloc'ed copy of a vector of the expected size */
 double* copy_vector(const py::array_t<double>& v, ssize_t size, const char* name) {
@@ -226,6 +236,73 @@ void wrap_plasticity(py::module_& m, py::module_& params, py::module_& solver_id
       "into account), scaled according to options.iparam[params.PLASTICITY_SCALING_*] "
       "(default scaling if options is None); strainrate is set to M stress + q. Returns "
       "(info, error).");
+
+  // Global problem (W, H, q, b), read from a file written by globalPlasticity_printInFile
+  // (e.g. fem::nonsmooth_formulations::Plasticity::setProblemDump)
+  py::class_<GlobalPlasticityProblem, py::smart_holder>(
+      m, "GlobalPlasticityProblem",
+      "Global plasticity problem W x = q + H z, y = H^T x + b (H: one block of 3 columns per "
+      "plasticity element), condensed by globalPlasticity_driver; with frictional contacts: "
+      "GlobalMixedProblem")
+      .def_readonly("dimension", &GlobalPlasticityProblem::dimension)
+      .def_readonly("numberOfCones", &GlobalPlasticityProblem::numberOfCones)
+      .def_property_readonly(
+          "W",
+          [](GlobalPlasticityProblem& self) {
+            if (self.W->storageType == NM_SPARSE) NM_csc(self.W);
+            return get_matrix_sparse(self, &GlobalPlasticityProblem::W);
+          },
+          "W (n x n, scipy csc matrix sharing the data)")
+      .def_property_readonly(
+          "H",
+          [](GlobalPlasticityProblem& self) {
+            if (self.H->storageType == NM_SPARSE) NM_csc(self.H);
+            return get_matrix_sparse(self, &GlobalPlasticityProblem::H);
+          },
+          "H (n x m, scipy csc matrix sharing the data)")
+      .def_property_readonly(
+          "q",
+          [](GlobalPlasticityProblem& self) {
+            return py::array_t<double>(self.W->size0, self.q);
+          },
+          "q (copy)")
+      .def_property_readonly(
+          "b",
+          [](GlobalPlasticityProblem& self) {
+            return py::array_t<double>(self.H->size1, self.b);
+          },
+          "b (copy)")
+      .def_readonly("model_type", &GlobalPlasticityProblem::model_type)
+      .def_readonly("stress_coordinates", &GlobalPlasticityProblem::stress_coordinates);
+
+  m.def(
+      "globalPlasticity_new_from_filename",
+      [](const std::string& filename) {
+        GlobalPlasticityProblem* problem =
+            globalPlasticity_new_from_filename(filename.c_str());
+        if (!problem) throw std::runtime_error("cannot read the global problem " + filename);
+        return GlobalPlasticityProblemPtr(problem);
+      },
+      py::arg("filename"), "Read a GlobalPlasticityProblem (globalPlasticity_printInFile)");
+
+  m.def(
+      "globalPlasticity_driver",
+      [](GlobalPlasticityProblem* problem, py::array_t<double, py::array::c_style> z,
+         py::array_t<double, py::array::c_style> y, py::array_t<double, py::array::c_style> x,
+         SolverOptions* options) {
+        ssize_t n = problem->W->size0, m_size = problem->H->size1;
+        if (z.size() != m_size || y.size() != m_size || x.size() != n)
+          throw std::invalid_argument("z and y must have size m (columns of H), x size n");
+        return globalPlasticity_driver(problem, z.mutable_data(), y.mutable_data(),
+                                       x.mutable_data(), options);
+      },
+      // noconvert: the outputs are written in place, a converted copy would be lost
+      py::arg("problem"), py::arg("z").noconvert(), py::arg("y").noconvert(),
+      py::arg("x").noconvert(), py::arg("options"),
+      "Solve the global problem through its condensation with the plasticity solver of "
+      "options (PLASTICITY_2D_NSN, PLASTICITY_2D_NSGS...). z: plastic multipliers; y: "
+      "stresses (warm start); x: global unknowns. Arrays float64, contiguous, modified in "
+      "place. Returns info (0: converged).");
 
   // Display functions
   m.def("plasticity_display", &plasticity_display, "Display plasticity problem",

@@ -465,3 +465,33 @@ def test_nsn_von_mises_plane_stress(coords):
     assert info == 0
     assert np.linalg.norm(stress - s_exact) < 1e-11 * np.linalg.norm(s_exact)
     assert error(problem, stress) < 1e-11
+
+
+def test_global_problem_strip():
+    """Global problem (W, H, q, b) dumped from the FEM strip with a hole (Von Mises plane
+    stress, 60 T3, step 10), condensed by globalPlasticity_driver: W x = q + H z,
+    y = H^T x + b; same stresses with PLASTICITY_2D_NSN and with SICONOS_MIXED_NSN
+    (globalMixedProblem_driver on a GlobalMixedProblem without contacts)."""
+    problem = sn.globalPlasticity_new_from_filename(
+        "data/global_plasticity_strip_vonmises.dat"
+    )
+    assert problem.numberOfCones == 60
+    mixed = sn.GlobalMixedProblem(problem)
+    assert mixed.numberOfContacts == 0
+    W, H, q, b = problem.W, problem.H, problem.q, problem.b
+    n, m = H.shape
+    stresses = []
+    for solver, driver, p in (
+        (int(IDS.PLASTICITY_2D_NSN), sn.globalPlasticity_driver, problem),
+        (sn.SICONOS_MIXED_NSN, sn.globalMixedProblem_driver, mixed),
+    ):
+        options = sn.SolverOptions(solver)
+        z, y, x = np.zeros(m), np.zeros(m), np.zeros(n)
+        assert driver(p, z, y, x, options) == 0
+        r = W @ x - q - H @ z
+        assert np.linalg.norm(r) < 1e-10 * (np.linalg.norm(q) + np.linalg.norm(H @ z))
+        assert np.linalg.norm(y - H.T @ x - b) < 1e-10 * np.linalg.norm(y)
+        stresses.append(y)
+    assert np.linalg.norm(stresses[0] - stresses[1]) < 1e-8 * np.linalg.norm(
+        stresses[0]
+    )

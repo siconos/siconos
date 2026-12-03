@@ -14,6 +14,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "GlobalMixedProblem.h"
+#include "GlobalPlasticityProblem.h"
 #include "MixedProblem.h"
 #include "MixedProblem_compute_error.h"
 #include "MixedProblem_nsgs.h"
@@ -29,6 +31,11 @@ struct MixedProblemDeleter {
   void operator()(MixedProblem* problem) const { mixedProblem_free(problem); }
 };
 using MixedProblemPtr = std::unique_ptr<MixedProblem, MixedProblemDeleter>;
+
+struct GlobalMixedProblemDeleter {
+  void operator()(GlobalMixedProblem* problem) const { globalMixedProblem_free(problem); }
+};
+using GlobalMixedProblemPtr = std::unique_ptr<GlobalMixedProblem, GlobalMixedProblemDeleter>;
 
 /* malloc'ed copy of a vector (owned by the problem: owns_data = 1) */
 double* copy_vector(const py::array_t<double>& v, ssize_t expected, const char* name) {
@@ -289,6 +296,56 @@ void wrap_mixed_problems(py::module_& m, py::module_& solver_ids) {
   m.attr("SICONOS_MIXED_IPARAM_SCALING_REDUCTION") =
       (int)SICONOS_MIXED_IPARAM_SCALING_REDUCTION;
   m.attr("SICONOS_MIXED_IPARAM_SCALING_RHO") = (int)SICONOS_MIXED_IPARAM_SCALING_RHO;
+
+  // Global problem with frictional contacts and plasticity elements (GlobalMixedProblem.h),
+  // read from a file (globalMixedProblem_printInFile) or built on a GlobalPlasticityProblem
+  // without contacts
+  py::class_<GlobalMixedProblem, py::smart_holder>(
+      m, "GlobalMixedProblem",
+      "Global problem W x = q + H_k r + H_p z_p, u = H_k^T x + b_k, y_p = H_p^T x + b_p "
+      "(frictional contacts and the plasticity elements of a GlobalPlasticityProblem), "
+      "condensed by globalMixedProblem_driver")
+      .def(py::init([](GlobalPlasticityProblem* plasticity) {
+             GlobalMixedProblem* problem = globalMixedProblem_new();
+             problem->plasticity = plasticity;
+             return GlobalMixedProblemPtr(problem);
+           }),
+           py::arg("plasticity"), py::keep_alive<1, 2>(),
+           "Problem without contacts on a GlobalPlasticityProblem (kept alive, not copied)")
+      .def_readonly("numberOfContacts", &GlobalMixedProblem::numberOfContacts)
+      .def_readonly("contactDimension", &GlobalMixedProblem::contactDimension)
+      .def_property_readonly(
+          "plasticity", [](GlobalMixedProblem& self) { return self.plasticity; },
+          py::return_value_policy::reference_internal, "the GlobalPlasticityProblem");
+  m.def(
+      "globalMixedProblem_new_from_filename",
+      [](const std::string& filename) {
+        GlobalMixedProblem* problem = globalMixedProblem_new_from_filename(filename.c_str());
+        if (!problem) throw std::runtime_error("cannot read the global problem " + filename);
+        return GlobalMixedProblemPtr(problem);
+      },
+      py::arg("filename"), "Read a GlobalMixedProblem (globalMixedProblem_printInFile)");
+  m.def(
+      "globalMixedProblem_driver",
+      [](GlobalMixedProblem* problem, py::array_t<double, py::array::c_style> z,
+         py::array_t<double, py::array::c_style> y, py::array_t<double, py::array::c_style> x,
+         SolverOptions* options) {
+        ssize_t n = problem->plasticity->W->size0;
+        ssize_t m_size = (ssize_t)problem->numberOfContacts * problem->contactDimension +
+                         problem->plasticity->H->size1;
+        if (z.size() != m_size || y.size() != m_size || x.size() != n)
+          throw std::invalid_argument("z and y must have size d n_k + 3 n_c, x size n");
+        return globalMixedProblem_driver(problem, z.mutable_data(), y.mutable_data(),
+                                         x.mutable_data(), options);
+      },
+      // noconvert: the outputs are written in place, a converted copy would be lost
+      py::arg("problem"), py::arg("z").noconvert(), py::arg("y").noconvert(),
+      py::arg("x").noconvert(), py::arg("options"),
+      "Solve the global problem through its condensation with the mixed solver of options "
+      "(SICONOS_MIXED_NSN, SICONOS_MIXED_NSGS). z: contact reactions (warm start), then "
+      "plastic multipliers; y: local velocities of the contacts, then stresses (warm start); "
+      "x: global unknowns. Arrays float64, contiguous, modified in place. Returns info (0: "
+      "converged).");
   m.def(
       "MixedProblem_solver_options",
       [](MixedProblem* problem, int solver_id) {

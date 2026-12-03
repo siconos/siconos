@@ -55,6 +55,16 @@ enum PLASTICITY_SOLVER {
   PLASTICITY_2D_ONECONE_VONMISES = PLASTICITY_2D_ONECONE_VONMISES_RETURN_MAPPING
 };
 
+/** IDs 20000-20999 are reserved for the plasticity solvers (registry ids must be unique
+ *  across numerics) */
+#define PLASTICITY_SOLVER_ID_MIN 20000
+#define PLASTICITY_SOLVER_ID_MAX 20999
+
+/** \return 1 if id is a plasticity solver (global or local), 0 otherwise */
+static inline int plasticity_2d_is_solver(int id) {
+  return id >= PLASTICITY_SOLVER_ID_MIN && id <= PLASTICITY_SOLVER_ID_MAX;
+}
+
 enum PLASTICITY_IPARAM {
   /** index in iparam to store the error strategy for the internal solver */
   PLASTICITY_IPARAM_INTERNAL_ERROR_STRATEGY = 2,

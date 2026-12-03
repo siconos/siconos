@@ -572,6 +572,9 @@ if(WITH_TESTING)
   new_test(SOURCES plasticity_2d_strip_test.c)
   # global semi-smooth Newton (PLASTICITY_2D_NSN) on the other data files
   new_test(SOURCES plasticity_2d_nsn_test.c)
+  # global problem (W, H, q, b) condensed by globalPlasticity_driver: FEM dumps, both Newton
+  # systems of PLASTICITY_2D_NSN, W_rr not diagonal
+  new_test(SOURCES global_plasticity_test.c)
 
   # Collection tests using new infrastructure
   new_tests_collection(
@@ -611,6 +614,10 @@ if(WITH_TESTING)
     DRIVER mixed_test_collection.c.in FORMULATION mixed COLLECTION TEST_NSN_COLLECTION_1
     EXTRA_SOURCES data_collection_1.c test_nsn_1.c)
   new_test(SOURCES test_block_on_rough_floor_solutions.c)
+  # global problem with frictional contacts and plasticity (GlobalMixedProblem) condensed by
+  # globalMixedProblem_driver: FEM dumps with and without contacts, write / read
+  new_test(SOURCES global_mixed_test.c
+    COMPILE_DEFINITIONS "PLASTICITY_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/src/Plasticity/test/data\"")
 
   #===========================================
   # Generic mechanical tests

@@ -18,6 +18,8 @@
 
 #include <stddef.h>  // size_t
 
+#include "GlobalMixedProblem.h"
+#include "GlobalPlasticityProblem.h"
 #include "NumericsFwd.h"
 #include "PlasticityProblem.h"
 

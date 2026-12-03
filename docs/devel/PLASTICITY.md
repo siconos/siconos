@@ -10,6 +10,9 @@ coordinates.
 |---|---|
 | `PlasticityProblem.{h,c}` | problem, models (`Plasticity_DruckerPrager_model`: eta, theta, cohesion; `Plasticity_VonMises_model`: sigma_y), `stress_coordinates`, cohesion shift |
 | `plasticity_2d_driver.c` | driver: Cartesian → cone change of variables, cohesion translation, trivial case, registry |
+| `GlobalPlasticityProblem.{h,c}` | global problem (W, H, q, b, model), file I/O |
+| `global_plasticity_driver.c`, `global_plasticity_condensation.h` | condensation of the global problem on the stresses, `globalPlasticity_driver` (plasticity solvers); the condensation is exported for `globalMixedProblem_driver` |
+| `numerics/src/MixedProblems/GlobalMixedProblem.{h,c}`, `global_mixed_driver.c` | global problem with frictional contacts (plasticity problem + H_k, b_k, μ), file I/O, `globalMixedProblem_driver` (mixed solvers) |
 | `plasticity_2d_stress_coordinates.{h,c}` | Cartesian ↔ cone maps of stresses, strain rates, M and problems |
 | `plasticity_2d_compute_error.{h,c}` | natural-map error (both models, cohesion, coordinates), `plasticity_2d_DruckerPrager_zero_is_solution` |
 | `plasticity_2d_druckerprager.{h,c}` | Drucker–Prager local solvers: projection, projection with local iterations, return mapping, semi-smooth Newton |
@@ -17,7 +20,7 @@ coordinates.
 | `plasticity_2d_onecone_nonsmooth_Newton_solvers.c` | Drucker–Prager semi-smooth Newton local solvers |
 | `plasticity_2d_vonmises.{h,c}` | Von Mises domain, projection, error, return mapping, fixed point and semi-smooth Newton local solvers, their SolverOptions and registration |
 | `plasticity_2d_nsgs.c`, `plasticity_2d_nsgs_generic_adapter.c` | NSGS (and generic NSGS) |
-| `numerics/python/plasticity_pybind11.cpp` | Python: problems (`PlasticityProblem_new`, `PlasticityProblem_new_VonMises`), enums, `plasticity_2d_driver`, `plasticity_2d_compute_error` |
+| `numerics/python/plasticity_pybind11.cpp` | Python: problems (`PlasticityProblem_new`, `PlasticityProblem_new_VonMises`), enums, `plasticity_2d_driver`, `plasticity_2d_compute_error`; `GlobalPlasticityProblem` (W, H, q, b), `globalPlasticity_new_from_filename`, `globalPlasticity_driver` |
 | `Plasticity_options.h` | solver ids and options |
 | `test/plasticity_2d_{simple_solve,vonmises,cohesion,cartesian}_test.c` | tests (see below) |
 
@@ -872,6 +875,74 @@ With the former absolute error (or the fc3d scaling, see "Error and scaling") an
     apex.
   * It now converges with all local solvers (~2300 iterations, error ~2e-12).
 
+## Global problems (`GlobalPlasticityProblem`, `GlobalMixedProblem`, 2026-12-03)
+
+The problem of a FEM step as the kernel assembles it (`GlobalFrictionContact::preCompute`),
+in the convention of `GlobalFrictionContactProblem`. mechanics
+`fem::nonsmooth_formulations::Plasticity` builds it from the kernel matrices (no copy of W;
+the columns of H selected when they are not in this order).
+
+**Plasticity only** (`Plasticity/GlobalPlasticityProblem.h`):
+
+    W x = q + H z,   y = Hᵀ x + b,
+
+H = H_p: 3 n_c columns of plasticity elements (y the stresses, z the plastic multipliers,
+0 ∈ z + N_K(y), the model and the coordinates of `PlasticityProblem`).
+`globalPlasticity_driver(problem, z, y, x, options)` condenses it into the
+`PlasticityProblem` (M_p, q_p) with its `PlasticitySchurStructure` (Newton systems of
+`PLASTICITY_2D_NSN` on the velocities, below), solved by `plasticity_2d_driver`; only the
+plasticity solvers (ids 20000–20999, `plasticity_2d_is_solver`) are accepted.
+
+**Frictional contacts + plasticity** (`MixedProblems/GlobalMixedProblem.h`): a
+`GlobalPlasticityProblem` (W, H_p, q, b_p, model) and the contact part (H_k: d n_k columns,
+b_k, μ per contact):
+
+    W x = q + H_k r + H_p z_p,   u = H_kᵀ x + b_k,   y_p = H_pᵀ x + b_p.
+
+`globalMixedProblem_driver(problem, z, y, x, options)` (mixed solvers `SICONOS_MIXED_NSN`,
+`SICONOS_MIXED_NSGS`) uses the condensation of the plasticity problem, adds the contact part
+(rebuilt at each call: the contacts change) and solves the `MixedProblem` in (r, y_p) with
+`mixedProblem_driver`; z = [r; z_p], y = [u; y_p], warm start from the input r and y_p. A
+problem without contacts (n_k = 0) is the plasticity problem solved by a mixed solver.
+
+The dependency goes one way: MixedProblems uses the plasticity element tools and the
+condensation (`Plasticity/global_plasticity_condensation.h`, a numerics-internal API);
+Plasticity does not know the mixed problems.
+
+Condensation (docs/devel/FEM_PLASTICITY_SCHEME.md §7 and §9 for the formulas): the rows of
+x are split into c (touched by H_p: the constrained stresses; H_c = H_p(c, :) must be square
+and invertible) and r. The plasticity part (blocks of W, H_c⁻¹ by 3 × 3 blocks or by a sparse
+LU of H_c, W_rr diagonal inverted or factorized once, W_rr⁻¹ W_rc, M_p, B_1, B_2, C) is built
+at the first call and kept in `GlobalPlasticityProblem::condensation`; q and b may change
+from one call to the next. The caller calls `globalPlasticity_reset_condensation` (or
+`globalMixedProblem_reset_condensation`) when W or H_p change. The contacts must not act on
+the rows c.
+
+Cost (footing, 30 600 T3): condensation 73 ms once, q_p and x 2.5 ms per step, against
+1.2 s per step for the solver; the former Eigen condensation of mechanics took 211 ms
+(table in FEM_PLASTICITY_SCHEME.md §7).
+
+File formats (`globalPlasticity_printInFile` / `globalPlasticity_newFromFile`,
+`globalMixedProblem_printInFile` / `globalMixedProblem_newFromFile`):
+
+    global_plasticity
+    dimension                        (3)
+    numberOfCones
+    model_type
+    W, H                             (NM_write_in_file)
+    q (n values), b (3 numberOfCones values)
+    model part                       (as below: plasticity_model_printInFile)
+
+    global_mixed
+    numberOfContacts contactDimension
+    H_k                              (NM_write_in_file; absent without contacts)
+    b_k (d n_k values), mu (n_k values)   (absent without contacts)
+    the global_plasticity problem    (as above)
+
+`fem::nonsmooth_formulations::Plasticity::setProblemDump` writes a `global_plasticity` file
+without contacts and a `global_mixed` file with contacts since 2026-12-03 (the condensed
+`PlasticityProblem` or `MixedProblem` before).
+
 ## Data file format (`plasticity_printInFile`, `plasticity_newFromFile`)
 
     dimension
@@ -1000,6 +1071,18 @@ problem and of a Drucker–Prager problem with cohesion in Mandel coordinates.
   reference problems for global solvers.
 * MixedProblems: `mixed_problem_mohr_coulomb_test` (coupled cones with cohesion, mixed NSGS
   vs Plasticity NSGS).
+* `global_plasticity_test`: global problem dumped by `setProblemDump` from the tutorial
+  StripWithHole (`data/global_plasticity_strip_vonmises.dat`, step 10, 18 plastic elements
+  out of 60). Checks W x = q + H z and y = Hᵀ x + b (relative residuals ~1e-13) for
+  `PLASTICITY_2D_NSN` (Newton systems on the velocities and on the stresses: same y to
+  1e-12), a written / read copy, a second call with another q (kept condensation = new one)
+  and W_rr made non-diagonal (factorized path).
+* `global_mixed_test` (MixedProblems): `SICONOS_MIXED_NSN` on the strip (no contact, same y
+  as `PLASTICITY_2D_NSN` to 5e-11) and on BlockOnRoughFloor
+  (`MixedProblems/test/data/global_mixed_block_contacts.dat`, step 20, Drucker–Prager, 34
+  contacts, 256 T3), a written / read copy and the refusal of a plasticity solver. Checks
+  W x = q + H_k r + H_p z_p and the local outputs. Python: `test_global_problem_strip` in
+  `numerics/python/tests/test_plasticity_2d.py` (both drivers).
 
 ## Known problems
 

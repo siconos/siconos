@@ -214,7 +214,12 @@ int plasticity_printInFile(PlasticityProblem* problem, FILE* file) {
     fprintf(file, "%32.24e ", problem->q[i]);
   }
   fprintf(file, "\n");
+  return plasticity_model_printInFile(problem, file);
+}
 
+int plasticity_model_printInFile(const PlasticityProblem* problem, FILE* file) {
+  int i;
+  int nc = problem->numberOfCones;
   /* Write model-specific parameters */
   switch (problem->model_type) {
     case PLASTICITY_MODEL_DRUCKER_PRAGER: {
@@ -314,6 +319,18 @@ PlasticityProblem* plasticity_newFromFile(FILE* file) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
 
+  if (plasticity_model_newFromFile(problem, file)) {
+    plasticityProblem_free(problem);
+    return NULL;
+  }
+  DEBUG_PRINT(
+      "End --  int plasticity_newFromFile(PlasticityProblem* problem, FILE* "
+      "file)\n");
+  return problem;
+}
+
+int plasticity_model_newFromFile(PlasticityProblem* problem, FILE* file) {
+  size_t nc = to_size_t(problem->numberOfCones);
   /* Read model-specific parameters based on model_type */
   switch (problem->model_type) {
     case PLASTICITY_MODEL_DRUCKER_PRAGER: {
@@ -383,11 +400,7 @@ PlasticityProblem* plasticity_newFromFile(FILE* file) {
       break;
     }
   }
-
-  DEBUG_PRINT(
-      "End --  int plasticity_newFromFile(PlasticityProblem* problem, FILE* "
-      "file)\n");
-  return problem;
+  return 0;
 }
 
 PlasticityProblem* plasticity_new_from_filename(const char* filename) {
