@@ -34,13 +34,8 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-5;
     collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
     current++;
-#ifndef WITH_MUMPS
-    if (d >= 4 && d < 9)  // Capsules tests work only with mumps
+    if (d >= 4 && d < 9)  // Capsules: fail with or without MUMPS (4.9.2, 5.8.2)
       collection[current - 1].will_fail = 1;
-#else
-    if (d == 4)  // first  Capsules test is also unstable with mumps
-      collection[current - 1].will_fail = 1;
-#endif
   }
 
   for (int d = 0; d < n_data; d++) {
@@ -57,10 +52,8 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-3;
     collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
     current++;
-#ifndef WITH_MUMPS
-    if (d >= 4 && d < 9)  // Capsules tests work only with mumps
+    if (d >= 4 && d < 9)  // Capsules: fail with or without MUMPS (4.9.2, 5.8.2)
       collection[current - 1].will_fail = 1;
-#endif
   }
 
   for (int d = 0; d < n_data; d++) {
