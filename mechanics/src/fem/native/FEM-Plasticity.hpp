@@ -7,8 +7,9 @@
 
 /*! @file FEM-Plasticity.hpp
   One-step plasticity problem for SolidLinearTIDS integrated with
-  fem::integrators::MoreauJeanGOSI, solved by condensation on the constrained stresses and
-  the numerics PlasticityProblem.
+  fem::integrators::MoreauJeanGOSI, given to numerics as a GlobalPlasticityProblem
+  (W, H, q, b), or a GlobalMixedProblem with frictional contacts, which numerics condenses
+  for its solvers.
 */
 #ifndef FEMPlasticity_H
 #define FEMPlasticity_H
@@ -22,8 +23,8 @@
 
 namespace siconos::mechanics::fem::nonsmooth_formulations {
 
-/** condensed problem, built once and reused (FEM-Plasticity.cpp) */
-struct PlasticityCondensation;
+/** data of the numerics problem, kept between the steps (FEM-Plasticity.cpp) */
+struct GlobalPlasticityData;
 
 /** One-step plasticity problem of solids with stress unknowns.
 
@@ -35,6 +36,10 @@ struct PlasticityCondensation;
     with \f$ x = [v; \sigma] \f$, y the stresses seen by the plasticity interactions
     (fem::StressLinearTIR, \f$ y = C\sigma \f$), K the elastic domain of their law and
     \f$ z = \lambda \f$ (\f$ C^T\lambda = -h\dot\epsilon_p \f$, associated flow rule).
+
+    It is given as such to numerics (GlobalPlasticityProblem, globalPlasticity_driver; with
+    contacts GlobalMixedProblem, globalMixedProblem_driver), which performs the condensation
+    below for its solvers and returns x, z and y.
 
     Let c be the rows of x touched by H (the constrained stresses) and r the others
     (velocities, unconstrained stresses). H restricted to c, \f$ H_c \f$, must be square
@@ -79,8 +84,10 @@ struct PlasticityCondensation;
     the mixed solver given to the constructor (default SICONOS_MIXED_NSN), with the
     tolerance and the maximum number of iterations of numericsSolverOptions(). The matrix is
     non-symmetric (skew coupling of the contacts and the stresses). The plasticity part of
-    the condensation is built once; the contact part is rebuilt at each step (the active
-    contacts change).
+    the condensation is built once (kept by numerics as long as the plasticity interactions
+    are the same); the contact part is rebuilt at each step (the active contacts change).
+    The contact columns of H (H_k) and the plasticity columns (H_p) are given to numerics as
+    two matrices.
 
     See docs/devel/FEM_PLASTICITY_SCHEME.md.
 */
@@ -88,19 +95,20 @@ class Plasticity : public GlobalFrictionContact {
  protected:
   ACCEPT_SERIALIZATION(Plasticity);
 
-  /** solve the condensed plasticity problem, fill _globalVelocities, _z (multipliers)
-   *  and _w (y)
+  /** solve the numerics problem, fill _globalVelocities, _z (multipliers,
+   *  contact reactions) and _w (stresses, local velocities of the contacts)
    *  \return the numerics solver info
    */
-  int solve_condensed();
+  int solve();
 
-  /** build the condensed problem from the assembled W, H (GlobalFrictionContact::preCompute):
-   *  selections, Schur complement, M_p, numerics problem (model parameters) */
+  /** build the numerics problem from the assembled W, H (GlobalFrictionContact::preCompute):
+   *  order of the columns, model parameters */
   void assemble();
 
-  /** the condensed problem, built once (the iteration matrix and the relations are
-   *  time-invariant); rebuilt when the number of interactions changes */
-  std::shared_ptr<PlasticityCondensation> _condensation{nullptr};
+  /** the numerics problem and its parameters, kept between the steps with the
+   *  condensation built by numerics (the iteration matrix and the relations are
+   *  time-invariant); rebuilt when the plasticity interactions change */
+  std::shared_ptr<GlobalPlasticityData> _data{nullptr};
 
   /** number of calls of compute with a non-empty problem (one per time step) */
   unsigned int _n_compute{0};
@@ -119,12 +127,6 @@ class Plasticity : public GlobalFrictionContact {
    *  (TimeStepping::initializeNewtonSolve -> LinearOSNS::initVectorsMemory) */
   std::vector<double> _w_previous{};
 
-  /** solve the problem with contacts (MixedProblem) */
-  int solve_mixed();
-
-  /** build the contact part of the condensation (each step) */
-  void assemble_contacts();
-
  public:
   /** constructor
    *  \param numericsSolverId id of the numerics plasticity solver: PLASTICITY_2D_NSN
@@ -142,17 +144,18 @@ class Plasticity : public GlobalFrictionContact {
   /** destructor */
   virtual ~Plasticity() noexcept;
 
-  /** assembly: the full problem (W, H, q, b) and its condensation at the first call (or when
-   *  the interactions change), then only the right-hand sides q and b at each step
+  /** assembly: the full problem (W, H, q, b) at the first call (or when the interactions
+   *  change, or at each step with contacts), then only the right-hand sides q and b
    *  \param time current time
    *  \return false if there is nothing to solve
    */
   bool preCompute(double time) override;
 
-  /** write the numerics PlasticityProblem passed to plasticity_2d_driver (numerics .dat
-   *  format, plasticity_printInFile), or the MixedProblem with contacts
-   *  (mixedProblem_printInFile), into <prefix>_<n>.dat, n being the number of the call
-   *  of compute (1 for the first time step)
+  /** write the numerics problem of the step into <prefix>_<n>.dat (numerics .dat format):
+   *  the GlobalPlasticityProblem passed to globalPlasticity_driver without contacts
+   *  (globalPlasticity_printInFile), the GlobalMixedProblem passed to
+   *  globalMixedProblem_driver with contacts (globalMixedProblem_printInFile); n being
+   *  the number of the call of compute (1 for the first time step)
    *  \param prefix prefix of the file names (empty: no dump)
    *  \param steps the calls whose problem is written (all if empty)
    */
@@ -162,7 +165,7 @@ class Plasticity : public GlobalFrictionContact {
   }
 
   /** compute the one-step problem (assembly by GlobalFrictionContact::preCompute,
-   *  condensation, numerics solve, postCompute)
+   *  numerics solve with its condensation, postCompute)
    *  \param time current time
    *  \return the numerics solver info
    */
