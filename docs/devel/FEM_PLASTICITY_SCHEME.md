@@ -215,7 +215,7 @@ This is the numerics `PlasticityProblem` `0 ∈ M_p y + q_p + N_K(y)` (Von Mises
 `PLASTICITY_STRESS_COORDINATES_CARTESIAN_VOIGT`, hypothesis of the laws), solved by
 `plasticity_2d_driver` (default `PLASTICITY_2D_NSGS`). Then `x_r = W_rr⁻¹(q_r − W_rc x_c)`,
 `_globalVelocities = x`, `_z = z` (λ of the interactions), `_w = y`. The warm start of the
-next step is a copy of y kept by `Plasticity` (`_w_previous`): the kernel sets `_w` to zero at
+next step is a copy of y kept by `Plasticity` (`_warm_start`, per interaction): the kernel sets `_w` to zero at
 each step (`TimeStepping::initializeNewtonSolve` → `initializeOneStepNSProblem` →
 `LinearOSNS::initVectorsMemory`, which keeps `_z` but always zeroes `_w`), so until
 2026-12-01 the stresses were cold-started at every step. When W_rr is diagonal (lumped mass and every stress constrained: W_rr = M with the
@@ -534,8 +534,10 @@ DRUCKER_PRAGER block in Mandel coordinates.
 `_contactProblemDim`. It now uses the `absolute_position` of each interaction, which is
 needed when interactions of different sizes are mixed (2D contacts and 3-component stresses).
 
-- Warm start: the previous reactions (`_z`) and stresses (`_w_previous`, see §7) when the
-  size of the problem is unchanged.
+- Warm start: the previous reactions and stresses (`_warm_start`, see §7), kept per
+  interaction (2026-12-04; before, per column of H: when one contact opened and another
+  closed with the same problem size, the columns shifted and stresses / reactions went to
+  the wrong elements / contacts); zero for a new interaction.
 
 **Example.** Tutorial `mechanics/FEM/Plasticity/BlockOnRoughFloor`: a Mohr–Coulomb block
 compressed between a rigid platen and a rough floor, with μ = μ_top = 0.3 and 256 T3
@@ -624,7 +626,7 @@ bonded): 3005 with 9 failures → 125; sticking platen (μ_top = 10): 1033 (6.2 
 - Kernel: `LinearOSNS::initVectorsMemory` zeroes `_w` at every step (called through
   `TimeStepping::initializeNewtonSolve`), contrary to its comment ("If one of them has
   already been allocated, nothing is done") and unlike `_z`. `Plasticity` works around it
-  (`_w_previous`); other OSNS using `_w` as an initial guess are affected.
+  (`_warm_start`); other OSNS using `_w` as an initial guess are affected.
 - `PLASTICITY_2D_NSN` factor of ρ: 10 was chosen from cold starts (strip problems); with
   the warm start restored it should be measured again on the time-stepping runs.
 

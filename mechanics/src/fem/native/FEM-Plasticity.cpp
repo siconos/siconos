@@ -8,6 +8,7 @@
 #include "FEM-Plasticity.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -55,10 +56,12 @@ struct siconos::mechanics::fem::nonsmooth_formulations::GlobalPlasticityData {
   int n = 0, m = 0, nk = 0, k_dim = 0, nc = 0;
   std::vector<const void*> signature;  // plasticity interactions, column order
   bool is_von_mises = true;
-  std::vector<int> cols;         // column of H of each column of the problem
-  bool identity_order = true;    // no contact, cols = 0..m-1: the H of the kernel is H_p
-  NumericsMatrix* Hp = nullptr;  // plasticity columns of H (unless identity_order)
-  NumericsMatrix* Hk = nullptr;  // contact columns of H
+  std::vector<int> cols;            // column of H of each column of the problem
+  std::vector<const void*> blocks;  // interaction of each block, problem order (contacts,
+                                    // then plasticity elements)
+  bool identity_order = true;       // no contact, cols = 0..m-1: the H of the kernel is H_p
+  NumericsMatrix* Hp = nullptr;     // plasticity columns of H (unless identity_order)
+  NumericsMatrix* Hk = nullptr;     // contact columns of H
   std::vector<double> mu, sigma_y, eta, theta, cohesion;
   Plasticity_VonMises_model von_mises{};
   Plasticity_DruckerPrager_model drucker_prager{};
@@ -139,6 +142,7 @@ void siconos::mechanics::fem::nonsmooth_formulations::Plasticity::assemble() {
   struct Contact {
     int position, dim;
     double mu;
+    const void* inter;
   };
   std::vector<Cone> cones;
   std::vector<Contact> contacts;
@@ -152,7 +156,7 @@ void siconos::mechanics::fem::nonsmooth_formulations::Plasticity::assemble() {
       int dim = static_cast<int>(inter->dimension());
       if (dim != 2 && dim != 3)
         THROW_EXCEPTION("fem::nonsmooth_formulations::Plasticity: contacts of size 2 or 3");
-      contacts.push_back({position, dim, friction->mu()});
+      contacts.push_back({position, dim, friction->mu(), inter.get()});
       continue;
     }
     if (inter->dimension() != 3)
@@ -231,6 +235,9 @@ void siconos::mechanics::fem::nonsmooth_formulations::Plasticity::assemble() {
   }
   d.cols = k_cols;
   d.cols.insert(d.cols.end(), p_cols.begin(), p_cols.end());
+  d.blocks.clear();
+  for (const auto& c : contacts) d.blocks.push_back(c.inter);
+  for (const auto& c : cones) d.blocks.push_back(c.inter);
   d.identity_order = (d.nk == 0);
   for (int k = 0; k < m_size; k++)
     if (d.cols[static_cast<size_t>(k)] != k) d.identity_order = false;
@@ -316,19 +323,19 @@ int siconos::mechanics::fem::nonsmooth_formulations::Plasticity::solve() {
   _n_compute++;
   dump_problem(_dump_prefix, _dump_steps, _n_compute, d.mixed);
 
-  // warm start with the previous stresses (_w_previous: _w is reset by the kernel at each
-  // step) and contact reactions
+  // warm start, per interaction (the columns of an interaction change when the active
+  // contacts change): the previous contact reactions and stresses (_w is reset by the kernel
+  // at each step); zero for a new interaction
   d.z.assign(static_cast<size_t>(m), 0.0);
   d.y.assign(static_cast<size_t>(m), 0.0);
-  bool warm = static_cast<int>(_w_previous.size()) == m && (nk == 0 || _z->size() == m);
-  if (warm)
-    for (int k = 0; k < m; k++) {
-      auto col = static_cast<size_t>(d.cols[static_cast<size_t>(k)]);
-      if (k < nk)
-        d.z[static_cast<size_t>(k)] = (*_z)(col);
-      else
-        d.y[static_cast<size_t>(k)] = _w_previous[col];
-    }
+  for (size_t b = 0, k = 0; b < d.blocks.size(); b++) {
+    bool contact = static_cast<int>(b) < d.nk;
+    size_t dim = contact ? static_cast<size_t>(d.k_dim) : 3;
+    auto it = _warm_start.find(d.blocks[b]);
+    if (it != _warm_start.end())
+      for (size_t i = 0; i < dim; i++) (contact ? d.z : d.y)[k + i] = it->second[i];
+    k += dim;
+  }
   if (_globalVelocities->size() != d.n) _globalVelocities->resize(d.n);
 
   int info;
@@ -358,6 +365,14 @@ int siconos::mechanics::fem::nonsmooth_formulations::Plasticity::solve() {
     (*_z)(col) = d.z[static_cast<size_t>(k)];
     (*_w)(col) = d.y[static_cast<size_t>(k)];
   }
-  _w_previous.assign(_w->data(), _w->data() + m);
+  _warm_start.clear();
+  for (size_t b = 0, k = 0; b < d.blocks.size(); b++) {
+    bool contact = static_cast<int>(b) < d.nk;
+    size_t dim = contact ? static_cast<size_t>(d.k_dim) : 3;
+    std::array<double, 3> v{0.0, 0.0, 0.0};
+    for (size_t i = 0; i < dim; i++) v[i] = (contact ? d.z : d.y)[k + i];
+    _warm_start[d.blocks[b]] = v;
+    k += dim;
+  }
   return info;
 }
