@@ -102,8 +102,8 @@ class LagrangianR : public Relation {
    */
   virtual void checkSize(const Interaction& inter) const override {};
 
-  /** @return a read-only view on the contact configuration matrix
-   *  \f$ H \in \mathbb{R}^{m \times n} \f$, \f$ \dot y = H v + \ldots \f$ */
+  /** @return true if the relation stores H densely (false for the relations that give only
+   *  a column block, see contactMatrixColumnBlock) */
   inline bool hasContactMatrix() const { return contactMatrix_view_ != nullptr; }
 
   /** contact matrix stored as a column block, for relations whose H has its nonzeros in a
@@ -119,7 +119,18 @@ class LagrangianR : public Relation {
     return nullptr;
   }
 
+  /** @return a read-only view on the contact configuration matrix
+   *  \f$ H \in \mathbb{R}^{m \times n} \f$, \f$ \dot y = H v + \ldots \f$
+   *  @throw siconos::exception if the relation stores no dense H (hasContactMatrix() false:
+   *  relations with a column block, e.g. fem::StressLinearTIR::element, which only the
+   *  global formulations, fem::MoreauJeanGOSI + GlobalFrictionContact, support) */
   inline auto contactMatrix() const {
+    if (!contactMatrix_view_)
+      THROW_EXCEPTION(
+          "LagrangianR::contactMatrix: this relation stores H as a column block only "
+          "(contactMatrixColumnBlock), not supported by this integrator / one-step problem: "
+          "use a global formulation (MoreauJeanGOSI, GlobalFrictionContact) or build the "
+          "relation with a dense H");
     return siconos::algebra::ConstMapType(
         contactMatrix_view_->data(), contactMatrix_view_->rows(), contactMatrix_view_->cols());
   }
