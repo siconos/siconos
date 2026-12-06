@@ -148,12 +148,10 @@ static NumericsMatrix* block_diagonal(const double T[9], int transpose, int nc) 
   return Tb;
 }
 
-/* Schur structure of the problem in the variables y (s = T y): M_y = T^T M T, i.e.
- * B_1 T, T^T B_2, T^T C_e T (A unchanged). New structure: free with schur_free. */
-static PlasticitySchurStructure* schur_change_of_variables(const PlasticitySchurStructure* s,
-                                                           const double T[9], int nc) {
+PlasticitySchurStructure* plasticity_2d_schur_change_of_variables(
+    const PlasticitySchurStructure* s, const double T[9], int nc) {
   PlasticitySchurStructure* t =
-      (PlasticitySchurStructure*)malloc(sizeof(PlasticitySchurStructure));
+      (PlasticitySchurStructure*)calloc(1, sizeof(PlasticitySchurStructure));
   t->n_r = s->n_r;
   t->A = s->A;
   NumericsMatrix* Tb = block_diagonal(T, 0, nc);
@@ -176,7 +174,9 @@ static PlasticitySchurStructure* schur_change_of_variables(const PlasticitySchur
   return t;
 }
 
-static void schur_free(PlasticitySchurStructure* t) {
+void plasticity_2d_schur_free(PlasticitySchurStructure* t) {
+  if (!t) return;
+  plasticitySchurStructure_clear_workspace(t);
   NM_free(t->B1);
   NM_free(t->B2);
   free(t->C);
@@ -205,10 +205,11 @@ static int plasticity_2d_driver_change_of_variables(PlasticityProblem* problem, 
   solved.q = (double*)malloc((size_t)(3 * nc) * sizeof(double));
   plasticity_2d_block_map(T, 1, nc, problem->q, solved.q);
   plasticity_2d_block_map(Tinv, 0, nc, stress, stress);
-  if (problem->schur) solved.schur = schur_change_of_variables(problem->schur, T, nc);
+  if (problem->schur)
+    solved.schur = plasticity_2d_schur_change_of_variables(problem->schur, T, nc);
 
   int info = plasticity_2d_driver(&solved, stress, strainrate, options);
-  if (solved.schur) schur_free(solved.schur);
+  plasticity_2d_schur_free(solved.schur);
 
   plasticity_2d_block_map(T, 0, nc, stress, stress);
   plasticity_2d_block_map(Tinv, 1, nc, strainrate, strainrate);

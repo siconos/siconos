@@ -201,7 +201,7 @@ static PlasticitySchurStructure* schur_change_of_variables(const MixedProblem* p
                                                            const MixedTransform* t) {
   const PlasticitySchurStructure* s = problem->schur;
   PlasticitySchurStructure* y =
-      (PlasticitySchurStructure*)malloc(sizeof(PlasticitySchurStructure));
+      (PlasticitySchurStructure*)calloc(1, sizeof(PlasticitySchurStructure));
   y->n_r = s->n_r;
   y->A = s->A;
   NumericsMatrix* T = block_diagonal(t, 0);
@@ -234,6 +234,7 @@ static PlasticitySchurStructure* schur_change_of_variables(const MixedProblem* p
 }
 
 static void schur_free(PlasticitySchurStructure* y) {
+  plasticitySchurStructure_clear_workspace(y);
   NM_free(y->B1);
   NM_free(y->B2);
   free(y->C);

@@ -67,6 +67,24 @@ NM_UMFPACK_WS* NM_UMFPACK_factorize(NumericsMatrix* A) {
   return umfpack_ws;
 }
 
+int NM_UMFPACK_refactorize(NumericsMatrix* A) {
+  NSM_linear_solver_params* params = NSM_linearSolverParams(A);
+  NM_UMFPACK_WS* ws = (NM_UMFPACK_WS*)params->linear_solver_data;
+  CSparseMatrix* C = NM_csc(A);
+  if (!ws || !ws->symbolic || params->solver_free_hook != &NM_UMFPACK_free || !C) return 1;
+  if (ws->numeric) UMFPACK_FN(free_numeric)(&ws->numeric);
+  CS_INT status =
+      UMFPACK_FN(numeric)(C->p, C->i, C->x, ws->symbolic, &ws->numeric, ws->control, ws->info);
+  if (status) {
+    ws->control[UMFPACK_PRL] = 1;
+    UMFPACK_FN(report_status)(ws->control, status);
+    NM_UMFPACK_free(params);
+    params->solver_free_hook = NULL;
+    return 1;
+  }
+  return 0;
+}
+
 void NM_UMFPACK_free(void* p) {
   if (!p) return;
   NSM_linear_solver_params* params = (NSM_linear_solver_params*)p;

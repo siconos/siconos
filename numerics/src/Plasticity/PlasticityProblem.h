@@ -150,7 +150,11 @@ typedef union PlasticityModelUnion PlasticityModelUnion;
 
     Ownership: the structure and its matrices belong to the caller (not freed by
     plasticityProblem_free, not copied by plasticity_copy, not saved by
-    plasticity_printInFile).
+    plasticity_printInFile). The solver keeps work data in it between its calls (workspace:
+    PLASTICITY_2D_NSN keeps the pattern of its Newton matrix on the velocities and its
+    factorization, reused by the next calls on the same structure); the creator sets
+    workspace and workspace_free to NULL and calls plasticitySchurStructure_clear_workspace
+    before freeing the structure or changing A, B_1 or B_2.
 */
 struct PlasticitySchurStructure {
   /** \f$ n_r \f$, size of A */
@@ -163,6 +167,10 @@ struct PlasticitySchurStructure {
   NumericsMatrix* B2;
   /** diagonal blocks of C, 9 values per element (column-major) */
   double* C;
+  /** work data of the solver kept between its calls (NULL at creation) */
+  void* workspace;
+  /** frees workspace (set by the solver that creates it) */
+  void (*workspace_free)(void*);
 };
 
 typedef struct PlasticitySchurStructure PlasticitySchurStructure;
@@ -204,6 +212,14 @@ typedef PlasticityProblem Plasticity2DProblem;
 #if defined(__cplusplus)
 extern "C" {
 #endif
+
+/**
+    Free the work data kept by the solvers in a Schur structure (see PlasticitySchurStructure)
+    and set it to NULL; nothing if there is none.
+
+    \param[in,out] schur the structure (NULL: nothing)
+*/
+void plasticitySchurStructure_clear_workspace(PlasticitySchurStructure* schur);
 
 /**
     Create a new Drucker-Prager model with given parameters.

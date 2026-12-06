@@ -964,6 +964,25 @@ int NM_gemm(const double alpha, NumericsMatrix* A, NumericsMatrix* B, const doub
    \return an int, 0 means the matrix has been factorized.
 */
 int NM_LU_factorize(NumericsMatrix* A);
+
+/**
+   LU factorization of a sparse matrix (NM_SPARSE, compressed-column form) whose values have
+   changed since its last factorization but not its pattern (same CSC column pointers and row
+   indices, explicit zeros included): reuses what the linear solver kept of it.
+   - CSparse: the symbolic analysis (fill-reducing ordering); the numeric factorization and
+     its partial pivoting are redone;
+   - KLU: the symbolic analysis and the pivot sequence (klu_refactor), with a new numeric
+     factorization if the old pivots are unstable for the new values (pivot growth,
+     condition estimate);
+   - UMFPACK: the symbolic analysis (symbolic object).
+   Without a previous factorization, for the other solvers and storages, or if the
+   refactorization fails: NM_LU_factorize (full factorization). The flag of NM_LU_factorized
+   is set on success, so that NM_LU_solve uses the new factors.
+
+   \param[in] A the NumericsMatrix
+   \return 0 on success
+*/
+int NM_LU_refactorize(NumericsMatrix* A);
 int NM_Cholesky_factorize(NumericsMatrix* A);
 int NM_LDLT_factorize(NumericsMatrix* A);
 

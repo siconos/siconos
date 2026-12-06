@@ -98,6 +98,19 @@ void plasticity_2d_block_map(const double A[9], int transpose, int nc, const dou
     \return a new matrix (to be freed with NM_free) */
 NumericsMatrix* plasticity_2d_matrix_change_of_variables(const double T[9], NumericsMatrix* M);
 
+/** Schur structure (PlasticitySchurStructure) of T^T M T: B_1 T, T^T B_2, T^T C_e T, A
+    shared (not copied). Defined in plasticity_2d_driver.c.
+    \param s the structure of M
+    \param T the 3x3 map (row-major)
+    \param nc number of elements
+    \return a new structure (free with plasticity_2d_schur_free) */
+PlasticitySchurStructure* plasticity_2d_schur_change_of_variables(
+    const PlasticitySchurStructure* s, const double T[9], int nc);
+
+/** free a structure of plasticity_2d_schur_change_of_variables (and the work data the
+    solvers kept in it); NULL: nothing */
+void plasticity_2d_schur_free(PlasticitySchurStructure* t);
+
 /** The problem solved by plasticity_2d_driver (deep copy): cone coordinates and, for the
     plane stress Von Mises model, the scaled variables y (model PLASTICITY_VONMISES_BALL),
     M_y = T^T M T, q_y = T^T q (see plasticity_2d_change_of_variables).

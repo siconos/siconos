@@ -17,6 +17,7 @@
    watchdog on every file (the files in Cartesian coordinates, with a cohesion or the plane
    stress Von Mises model check the change of variables of the driver). */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -41,7 +42,7 @@
 static PlasticitySchurStructure* schur_of(PlasticityProblem* problem) {
   int nc = problem->numberOfCones, n = 3 * nc;
   PlasticitySchurStructure* s =
-      (PlasticitySchurStructure*)malloc(sizeof(PlasticitySchurStructure));
+      (PlasticitySchurStructure*)calloc(1, sizeof(PlasticitySchurStructure));
   s->n_r = n;
   s->C = (double*)malloc((size_t)(9 * nc) * sizeof(double));
   NumericsMatrix* Cm = NM_create(NM_SPARSE, n, n);
@@ -67,6 +68,7 @@ static PlasticitySchurStructure* schur_of(PlasticityProblem* problem) {
 }
 
 static void schur_free(PlasticitySchurStructure* s) {
+  plasticitySchurStructure_clear_workspace(s);
   NM_free(s->A);
   NM_free(s->B1);
   NM_free(s->B2);
@@ -95,6 +97,29 @@ static int test_file_system(const char* filename, int globalization, int velocit
          velocity ? "velocity" : "reduced", problem->numberOfCones, info,
          options->iparam[SICONOS_IPARAM_ITER_DONE], error);
   int failed = info != 0 || error > RECHECK_TOLERANCE;
+  if (velocity) {
+    /* the same problem solved again from zero: with the pattern and the factorization kept in
+       the Schur structure by the first solve (PLASTICITY_NSN_NEWTON_FACTORIZATION_REUSE),
+       then with a new factorization at each iteration; same stresses */
+    double* stress2 = (double*)calloc((size_t)n, sizeof(double));
+    double scale = 0., diff = 0.;
+    for (int i = 0; i < n; i++) scale = fmax(scale, fabs(stress[i]));
+    for (int k = 0; k < 2; k++) {
+      for (int i = 0; i < n; i++) stress2[i] = w[i] = 0.;
+      options->iparam[PLASTICITY_NSN_NEWTON_FACTORIZATION] =
+          k ? PLASTICITY_NSN_NEWTON_FACTORIZATION_NEW
+            : PLASTICITY_NSN_NEWTON_FACTORIZATION_REUSE;
+      int info2 = plasticity_2d_driver(problem, stress2, w, options);
+      for (int i = 0; i < n; i++) diff = fmax(diff, fabs(stress2[i] - stress[i]));
+      failed += info2 != 0;
+    }
+    printf(
+        "%-50s %-8s %-8s same stresses after a second solve (kept factorization) and a new "
+        "factorization: max difference %.2e (scale %.2e)\n",
+        filename, "", "", diff, scale);
+    failed += diff > 1e-6 * (scale > 0. ? scale : 1.);
+    free(stress2);
+  }
   solver_options_delete(options);
   if (problem->schur) schur_free(problem->schur);
   free(stress);

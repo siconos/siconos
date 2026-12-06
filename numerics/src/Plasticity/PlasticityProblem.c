@@ -429,6 +429,13 @@ PlasticityProblem* plasticity_new_from_filename(const char* filename) {
   return problem;
 }
 
+void plasticitySchurStructure_clear_workspace(PlasticitySchurStructure* schur) {
+  if (!schur || !schur->workspace) return;
+  if (schur->workspace_free) schur->workspace_free(schur->workspace);
+  schur->workspace = NULL;
+  schur->workspace_free = NULL;
+}
+
 void plasticityProblem_free(PlasticityProblem* problem) {
   assert(problem);
   problem->M = NM_free(problem->M);

@@ -40,6 +40,7 @@
 #include "SolverOptions.h"
 #include "global_plasticity_condensation.h"
 #include "numerics_verbose.h"
+#include "plasticity_2d_stress_coordinates.h"
 
 double globalPlasticity_clock(void) {
   struct timespec t;
@@ -271,7 +272,11 @@ static void free_condensation(GlobalPlasticityCondensation* cond) {
   NM_free(cond->Wrr_lu);
   NM_free(cond->Mp);
   NM_free(cond->B1);
+  plasticitySchurStructure_clear_workspace(&cond->schur);
   NM_free(cond->schur.B2);
+  NM_free(cond->My);
+  plasticity_2d_schur_free(cond->schur_y);
+  free(cond->qy);
   free(cond->dinv);
   free(cond->C);
   free(cond->qp);
@@ -552,6 +557,32 @@ CSparseMatrix* globalPlasticity_csc_of(NumericsMatrix* A, NumericsMatrix** tmp) 
   return csc_of(A, tmp);
 }
 
+/* the condensed problem in the variables of the solver (see GlobalPlasticityCondensation),
+ * built once: what plasticity_2d_driver did at each call */
+static PlasticityProblem* solved_problem(GlobalPlasticityCondensation* cond) {
+  if (cond->solved.M) return &cond->solved;
+  PlasticityProblem* local = &cond->local;
+  cond->solved = *local;
+  cond->change = plasticity_2d_change_of_variables(local, cond->T, cond->Tinv);
+  if (!cond->change) return &cond->solved;
+  int nc = local->numberOfCones;
+  cond->solved.stress_coordinates = PLASTICITY_STRESS_COORDINATES_CONE;
+  if (local->model_type == PLASTICITY_MODEL_VON_MISES &&
+      local->model.von_mises->hypothesis == PLASTICITY_VONMISES_PLANE_STRESS) {
+    cond->von_mises = *local->model.von_mises;
+    cond->von_mises.hypothesis = PLASTICITY_VONMISES_BALL;
+    cond->solved.model.von_mises = &cond->von_mises;
+  }
+  cond->My = plasticity_2d_matrix_change_of_variables(cond->T, local->M);
+  cond->solved.M = cond->My;
+  cond->qy = (double*)calloc((size_t)(3 * nc > 0 ? 3 * nc : 1), sizeof(double));
+  cond->solved.q = cond->qy;
+  cond->schur_y =
+      local->schur ? plasticity_2d_schur_change_of_variables(local->schur, cond->T, nc) : NULL;
+  cond->solved.schur = cond->schur_y;
+  return &cond->solved;
+}
+
 int globalPlasticity_driver(GlobalPlasticityProblem* problem, double* z, double* y, double* x,
                             SolverOptions* options) {
   GlobalPlasticityCondensation* cond = globalPlasticity_condensation(problem);
@@ -577,7 +608,19 @@ int globalPlasticity_driver(GlobalPlasticityProblem* problem, double* z, double*
   }
   double t1 = globalPlasticity_clock();
   cond->t_step += t1 - t0;
-  int info = plasticity_2d_driver(&cond->local, y, z, options);
+  /* solved in the variables of the solver: q_y = T^T q_p, y_0 = T^-1 y; then y = T y_y,
+     z = T^-T z_y */
+  PlasticityProblem* solved = solved_problem(cond);
+  int nc = cond->local.numberOfCones;
+  if (cond->change) {
+    plasticity_2d_block_map(cond->T, 1, nc, cond->qp, cond->qy);
+    plasticity_2d_block_map(cond->Tinv, 0, nc, y, y);
+  }
+  int info = plasticity_2d_driver(solved, y, z, options);
+  if (cond->change) {
+    plasticity_2d_block_map(cond->T, 0, nc, y, y);
+    plasticity_2d_block_map(cond->Tinv, 1, nc, z, z);
+  }
   double t2 = globalPlasticity_clock();
   cond->t_solve += t2 - t1;
   globalPlasticity_back_substitution(problem, cond, y, NULL, x);

@@ -49,6 +49,7 @@ static void free_contact_part(GlobalMixedContactPart* cp) {
   if (cp->Mm) NM_free(cp->Mm);
   if (cp->Hkr) cs_spfree(cp->Hkr);
   if (cp->Xk) cs_spfree(cp->Xk);
+  plasticitySchurStructure_clear_workspace(&cp->schur);
   if (cp->schur.B1) NM_free(cp->schur.B1);
   if (cp->schur.B2) NM_free(cp->schur.B2);
   free(cp->schur.C);

@@ -4246,6 +4246,53 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
   return info;
 }
 
+int NM_LU_refactorize(NumericsMatrix* Ao) {
+  NumericsMatrix* A = Ao->destructible;
+  if (A->storageType != NM_SPARSE) {
+    NM_set_LU_factorized(Ao, false);
+    return NM_LU_factorize(Ao);
+  }
+  NSM_linear_solver_params* p = NSM_linearSolverParams(A);
+  int done = 0; /* 1: refactorized with the kept data */
+  if (p->linear_solver_data) {
+    switch (p->solver) {
+      case NSM_CSPARSE: {
+        /* the symbolic analysis (ordering) is kept, the numeric factorization (with its
+           partial pivoting) redone */
+        CSparseMatrix_factors* f = (CSparseMatrix_factors*)p->linear_solver_data;
+        if (f->S && p->solver_free_hook == &NSM_clear_p) {
+          cs_nfree(f->N);
+          f->N = cs_lu(NM_csc(A), f->S, DBL_EPSILON);
+          done = f->N != NULL;
+        }
+        break;
+      }
+#ifdef SICONOS_HAS_KLU
+      case NSM_KLU:
+        done = !NM_KLU_refactorize(A);
+        break;
+#endif
+#ifdef WITH_UMFPACK
+      case NSM_UMFPACK:
+        done = !NM_UMFPACK_refactorize(A);
+        break;
+#endif
+      default:
+        break;
+    }
+  }
+  if (done) {
+    NM_internalData(A)->isLUfactorized = true;
+    return 0;
+  }
+  /* no kept data (or a solver without refactorization, or a failure): full factorization */
+  if (p->linear_solver_data && p->solver_free_hook) p->solver_free_hook(p);
+  p->linear_solver_data = NULL;
+  p->solver_free_hook = NULL;
+  NM_internalData(A)->isLUfactorized = false;
+  return NM_LU_factorize(Ao);
+}
+
 int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
   lapack_int info = 1;
 

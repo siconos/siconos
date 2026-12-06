@@ -6,10 +6,11 @@
 // of non smooth dynamical systems.
 
 /* Sparse LU with KLU (SuiteSparse, LGPL-2.1+), NSM_linearSolverParams(A)->solver =
- * NSM_KLU: the default sparse LU of numerics when KLU is found (NM_LU_factorize,
- * NM_LU_solve, NM_LU_solve_matrix_rhs, NM_gesv_expert); the Cholesky / posv / LDLT
- * functions use CSparse for it. 2 to 2.5 times faster than CSparse cs_lu on the FEM
- * plasticity Jacobians (docs/devel/PLASTICITY.md). */
+ * NSM_KLU (NM_LU_factorize, NM_LU_refactorize, NM_LU_solve, NM_LU_solve_matrix_rhs,
+ * NM_gesv_expert), chosen at run time (NSM_set_default_linear_solver,
+ * SICONOS_SPARSE_LINEAR_SOLVER=klu; the compile-time default is CSparse); the Cholesky /
+ * posv / LDLT functions use CSparse for it. 2 to 2.5 times faster than CSparse cs_lu on the
+ * FEM plasticity Jacobians (docs/devel/PLASTICITY.md). */
 
 #ifdef SICONOS_HAS_KLU
 #include <float.h>
@@ -45,6 +46,14 @@ typedef int klu_int;
 #define NM_KLU_PIVOT_TOL_SAFE 1.0
 #define NM_KLU_RGROWTH_MIN 1e-10
 
+/* 1 if the numeric factorization looks unstable (see the pivoting above) */
+static int nm_klu_unstable(CSparseMatrix* C, KLU_FN(symbolic) * symbolic,
+                           KLU_FN(numeric) * numeric, KLU_FN(common) * common) {
+  return KLU_FN(rcond)(symbolic, numeric, common) &&
+         KLU_FN(rgrowth)((klu_int*)C->p, (klu_int*)C->i, C->x, symbolic, numeric, common) &&
+         (common->rgrowth < NM_KLU_RGROWTH_MIN || common->rcond < DBL_EPSILON);
+}
+
 /* symbolic analysis + numeric factorization of C with KLU, with the pivoting above */
 static int nm_klu_factor(CSparseMatrix* C, KLU_FN(common) * common,
                          KLU_FN(symbolic) * *symbolic, KLU_FN(numeric) * *numeric) {
@@ -54,9 +63,7 @@ static int nm_klu_factor(CSparseMatrix* C, KLU_FN(common) * common,
   *symbolic = KLU_FN(analyze)((klu_int)C->n, (klu_int*)C->p, (klu_int*)C->i, common);
   if (!*symbolic) return 1;
   *numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, *symbolic, common);
-  if (*numeric && KLU_FN(rcond)(*symbolic, *numeric, common) &&
-      KLU_FN(rgrowth)((klu_int*)C->p, (klu_int*)C->i, C->x, *symbolic, *numeric, common) &&
-      (common->rgrowth < NM_KLU_RGROWTH_MIN || common->rcond < DBL_EPSILON)) {
+  if (*numeric && nm_klu_unstable(C, *symbolic, *numeric, common)) {
     numerics_printf_verbose(
         2,
         "NM_KLU: rgrowth %g, rcond %g with pivot tolerance %g, refactorize "
@@ -93,6 +100,39 @@ NM_KLU_WS* NM_KLU_factorize(NumericsMatrix* A) {
   params->linear_solver_data = ws;
   params->solver_free_hook = &NM_KLU_free;
   return ws;
+}
+
+/* Refactorization: klu_refactor keeps the pivot sequence of the last numeric factorization
+ * (no pivot search, same pattern of L and U), 2 to 4 times faster than klu_factor. The old
+ * pivots may be unstable for the new values: same test as above, and then a numeric
+ * factorization with the default pivot tolerance (nm_klu_factor's fallback included). */
+int NM_KLU_refactorize(NumericsMatrix* A) {
+  NSM_linear_solver_params* params = NSM_linearSolverParams(A);
+  NM_KLU_WS* ws = (NM_KLU_WS*)params->linear_solver_data;
+  CSparseMatrix* C = NM_csc(A);
+  if (!ws || !ws->symbolic || !ws->numeric || params->solver_free_hook != &NM_KLU_free || !C)
+    return 1;
+  KLU_FN(common)* common = &ws->common;
+  if (KLU_FN(refactor)((klu_int*)C->p, (klu_int*)C->i, C->x, ws->symbolic, ws->numeric,
+                       common) &&
+      !nm_klu_unstable(C, ws->symbolic, ws->numeric, common))
+    return 0;
+  numerics_printf_verbose(2, "NM_KLU_refactorize: rgrowth %g, rcond %g, new pivots",
+                          common->rgrowth, common->rcond);
+  KLU_FN(free_numeric)(&ws->numeric, common);
+  common->tol = NM_KLU_PIVOT_TOL;
+  ws->numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, ws->symbolic, common);
+  if (ws->numeric && nm_klu_unstable(C, ws->symbolic, ws->numeric, common)) {
+    KLU_FN(free_numeric)(&ws->numeric, common);
+    common->tol = NM_KLU_PIVOT_TOL_SAFE;
+    ws->numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, ws->symbolic, common);
+  }
+  if (!ws->numeric) {
+    NM_KLU_free(params);
+    params->solver_free_hook = NULL;
+    return 1;
+  }
+  return 0;
 }
 
 int NM_KLU_solve(NumericsMatrix* A, double* b, size_t nrhs) {

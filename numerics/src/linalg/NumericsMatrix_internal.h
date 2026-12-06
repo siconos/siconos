@@ -67,6 +67,13 @@ void NM_UMFPACK_extra_display(NM_UMFPACK_WS* umfpack_ws);
  */
 NM_UMFPACK_WS* NM_UMFPACK_factorize(NumericsMatrix* A);
 
+/** numeric factorization of A with the symbolic analysis kept in its UMFPACK workspace (the
+ * pattern of A unchanged since NM_UMFPACK_factorize; new values)
+ * \param A the matrix
+ * \return 0 on success (1: no workspace or failure, the workspace is then freed)
+ */
+int NM_UMFPACK_refactorize(NumericsMatrix* A);
+
 #endif
 
 #ifdef SICONOS_HAS_KLU
@@ -92,6 +99,15 @@ typedef struct {
  * \return the factors, or NULL on failure (nothing left allocated)
  */
 NM_KLU_WS* NM_KLU_factorize(NumericsMatrix* A);
+
+/** LU factorization of A with the symbolic analysis and the pivot sequence of its previous KLU
+ * factorization (klu_refactor; the pattern of A unchanged, new values); a new numeric
+ * factorization when the pivot growth or the condition estimate shows the old pivots unstable
+ * for the new values
+ * \param A the matrix
+ * \return 0 on success (1: no previous factorization or failure, the factors are then freed)
+ */
+int NM_KLU_refactorize(NumericsMatrix* A);
 
 /** solve A X = B in place with the factors of NM_KLU_factorize
  * \param A the factorized matrix

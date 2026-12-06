@@ -53,6 +53,18 @@ struct GlobalPlasticityCondensation {
   PlasticitySchurStructure schur;
   /** the condensed problem: M_p, q_p, model of the global problem (not owned) */
   PlasticityProblem local;
+  /** the condensed problem in the variables of the solver (plasticity_2d_change_of_variables:
+      cone coordinates, scaled plane stress), built at the first call of
+      globalPlasticity_driver and kept (the change of variables of M_p and of its Schur
+      structure was redone by plasticity_2d_driver at each call): solved = local when
+      T = I (change = 0); otherwise M_y = T^T M_p T (My), its Schur structure (schur_y), q_y */
+  int change;
+  double T[9], Tinv[9];
+  PlasticityProblem solved;
+  Plasticity_VonMises_model von_mises;
+  NumericsMatrix* My;
+  PlasticitySchurStructure* schur_y;
+  double* qy;
   /** q_p, q_c, q_r, W_rr^-1 q_r and work vectors */
   double *qp, *qc, *qr, *wqr, *work_c, *work_r;
   /** times (seconds): build, right-hand sides and back-substitution, target solver */

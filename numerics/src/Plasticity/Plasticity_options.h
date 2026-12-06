@@ -284,7 +284,10 @@ enum PLASTICITY_NSN_GLOBAL_IPARAM {
       NONSMOOTH_NEWTON_CONTINUATION_FIRST_MAX_ITER = 50; 0: the maximum number of iterations).
       If the continuation does not reach t = 1, a last solve from the warm start uses the
       maximum number of iterations. */
-  PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER = 22
+  PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER = 22,
+  /** PLASTICITY_2D_NSN: index in iparam of the factorization of the Newton matrix on the
+      velocities (PLASTICITY_NSN_NEWTON_FACTORIZATION_ENUM) */
+  PLASTICITY_NSN_NEWTON_FACTORIZATION = 23
 };
 
 /** PLASTICITY_2D_NSN: index in dparam of the smallest increment of t of the continuation
@@ -303,6 +306,18 @@ enum PLASTICITY_NSN_NEWTON_SYSTEM_ENUM {
       is inverted and K_v = A - B_1 D^{-1} J_P R G B_2 is factorized (requires
       PlasticityProblem::schur) */
   PLASTICITY_NSN_NEWTON_SYSTEM_VELOCITY = 2
+};
+
+/** PLASTICITY_2D_NSN: factorization of the Newton matrix condensed on the velocities
+    K_v = A - B_1 D^{-1} J_P R G B_2 (PLASTICITY_NSN_NEWTON_SYSTEM_VELOCITY) */
+enum PLASTICITY_NSN_NEWTON_FACTORIZATION_ENUM {
+  /** K_v assembled element by element in a fixed pattern, kept with its factorization in the
+      Schur structure (PlasticitySchurStructure::workspace) between the iterations and the
+      calls: NM_LU_refactorize (symbolic analysis kept; with KLU, the pivot sequence as well)
+      (default) */
+  PLASTICITY_NSN_NEWTON_FACTORIZATION_REUSE = 0,
+  /** K_v built by sparse products and factorized from scratch at each iteration */
+  PLASTICITY_NSN_NEWTON_FACTORIZATION_NEW = 1
 };
 
 /** PLASTICITY_2D_NSN globalization strategies */
