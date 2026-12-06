@@ -414,6 +414,12 @@ local Newton block of each element) instead of the Jacobian on the stresses. Sam
 2 951 s / 6.1 GB → 52 s / 1.6 GB (KLU). Not yet for the problems with contacts
 (`MIXED_NSN`).
 
+Pattern and factorization of K_v kept between the iterations and the time steps, condensed
+problem built once in the variables of the solver (2026-12-06, `docs/devel/PLASTICITY.md`,
+"Pattern and factorization of K_v kept between the iterations"): footing 5 336 T3, 200
+steps, KLU 21.7 s → 11.7 s; 23 421 T3 KLU 420 s → 302 s, UMFPACK 262 s → 202 s, same
+forces.
+
 ## 8. Drucker–Prager (Mohr–Coulomb) plasticity: footing
 
 ### Law

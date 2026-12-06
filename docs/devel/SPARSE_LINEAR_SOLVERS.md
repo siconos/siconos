@@ -5,6 +5,14 @@ The sparse matrices of numerics (`NM_SPARSE`) carry the id of their linear solve
 by `NM_LU_factorize`, `NM_LU_solve`, `NM_LU_solve_matrix_rhs`, `NM_gesv_expert`, the
 Cholesky / posv and LDLT functions.
 
+`NM_LU_refactorize(A)` (2026-12-06) factorizes again a matrix whose values have changed but
+not its compressed-column pattern (explicit zeros included), with what the solver kept of
+the previous factorization: the symbolic analysis (CSparse, UMFPACK), and the pivot sequence
+with KLU (`klu_refactor`, new pivots when the pivot growth or the condition estimate shows
+them unstable). The other solvers, or without a previous factorization, factorize from
+scratch. Used by `PLASTICITY_2D_NSN` for its Newton matrix on the velocities
+(`docs/devel/PLASTICITY.md`).
+
 | id | library | license | build | LU | Cholesky, LDLT |
 |---|---|---|---|---|---|
 | `NSM_CSPARSE` | CXSparse | LGPL-2.1+ | always | `cs_lu` | CSparse |

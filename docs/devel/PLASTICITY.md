@@ -792,6 +792,54 @@ of plastic elements with both systems):
 | 9 000 | 276 s | 9.9 s | 2.45 / 0.77 GB |
 | 30 600 | 2 951 s | 52 s | 6.1 / 1.6 GB |
 
+#### Pattern and factorization of K_v kept between the iterations (2026-12-06)
+
+K_v = A - Σ_e B_1e Z_e B_2e (Z_e = D_e⁻¹ J_P R G, 3 × 3) has the same pattern at every
+iteration and every time step: A plus, for each element, the block I_e × J_e (rows of its 3
+columns of B_1, columns of its 3 rows of B_2; 6 × 6 for a T3). Until 2026-12-05 each
+iteration built K_v by two sparse products and a sum (entries of Z_e equal to zero dropped,
+so the pattern could change) and factorized it from scratch (`NM_LU_solve` on a new matrix).
+Now (`plasticity_2d_nsn.c`, `NSNVelocityMatrix`):
+
+- the pattern of K_v (every entry of Z_e taken as nonzero), the dense blocks B_1e, B_2e and
+  the positions of A and of each block I_e × J_e in the values of K_v are computed once and
+  kept in the Schur structure (`PlasticitySchurStructure::workspace`, freed by its owner
+  with `plasticitySchurStructure_clear_workspace`); each iteration writes the values in place
+  (A, then −B_1e Z_e B_2e);
+- the factorization is redone with `NM_LU_refactorize` (numerics, new): CSparse keeps its
+  symbolic analysis (AMD ordering) and redoes `cs_lu`; KLU keeps the symbolic analysis and the
+  pivot sequence (`klu_refactor`; new pivots with `klu_factor` if the pivot growth or the
+  condition estimate of `NM_KLU.c` shows them unstable: never on the footing); UMFPACK keeps
+  its symbolic object; other solvers factorize from scratch;
+- `globalPlasticity_driver` builds the condensed problem in the variables of the solver
+  (cone coordinates: T^T M_p T and its Schur structure) once, in the condensation, instead of
+  `plasticity_2d_driver` redoing this change of variables (sparse products on M_p, B_1, B_2)
+  at each call: 11 % of the run below. The kept structure carries the factorization from
+  one time step to the next: KLU analyzes the pattern once per simulation.
+
+Option `iparam[PLASTICITY_NSN_NEWTON_FACTORIZATION]` (23): REUSE (default) or NEW (the
+previous behaviour). Same solutions: forces within 1e-11, stresses within 1e-7 of the
+largest (the differences between CSparse and KLU before the change); the test
+`plasticity_2d_nsn_test` solves each problem again with the kept factorization and with
+NEW (stresses within 3e-11 of the largest).
+
+FEM footing (Mohr–Coulomb, 200 steps, ψ = φ, `footing mesh.msh 25 200 0.02`, macOS arm64,
+release; before → after):
+
+| mesh | Newton iterations | CSparse | KLU | UMFPACK |
+|---|---|---|---|---|
+| crossed, h_min 0.001, 5 336 T3 | 993 | 25.0 → 17.2 s | 21.7 → 11.7 s | 22.2 → 14.1 s |
+| graded, h_min 0.001, 23 421 T3 | ~1 700 | 614 → 553 s | 420 → 302 s | 262 → 202 s |
+
+(The UMFPACK 262 s was measured on 2026-12-05, the other "before" times on 2026-12-06.) On
+the small mesh the gain comes from the assembly (8 % of the run), the change of variables
+(11 %) and the refactorization (KLU `klu_refactor` 1.6 times faster than `klu_factor`). On
+the large one the numeric factorization dominates: 83 % of the KLU run is `klu_refactor`
+(fill-in), and the next gains must come from fewer factorizations (inexact Newton with an
+old factorization as preconditioner, TODO.md) or a better factorization (UMFPACK is the
+fastest at 23 000 T3, KLU at 5 000). `MIXED_NSN` (contacts) still builds its bordered
+system at each iteration.
+
 #### `SICONOS_MIXED_NSN`: bordered system (2026-12-03)
 
 `MixedProblem::schur` (same `PlasticitySchurStructure`, on all the elements of the mixed
