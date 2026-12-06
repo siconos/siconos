@@ -341,7 +341,7 @@ static int nsn_bordered_solve(NumericsMatrix* K, double* b) {
 static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JPRG,
                                   const double* Phi, double* dir, int* n_kept) {
   PlasticitySchurStructure* s = d->problem->schur;
-  int n = d->n, ne = d->ne, n_r = s->n_r;
+  int n = d->n, ne = d->ne, n_v = s->n_v;
   double* Dinv = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
   double* Dk = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
   int* pos = (int*)malloc((size_t)(ne > 0 ? ne : 1) * sizeof(int)); /* -1: eliminated */
@@ -364,7 +364,7 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
       memcpy(&Dk[9 * e], D, 9 * sizeof(double));
     }
   }
-  int m = n_r + mk;
+  int m = n_v + mk;
   double* u = (double*)calloc((size_t)n, sizeof(double)); /* D^-1 Phi (eliminated) */
   double* rhs = (double*)calloc((size_t)(m > 0 ? m : 1), sizeof(double));
   NumericsMatrix* Z = NM_create(NM_SPARSE, n, n);               /* D^-1 J_P R G (eliminated) */
@@ -374,7 +374,7 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
   NM_triplet_alloc(Z, 9 * ne);
   NM_triplet_alloc(S, mk > 0 ? mk : 1);
   NM_triplet_alloc(JS, 9 * ne);
-  NM_triplet_alloc(K, 9 * ne + n_r + 1); /* grows with the blocks added */
+  NM_triplet_alloc(K, 9 * ne + n_v + 1); /* grows with the blocks added */
   for (int e = 0; e < ne; e++) {
     const Element* el = &d->el[e];
     int r = el->row, dim = el->dim;
@@ -390,19 +390,19 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
         u[r + i] = sum;
       } else {
         NM_zentry(S, r + i, pos[e] + i, 1.0, 0.0);
-        rhs[n_r + pos[e] + i] = -Phi[r + i];
+        rhs[n_v + pos[e] + i] = -Phi[r + i];
         for (int j = 0; j < dim; j++) {
           if (JPRG[9 * e + i + 3 * j] != 0.0)
             NM_zentry(JS, pos[e] + i, r + j, JPRG[9 * e + i + 3 * j], 0.0);
           if (Dk[9 * e + i + 3 * j] != 0.0)
-            NM_zentry(K, n_r + pos[e] + i, n_r + pos[e] + j, Dk[9 * e + i + 3 * j], 0.0);
+            NM_zentry(K, n_v + pos[e] + i, n_v + pos[e] + j, Dk[9 * e + i + 3 * j], 0.0);
         }
       }
     }
   }
   /* [ A - B_1 Z B_2   B_1 S ] [u_r]   [ B_1 D^-1 Phi ]
      [ J_K B_2         D_K   ] [d_K] = [ -Phi_K       ] */
-  if (n_r > 0) {
+  if (n_v > 0) {
     NumericsMatrix* ZB2 = NM_multiply(Z, s->B2);
     NumericsMatrix* B1ZB2 = NM_multiply(s->B1, ZB2);
     NumericsMatrix* Kv = NM_add(1.0, s->A, -1.0, B1ZB2);
@@ -414,8 +414,8 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
     if (mk > 0) {
       NumericsMatrix* B1S = NM_multiply(s->B1, S);
       NumericsMatrix* JB2 = NM_multiply(JS, s->B2);
-      nsn_add_block(K, B1S, 0, n_r, 1.0);
-      nsn_add_block(K, JB2, n_r, 0, 1.0);
+      nsn_add_block(K, B1S, 0, n_v, 1.0);
+      nsn_add_block(K, JB2, n_v, 0, 1.0);
       NM_free(B1S);
       NM_free(JB2);
     }
@@ -427,7 +427,7 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
   if (!info) {
     /* eliminated: dir_e = -D_e^-1 (Phi_e + J_e (B_2 u_r)_e); kept: d_K */
     double* v = u; /* B_2 u_r */
-    if (n_r > 0)
+    if (n_v > 0)
       NM_gemv(1.0, s->B2, rhs, 0.0, v);
     else
       for (int i = 0; i < n; i++) v[i] = 0.0;
@@ -435,7 +435,7 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
       const Element* el = &d->el[e];
       int r = el->row, dim = el->dim;
       if (pos[e] >= 0) {
-        for (int i = 0; i < dim; i++) dir[r + i] = rhs[n_r + pos[e] + i];
+        for (int i = 0; i < dim; i++) dir[r + i] = rhs[n_v + pos[e] + i];
         continue;
       }
       double t[3];

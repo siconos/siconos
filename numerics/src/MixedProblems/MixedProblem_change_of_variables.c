@@ -202,7 +202,7 @@ static PlasticitySchurStructure* schur_change_of_variables(const MixedProblem* p
   const PlasticitySchurStructure* s = problem->schur;
   PlasticitySchurStructure* y =
       (PlasticitySchurStructure*)calloc(1, sizeof(PlasticitySchurStructure));
-  y->n_r = s->n_r;
+  y->n_v = s->n_v;
   y->A = s->A;
   NumericsMatrix* T = block_diagonal(t, 0);
   NumericsMatrix* Tt = block_diagonal(t, 1);

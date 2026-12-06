@@ -29,11 +29,15 @@
   [M, h theta B^T; -h theta B, S] of fem::MoreauJeanGOSI.
 
   The plasticity solvers (PLASTICITY_2D_NSN, PLASTICITY_2D_NSGS...) work on the
-  PlasticityProblem built by globalPlasticity_driver: with c the rows of x touched by H (the
-  constrained stresses, \f$H_c\f$ square and invertible) and r the others,
-  \f$z = M_p y + q_p\f$, \f$M_p = H_c^{-1}(W_{cc} - W_{cr}W_{rr}^{-1}W_{rc})H_c^{-T}\f$, with
-  its block structure (PlasticitySchurStructure: Newton systems of PLASTICITY_2D_NSN on the
-  velocities). The condensation is global_plasticity_condensation.h.
+  PlasticityProblem built by globalPlasticity_driver: with \f$x = [x_v; x_\sigma]\f$,
+  \f$\sigma\f$ the rows of x touched by H (the constrained stresses,
+  \f$H_\sigma = H(\sigma, :)\f$ square and invertible) and v the others (the velocities),
+  \f$z = M_p y + q_p\f$ with
+  \f[ M_p = H_\sigma^{-1}(W_{\sigma\sigma} - W_{\sigma v} W_{vv}^{-1} W_{v\sigma})
+      H_\sigma^{-T} \f]
+  and its block structure
+  (PlasticitySchurStructure: Newton systems of PLASTICITY_2D_NSN on the velocities). The
+  condensation is global_plasticity_condensation.h.
 
   See docs/devel/FEM_PLASTICITY_SCHEME.md (condensation) and docs/devel/PLASTICITY.md.
 */

@@ -11,23 +11,31 @@
 /*!\file GlobalMixedProblem.h
   Global (unreduced) problem of a FEM step with plasticity elements and frictional contacts.
 
-  Given a GlobalPlasticityProblem \f$(W, H_p, q, b_p)\f$ (the plasticity elements) and the
-  contact part \f$(H_k, b_k, \mu)\f$, find the global unknowns \f$x \in \mathrm{I\!R}^n\f$
-  (velocities and element stresses), the contact reactions \f$r\f$ and the plastic
-  multipliers \f$z_p\f$ such that
+  Given a GlobalPlasticityProblem (W, q, the plasticity columns of H, b_p) and the contact
+  part (the contact columns of H, b_k, \f$\mu\f$), find the global unknowns
+  \f$x \in \mathrm{I\!R}^n\f$, the contact reactions \f$r\f$ and the plastic multipliers
+  \f$z_p\f$ such that
 
   \f[
-    W x = q + H_k r + H_p z_p, \qquad u = H_k^T x + b_k, \qquad y_p = H_p^T x + b_p,
+    W x = q + H \begin{bmatrix} r \\ z_p \end{bmatrix}, \qquad
+    \begin{bmatrix} u \\ y_p \end{bmatrix} = H^T x + \begin{bmatrix} b_k \\ b_p \end{bmatrix},
+    \qquad H = \begin{bmatrix} H_v & 0 \\ 0 & H_\sigma \end{bmatrix},
   \f]
 
-  with
+  the rows of x ordered (up to a permutation) as \f$x = [x_v; x_\sigma]\f$: \f$x_\sigma\f$
+  the element stresses (the rows touched by the plasticity columns), \f$x_v\f$ the
+  velocities. The contacts act on the velocities only (\f$H_v\f$, d n_k columns) and the
+  plasticity elements on the stresses only (\f$H_\sigma\f$, 3 n_c columns, square and
+  invertible). The subscripts k and p of the local quantities stand for contact and
+  plasticity:
+
   - \f$n_k\f$ frictional contacts of dimension d = 2 or 3: \f$r_\alpha\f$ the reaction,
     \f$u_\alpha\f$ the local velocity, Coulomb's law with friction coefficient
     \f$\mu_\alpha\f$ (as in GlobalFrictionContactProblem);
   - the plasticity elements of the GlobalPlasticityProblem: \f$y_e\f$ the stress,
     \f$z_e\f$ the plastic multiplier, \f$0 \in z_e + N_{K_e}(y_e)\f$.
 
-  The contacts must not act on the stresses constrained by \f$H_p\f$ (the rows c of the
+  The contact columns must be zero on the rows \f$\sigma\f$ (checked; the rows of the
   plasticity condensation, global_plasticity_condensation.h).
 
   globalMixedProblem_driver condenses the plasticity part (the condensation of the
@@ -36,14 +44,16 @@
   (SICONOS_MIXED_NSN, SICONOS_MIXED_NSGS):
   \f[
     \begin{bmatrix} u \\ z_p \end{bmatrix} =
-    \begin{bmatrix} H_{kr}^T X_k & -H_{kr}^T X H_c^{-T} \\ H_c^{-1} W_{cr} X_k & M_p
+    \begin{bmatrix} H_v^T X_k & -H_v^T X H_\sigma^{-T} \\
+      H_\sigma^{-1} W_{\sigma v} X_k & M_p
     \end{bmatrix} \begin{bmatrix} r \\ y_p \end{bmatrix} + \begin{bmatrix} q_k \\ q_p
     \end{bmatrix},
   \f]
-  \f$X_k = W_{rr}^{-1} H_{kr}\f$, \f$q_k = H_{kr}^T W_{rr}^{-1} q_r + H_{kr}^T X H_c^{-T}
-  b_p + b_k\f$, with its block structure (MixedProblem::schur) for the Newton systems of
-  SICONOS_MIXED_NSN on the velocities. The contacts (their number, H_k, b_k, mu) may change
-  between calls; the contact part is rebuilt at each call.
+  \f$X = W_{vv}^{-1} W_{v\sigma}\f$, \f$X_k = W_{vv}^{-1} H_v\f$,
+  \f$q_k = H_v^T W_{vv}^{-1} q_v + H_v^T X H_\sigma^{-T} b_p + b_k\f$, with its block
+  structure (MixedProblem::schur) for the Newton systems of SICONOS_MIXED_NSN on the
+  velocities. The contacts (their number, H_v, b_k, mu) may change between calls; the contact
+  part is rebuilt at each call.
 
   See docs/devel/FEM_PLASTICITY_SCHEME.md (section 9) and docs/devel/PLASTICITY.md.
 */
@@ -58,13 +68,14 @@ typedef struct GlobalMixedContactPart GlobalMixedContactPart;
 
 /** The global mixed problem (see the file documentation) */
 struct GlobalMixedProblem {
-  /** the plasticity elements (W, H_p, q, b_p, model) */
+  /** the plasticity elements (W, q, plasticity columns of H: [0; H_sigma], b_p, model) */
   GlobalPlasticityProblem* plasticity;
   /** number of frictional contacts \f$n_k\f$ (0: plasticity only) */
   int numberOfContacts;
   /** dimension of the contacts (2 or 3) */
   int contactDimension;
-  /** \f$H_k \in \mathrm{I\!R}^{n \times d n_k}\f$ (NULL without contacts) */
+  /** contact columns of H, \f$[H_v; 0] \in \mathrm{I\!R}^{n \times d n_k}\f$ in the rows of
+      x (zero on the stresses), NULL without contacts */
   NumericsMatrix* Hk;
   /** \f$b_k \in \mathrm{I\!R}^{d n_k}\f$ */
   double* bk;
@@ -87,7 +98,7 @@ extern "C" {
 GlobalMixedProblem* globalMixedProblem_new(void);
 
 /** free the contact part of the condensation and the condensation of the plasticity
- *  problem (to call when W or H_p change)
+ *  problem (to call when W or the plasticity columns of H change)
  *  \param problem the problem
  */
 void globalMixedProblem_reset_condensation(GlobalMixedProblem* problem);
@@ -99,8 +110,8 @@ void globalMixedProblem_reset_condensation(GlobalMixedProblem* problem);
 void globalMixedProblem_free(GlobalMixedProblem* problem);
 
 /** write the problem (numerics .dat format: a "global_mixed" line, numberOfContacts,
- *  contactDimension, H_k, b_k, mu, then the plasticity problem as written by
- *  globalPlasticity_printInFile)
+ *  contactDimension, Hk (the contact columns of H), b_k, mu, then the plasticity problem as
+ * written by globalPlasticity_printInFile)
  *  \param problem the problem
  *  \param file the dest file
  *  \return 0 if successful

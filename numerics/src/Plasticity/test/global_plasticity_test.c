@@ -10,7 +10,7 @@
  * (fem::nonsmooth_formulations::Plasticity::setProblemDump):
  * - StripWithHole (Von Mises plane stress, 60 T3), plastic step: PLASTICITY_2D_NSN with the
  *   Newton systems on the velocities and on the stresses (same y);
- *   W_rr made non-diagonal (factorized path of the condensation); second call with
+ *   W_vv made non-diagonal (factorized path of the condensation); second call with
  *   another q (reuse of the condensation) against a new condensation; write / read;
  * - Footing (Mohr-Coulomb, crossed T3 mesh h_min = 0.1, 360 T3), third step of a loading with
  *   a settlement of 0.2 per step (twice the element size), warm-started from the solution
@@ -133,7 +133,7 @@ static void solution_copy(const Solution* from, Solution* to) {
   memcpy(to->z, from->z, (size_t)from->m * sizeof(double));
 }
 
-/* W + coupling of consecutive unknowns r (rows not touched by H): W_rr not diagonal */
+/* W + coupling of consecutive unknowns r (rows not touched by H): W_vv not diagonal */
 static void couple_Wrr(GlobalPlasticityProblem* p) {
   int n = p->W->size0;
   CSparseMatrix* H = NM_csc(p->H);
@@ -197,12 +197,12 @@ static int test_strip(void) {
   printf("  y kept vs new condensation: %.1e\n", d);
   fail |= !(d < 1e-12);
 
-  /* W_rr not diagonal (LU of W_rr in the condensation) */
+  /* W_vv not diagonal (LU of W_vv in the condensation) */
   couple_Wrr(p2);
   fail |= solve(p2, &s2, PLASTICITY_2D_NSN, PLASTICITY_NSN_NEWTON_SYSTEM_AUTO,
-                "W_rr not diagonal, Newton on the velocities");
+                "W_vv not diagonal, Newton on the velocities");
   fail |= solve(p2, &t, PLASTICITY_2D_NSN, PLASTICITY_NSN_NEWTON_SYSTEM_REDUCED,
-                "W_rr not diagonal, Newton on the stresses");
+                "W_vv not diagonal, Newton on the stresses");
   d = rel_diff(s.m, s2.y, t.y);
   printf("  y velocities vs stresses: %.1e\n", d);
   fail |= !(d < 1e-8);

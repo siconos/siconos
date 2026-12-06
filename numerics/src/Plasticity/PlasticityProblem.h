@@ -136,13 +136,13 @@ typedef union PlasticityModelUnion PlasticityModelUnion;
 
     \f[ M = C - B_2 A^{-1} B_1, \f]
 
-    A (n_r x n_r) sparse and invertible, B_1 (n_r x 3 n_c), B_2 (3 n_c x n_r), C block
+    A (n_v x n_v) sparse and invertible, B_1 (n_v x 3 n_c), B_2 (3 n_c x n_v), C block
     diagonal with one 3x3 block per element. For the FEM problems condensed on the element
     stresses (globalPlasticity_driver, GlobalPlasticityProblem.h), with the global iteration
-    matrix W = [W_rr, W_rc; W_cr, W_cc] (r: velocities, c: stresses) and y = H_c^T x_c + b:
-    A = W_rr, B_1 = W_rc H_c^{-T}, B_2 = H_c^{-1} W_cr, C = H_c^{-1} W_cc H_c^{-T}.
+    matrix W = [W_vv, W_vs; W_sv, W_ss] (v: velocities, s: stresses) and y = H_s^T x_s + b:
+    A = W_vv, B_1 = W_vs H_s^{-T}, B_2 = H_s^{-1} W_sv, C = H_s^{-1} W_ss H_s^{-T}.
 
-    PLASTICITY_2D_NSN uses it to solve its Newton systems on the r unknowns (velocities)
+    PLASTICITY_2D_NSN uses it to solve its Newton systems on the velocities v
     after the elimination of the 3x3 stress block of each element, instead of a sparse LU of
     the Jacobian on the stresses (PLASTICITY_NSN_NEWTON_SYSTEM,
     docs/devel/PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex). M must be given as well (it is used by
@@ -157,13 +157,13 @@ typedef union PlasticityModelUnion PlasticityModelUnion;
     before freeing the structure or changing A, B_1 or B_2.
 */
 struct PlasticitySchurStructure {
-  /** \f$ n_r \f$, size of A */
-  int n_r;
-  /** \f$ A \in {\mathrm{I\!R}}^{n_r \times n_r} \f$ (NM_SPARSE) */
+  /** \f$ n_v \f$, size of A */
+  int n_v;
+  /** \f$ A \in {\mathrm{I\!R}}^{n_v \times n_v} \f$ (NM_SPARSE) */
   NumericsMatrix* A;
-  /** \f$ B_1 \in {\mathrm{I\!R}}^{n_r \times 3 n_c} \f$ (NM_SPARSE) */
+  /** \f$ B_1 \in {\mathrm{I\!R}}^{n_v \times 3 n_c} \f$ (NM_SPARSE) */
   NumericsMatrix* B1;
-  /** \f$ B_2 \in {\mathrm{I\!R}}^{3 n_c \times n_r} \f$ (NM_SPARSE) */
+  /** \f$ B_2 \in {\mathrm{I\!R}}^{3 n_c \times n_v} \f$ (NM_SPARSE) */
   NumericsMatrix* B2;
   /** diagonal blocks of C, 9 values per element (column-major) */
   double* C;

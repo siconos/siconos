@@ -323,8 +323,10 @@ void wrap_mixed_problems(py::module_& m, py::module_& solver_ids) {
   // without contacts
   py::class_<GlobalMixedProblem, py::smart_holder>(
       m, "GlobalMixedProblem",
-      "Global problem W x = q + H_k r + H_p z_p, u = H_k^T x + b_k, y_p = H_p^T x + b_p "
-      "(frictional contacts and the plasticity elements of a GlobalPlasticityProblem), "
+      "Global problem W x = q + H [r; z_p], [u; y_p] = H^T x + [b_k; b_p], H = [H_v, 0; 0, "
+      "H_s] "
+      "(rows of x: velocities v, stresses s; frictional contacts and the plasticity elements "
+      "of a GlobalPlasticityProblem), "
       "condensed by globalMixedProblem_driver")
       .def(py::init([](GlobalPlasticityProblem* plasticity) {
              GlobalMixedProblem* problem = globalMixedProblem_new();

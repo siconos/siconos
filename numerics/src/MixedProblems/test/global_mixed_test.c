@@ -17,8 +17,8 @@
  * - Footing (Mohr-Coulomb, 360 T3, no contact; data of the Plasticity tests), large load
  *   step warm-started from the previous step: SICONOS_MIXED_NSN fails without the
  *   continuation on q, converges with it to the solution of a cold start.
- * Checked: the global equations W x = q + H_k r + H_p z_p, u = H_k^T x + b_k and
- * y_p = H_p^T x + b_p. */
+ * Checked: the global equations W x = q + H [r; z_p] and [u; y_p] = H^T x + [b_k; b_p]
+ * (H = [contact columns Hk, plasticity columns]). */
 
 #include <math.h>
 #include <stdio.h>
@@ -80,8 +80,7 @@ static GlobalMixedProblem* view_of(GlobalPlasticityProblem* plasticity) {
   return p;
 }
 
-/* relative residuals of W x = q + H_k r + H_p z_p and [u; y_p] = [H_k^T x + b_k; H_p^T x +
- * b_p] */
+/* relative residuals of W x = q + H [r; z_p] and [u; y_p] = H^T x + [b_k; b_p] */
 static int check_global(GlobalMixedProblem* p, Solution* s, const char* label) {
   GlobalPlasticityProblem* pp = p->plasticity;
   int n = s->n, m = s->m, mk = s->mk;

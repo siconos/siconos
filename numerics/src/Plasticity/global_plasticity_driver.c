@@ -8,21 +8,23 @@
 /* Condensation of the global plasticity problem (GlobalPlasticityProblem.h) and call of the
  * target plasticity solver.
  *
- * Rows of x: c (touched by the columns of H: the constrained stresses), r (the others:
- * velocities, unconstrained stresses). With H_c = H(c, :) square and invertible (a
- * permutation of 3x3 blocks for the FEM problems), x_c = H_c^-T (y - b) and
+ * Unknowns x = [x_v; x_s]: s (sigma), the rows of x touched by the columns of H (the stresses
+ * constrained by the cones), v the others (the velocities, and the stresses without a cone
+ * if any: none in the FEM problems). Blocks W_vv, W_vs, W_sv, W_ss of W, q_v, q_s of q,
+ * H_s = H(s, :). With H_s square and invertible (a
+ * permutation of 3x3 blocks for the FEM problems), x_s = H_s^-T (y - b) and
  *
- *   M_p = H_c^-1 (W_cc - W_cr W_rr^-1 W_rc) H_c^-T,   q_p = -M_p b - H_c^-1 q~,
- *   q~ = q_c - W_cr W_rr^-1 q_r,
- *   x_r = W_rr^-1 (q_r - W_rc x_c).
+ *   M_p = H_s^-1 (W_ss - W_sv W_vv^-1 W_vs) H_s^-T,   q_p = -M_p b - H_s^-1 q~,
+ *   q~ = q_s - W_sv W_vv^-1 q_v,
+ *   x_v = W_vv^-1 (q_v - W_vs x_s).
  *
- * The condensation (M_p, the Schur structure of M_p, W_rr^-1 W_rc, H_c^-1) is built once
+ * The condensation (M_p, the Schur structure of M_p, W_vv^-1 W_vs, H_s^-1) is built once
  * (first call after globalPlasticity_reset_condensation), the right-hand sides at each call.
  * It is exported (global_plasticity_condensation.h) for globalMixedProblem_driver
- * (MixedProblems), which adds the frictional contacts. W_rr diagonal (lumped mass, all
+ * (MixedProblems), which adds the frictional contacts. W_vv diagonal (lumped mass, all
  * stresses constrained) is
  * inverted entry-wise, otherwise it is factorized once with NM_LU_factorize (columns of
- * W_rr^-1 W_rc solved one by one: expensive, M_p is then dense in practice). Same formulas
+ * W_vv^-1 W_vs solved one by one: expensive, M_p is then dense in practice). Same formulas
  * as the former Eigen condensation of mechanics fem::nonsmooth_formulations::Plasticity
  * (docs/devel/FEM_PLASTICITY_SCHEME.md, sections 7 and 9). */
 
@@ -174,41 +176,41 @@ static int inverse3(const double* B, double* Binv) {
   return 0;
 }
 
-/* H_c^-1: each group of 3 columns (one element) has its non-zeros in 3 rows: inverted block
- * by block; otherwise (general H_c) sparse LU and columns of the identity. NULL if singular */
-static CSparseMatrix* block_inverse(const CSparseMatrix* Hc) {
-  CS_INT m = Hc->n;
+/* H_s^-1: each group of 3 columns (one element) has its non-zeros in 3 rows: inverted block
+ * by block; otherwise (general H_s) sparse LU and columns of the identity. NULL if singular */
+static CSparseMatrix* block_inverse(const CSparseMatrix* Hs) {
+  CS_INT m = Hs->n;
   if (m % 3 == 0) {
     CSparseMatrix* T = cs_spalloc(m, m, 9 * (m / 3) > 0 ? 9 * (m / 3) : 1, 1, 1);
     int blocks = 1;
     for (CS_INT k = 0; blocks && k < m / 3; k++) {
       CS_INT rows[3];
-      int nr = 0;
+      int n_v = 0;
       for (CS_INT j = 3 * k; blocks && j < 3 * k + 3; j++)
-        for (CS_INT p = Hc->p[j]; p < Hc->p[j + 1]; p++) {
+        for (CS_INT p = Hs->p[j]; p < Hs->p[j + 1]; p++) {
           int found = 0;
-          for (int a = 0; a < nr; a++) found |= (rows[a] == Hc->i[p]);
+          for (int a = 0; a < n_v; a++) found |= (rows[a] == Hs->i[p]);
           if (found) continue;
-          if (nr == 3) {
+          if (n_v == 3) {
             blocks = 0;
             break;
           }
-          rows[nr++] = Hc->i[p];
+          rows[n_v++] = Hs->i[p];
         }
-      if (!blocks || nr != 3) {
+      if (!blocks || n_v != 3) {
         blocks = 0;
         break;
       }
       double B[9] = {0}, Binv[9];
       for (int j = 0; j < 3; j++)
-        for (CS_INT p = Hc->p[3 * k + j]; p < Hc->p[3 * k + j + 1]; p++)
+        for (CS_INT p = Hs->p[3 * k + j]; p < Hs->p[3 * k + j + 1]; p++)
           for (int i = 0; i < 3; i++)
-            if (Hc->i[p] == rows[i]) B[i + 3 * j] = Hc->x[p];
+            if (Hs->i[p] == rows[i]) B[i + 3 * j] = Hs->x[p];
       if (inverse3(B, Binv)) {
         cs_spfree(T);
         return NULL;
       }
-      /* Hc(rows, cols_k) = B  =>  Hc^-1(cols_k, rows) = B^-1 */
+      /* Hs(rows, cols_k) = B  =>  Hs^-1(cols_k, rows) = B^-1 */
       for (int a = 0; a < 3; a++)
         for (int i = 0; i < 3; i++)
           if (Binv[a + 3 * i] != 0.0) cs_entry(T, 3 * k + a, rows[i], Binv[a + 3 * i]);
@@ -221,9 +223,9 @@ static CSparseMatrix* block_inverse(const CSparseMatrix* Hc) {
     cs_spfree(T);
   }
   numerics_printf_verbose(1,
-                          "globalPlasticity_driver: H_c is not made of 3x3 blocks, sparse LU "
-                          "of H_c (dense inverse)");
-  NumericsMatrix* lu = nm_of_csc(csc_copy(Hc));
+                          "globalPlasticity_driver: H_s is not made of 3x3 blocks, sparse LU "
+                          "of H_s (dense inverse)");
+  NumericsMatrix* lu = nm_of_csc(csc_copy(Hs));
   CSparseMatrix* Id = cs_spalloc(m, m, m > 0 ? m : 1, 1, 0);
   for (CS_INT j = 0; j < m; j++) {
     Id->p[j] = j;
@@ -237,39 +239,39 @@ static CSparseMatrix* block_inverse(const CSparseMatrix* Hc) {
   return Hinv;
 }
 
-/* W_rr^-1 B (B with n_r rows) */
-static CSparseMatrix* Wrr_solve_matrix(GlobalPlasticityCondensation* cond,
+/* W_vv^-1 B (B with n_v rows) */
+static CSparseMatrix* Wvv_solve_matrix(GlobalPlasticityCondensation* cond,
                                        const CSparseMatrix* B) {
   if (cond->dinv) {
     CSparseMatrix* X = csc_copy(B);
     for (CS_INT p = 0; p < X->p[X->n]; p++) X->x[p] *= cond->dinv[X->i[p]];
     return X;
   }
-  if (cond->nr == 0) return csc_copy(B);
-  return lu_solve_columns(cond->Wrr_lu, B);
+  if (cond->n_v == 0) return csc_copy(B);
+  return lu_solve_columns(cond->Wvv_lu, B);
 }
 
-/* w = W_rr^-1 v (in place) */
-static int Wrr_solve_vector(GlobalPlasticityCondensation* cond, double* v) {
+/* w = W_vv^-1 v (in place) */
+static int Wvv_solve_vector(GlobalPlasticityCondensation* cond, double* v) {
   if (cond->dinv) {
-    for (int i = 0; i < cond->nr; i++) v[i] *= cond->dinv[i];
+    for (int i = 0; i < cond->n_v; i++) v[i] *= cond->dinv[i];
     return 0;
   }
-  if (cond->nr == 0) return 0;
-  return NM_LU_solve(cond->Wrr_lu, v, 1);
+  if (cond->n_v == 0) return 0;
+  return NM_LU_solve(cond->Wvv_lu, v, 1);
 }
 
 /* ---------------------------------------------------------------- condensation */
 
 static void free_condensation(GlobalPlasticityCondensation* cond) {
   if (!cond) return;
-  free(cond->map_c);
-  free(cond->map_r);
-  CSparseMatrix* cs[] = {cond->Wcr, cond->X, cond->Hc_inv, cond->Hc_inv_t, cond->B2, cond->XH};
+  free(cond->map_s);
+  free(cond->map_v);
+  CSparseMatrix* cs[] = {cond->Wsv, cond->X, cond->Hs_inv, cond->Hs_inv_t, cond->B2, cond->XH};
   for (size_t k = 0; k < sizeof(cs) / sizeof(cs[0]); k++)
     if (cs[k]) cs_spfree(cs[k]);
-  NM_free(cond->Wrr);
-  NM_free(cond->Wrr_lu);
+  NM_free(cond->Wvv);
+  NM_free(cond->Wvv_lu);
   NM_free(cond->Mp);
   NM_free(cond->B1);
   plasticitySchurStructure_clear_workspace(&cond->schur);
@@ -280,11 +282,11 @@ static void free_condensation(GlobalPlasticityCondensation* cond) {
   free(cond->dinv);
   free(cond->C);
   free(cond->qp);
-  free(cond->qc);
-  free(cond->qr);
-  free(cond->wqr);
-  free(cond->work_c);
-  free(cond->work_r);
+  free(cond->qs);
+  free(cond->qv);
+  free(cond->wqv);
+  free(cond->work_s);
+  free(cond->work_v);
   free(cond);
 }
 
@@ -323,114 +325,114 @@ static GlobalPlasticityCondensation* build_condensation(GlobalPlasticityProblem*
   int n = (int)W->n;
   int nc = problem->numberOfCones;
   cond->n = n;
-  cond->np = 3 * nc;
+  cond->n_s = 3 * nc;
   const char* error = NULL;
-  if (problem->dimension != 3 || cond->np != (int)H->n || H->m != n) {
+  if (problem->dimension != 3 || cond->n_s != (int)H->n || H->m != n) {
     error = "inconsistent sizes (H must have 3 n_c columns and n rows)";
     goto fail;
   }
 
-  /* rows c: touched by the plasticity columns */
-  cond->map_c = (CS_INT*)malloc((size_t)n * sizeof(CS_INT));
-  cond->map_r = (CS_INT*)malloc((size_t)n * sizeof(CS_INT));
-  for (int i = 0; i < n; i++) cond->map_c[i] = -1;
+  /* rows s (stresses): touched by the plasticity columns */
+  cond->map_s = (CS_INT*)malloc((size_t)n * sizeof(CS_INT));
+  cond->map_v = (CS_INT*)malloc((size_t)n * sizeof(CS_INT));
+  for (int i = 0; i < n; i++) cond->map_s[i] = -1;
   for (CS_INT j = 0; j < H->n; j++)
     for (CS_INT p = H->p[j]; p < H->p[j + 1]; p++)
-      if (H->x[p] != 0.0) cond->map_c[H->i[p]] = 1;
+      if (H->x[p] != 0.0) cond->map_s[H->i[p]] = 1;
   CS_INT *c_idx = (CS_INT*)malloc((size_t)n * sizeof(CS_INT)),
          *r_idx = (CS_INT*)malloc((size_t)n * sizeof(CS_INT));
-  int np = 0, nr = 0;
+  int n_s = 0, n_v = 0;
   for (int i = 0; i < n; i++) {
-    if (cond->map_c[i] > 0) {
-      cond->map_c[i] = np;
-      cond->map_r[i] = -1;
-      c_idx[np++] = i;
+    if (cond->map_s[i] > 0) {
+      cond->map_s[i] = n_s;
+      cond->map_v[i] = -1;
+      c_idx[n_s++] = i;
     } else {
-      cond->map_r[i] = nr;
-      r_idx[nr++] = i;
+      cond->map_v[i] = n_v;
+      r_idx[n_v++] = i;
     }
   }
-  cond->nr = nr;
-  if (np != cond->np) {
+  cond->n_v = n_v;
+  if (n_s != cond->n_s) {
     free(c_idx);
     free(r_idx);
-    numerics_printf_verbose(0, "globalPlasticity_driver: %d constrained unknowns for %d", np,
-                            cond->np);
+    numerics_printf_verbose(0, "globalPlasticity_driver: %d constrained unknowns for %d", n_s,
+                            cond->n_s);
     error =
         "the columns of H must constrain as many unknowns as their number (one "
         "interaction per stress block)";
     goto fail;
   }
 
-  /* blocks of W and H_c */
-  CSparseMatrix* Wcc = csc_select(W, cond->map_c, np, c_idx, 0, np);
-  CSparseMatrix* Wrc = csc_select(W, cond->map_r, nr, c_idx, 0, np);
-  cond->Wcr = csc_select(W, cond->map_c, np, r_idx, 0, nr);
-  CSparseMatrix* Wrr = csc_select(W, cond->map_r, nr, r_idx, 0, nr);
-  CSparseMatrix* Hc = csc_select(H, cond->map_c, np, NULL, 0, np);
+  /* blocks of W and H_s */
+  CSparseMatrix* Wss = csc_select(W, cond->map_s, n_s, c_idx, 0, n_s);
+  CSparseMatrix* Wvs = csc_select(W, cond->map_v, n_v, c_idx, 0, n_s);
+  cond->Wsv = csc_select(W, cond->map_s, n_s, r_idx, 0, n_v);
+  CSparseMatrix* Wvv = csc_select(W, cond->map_v, n_v, r_idx, 0, n_v);
+  CSparseMatrix* Hs = csc_select(H, cond->map_s, n_s, NULL, 0, n_s);
   free(c_idx);
   free(r_idx);
 
-  /* W_rr: diagonal or factorized once */
+  /* W_vv: diagonal or factorized once */
   int diagonal = 1;
-  double* d = (double*)calloc((size_t)(nr > 0 ? nr : 1), sizeof(double));
-  for (CS_INT j = 0; diagonal && j < nr; j++)
-    for (CS_INT p = Wrr->p[j]; p < Wrr->p[j + 1]; p++) {
-      if (Wrr->i[p] == j)
-        d[j] = Wrr->x[p];
-      else if (Wrr->x[p] != 0.0) {
+  double* d = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
+  for (CS_INT j = 0; diagonal && j < n_v; j++)
+    for (CS_INT p = Wvv->p[j]; p < Wvv->p[j + 1]; p++) {
+      if (Wvv->i[p] == j)
+        d[j] = Wvv->x[p];
+      else if (Wvv->x[p] != 0.0) {
         diagonal = 0;
         break;
       }
     }
-  for (int j = 0; diagonal && j < nr; j++)
+  for (int j = 0; diagonal && j < n_v; j++)
     if (d[j] == 0.0) diagonal = 0;
   if (diagonal) {
-    for (int j = 0; j < nr; j++) d[j] = 1.0 / d[j];
+    for (int j = 0; j < n_v; j++) d[j] = 1.0 / d[j];
     cond->dinv = d;
   } else {
     free(d);
-    cond->Wrr_lu = nm_of_csc(csc_copy(Wrr));
-    if (NM_LU_factorize(cond->Wrr_lu)) {
-      cs_spfree(Wcc);
-      cs_spfree(Wrc);
-      cs_spfree(Wrr);
-      cs_spfree(Hc);
-      error = "LU of W_rr failed";
+    cond->Wvv_lu = nm_of_csc(csc_copy(Wvv));
+    if (NM_LU_factorize(cond->Wvv_lu)) {
+      cs_spfree(Wss);
+      cs_spfree(Wvs);
+      cs_spfree(Wvv);
+      cs_spfree(Hs);
+      error = "LU of W_vv failed";
       goto fail;
     }
   }
-  cond->Wrr = nm_of_csc(Wrr);
-  cond->X = Wrr_solve_matrix(cond, Wrc);
+  cond->Wvv = nm_of_csc(Wvv);
+  cond->X = Wvv_solve_matrix(cond, Wvs);
 
-  /* H_c^-1 */
-  cond->Hc_inv = block_inverse(Hc);
-  cs_spfree(Hc);
-  if (!cond->Hc_inv || !cond->X) {
-    cs_spfree(Wcc);
-    cs_spfree(Wrc);
-    error = "H_c is not invertible (or the solve with W_rr failed)";
+  /* H_s^-1 */
+  cond->Hs_inv = block_inverse(Hs);
+  cs_spfree(Hs);
+  if (!cond->Hs_inv || !cond->X) {
+    cs_spfree(Wss);
+    cs_spfree(Wvs);
+    error = "H_s is not invertible (or the solve with W_vv failed)";
     goto fail;
   }
-  cond->Hc_inv_t = cs_transpose(cond->Hc_inv, 1);
+  cond->Hs_inv_t = cs_transpose(cond->Hs_inv, 1);
 
-  /* M_p = H_c^-1 (W_cc - W_cr X) H_c^-T */
-  CSparseMatrix* WcrX = cs_multiply(cond->Wcr, cond->X);
-  CSparseMatrix* Wred = cs_add(Wcc, WcrX, 1.0, -1.0);
+  /* M_p = H_s^-1 (W_ss - W_sv X) H_s^-T */
+  CSparseMatrix* WcrX = cs_multiply(cond->Wsv, cond->X);
+  CSparseMatrix* Wred = cs_add(Wss, WcrX, 1.0, -1.0);
   cs_spfree(WcrX);
-  CSparseMatrix* T = cs_multiply(cond->Hc_inv, Wred);
+  CSparseMatrix* T = cs_multiply(cond->Hs_inv, Wred);
   cs_spfree(Wred);
-  cond->Mp = nm_of_csc(csc_clean(cs_multiply(T, cond->Hc_inv_t)));
+  cond->Mp = nm_of_csc(csc_clean(cs_multiply(T, cond->Hs_inv_t)));
   cs_spfree(T);
 
-  /* Schur structure: C = H_c^-1 W_cc H_c^-T block diagonal (3x3 per element) */
-  T = cs_multiply(cond->Hc_inv, Wcc);
-  CSparseMatrix* Cs = csc_clean(cs_multiply(T, cond->Hc_inv_t));
+  /* Schur structure: C = H_s^-1 W_ss H_s^-T block diagonal (3x3 per element) */
+  T = cs_multiply(cond->Hs_inv, Wss);
+  CSparseMatrix* Cs = csc_clean(cs_multiply(T, cond->Hs_inv_t));
   cs_spfree(T);
-  cs_spfree(Wcc);
-  cond->B2 = csc_clean(cs_multiply(cond->Hc_inv, cond->Wcr));
+  cs_spfree(Wss);
+  cond->B2 = csc_clean(cs_multiply(cond->Hs_inv, cond->Wsv));
   int block_diagonal = 1;
-  double* C = (double*)calloc((size_t)(3 * np > 0 ? 3 * np : 1), sizeof(double));
+  double* C = (double*)calloc((size_t)(3 * n_s > 0 ? 3 * n_s : 1), sizeof(double));
   for (CS_INT j = 0; block_diagonal && j < Cs->n; j++)
     for (CS_INT p = Cs->p[j]; p < Cs->p[j + 1]; p++) {
       CS_INT i = Cs->i[p];
@@ -443,23 +445,23 @@ static GlobalPlasticityCondensation* build_condensation(GlobalPlasticityProblem*
   cs_spfree(Cs);
   if (block_diagonal) {
     cond->C = C;
-    cond->B1 = nm_of_csc(csc_clean(cs_multiply(Wrc, cond->Hc_inv_t)));
-    cond->schur.n_r = nr;
-    cond->schur.A = cond->Wrr;
+    cond->B1 = nm_of_csc(csc_clean(cs_multiply(Wvs, cond->Hs_inv_t)));
+    cond->schur.n_v = n_v;
+    cond->schur.A = cond->Wvv;
     cond->schur.B1 = cond->B1;
     cond->schur.B2 = nm_of_csc(csc_copy(cond->B2));
     cond->schur.C = C;
   } else
     free(C);
-  cs_spfree(Wrc);
+  cs_spfree(Wvs);
 
   /* the condensed plasticity problem (model of the global problem, not owned) */
-  cond->qp = (double*)calloc((size_t)(np > 0 ? np : 1), sizeof(double));
-  cond->qc = (double*)calloc((size_t)(np > 0 ? np : 1), sizeof(double));
-  cond->work_c = (double*)calloc((size_t)(np > 0 ? np : 1), sizeof(double));
-  cond->qr = (double*)calloc((size_t)(nr > 0 ? nr : 1), sizeof(double));
-  cond->wqr = (double*)calloc((size_t)(nr > 0 ? nr : 1), sizeof(double));
-  cond->work_r = (double*)calloc((size_t)(nr > 0 ? nr : 1), sizeof(double));
+  cond->qp = (double*)calloc((size_t)(n_s > 0 ? n_s : 1), sizeof(double));
+  cond->qs = (double*)calloc((size_t)(n_s > 0 ? n_s : 1), sizeof(double));
+  cond->work_s = (double*)calloc((size_t)(n_s > 0 ? n_s : 1), sizeof(double));
+  cond->qv = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
+  cond->wqv = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
+  cond->work_v = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
   PlasticityProblem* local = &cond->local;
   local->dimension = 3;
   local->numberOfCones = nc;
@@ -475,9 +477,9 @@ static GlobalPlasticityCondensation* build_condensation(GlobalPlasticityProblem*
   cond->t_build = globalPlasticity_clock() - t0;
   numerics_printf_verbose(
       1,
-      "globalPlasticity_driver: condensation n = %d (r %d, c %d), W_rr %s, "
+      "globalPlasticity_driver: condensation n = %d (r %d, c %d), W_vv %s, "
       "nnz(M_p) = %ld, Schur structure %s, %.4f s",
-      n, nr, np, cond->dinv ? "diagonal" : "factorized", (long)NM_nnz(cond->Mp),
+      n, n_v, n_s, cond->dinv ? "diagonal" : "factorized", (long)NM_nnz(cond->Mp),
       cond->C ? "yes" : "no", cond->t_build);
   return cond;
 
@@ -491,41 +493,41 @@ fail:
 
 int globalPlasticity_condensed_rhs(GlobalPlasticityProblem* problem,
                                    GlobalPlasticityCondensation* cond) {
-  int n = cond->n, np = cond->np, nr = cond->nr;
+  int n = cond->n, n_s = cond->n_s, n_v = cond->n_v;
   for (int i = 0; i < n; i++) {
-    if (cond->map_c[i] >= 0)
-      cond->qc[cond->map_c[i]] = problem->q[i];
+    if (cond->map_s[i] >= 0)
+      cond->qs[cond->map_s[i]] = problem->q[i];
     else
-      cond->qr[cond->map_r[i]] = problem->q[i];
+      cond->qv[cond->map_v[i]] = problem->q[i];
   }
-  memcpy(cond->wqr, cond->qr, (size_t)nr * sizeof(double));
-  if (Wrr_solve_vector(cond, cond->wqr)) return 1;
-  /* q~ = q_c - W_cr W_rr^-1 q_r */
-  memcpy(cond->work_c, cond->qc, (size_t)np * sizeof(double));
-  csc_gemv(cond->Wcr, cond->wqr, -1.0, cond->work_c);
-  /* q_p = -M_p b_p - H_c^-1 q~ */
-  memset(cond->qp, 0, (size_t)np * sizeof(double));
+  memcpy(cond->wqv, cond->qv, (size_t)n_v * sizeof(double));
+  if (Wvv_solve_vector(cond, cond->wqv)) return 1;
+  /* q~ = q_s - W_sv W_vv^-1 q_v */
+  memcpy(cond->work_s, cond->qs, (size_t)n_s * sizeof(double));
+  csc_gemv(cond->Wsv, cond->wqv, -1.0, cond->work_s);
+  /* q_p = -M_p b_p - H_s^-1 q~ */
+  memset(cond->qp, 0, (size_t)n_s * sizeof(double));
   NM_gemv(-1.0, cond->Mp, problem->b, 0.0, cond->qp);
-  csc_gemv(cond->Hc_inv, cond->work_c, -1.0, cond->qp);
+  csc_gemv(cond->Hs_inv, cond->work_s, -1.0, cond->qp);
   return 0;
 }
 
 void globalPlasticity_back_substitution(GlobalPlasticityProblem* problem,
                                         GlobalPlasticityCondensation* cond, const double* yp,
-                                        const double* dxr, double* x) {
-  int n = cond->n, np = cond->np, nr = cond->nr;
-  /* x_c = H_c^-T (y_p - b_p) */
-  for (int i = 0; i < np; i++) cond->work_c[i] = yp[i] - problem->b[i];
-  double* xc = cond->qc; /* reused as work vector (q_c is rebuilt at each call) */
-  memset(xc, 0, (size_t)np * sizeof(double));
-  csc_gemv(cond->Hc_inv_t, cond->work_c, 1.0, xc);
-  /* x_r = W_rr^-1 q_r - X x_c + dx_r */
-  memcpy(cond->work_r, cond->wqr, (size_t)nr * sizeof(double));
-  csc_gemv(cond->X, xc, -1.0, cond->work_r);
-  if (dxr)
-    for (int i = 0; i < nr; i++) cond->work_r[i] += dxr[i];
+                                        const double* dxv, double* x) {
+  int n = cond->n, n_s = cond->n_s, n_v = cond->n_v;
+  /* x_s = H_s^-T (y_p - b_p) */
+  for (int i = 0; i < n_s; i++) cond->work_s[i] = yp[i] - problem->b[i];
+  double* xs = cond->qs; /* reused as work vector (q_s is rebuilt at each call) */
+  memset(xs, 0, (size_t)n_s * sizeof(double));
+  csc_gemv(cond->Hs_inv_t, cond->work_s, 1.0, xs);
+  /* x_v = W_vv^-1 q_v - X x_s + dx_v */
+  memcpy(cond->work_v, cond->wqv, (size_t)n_v * sizeof(double));
+  csc_gemv(cond->X, xs, -1.0, cond->work_v);
+  if (dxv)
+    for (int i = 0; i < n_v; i++) cond->work_v[i] += dxv[i];
   for (int i = 0; i < n; i++)
-    x[i] = (cond->map_c[i] >= 0) ? xc[cond->map_c[i]] : cond->work_r[cond->map_r[i]];
+    x[i] = (cond->map_s[i] >= 0) ? xs[cond->map_s[i]] : cond->work_v[cond->map_v[i]];
 }
 
 GlobalPlasticityCondensation* globalPlasticity_condensation(GlobalPlasticityProblem* problem) {
@@ -533,20 +535,20 @@ GlobalPlasticityCondensation* globalPlasticity_condensation(GlobalPlasticityProb
   return problem->condensation;
 }
 
-CSparseMatrix* globalPlasticity_Wrr_solve_matrix(GlobalPlasticityCondensation* cond,
+CSparseMatrix* globalPlasticity_Wvv_solve_matrix(GlobalPlasticityCondensation* cond,
                                                  const CSparseMatrix* B) {
-  return Wrr_solve_matrix(cond, B);
+  return Wvv_solve_matrix(cond, B);
 }
 
 CSparseMatrix* globalPlasticity_condensation_XH(GlobalPlasticityCondensation* cond) {
-  if (!cond->XH) cond->XH = cs_multiply(cond->X, cond->Hc_inv_t);
+  if (!cond->XH) cond->XH = cs_multiply(cond->X, cond->Hs_inv_t);
   return cond->XH;
 }
 
 CSparseMatrix* globalPlasticity_select_rows(const GlobalPlasticityCondensation* cond,
-                                            const CSparseMatrix* A, int rows_r) {
-  return csc_select(A, rows_r ? cond->map_r : cond->map_c, rows_r ? cond->nr : cond->np, NULL,
-                    0, A->n);
+                                            const CSparseMatrix* A, int rows_v) {
+  return csc_select(A, rows_v ? cond->map_v : cond->map_s, rows_v ? cond->n_v : cond->n_s,
+                    NULL, 0, A->n);
 }
 
 NumericsMatrix* globalPlasticity_nm_of_csc(CSparseMatrix* C) { return nm_of_csc(C); }
@@ -587,7 +589,7 @@ int globalPlasticity_driver(GlobalPlasticityProblem* problem, double* z, double*
                             SolverOptions* options) {
   GlobalPlasticityCondensation* cond = globalPlasticity_condensation(problem);
   if (!cond) return 1;
-  if (problem->H->size1 != cond->np || problem->H->size0 != cond->n) {
+  if (problem->H->size1 != cond->n_s || problem->H->size0 != cond->n) {
     numerics_error_log("globalPlasticity_driver",
                        "sizes changed since the condensation: call "
                        "globalPlasticity_reset_condensation");
@@ -603,7 +605,7 @@ int globalPlasticity_driver(GlobalPlasticityProblem* problem, double* z, double*
 
   double t0 = globalPlasticity_clock();
   if (globalPlasticity_condensed_rhs(problem, cond)) {
-    numerics_error_log("globalPlasticity_driver", "solve with W_rr failed");
+    numerics_error_log("globalPlasticity_driver", "solve with W_vv failed");
     return 1;
   }
   double t1 = globalPlasticity_clock();

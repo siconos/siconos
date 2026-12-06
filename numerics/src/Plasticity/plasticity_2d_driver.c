@@ -152,7 +152,7 @@ PlasticitySchurStructure* plasticity_2d_schur_change_of_variables(
     const PlasticitySchurStructure* s, const double T[9], int nc) {
   PlasticitySchurStructure* t =
       (PlasticitySchurStructure*)calloc(1, sizeof(PlasticitySchurStructure));
-  t->n_r = s->n_r;
+  t->n_v = s->n_v;
   t->A = s->A;
   NumericsMatrix* Tb = block_diagonal(T, 0, nc);
   NumericsMatrix* Tbt = block_diagonal(T, 1, nc);

@@ -43,7 +43,7 @@ static PlasticitySchurStructure* schur_of(PlasticityProblem* problem) {
   int nc = problem->numberOfCones, n = 3 * nc;
   PlasticitySchurStructure* s =
       (PlasticitySchurStructure*)calloc(1, sizeof(PlasticitySchurStructure));
-  s->n_r = n;
+  s->n_v = n;
   s->C = (double*)malloc((size_t)(9 * nc) * sizeof(double));
   NumericsMatrix* Cm = NM_create(NM_SPARSE, n, n);
   NumericsMatrix* Id = NM_create(NM_SPARSE, n, n);

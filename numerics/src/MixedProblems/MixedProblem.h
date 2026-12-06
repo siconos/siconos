@@ -172,8 +172,8 @@ struct MixedProblem {
       mixedProblem_free: \f$ M = C - B_2 A^{-1} B_1 \f$ (see PlasticitySchurStructure), with
       C block diagonal on the elements: schur->C holds 9 values per element in the order of
       the blocks (column-major 3x3, the dim x dim part used; zero for frictional contacts).
-      For the FEM problems (globalMixedProblem_driver): A = W_rr,
-      B_1 = [-H_kr, W_rc H_c^{-T}], B_2 = [H_kr^T; H_c^{-1} W_cr].
+      For the FEM problems (globalMixedProblem_driver): A = W_vv,
+      B_1 = [-H_v, W_vs H_s^{-T}], B_2 = [H_v^T; H_s^{-1} W_sv].
       Built by globalMixedProblem_driver; used by SICONOS_MIXED_NSN to solve its Newton
       systems on the velocities (SICONOS_MIXED_NSN_IPARAM_NEWTON_SYSTEM, see
       MixedProblem_nsn.c) and
