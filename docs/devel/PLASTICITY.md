@@ -12,7 +12,7 @@ coordinates.
 | `plasticity_2d_driver.c` | driver: Cartesian → cone change of variables, cohesion translation, trivial case, registry |
 | `GlobalPlasticityProblem.{h,c}` | global problem (W, H, q, b, model), file I/O |
 | `global_plasticity_driver.c`, `global_plasticity_condensation.h` | condensation of the global problem on the stresses, `globalPlasticity_driver` (plasticity solvers); the condensation is exported for `globalMixedProblem_driver` |
-| `numerics/src/MixedProblems/GlobalMixedProblem.{h,c}`, `global_mixed_driver.c` | global problem with frictional contacts (plasticity problem + H_k, b_k, μ), file I/O, `globalMixedProblem_driver` (mixed solvers) |
+| `numerics/src/MixedProblems/GlobalMixedProblem.{h,c}`, `global_mixed_driver.c` | global problem with frictional contacts (plasticity problem + contact columns of H, b_k, μ), file I/O, `globalMixedProblem_driver` (mixed solvers) |
 | `plasticity_2d_stress_coordinates.{h,c}` | Cartesian ↔ cone maps of stresses, strain rates, M and problems |
 | `plasticity_2d_compute_error.{h,c}` | natural-map error (both models, cohesion, coordinates), `plasticity_2d_DruckerPrager_zero_is_solution` |
 | `plasticity_2d_druckerprager.{h,c}` | Drucker–Prager local solvers: projection, projection with local iterations, return mapping, semi-smooth Newton |
@@ -86,7 +86,7 @@ Since N_{P^{-1}K}(s) = P^T N_K(P s), the variational inequality is invariant und
 of variables: s solves the Cartesian problem (M_s, q_s) if and only if sigma_c = P s solves the
 cone problem
 
-    M_c = P^{-T} M_s P^{-1},   q_c = P^{-T} q_s,
+    M_c = P^{-T} M_s P^{-1},   q_σ = P^{-T} q_s,
 
 with the same model parameters (eta, theta, cohesion, sigma_y) in cone coordinates.
 
@@ -752,7 +752,7 @@ global in (v, sigma), condensed on the velocities) and invertibility of the loca
 `PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex`.
 
 When M is the Schur complement M = C - B_2 A^{-1} B_1 of a larger sparse problem
-(`PlasticitySchurStructure`, `PlasticityProblem::schur`: A (n_r x n_r) sparse, C one 3x3
+(`PlasticitySchurStructure`, `PlasticityProblem::schur`: A (n_v x n_v) sparse, C one 3x3
 block per element), the Newton system H d = -Phi is the Schur complement on d of
 
     [ A          B_1 ] [ u ]   [  0   ]
@@ -762,8 +762,8 @@ and `PLASTICITY_2D_NSN` eliminates d element by element instead of u:
 
     K_v u = B_1 D^{-1} Phi,   K_v = A - B_1 D^{-1} J_P R G B_2,   d = -D^{-1} (Phi + J_P R G B_2 u).
 
-For the FEM problems A = W_rr (lumped mass), B_1 = W_rc H_c^{-T}, B_2 = H_c^{-1} W_cr,
-C = H_c^{-1} S H_c^{-T} (element compliances): K_v is the dynamic stiffness
+For the FEM problems A = W_vv (lumped mass), B_1 = W_vσ H_σ^{-T}, B_2 = H_σ^{-1} W_σv,
+C = H_σ^{-1} S H_σ^{-T} (element compliances): K_v is the dynamic stiffness
 M + h^2 theta^2 B^T C_alg B with the algorithmic tangent of each element, with the size and
 the nodal sparsity of the velocities (13 nonzeros per row against 38 for H, fill 2.3 M
 against 52 M at 30 600 T3, pivot growth 1). D_e is nonsingular when C_e is symmetric
@@ -779,7 +779,7 @@ The error, the merit functions, the line search and the watchdog are unchanged.
   by `setProblemDump` loses it).
 - mechanics `fem::nonsmooth_formulations::Plasticity` sets it from its condensation when
   C is 3x3 block diagonal (all stresses constrained, one interaction per element), also when
-  W_rr is not diagonal (K_v needs A, not A^{-1}). `MIXED_NSN` (contacts) uses it too,
+  W_vv is not diagonal (K_v needs A, not A^{-1}). `MIXED_NSN` (contacts) uses it too,
   with a bordered system (below).
 
 FEM footing (crossed T3, Mohr-Coulomb, 40 steps, KLU, macOS arm64, same forces and number
@@ -844,8 +844,8 @@ system at each iteration.
 
 `MixedProblem::schur` (same `PlasticitySchurStructure`, on all the elements of the mixed
 problem) is built by `globalMixedProblem_driver` for the FEM problems with contacts:
-A = W_rr, B_1 = [-H_kr, W_rc H_c^{-T}], B_2 = [H_kr^T; H_c^{-1} W_cr], C = blockdiag(0 on
-the d x d contact blocks, C_e on the elements): M_kk = H_kr^T W_rr^{-1} H_kr, … are the
+A = W_vv, B_1 = [-H_v, W_vσ H_σ^{-T}], B_2 = [H_v^T; H_σ^{-1} W_σv], C = blockdiag(0 on
+the d x d contact blocks, C_e on the elements): M_kk = H_v^T W_vv^{-1} H_v, … are the
 blocks of `build_mixed`. `mixedProblem_driver` maps it with its change of variables like
 `plasticity_2d_driver`.
 
@@ -857,7 +857,7 @@ the elements E whose D_e is invertible with cond_1(D_e) <= `MIXED_NSN_ELIMINATIO
     [ A - B_1E D_E^{-1} J_E B_2E   B_1K ] [ u   ]   [ B_1E D_E^{-1} Phi_E ]
     [ J_K B_2K                     D_K  ] [ d_K ] = [ -Phi_K              ],
 
-d_E = -D_E^{-1} (Phi_E + J_E (B_2E u)), with J = J_P R G. The size is n_r plus a few rows
+d_E = -D_E^{-1} (Phi_E + J_E (B_2E u)), with J = J_P R G. The size is n_v plus a few rows
 per closed contact (68 kept unknowns for the 34 contacts of the BlockOnRoughFloor test).
 The bordered matrix has zero or tiny diagonal entries in the kept rows: with CSparse it is
 factorized with the pivot threshold `MIXED_NSN_BORDERED_PIVOT_TOL` = 0.1 (NM_LU_solve
@@ -1030,7 +1030,7 @@ in the convention of `GlobalFrictionContactProblem`.
 
     W x = q + H z,   y = Hᵀ x + b,
 
-H = H_p: 3 n_c columns of plasticity elements (y the stresses, z the plastic multipliers,
+H: 3 n_c columns of plasticity elements, nonzero on the stresses only (y the stresses, z the plastic multipliers,
 0 ∈ z + N_K(y), the model and the coordinates of `PlasticityProblem`).
 `globalPlasticity_driver(problem, z, y, x, options)` condenses it into the
 `PlasticityProblem` (M_p, q_p) with its `PlasticitySchurStructure` (Newton systems of
@@ -1038,10 +1038,14 @@ H = H_p: 3 n_c columns of plasticity elements (y the stresses, z the plastic mul
 plasticity solvers (ids 20000–20999, `plasticity_2d_is_solver`) are accepted.
 
 **Frictional contacts + plasticity** (`MixedProblems/GlobalMixedProblem.h`): a
-`GlobalPlasticityProblem` (W, H_p, q, b_p, model) and the contact part (H_k: d n_k columns,
-b_k, μ per contact):
+`GlobalPlasticityProblem` (W, q, the plasticity columns of H, b_p, model) and the contact
+part (the d n_k contact columns of H, b_k, μ per contact):
 
-    W x = q + H_k r + H_p z_p,   u = H_kᵀ x + b_k,   y_p = H_pᵀ x + b_p.
+    W x = q + H [r; z_p],   [u; y_p] = Hᵀ x + [b_k; b_p],   H = [H_v  0 ; 0  H_σ]
+
+with x = [x_v; x_σ] up to a permutation of the rows: the contacts act on the velocities
+only, the plasticity elements on the stresses only (k and p in q_k, b_k, z_p… stand for
+contact and plasticity).
 
 `globalMixedProblem_driver(problem, z, y, x, options)` (mixed solvers `SICONOS_MIXED_NSN`,
 `SICONOS_MIXED_NSGS`) uses the condensation of the plasticity problem, adds the contact part
@@ -1056,13 +1060,13 @@ Plasticity does not know the mixed problems. The options of `SICONOS_MIXED_NSN` 
 values of the `PLASTICITY_NSN_*` ones (checked at compile time in `MixedProblem_nsn.c`).
 
 Condensation (docs/devel/FEM_PLASTICITY_SCHEME.md §7 and §9 for the formulas): the rows of
-x are split into c (touched by H_p: the constrained stresses; H_c = H_p(c, :) must be square
-and invertible) and r. The plasticity part (blocks of W, H_c⁻¹ by 3 × 3 blocks or by a sparse
-LU of H_c, W_rr diagonal inverted or factorized once, W_rr⁻¹ W_rc, M_p, B_1, B_2, C) is built
+x are split into σ (touched by the plasticity columns: the constrained stresses; H_σ must be
+square and invertible) and v (the velocities); written s and v in the code. The plasticity part (blocks of W, H_σ⁻¹ by 3 × 3 blocks or by a sparse
+LU of H_σ, W_vv diagonal inverted or factorized once, W_vv⁻¹ W_vσ, M_p, B_1, B_2, C) is built
 at the first call and kept in `GlobalPlasticityProblem::condensation`; q and b may change
 from one call to the next. The caller calls `globalPlasticity_reset_condensation` (or
-`globalMixedProblem_reset_condensation`) when W or H_p change. The contacts must not act on
-the rows c.
+`globalMixedProblem_reset_condensation`) when W or the plasticity columns of H change. The contacts must not act on
+the rows σ.
 
 Cost (footing, 30 600 T3): condensation 73 ms once, q_p and x 2.5 ms per step, against
 1.2 s per step for the solver; the former Eigen condensation of mechanics took 211 ms
@@ -1081,7 +1085,7 @@ File formats (`globalPlasticity_printInFile` / `globalPlasticity_newFromFile`,
 
     global_mixed
     numberOfContacts contactDimension
-    H_k                              (NM_write_in_file; absent without contacts)
+    Hk, contact columns of H (n rows) (NM_write_in_file; absent without contacts)
     b_k (d n_k values), mu (n_k values)   (absent without contacts)
     the global_plasticity problem    (as above)
 
@@ -1222,14 +1226,14 @@ problem and of a Drucker–Prager problem with cohesion in Mandel coordinates.
   out of 60) and Footing. Checks W x = q + H z and y = Hᵀ x + b (relative residuals ~1e-13)
   for `PLASTICITY_2D_NSN` (Newton systems on the velocities and on the stresses: same y to
   1e-12), a written / read copy, a second call with another q (kept condensation = new one),
-  W_rr made non-diagonal (factorized path), and the continuation on q on a large footing
+  W_vv made non-diagonal (factorized path), and the continuation on q on a large footing
   step (`data/global_plasticity_footing_large_step.dat`, 360 T3, step 3 of settlements of
   0.2, warm start from step 2 whose q is in `..._q_previous.dat`: NSN fails without it).
 * `global_mixed_test` (MixedProblems): `SICONOS_MIXED_NSN` with both Newton systems on the
   strip (no contact, same y as `PLASTICITY_2D_NSN` to 5e-11) and on BlockOnRoughFloor
   (`MixedProblems/test/data/global_mixed_block_contacts.dat`, step 20, Drucker–Prager, 34
   contacts, 256 T3), a written / read copy, the refusal of a plasticity solver, and the
-  continuation on q on the footing step. Checks W x = q + H_k r + H_p z_p and the local
+  continuation on q on the footing step. Checks W x = q + H [r; z_p] and the local
   outputs. Python: `test_global_problem_strip` in
   `numerics/python/tests/test_plasticity_2d.py` (both drivers).
 

@@ -201,38 +201,40 @@ the output y. The problem assembled by `GlobalFrictionContact::preCompute` (W of
 
     W x = q + H z,   y = Hᵀ x + b,   0 ∈ z + N_K(y),   x = [v; σ],
 
-is condensed on the constrained unknowns c (rows of x touched by H; r the others: velocities,
-unconstrained stresses). H_c (H restricted to c) must be square and invertible (each
-constrained stress belongs to exactly one interaction):
+is condensed on the stresses: x = [x_v; x_σ], σ the rows of x touched by H (the stresses
+constrained by the cones), v the others (the velocities, and the stresses without a cone if
+any: none in the FEM problems); W_vv, W_vσ, W_σv, W_σσ are the blocks of W, q_v, q_σ those of
+q. H_σ = H(σ, :) must be square and invertible (each constrained stress belongs to exactly
+one interaction). In the code, σ is written s (`W_ss`, `H_s`, `map_s`, `n_s`):
 
-    W_red = W_cc − W_cr W_rr⁻¹ W_rc,   q̃ = q_c − W_cr W_rr⁻¹ q_r,   W_red x_c = q̃ + H_c z,
+    W_red = W_σσ − W_σv W_vv⁻¹ W_vσ,   q̃ = q_σ − W_σv W_vv⁻¹ q_v,   W_red x_σ = q̃ + H_σ z,
 
-and with `x_c = H_c⁻ᵀ (y − b)`:
+and with `x_σ = H_σ⁻ᵀ (y − b)`:
 
-    z = M_p y + q_p,   M_p = H_c⁻¹ W_red H_c⁻ᵀ,   q_p = −M_p b − H_c⁻¹ q̃.
+    z = M_p y + q_p,   M_p = H_σ⁻¹ W_red H_σ⁻ᵀ,   q_p = −M_p b − H_σ⁻¹ q̃.
 
 This is the numerics `PlasticityProblem` `0 ∈ M_p y + q_p + N_K(y)` (Von Mises model,
 `PLASTICITY_STRESS_COORDINATES_CARTESIAN_VOIGT`, hypothesis of the laws), solved by
-`plasticity_2d_driver` (default `PLASTICITY_2D_NSGS`). Then `x_r = W_rr⁻¹(q_r − W_rc x_c)`,
+`plasticity_2d_driver` (default `PLASTICITY_2D_NSGS`). Then `x_v = W_vv⁻¹(q_v − W_vσ x_σ)`,
 `_globalVelocities = x`, `_z = z` (λ of the interactions), `_w = y`. The warm start of the
 next step is a copy of y kept by `Plasticity` (`_warm_start`, per interaction): the kernel sets `_w` to zero at
 each step (`TimeStepping::initializeNewtonSolve` → `initializeOneStepNSProblem` →
 `LinearOSNS::initVectorsMemory`, which keeps `_z` but always zeroes `_w`), so until
-2026-12-01 the stresses were cold-started at every step. When W_rr is diagonal (lumped mass and every stress constrained: W_rr = M with the
+2026-12-01 the stresses were cold-started at every step. When W_vv is diagonal (lumped mass and every stress constrained: W_vv = M with the
 boundary rows) it is inverted entry-wise and W_red = S + h²θ² B M⁻¹ Bᵀ (restricted) is
-sparse; otherwise a sparse LU of W_rr is used (the result W_rr⁻¹ W_rc is dense in general).
+sparse; otherwise a sparse LU of W_vv is used (the result W_vv⁻¹ W_vσ is dense in general).
 For the lumped T3 case, M_p is pytripopfem's W (up to the scaling of the stresses).
 
 **Condensation in numerics (since 2026-12-03).** `Plasticity` gives numerics the global
 problem as assembled by the kernel: a `GlobalPlasticityProblem` (W, H, q, b, the parameters of
 the laws), solved by `globalPlasticity_driver`, which performs the condensation above for the
 plasticity solver it is given, and returns x, z and y. With frictional contacts (§9) it gives
-a `GlobalMixedProblem` (the plasticity problem + H_k, b_k, μ, numerics MixedProblems/), solved
+a `GlobalMixedProblem` (the plasticity problem + the contact columns of H, b_k, μ, numerics MixedProblems/), solved
 by `globalMixedProblem_driver`, which reuses this condensation. Before, the condensation was
 written with Eigen in mechanics (`PlasticityCondensation`). The numerics version (`global_plasticity_driver.c`, CSparse)
-uses the same formulas: selections of the blocks of W and H, H_c⁻¹ block by block (3 × 3; a
-sparse LU of H_c otherwise), W_rr diagonal inverted entry-wise or factorized once
-(`NM_LU_factorize`, columns of W_rr⁻¹ W_rc solved one by one), M_p and its block structure
+uses the same formulas: selections of the blocks of W and H, H_σ⁻¹ block by block (3 × 3; a
+sparse LU of H_σ otherwise), W_vv diagonal inverted entry-wise or factorized once
+(`NM_LU_factorize`, columns of W_vv⁻¹ W_vσ solved one by one), M_p and its block structure
 (`PlasticitySchurStructure`) for `PLASTICITY_2D_NSN`.
 
 W and H are time-invariant (linear elasticity, `StressLinearTIR`): the full assembly
@@ -407,8 +409,8 @@ the NSN (left-looking, the symbolic analysis `cs_sqr` < 1 %, so reusing it gains
 
 Newton systems condensed on the velocities (2026-12-03, `PLASTICITY_NEWTON_LINEAR_SYSTEMS.tex`,
 `docs/devel/PLASTICITY.md`): the condensation gives numerics, besides M_p, its block
-structure M_p = C − B_2 W_rr⁻¹ B_1 (`PlasticitySchurStructure`), and `PLASTICITY_2D_NSN`
-factorizes at each iteration K_v = W_rr − B_1 D⁻¹ J_P R G B_2 on the velocities (D: 3 × 3
+structure M_p = C − B_2 W_vv⁻¹ B_1 (`PlasticitySchurStructure`), and `PLASTICITY_2D_NSN`
+factorizes at each iteration K_v = W_vv − B_1 D⁻¹ J_P R G B_2 on the velocities (D: 3 × 3
 local Newton block of each element) instead of the Jacobian on the stresses. Same forces;
 1 080 / 2 900 / 9 000 / 30 600 T3: 6.4 s → 0.66 s, 36.5 s → 2.4 s, 276 s → 9.9 s,
 2 951 s / 6.1 GB → 52 s / 1.6 GB (KLU). Not yet for the problems with contacts
@@ -497,23 +499,31 @@ the stress fields.
 velocities.
 
 **Notation.**
-- The columns of H are split into contact columns k and plasticity columns p:
-  H = [H_k, H_p].
-- As in §7, c denotes the rows of x constrained by the plasticity interactions (the
-  constrained stresses) and r the other rows (velocities, unconstrained stresses).
-- The contacts must act only on the rows r: H_k,c = 0 (checked).
+- As in §7, x = [x_v; x_σ] (up to a permutation of the rows): σ the rows constrained by the
+  plasticity interactions (the stresses), v the other rows (the velocities).
+- The contacts act only on the velocities and the plasticity interactions only on the
+  stresses. With the contact reactions r first,
 
-**Elimination.** The contact reactions r are kept and x_r is eliminated, with
-X = W_rr⁻¹ H_k,r:
+      H = [H_v  0 ]      (d n_k contact columns, 3 n_c plasticity columns),
+          [0   H_σ]
 
-    x_r = W_rr⁻¹ (q_r + H_k,r r − W_rc x_c),   x_c = H_c⁻ᵀ (y − b_p),
+  i.e. W_vv x_v + W_vσ x_σ = q_v + H_v r, W_σv x_v + W_σσ x_σ = q_σ + H_σ z_p,
+  u = H_vᵀ x_v + b_k, y = H_σᵀ x_σ + b_p. The contact columns must be zero on the rows σ
+  (checked).
+- The subscripts k and p of the local quantities (q_k, b_k, n_k; q_p, b_p, z_p) stand for
+  contact and plasticity.
 
-    u   = H_k,rᵀ X r − H_k,rᵀ W_rr⁻¹ W_rc H_c⁻ᵀ y + q_k,
-    z_p = H_c⁻¹ W_cr X r + M_p y + q_p,
+**Elimination.** The contact reactions r are kept and x_v is eliminated, with
+X = W_vv⁻¹ H_v:
+
+    x_v = W_vv⁻¹ (q_v + H_v r − W_vσ x_σ),   x_σ = H_σ⁻ᵀ (y − b_p),
+
+    u   = H_vᵀ X r − H_vᵀ W_vv⁻¹ W_vσ H_σ⁻ᵀ y + q_k,
+    z_p = H_σ⁻¹ W_σv X r + M_p y + q_p,
 
 with
 
-    q_k = H_k,rᵀ W_rr⁻¹ (q_r + W_rc H_c⁻ᵀ b_p) + b_k,
+    q_k = H_vᵀ W_vv⁻¹ (q_v + W_vσ H_σ⁻ᵀ b_p) + b_k,
 
 and M_p, q_p as in §7. The result is a numerics `MixedProblem` (`docs/devel/MIXED_PROBLEMS.md`):
 
@@ -523,18 +533,18 @@ with a FRICTION_2D (or FRICTION_3D) block for the contacts, then the VON_MISES o
 DRUCKER_PRAGER block in Mandel coordinates.
 
 **Properties of M.**
-- For a symmetric W_rr the off-diagonal blocks are opposite transposes. Hence M is
-  non-symmetric, with a symmetric part equal to that of blockdiag(H_k,rᵀ X, M_p).
+- For a symmetric W_vv the off-diagonal blocks are opposite transposes. Hence M is
+  non-symmetric, with a symmetric part equal to that of blockdiag(H_vᵀ X, M_p).
 - The default solver is the global semi-smooth Newton `SICONOS_MIXED_NSN` (constructor
   argument `mixedSolverId`). The tolerance and the maximum number of iterations are taken
   from `numericsSolverOptions()`, and the iterations and error are copied back into them.
 - The condensation is done by numerics (`GlobalMixedProblem`, `globalMixedProblem_driver`,
   on top of the condensation of §7). The plasticity part is reused while the plasticity
   interactions are unchanged.
-- The contact part (H_k, X, M, q) is rebuilt at each step, because the active contacts
+- The contact part (H_v, X, M, q) is rebuilt at each step, because the active contacts
   change.
-- `setProblemDump` writes the global problem (`globalMixedProblem_printInFile`: H_k and H_p
-  as two matrices).
+- `setProblemDump` writes the global problem (`globalMixedProblem_printInFile`: the contact and
+  the plasticity columns of H as two matrices).
 
 **Kernel fix.** `GlobalFrictionContact::postCompute` copied the multipliers with a stride of
 `_contactProblemDim`. It now uses the `absolute_position` of each interaction, which is

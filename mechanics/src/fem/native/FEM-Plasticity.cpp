@@ -59,9 +59,10 @@ struct siconos::mechanics::fem::nonsmooth_formulations::GlobalPlasticityData {
   std::vector<int> cols;            // column of H of each column of the problem
   std::vector<const void*> blocks;  // interaction of each block, problem order (contacts,
                                     // then plasticity elements)
-  bool identity_order = true;       // no contact, cols = 0..m-1: the H of the kernel is H_p
-  NumericsMatrix* Hp = nullptr;     // plasticity columns of H (unless identity_order)
-  NumericsMatrix* Hk = nullptr;     // contact columns of H
+  bool identity_order =
+      true;  // no contact, cols = 0..m-1: the H of the kernel is the plasticity part
+  NumericsMatrix* Hp = nullptr;  // plasticity columns of H (unless identity_order)
+  NumericsMatrix* Hk = nullptr;  // contact columns of H
   std::vector<double> mu, sigma_y, eta, theta, cohesion;
   Plasticity_VonMises_model von_mises{};
   Plasticity_DruckerPrager_model drucker_prager{};
