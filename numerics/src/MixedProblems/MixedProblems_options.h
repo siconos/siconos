@@ -137,6 +137,9 @@ enum SICONOS_MIXED_NSN_IPARAM {
   /** largest number of iterations of the first solve and of the intermediate solves
       (t < 1) of the continuation (default 50) */
   SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER = 22,
+  /** factorization of the bordered Newton system on the velocities
+      (SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_ENUM) */
+  SICONOS_MIXED_NSN_IPARAM_NEWTON_FACTORIZATION = 23,
   /** Levenberg-Marquardt fallback when a merit line search fails (1, default) */
   SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK = 28,
   /** globalization (SICONOS_MIXED_NSN_GLOBALIZATION_ENUM) */
@@ -172,6 +175,19 @@ enum SICONOS_MIXED_NSN_NEWTON_SYSTEM_ENUM {
       well-conditioned D_e eliminated, the others (closed frictional contacts) kept in a
       bordered system */
   SICONOS_MIXED_NSN_NEWTON_SYSTEM_VELOCITY = 2
+};
+
+/** values of iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_FACTORIZATION] */
+enum SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_ENUM {
+  /** every frictional contact (C_e = 0) kept in the bordered system, the other elements
+      eliminated: the system has a fixed pattern, assembled element by element and kept with
+      its factorization in the Schur structure between the iterations
+      (plasticity_nsn_velocity_matrix.h; symbolic analysis kept, with KLU the pivot sequence
+      as well) (default) */
+  SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_REUSE = 0,
+  /** only the contacts with a singular D_e (sticking or sliding) kept, system built by sparse
+      products and factorized from scratch at each iteration */
+  SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_NEW = 1
 };
 
 /** values of iparam[SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION] */

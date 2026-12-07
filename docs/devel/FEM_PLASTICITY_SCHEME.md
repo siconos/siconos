@@ -422,6 +422,12 @@ problem built once in the variables of the solver (2026-12-06, `docs/devel/PLAST
 steps, KLU 21.7 s → 11.7 s; 23 421 T3 KLU 420 s → 302 s, UMFPACK 262 s → 202 s, same
 forces.
 
+With contacts (`MIXED_NSN`, 2026-12-07, `docs/devel/PLASTICITY.md`, "bordered system in a
+fixed pattern"): every contact kept in the bordered system, which then has a fixed pattern
+(same assembly code, `plasticity_nsn_velocity_matrix.{h,c}`), equilibrated and
+refactorized. `footing_contact` 2 390 T3, KLU: μ = 0 16.2 s → 9.8 s, μ = 10 6.3 s → 2.85 s,
+μ = 0.3 4.75 s → 2.83 s, same iterations and forces.
+
 ## 8. Drucker–Prager (Mohr–Coulomb) plasticity: footing
 
 ### Law

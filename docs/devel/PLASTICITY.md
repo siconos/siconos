@@ -837,8 +837,8 @@ the small mesh the gain comes from the assembly (8 % of the run), the change of 
 the large one the numeric factorization dominates: 83 % of the KLU run is `klu_refactor`
 (fill-in), and the next gains must come from fewer factorizations (inexact Newton with an
 old factorization as preconditioner, TODO.md) or a better factorization (UMFPACK is the
-fastest at 23 000 T3, KLU at 5 000). `MIXED_NSN` (contacts) still builds its bordered
-system at each iteration.
+fastest at 23 000 T3, KLU at 5 000). `MIXED_NSN` (contacts): see "bordered system in a
+fixed pattern" below.
 
 #### `SICONOS_MIXED_NSN`: bordered system (2026-12-03)
 
@@ -880,6 +880,74 @@ footing without contact, `PLASTICITY_2D_NSN` on the velocities: 0.61 s and 2.4 s
 
 Not done: reusing an old factorization as a preconditioner of GMRES (inexact Newton), see
 TODO.md.
+
+#### `SICONOS_MIXED_NSN`: bordered system in a fixed pattern (2026-12-07)
+
+Until 2026-12-06 the bordered system above was rebuilt at each iteration: its size changed
+with the set K of the contacts kept (D_e singular), it was assembled by sparse products,
+`NM_add` and a triplet grown with `NM_zentry`, and factorized from scratch (KLU: analysis
+and factorization at each iteration). Now (`iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_FACTORIZATION]`
+= 23, REUSE by default, NEW for the previous behaviour):
+
+- **K fixed: every frictional contact (C_e = 0) is kept**, open ones (D_e = I, then
+  d_e = -Phi_e) included; the other elements are eliminated. The system has the size n_v +
+  the dimensions of all the contacts, and the same pattern at every iteration of a call.
+- **Assembly in place**, by the code of `PLASTICITY_2D_NSN`, moved to
+  `Plasticity/plasticity_nsn_velocity_matrix.{h,c}` and generalized to elements of
+  dimension 2 or 3 at any row and to kept elements: a dense block per element,
+  (I_e + kept rows) × (J_e + kept columns), = -B_1e Z_e B_2e for an eliminated element and
+  [0, B_1e; J_e B_2e, D_e] for a kept one, at positions computed once; the matrix lives in
+  `PlasticitySchurStructure::workspace` (rebuilt when the Schur structure or the elements
+  change: the contact part is rebuilt at each call of `globalMixedProblem_driver`, so the
+  pattern is kept for the iterations of one call).
+- **Equilibration.** The values are scaled, K ← diag(r) K diag(c) (Ruiz, max norms, powers
+  of two, at most 5 sweeps), before the factorization. Without it KLU rejected about a third
+  of the refactorizations, and then factorized twice more (pivot tolerances 0.001 and 1):
+  its condition estimate rcond = min |U_ii| / max |U_ii| was below DBL_EPSILON with any
+  pivots, because the rows span 30 orders of magnitude (contact rows 0.05–1, the rigid
+  footing of `footing_contact`, given a mass of 1e16 to impose its velocity: entries 1e16)
+  although the scaled matrix is well conditioned (ratio 0.15 after equilibration). Rejected
+  refactorizations: 528 → 9 on the footing below. Not applied without kept elements
+  (`PLASTICITY_2D_NSN` unchanged).
+- **Refactorization** with the symbolic analysis of the previous iteration
+  (`NM_LU_refactorize`: KLU keeps its pivots too, unless its stability test rejects them;
+  CSparse keeps its ordering and redoes `cs_lu` with the threshold
+  `MIXED_NSN_BORDERED_PIVOT_TOL`).
+- An eliminated D_e singular or with cond_1 > 1e10 makes that iteration fall back to the
+  variable bordered system (counted in the end log as fixed-pattern failures).
+
+Same Newton iterations (1 729 → 1 637, 348 → 348, 352 → 346 for μ = 0, 10, 0.3) and same
+results: forces, displacements and stresses within 1e-8 relative. The only larger
+difference is the tangential force of the node on the symmetry axis when it sticks: its
+dof is also fixed by a boundary condition, so the split between the two reactions is not
+unique. `global_mixed_test` compares REUSE and NEW on BlockOnRoughFloor (34 contacts):
+1e-12.
+
+Rigid footing in contact (`footing_contact mesh` with `half_footing_graded.geo`, gmsh
+`-setnumber h_min 0.01 -setnumber h_max 0.1`, 2 390 T3, 40 steps, macOS arm64, release;
+before → after; the footing without contact, `PLASTICITY_2D_NSN`: smooth 1.4 s, rough 3.0 s
+with KLU, 2.2 s and 5.2 s with CSparse):
+
+| solver | μ = 0 | μ = 10 (bonded) | μ = 0.3 |
+|---|---|---|---|
+| KLU | 16.2 → 9.8 s | 6.3 → 2.85 s | 4.75 → 2.83 s |
+| CSparse | 21.1 → 16.4 s | 5.1 → 4.1 s | 5.1 → 3.9 s |
+
+Per Newton iteration (KLU): 9.4 → 6.0 ms (μ = 0), 18.1 → 8.1 ms (μ = 10), 13.5 → 8.2 ms
+(μ = 0.3). The assembly has disappeared from the profile (fill 3 %); 87 % of `MIXED_NSN` is
+the refactorization. μ = 0 stays slow because of the number of iterations, not of the
+linear systems: 27 iterations per call and 11 failed first solves (continuation on q),
+against 6 iterations per step for the smooth footing.
+
+Finer mesh (h_min 0.005, 3 639 T3, KLU): μ = 0 252 → 150 s, μ = 10 80 → 66 s, μ = 0.3
+47.5 → 40 s (without contact: 2.9 s and 6.5 s); KLU analyses 16 198 → 203, rejected
+refactorizations 998 → 1. Same iterations for μ = 10 and 0.3 (629, 646 → 651), but there
+the time is the Levenberg–Marquardt fallback (52 and 29 steps): it factorizes JᵀJ + λI of
+the Jacobian on z from scratch (`nonsmooth_newton_lm_direction`), about 1 s per step, most
+of the 65 s of linear algebra of μ = 10. With μ = 0, MIXED_NSN does not converge in 2/3 of
+the calls on this mesh, before (207 / 294) as after (194 / 276): the kernel goes on with
+the unconverged solutions and the final forces differ (−8 631 before, −3 497 after; smooth
+footing −9 371) — a convergence problem of MIXED_NSN, not of the linear systems.
 
 ### Continuation on q (2026-12-03)
 

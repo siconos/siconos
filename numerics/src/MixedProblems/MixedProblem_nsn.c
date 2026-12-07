@@ -41,8 +41,20 @@
  *   [ A - B_1E D_E^{-1} J_E B_2E   B_1K ] [ u   ]   [ B_1E D_E^{-1} Phi_E ]
  *   [ J_K B_2K                     D_K  ] [ d_K ] = [ -Phi_K              ],
  *
- * of the size of A plus the kept unknowns (a few rows per closed contact), instead of the LU
- * of H whose fill is that of the reduced FEM matrix. A singular system falls back to H.
+ * of the size of A plus the kept unknowns (a few rows per contact), instead of the LU of H
+ * whose fill is that of the reduced FEM matrix. A singular system falls back to H.
+ *
+ * Fixed pattern (SICONOS_MIXED_NSN_IPARAM_NEWTON_FACTORIZATION, default REUSE,
+ * plasticity_nsn_velocity_matrix.h, shared with PLASTICITY_2D_NSN): every frictional contact
+ * (C_e = 0) is kept, open ones (D_e = I) included, the other elements are eliminated, so that
+ * K keeps its pattern from one iteration to the next. It is filled in place (a dense block
+ * per element at positions computed once), equilibrated (row and column scaling by powers of
+ * two: the scales of the soil, of the contacts and of a rigid footing of mass 1e16 made KLU's
+ * condition estimate fall below DBL_EPSILON and reject every refactorization), and
+ * refactorized with the symbolic analysis of the previous iteration (KLU: its pivots too;
+ * CSparse: pivot threshold MIXED_NSN_BORDERED_PIVOT_TOL). An eliminated D_e singular or ill
+ * conditioned falls back to the variable bordered system below (NEW: only the contacts with
+ * a singular D_e kept, built by sparse products and factorized at each iteration).
  *
  * Continuation on q (SICONOS_MIXED_NSN_IPARAM_CONTINUATION, default on, as PLASTICITY_2D_NSN,
  * nonsmooth_newton_continuation.h): when a first solve fails, the solutions of
@@ -82,6 +94,7 @@
 #include "plasticity_2d_druckerprager.h"
 #include "plasticity_2d_local_newton.h"
 #include "plasticity_2d_vonmises.h"
+#include "plasticity_nsn_velocity_matrix.h"  // for PlasticityVelocityMatrix
 #include "projection_soc.h"
 #include "solver_registry.h"  // for REGISTER_SOLVER
 
@@ -99,6 +112,15 @@ _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_CONTINUATION == (int)PLASTICITY_NSN
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER ==
                    (int)PLASTICITY_NSN_CONTINUATION_FIRST_MAX_ITER,
                "SICONOS_MIXED_NSN_IPARAM_CONTINUATION_FIRST_MAX_ITER");
+_Static_assert((int)SICONOS_MIXED_NSN_IPARAM_NEWTON_FACTORIZATION ==
+                   (int)PLASTICITY_NSN_NEWTON_FACTORIZATION,
+               "SICONOS_MIXED_NSN_IPARAM_NEWTON_FACTORIZATION");
+_Static_assert((int)SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_REUSE ==
+                   (int)PLASTICITY_NSN_NEWTON_FACTORIZATION_REUSE,
+               "SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_REUSE");
+_Static_assert((int)SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_NEW ==
+                   (int)PLASTICITY_NSN_NEWTON_FACTORIZATION_NEW,
+               "SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_NEW");
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK == (int)PLASTICITY_NSN_LM_FALLBACK,
                "SICONOS_MIXED_NSN_IPARAM_LM_FALLBACK");
 _Static_assert((int)SICONOS_MIXED_NSN_IPARAM_GLOBALIZATION ==
@@ -166,6 +188,10 @@ typedef struct {
   Element* el;
   double* rho; /* per element */
   double* w;   /* work: M z + q */
+  int reuse;   /* SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_REUSE */
+  /* elements for the fixed pattern: first row, dimension, kept (frictional contacts:
+     C_e = 0) in the bordered system; n_kept: number of kept unknowns */
+  int *el_row, *el_dim, *el_kept, n_kept;
 } NSNData;
 
 /* projection of the 3-vector y on the yield set of an element (cone translated by -shift);
@@ -464,6 +490,113 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
   return info;
 }
 
+/* Newton direction condensed on the velocities in a fixed pattern
+ * (SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_REUSE, plasticity_nsn_velocity_matrix.h): every
+ * frictional contact (C_e = 0) is kept in the bordered system, whether it is open (D_e = I),
+ * sticking or sliding, so that the system keeps its pattern; it is assembled in place and
+ * refactorized with the symbolic analysis (and with KLU the pivots) of the previous
+ * iteration. The other elements are eliminated. Returns 0 on success, 1 if the system is
+ * singular, 2 if the fixed pattern does not apply (an eliminated D_e singular or ill
+ * conditioned): the caller then uses nsn_velocity_direction. */
+static int nsn_velocity_direction_fixed(NSNData* d, const double* JP, const double* JPRG,
+                                        const double* Phi, double* dir, int* n_kept) {
+  PlasticitySchurStructure* s = d->problem->schur;
+  int n = d->n, ne = d->ne, n_v = s->n_v;
+  if (n_v == 0) return 2;
+  size_t ne9 = 9 * (size_t)(ne > 0 ? ne : 1);
+  double* Dinv = (double*)calloc(ne9, sizeof(double));
+  double* Z = (double*)calloc(ne9, sizeof(double));
+  double* Dk = (double*)calloc(ne9, sizeof(double));
+  int info = 0;
+  for (int e = 0; e < ne && !info; e++) {
+    int dim = d->el[e].dim;
+    double D[9];
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++) {
+        double jc = 0.0;
+        for (int k = 0; k < 3; k++) jc += JPRG[9 * e + i + 3 * k] * s->C[9 * e + k + 3 * j];
+        D[i + 3 * j] = (i == j ? 1.0 : 0.0) - JP[9 * e + i + 3 * j] + jc;
+      }
+    if (d->el_kept[e]) {
+      memcpy(&Dk[9 * e], D, 9 * sizeof(double));
+      continue;
+    }
+    double cond = INFINITY;
+    if (nsn_small_inverse(dim, D, &Dinv[9 * e], &cond) ||
+        cond > MIXED_NSN_ELIMINATION_MAX_COND) {
+      info = 2;
+      break;
+    }
+    for (int i = 0; i < dim; i++)
+      for (int j = 0; j < dim; j++) {
+        double sum = 0.0;
+        for (int k = 0; k < dim; k++) sum += Dinv[9 * e + i + 3 * k] * JPRG[9 * e + k + 3 * j];
+        Z[9 * e + i + 3 * j] = sum;
+      }
+  }
+  PlasticityVelocityMatrix* m = NULL;
+  if (!info) {
+    m = plasticity_velocity_matrix(s, ne, d->el_row, d->el_dim, d->el_kept,
+                                   d->n_kept > 0 ? MIXED_NSN_BORDERED_PIVOT_TOL : DBL_EPSILON);
+    if (!m) info = 2;
+  }
+  if (!info) {
+    int size = plasticity_velocity_matrix_size(m);
+    double* u = (double*)calloc((size_t)n, sizeof(double)); /* D^-1 Phi (eliminated) */
+    double* rhs = (double*)calloc((size_t)size, sizeof(double));
+    for (int e = 0; e < ne; e++) {
+      int r = d->el[e].row, dim = d->el[e].dim;
+      if (d->el_kept[e]) continue;
+      for (int i = 0; i < dim; i++) {
+        double sum = 0.0;
+        for (int j = 0; j < dim; j++) sum += Dinv[9 * e + i + 3 * j] * Phi[r + j];
+        u[r + i] = sum;
+      }
+    }
+    /* [ A - B_1E Z_E B_2E   B_1K ] [u_v]   [ B_1 D^-1 Phi ]
+       [ J_K B_2K            D_K  ] [d_K] = [ -Phi_K       ] */
+    NM_gemv(1.0, s->B1, u, 0.0, rhs);
+    for (int e = 0; e < ne; e++)
+      if (d->el_kept[e]) {
+        int p = plasticity_velocity_matrix_kept_position(m, e), r = d->el[e].row;
+        for (int i = 0; i < d->el[e].dim; i++) rhs[p + i] = -Phi[r + i];
+      }
+    plasticity_velocity_matrix_fill(m, Z, JPRG, Dk);
+    info = plasticity_velocity_matrix_solve(m, rhs);
+    if (!info) {
+      /* eliminated: dir_e = -D_e^-1 (Phi_e + J_e (B_2 u_v)_e); kept: d_K */
+      double* v = u;
+      NM_gemv(1.0, s->B2, rhs, 0.0, v);
+      for (int e = 0; e < ne; e++) {
+        int r = d->el[e].row, dim = d->el[e].dim;
+        if (d->el_kept[e]) {
+          int p = plasticity_velocity_matrix_kept_position(m, e);
+          for (int i = 0; i < dim; i++) dir[r + i] = rhs[p + i];
+          continue;
+        }
+        double t[3];
+        for (int i = 0; i < dim; i++) {
+          double sum = Phi[r + i];
+          for (int j = 0; j < dim; j++) sum += JPRG[9 * e + i + 3 * j] * v[r + j];
+          t[i] = sum;
+        }
+        for (int i = 0; i < dim; i++) {
+          double sum = 0.0;
+          for (int j = 0; j < dim; j++) sum += Dinv[9 * e + i + 3 * j] * t[j];
+          dir[r + i] = -sum;
+        }
+      }
+    }
+    free(u);
+    free(rhs);
+  }
+  *n_kept = d->n_kept;
+  free(Dinv);
+  free(Z);
+  free(Dk);
+  return info;
+}
+
 static double nsn_clock(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
@@ -693,7 +826,25 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
                      "structure (MixedProblem::schur): reduced system used");
   int velocity_system =
       problem->schur && newton_system != SICONOS_MIXED_NSN_NEWTON_SYSTEM_REDUCED;
-  int n_velocity_failures = 0, max_kept = 0;
+  int n_velocity_failures = 0, max_kept = 0, n_fixed_failures = 0;
+  d.reuse = options->iparam[SICONOS_MIXED_NSN_IPARAM_NEWTON_FACTORIZATION] ==
+            SICONOS_MIXED_NSN_NEWTON_FACTORIZATION_REUSE;
+  size_t ne1 = (size_t)(ne > 0 ? ne : 1);
+  d.el_row = (int*)malloc(ne1 * sizeof(int));
+  d.el_dim = (int*)malloc(ne1 * sizeof(int));
+  d.el_kept = (int*)calloc(ne1, sizeof(int));
+  d.n_kept = 0;
+  for (int e = 0; e < ne; e++) {
+    d.el_row[e] = d.el[e].row;
+    d.el_dim[e] = d.el[e].dim;
+    if (velocity_system) {
+      int zero = 1;
+      for (int k = 0; k < 9; k++)
+        if (problem->schur->C[9 * e + k] != 0.0) zero = 0;
+      d.el_kept[e] = zero;
+      if (zero) d.n_kept += d.el[e].dim;
+    }
+  }
   double time_linear = 0.0;
 
   double normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
@@ -792,7 +943,9 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
     if (!lm_now) {
       if (velocity_system) {
         int kept = 0;
-        lu_info = nsn_velocity_direction(&d, JP, JPRG, Phi, dir, &kept);
+        lu_info = d.reuse ? nsn_velocity_direction_fixed(&d, JP, JPRG, Phi, dir, &kept) : 1;
+        if (lu_info && d.reuse) n_fixed_failures++;
+        if (lu_info) lu_info = nsn_velocity_direction(&d, JP, JPRG, Phi, dir, &kept);
         if (lu_info)
           n_velocity_failures++;
         else if (kept > max_kept)
@@ -884,9 +1037,9 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
       "---- MIXED_NSN - end: info %d, %d iterations (%d full steps, %d "
       "Levenberg-Marquardt, %d projected gradient, %d accepted on the "
       "error), error = %.3e, Newton systems %s %.3f s (at most %d kept "
-      "unknowns)%s",
+      "unknowns, %d fixed-pattern failures)%s",
       *info, iter, n_full, n_lm, n_gradient, n_error_steps, error,
-      velocity_system ? "on the velocities" : "on z", time_linear, max_kept,
+      velocity_system ? "on the velocities" : "on z", time_linear, max_kept, n_fixed_failures,
       n_velocity_failures ? " (singular systems: reduced system used)" : "");
   options->iparam[SICONOS_MIXED_IPARAM_ITER_DONE] = iter;
   options->dparam[SICONOS_MIXED_DPARAM_RESIDU] = error;
@@ -895,6 +1048,9 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
   free(d.el);
   free(d.rho);
   free(d.w);
+  free(d.el_row);
+  free(d.el_dim);
+  free(d.el_kept);
   free(Phi);
   free(Phi_t);
   free(dir);

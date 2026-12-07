@@ -43,9 +43,9 @@
  * the next: it is assembled element by element in a fixed pattern kept with its
  * factorization in the Schur structure (PlasticitySchurStructure::workspace), and
  * refactorized with NM_LU_refactorize (symbolic analysis kept; with KLU, the pivot sequence
- * too), PLASTICITY_NSN_NEWTON_FACTORIZATION (see NSNVelocityMatrix below). D_e is nonsingular
- * when C_e is symmetric positive definite and G_e = I (Von Mises, associated Drucker-Prager);
- * a singular D_e falls back to the reduced system.
+ * too), PLASTICITY_NSN_NEWTON_FACTORIZATION (plasticity_nsn_velocity_matrix.h). D_e is
+ * nonsingular when C_e is symmetric positive definite and G_e = I (Von Mises, associated
+ * Drucker-Prager); a singular D_e falls back to the reduced system.
  *
  * Globalization (PLASTICITY_NSN_GLOBALIZATION): full Newton steps (the plastic elements are
  * corrected all at once, like a primal-dual active set method; the residual is not
@@ -74,7 +74,6 @@
 #include <string.h>
 #include <time.h>
 
-#include "CSparseMatrix.h"
 #include "NumericsMatrix.h"
 #include "NumericsSparseMatrix.h"
 #include "PlasticityProblem.h"
@@ -91,6 +90,7 @@
 #include "plasticity_2d_local_newton.h"
 #include "plasticity_2d_solvers.h"
 #include "plasticity_2d_vonmises.h"
+#include "plasticity_nsn_velocity_matrix.h"  // for PlasticityVelocityMatrix
 #include "projection_soc.h"
 #include "solver_registry.h"
 
@@ -105,11 +105,12 @@ typedef struct {
   PlasticityProblem* problem;
   NumericsMatrix* M; /* sparse copy (or problem->M if already sparse) */
   int n, nc;
-  double* rho; /* per element */
-  int ball;    /* Von Mises: 1 ball, 0 cylinder */
-  double* w;   /* work: M sigma + q */
-  double* y;   /* work: sigma - rho v */
-  int reuse;   /* PLASTICITY_NSN_NEWTON_FACTORIZATION_REUSE */
+  double* rho;          /* per element */
+  int ball;             /* Von Mises: 1 ball, 0 cylinder */
+  double* w;            /* work: M sigma + q */
+  double* y;            /* work: sigma - rho v */
+  int reuse;            /* PLASTICITY_NSN_NEWTON_FACTORIZATION_REUSE */
+  int *el_row, *el_dim; /* rows 3e and dimension 3 of the elements (velocity matrix) */
 } NSNData;
 
 /* Phi(sigma); if JP, RG are not NULL, the blocks J_P_e and J_P_e rho_e G_e (column-major,
@@ -215,240 +216,6 @@ static void nsn_mult3(const double* A, const double* B, double* C) {
     }
 }
 
-/* Newton matrix on the velocities in a fixed pattern, kept in PlasticitySchurStructure::
- * workspace between the iterations and the calls (PLASTICITY_NSN_NEWTON_FACTORIZATION_REUSE):
- *
- *   K_v = A - sum_e B_1(:, e) Z_e B_2(e, :),   Z_e = D_e^{-1} J_P R G (3x3),
- *
- * B_1(:, e) the 3 columns of element e (rows I_e), B_2(e, :) its 3 rows (columns J_e). The
- * pattern of K_v, that of A and of the blocks I_e x J_e (every entry of Z_e taken as nonzero),
- * is the same at every iteration: the values are written in place (A, then the dense block
- * B_1e Z_e B_2e of each element, at positions computed once) and the factorization reuses the
- * symbolic analysis, and with KLU the pivot sequence (NM_LU_refactorize). Before, K_v was
- * built at each iteration by two sparse products and a sum, with a new pattern (entries of
- * Z_e equal to zero dropped), and factorized from scratch. */
-typedef struct {
-  const NumericsMatrix *A, *B1, *B2; /* the structure it was built for */
-  NumericsMatrix* K;                 /* pattern of K_v, its values and its factorization */
-  CS_INT nnz_A;
-  CS_INT* pos_A;    /* position in the values of K of each entry of A (csc order) */
-  int nc, *ni, *nj; /* |I_e|, |J_e| */
-  size_t *off_i, *off_j, *off_p;
-  double *B1e, *B2e; /* |I_e| x 3 and 3 x |J_e| blocks (column-major) */
-  CS_INT* pos;       /* |I_e| x |J_e| positions in the values of K (column-major) */
-  double* T;         /* work: B_1e Z_e (max |I_e| x 3) */
-} NSNVelocityMatrix;
-
-static void nsn_velocity_matrix_free(void* p) {
-  NSNVelocityMatrix* m = (NSNVelocityMatrix*)p;
-  if (!m) return;
-  NM_free(m->K);
-  free(m->pos_A);
-  free(m->ni);
-  free(m->nj);
-  free(m->off_i);
-  free(m->off_j);
-  free(m->off_p);
-  free(m->B1e);
-  free(m->B2e);
-  free(m->pos);
-  free(m->T);
-  free(m);
-}
-
-/* NM_SPARSE matrix owning the compressed-column matrix C */
-static NumericsMatrix* nsn_nm_of_csc(CSparseMatrix* C) {
-  NumericsMatrix* A = NM_create(NM_SPARSE, (int)C->m, (int)C->n);
-  NumericsSparseMatrix* sp = numericsSparseMatrix(A);
-  sp->csc = C;
-  sp->origin = NSM_CSC;
-  return A;
-}
-
-static NSNVelocityMatrix* nsn_velocity_matrix_new(const PlasticitySchurStructure* s, int nc) {
-  int n_v = s->n_v;
-  CSparseMatrix* A = NM_csc(s->A);
-  CSparseMatrix* B1 = NM_csc(s->B1);
-  CSparseMatrix* B2t = cs_transpose(NM_csc(s->B2), 1); /* columns: rows of B_2 */
-  if (!A || !B1 || !B2t) {
-    if (B2t) cs_spfree(B2t);
-    return NULL;
-  }
-  NSNVelocityMatrix* m = (NSNVelocityMatrix*)calloc(1, sizeof(NSNVelocityMatrix));
-  m->A = s->A;
-  m->B1 = s->B1;
-  m->B2 = s->B2;
-  m->nc = nc;
-  m->ni = (int*)calloc((size_t)nc + 1, sizeof(int));
-  m->nj = (int*)calloc((size_t)nc + 1, sizeof(int));
-  m->off_i = (size_t*)calloc((size_t)nc + 1, sizeof(size_t));
-  m->off_j = (size_t*)calloc((size_t)nc + 1, sizeof(size_t));
-  m->off_p = (size_t*)calloc((size_t)nc + 1, sizeof(size_t));
-  size_t nr1 = (size_t)(n_v > 0 ? n_v : 1);
-  int* mark_i = (int*)malloc(nr1 * sizeof(int));
-  int* mark_j = (int*)malloc(nr1 * sizeof(int));
-  int* loc = (int*)malloc(nr1 * sizeof(int));
-  for (int i = 0; i < n_v; i++) mark_i[i] = mark_j[i] = -1;
-  /* |I_e| and |J_e| */
-  for (int e = 0; e < nc; e++)
-    for (int c = 3 * e; c < 3 * e + 3; c++) {
-      for (CS_INT p = B1->p[c]; p < B1->p[c + 1]; p++)
-        if (mark_i[B1->i[p]] != e) {
-          mark_i[B1->i[p]] = e;
-          m->ni[e]++;
-        }
-      for (CS_INT p = B2t->p[c]; p < B2t->p[c + 1]; p++)
-        if (mark_j[B2t->i[p]] != e) {
-          mark_j[B2t->i[p]] = e;
-          m->nj[e]++;
-        }
-    }
-  size_t max_i = 1;
-  for (int e = 0; e < nc; e++) {
-    m->off_i[e + 1] = m->off_i[e] + (size_t)m->ni[e];
-    m->off_j[e + 1] = m->off_j[e] + (size_t)m->nj[e];
-    m->off_p[e + 1] = m->off_p[e] + (size_t)m->ni[e] * (size_t)m->nj[e];
-    if ((size_t)m->ni[e] > max_i) max_i = (size_t)m->ni[e];
-  }
-  int* rows = (int*)malloc((m->off_i[nc] + 1) * sizeof(int));
-  int* cols = (int*)malloc((m->off_j[nc] + 1) * sizeof(int));
-  m->B1e = (double*)calloc(3 * m->off_i[nc] + 1, sizeof(double));
-  m->B2e = (double*)calloc(3 * m->off_j[nc] + 1, sizeof(double));
-  m->T = (double*)malloc(3 * max_i * sizeof(double));
-  /* rows I_e and the block B_1e, columns J_e and the block B_2e */
-  for (int i = 0; i < n_v; i++) loc[i] = -1;
-  for (int e = 0; e < nc; e++) {
-    int k = 0, ne = m->ni[e];
-    int* re = rows + m->off_i[e];
-    double* b1 = m->B1e + 3 * m->off_i[e];
-    for (int a = 0; a < 3; a++)
-      for (CS_INT p = B1->p[3 * e + a]; p < B1->p[3 * e + a + 1]; p++) {
-        CS_INT i = B1->i[p];
-        if (loc[i] < 0) {
-          loc[i] = k;
-          re[k++] = (int)i;
-        }
-        b1[loc[i] + ne * a] += B1->x[p];
-      }
-    for (int kk = 0; kk < ne; kk++) loc[re[kk]] = -1;
-    k = 0;
-    int* ce = cols + m->off_j[e];
-    double* b2 = m->B2e + 3 * m->off_j[e];
-    for (int b = 0; b < 3; b++)
-      for (CS_INT p = B2t->p[3 * e + b]; p < B2t->p[3 * e + b + 1]; p++) {
-        CS_INT j = B2t->i[p];
-        if (loc[j] < 0) {
-          loc[j] = k;
-          ce[k++] = (int)j;
-        }
-        b2[b + 3 * loc[j]] += B2t->x[p];
-      }
-    for (int kk = 0; kk < m->nj[e]; kk++) loc[ce[kk]] = -1;
-  }
-  cs_spfree(B2t);
-  /* pattern: A and the blocks I_e x J_e (duplicates summed, rows sorted) */
-  CS_INT nnz_A = A->p[A->n];
-  CSparseMatrix* Tr = cs_spalloc(n_v, n_v, nnz_A + (CS_INT)m->off_p[nc] + 1, 1, 1);
-  for (CS_INT j = 0; j < A->n; j++)
-    for (CS_INT p = A->p[j]; p < A->p[j + 1]; p++) cs_entry(Tr, A->i[p], j, 0.0);
-  for (int e = 0; e < nc; e++)
-    for (int kk = 0; kk < m->nj[e]; kk++)
-      for (int ii = 0; ii < m->ni[e]; ii++)
-        cs_entry(Tr, rows[m->off_i[e] + ii], cols[m->off_j[e] + kk], 0.0);
-  CSparseMatrix* C = cs_compress(Tr);
-  cs_spfree(Tr);
-  cs_dupl(C);
-  CSparseMatrix* Ct = cs_transpose(C, 1);
-  cs_spfree(C);
-  C = cs_transpose(Ct, 1);
-  cs_spfree(Ct);
-  /* positions: column by column, row -> position in the column of K */
-  CS_INT* colstart = (CS_INT*)calloc((size_t)n_v + 1, sizeof(CS_INT));
-  for (int e = 0; e < nc; e++)
-    for (int kk = 0; kk < m->nj[e]; kk++) colstart[cols[m->off_j[e] + kk] + 1]++;
-  for (int j = 0; j < n_v; j++) colstart[j + 1] += colstart[j];
-  CS_INT* fill = (CS_INT*)malloc(((size_t)n_v + 1) * sizeof(CS_INT));
-  memcpy(fill, colstart, ((size_t)n_v + 1) * sizeof(CS_INT));
-  int* bucket_e = (int*)malloc((m->off_j[nc] + 1) * sizeof(int));
-  int* bucket_k = (int*)malloc((m->off_j[nc] + 1) * sizeof(int));
-  for (int e = 0; e < nc; e++)
-    for (int kk = 0; kk < m->nj[e]; kk++) {
-      CS_INT q = fill[cols[m->off_j[e] + kk]]++;
-      bucket_e[q] = e;
-      bucket_k[q] = kk;
-    }
-  m->nnz_A = nnz_A;
-  m->pos_A = (CS_INT*)malloc(((size_t)nnz_A + 1) * sizeof(CS_INT));
-  m->pos = (CS_INT*)malloc((m->off_p[nc] + 1) * sizeof(CS_INT));
-  CS_INT* where = (CS_INT*)malloc((size_t)(n_v > 0 ? n_v : 1) * sizeof(CS_INT));
-  for (CS_INT j = 0; j < n_v; j++) {
-    for (CS_INT p = C->p[j]; p < C->p[j + 1]; p++) where[C->i[p]] = p;
-    for (CS_INT p = A->p[j]; p < A->p[j + 1]; p++) m->pos_A[p] = where[A->i[p]];
-    for (CS_INT q = colstart[j]; q < colstart[j + 1]; q++) {
-      int e = bucket_e[q], kk = bucket_k[q], ne = m->ni[e];
-      for (int ii = 0; ii < ne; ii++)
-        m->pos[m->off_p[e] + (size_t)ii + (size_t)ne * (size_t)kk] =
-            where[rows[m->off_i[e] + ii]];
-    }
-  }
-  m->K = nsn_nm_of_csc(C);
-  free(where);
-  free(bucket_e);
-  free(bucket_k);
-  free(fill);
-  free(colstart);
-  free(rows);
-  free(cols);
-  free(mark_i);
-  free(mark_j);
-  free(loc);
-  return m;
-}
-
-/* the matrix kept in the Schur structure (built at the first call) */
-static NSNVelocityMatrix* nsn_velocity_matrix(PlasticitySchurStructure* s, int nc) {
-  NSNVelocityMatrix* m = (NSNVelocityMatrix*)s->workspace;
-  if (m && (s->workspace_free != &nsn_velocity_matrix_free || m->A != s->A || m->B1 != s->B1 ||
-            m->B2 != s->B2 || m->nc != nc)) {
-    plasticitySchurStructure_clear_workspace(s);
-    m = NULL;
-  }
-  if (!m) {
-    m = nsn_velocity_matrix_new(s, nc);
-    if (m) {
-      s->workspace = m;
-      s->workspace_free = &nsn_velocity_matrix_free;
-    }
-  }
-  return m;
-}
-
-/* values of K_v = A - sum_e B_1e Z_e B_2e (Z: 9 values per element, column-major) */
-static void nsn_velocity_matrix_fill(NSNVelocityMatrix* m, const double* Z) {
-  CSparseMatrix* K = NM_csc(m->K);
-  CSparseMatrix* A = NM_csc((NumericsMatrix*)m->A);
-  double* x = K->x;
-  memset(x, 0, (size_t)K->p[K->n] * sizeof(double));
-  for (CS_INT p = 0; p < m->nnz_A; p++) x[m->pos_A[p]] += A->x[p];
-  for (int e = 0; e < m->nc; e++) {
-    int ne = m->ni[e], me = m->nj[e];
-    const double* b1 = m->B1e + 3 * m->off_i[e];
-    const double* b2 = m->B2e + 3 * m->off_j[e];
-    const double* Ze = &Z[9 * e];
-    const CS_INT* pos = m->pos + m->off_p[e];
-    for (int a = 0; a < 3; a++)
-      for (int ii = 0; ii < ne; ii++)
-        m->T[ii + ne * a] =
-            b1[ii] * Ze[3 * a] + b1[ii + ne] * Ze[1 + 3 * a] + b1[ii + 2 * ne] * Ze[2 + 3 * a];
-    for (int kk = 0; kk < me; kk++) {
-      double c0 = b2[3 * kk], c1 = b2[1 + 3 * kk], c2 = b2[2 + 3 * kk];
-      for (int ii = 0; ii < ne; ii++)
-        x[pos[ii + ne * kk]] -= m->T[ii] * c0 + m->T[ii + ne] * c1 + m->T[ii + 2 * ne] * c2;
-    }
-  }
-  NM_set_LU_factorized(m->K, false); /* new values */
-}
-
 /* Newton direction condensed on the velocities (see the header of this file): dir solves
  * H dir = -Phi. Returns 0 on success, 1 if a block D_e or K_v is singular. */
 static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JPRG,
@@ -485,14 +252,14 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
       u[3 * e + i] = sum; /* D^{-1} Phi */
     }
   }
-  NSNVelocityMatrix* m = (!info && n_v > 0 && Zd) ? nsn_velocity_matrix(s, nc) : NULL;
+  PlasticityVelocityMatrix* m =
+      (!info && n_v > 0 && Zd)
+          ? plasticity_velocity_matrix(s, nc, d->el_row, d->el_dim, NULL, DBL_EPSILON)
+          : NULL;
   if (!info && n_v > 0 && m) {
-    nsn_velocity_matrix_fill(m, Zd);
+    plasticity_velocity_matrix_fill(m, Zd, NULL, NULL);
     NM_gemv(1.0, s->B1, u, 0.0, r); /* B_1 D^{-1} Phi */
-    info = NM_LU_refactorize(m->K);
-    if (!info) info = NM_LU_solve(m->K, r, 1);
-    for (int i = 0; i < n_v && !info; i++)
-      if (!isfinite(r[i])) info = 1;
+    info = plasticity_velocity_matrix_solve(m, r);
   } else if (!info && n_v > 0) {
     if (!Z) { /* pattern not built: sparse products */
       Z = NM_create(NM_SPARSE, n, n);
@@ -696,6 +463,12 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
   d.M =
       (problem->M->storageType == NM_SPARSE) ? problem->M : NM_copy_to_sparse(problem->M, 0.0);
   d.rho = (double*)malloc((size_t)nc * sizeof(double));
+  d.el_row = (int*)malloc((size_t)(nc > 0 ? nc : 1) * sizeof(int));
+  d.el_dim = (int*)malloc((size_t)(nc > 0 ? nc : 1) * sizeof(int));
+  for (int e = 0; e < nc; e++) {
+    d.el_row[e] = 3 * e;
+    d.el_dim[e] = 3;
+  }
   d.w = (double*)malloc((size_t)n * sizeof(double));
   d.y = (double*)malloc((size_t)n * sizeof(double));
   double block[9];
@@ -1011,6 +784,8 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
 
   if (d.M != problem->M) NM_free(d.M);
   free(d.rho);
+  free(d.el_row);
+  free(d.el_dim);
   free(d.w);
   free(d.y);
   free(Phi);
