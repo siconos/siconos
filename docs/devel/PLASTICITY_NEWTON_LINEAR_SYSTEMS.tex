@@ -16,7 +16,7 @@
 \newcommand{\cK}{\mathcal{K}}
 \newcommand{\cJ}{\mathcal{J}}
 \newcommand{\Mp}{M_p}
-\newcommand{\Hc}{H_\sigma}
+\newcommand{\Hs}{H_\sigma}
 \newcommand{\St}{\tilde S}
 \newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
 
@@ -55,18 +55,18 @@ not touched by $H$) and $x_\sigma = \sigma$ (constrained stresses):
 \begin{equation}
   W = \begin{pmatrix} W_{vv} & W_{v\sigma} \\ W_{\sigma v} & W_{\sigma\sigma} \end{pmatrix}
     = \begin{pmatrix} M & h\theta B^T \\ -h\theta B & S \end{pmatrix},
-  \qquad H = \begin{pmatrix} 0 \\ \Hc \end{pmatrix},
+  \qquad H = \begin{pmatrix} 0 \\ \Hs \end{pmatrix},
 \end{equation}
 $M$ diagonal, $B$ the discrete strain operator (3 rows per element, 6 columns of its
 nodes), $S$ the element compliances (3$\times$3 blocks, symmetric positive definite), and
-$\Hc$ a 3$\times$3 block per element (here a diagonal scaling, $y$ is the physical stress).
+$\Hs$ a 3$\times$3 block per element (here a diagonal scaling, $y$ is the physical stress).
 $\cK = \prod_e \cK_e$, one Drucker--Prager or Von Mises set per element.
 
 \subsection{Reduced form (what numerics receives today)}
-Eliminating $x_v$ and setting $x_\sigma = \Hc^{-T}(y - b)$ gives the \texttt{PlasticityProblem}
+Eliminating $x_v$ and setting $x_\sigma = \Hs^{-T}(y - b)$ gives the \texttt{PlasticityProblem}
 \begin{equation}
   z = \Mp y + q_p, \qquad
-  \Mp = \Hc^{-1} W_{\mathrm{red}} \Hc^{-T}, \qquad
+  \Mp = \Hs^{-1} W_{\mathrm{red}} \Hs^{-T}, \qquad
   W_{\mathrm{red}} = W_{\sigma\sigma} - W_{\sigma v} W_{vv}^{-1} W_{v\sigma} = S + h^2\theta^2 B M^{-1} B^T .
   \label{eq:reduced}
 \end{equation}
@@ -109,27 +109,27 @@ element-to-element graph with second neighbours: fill is large (52\,M at 30\,600
 \subsection{Option B: global in $(v, \sigma)$}
 Keep $x_v$ and $x_\sigma$ as unknowns. The rows $v$ of \eqref{eq:global} are linear and
 exactly satisfied by the iterates, so their residual is zero. With
-$z = \Hc^{-1}(W_{\sigma v} x_v + W_{\sigma\sigma} x_\sigma - q_\sigma)$ and $y = \Hc^T x_\sigma + b$, the Newton system on
+$z = \Hs^{-1}(W_{\sigma v} x_v + W_{\sigma\sigma} x_\sigma - q_\sigma)$ and $y = \Hs^T x_\sigma + b$, the Newton system on
 $(\Delta x_v, \Delta x_\sigma)$ is
 \begin{equation}
   \underbrace{\begin{pmatrix}
     W_{vv} & W_{v\sigma} \\
-    \cJ \Hc^{-1} W_{\sigma v} & (I - J_P)\Hc^T + \cJ \Hc^{-1} W_{\sigma\sigma}
+    \cJ \Hs^{-1} W_{\sigma v} & (I - J_P)\Hs^T + \cJ \Hs^{-1} W_{\sigma\sigma}
   \end{pmatrix}}_{\mathcal{G}}
   \begin{pmatrix} \Delta x_v \\ \Delta x_\sigma \end{pmatrix}
   = \begin{pmatrix} 0 \\ -\Phi \end{pmatrix},
-  \qquad d = \Hc^T \Delta x_\sigma .
+  \qquad d = \Hs^T \Delta x_\sigma .
   \label{eq:optB}
 \end{equation}
 
 \begin{proposition}[Same direction]
-  The Schur complement of $W_{vv}$ in $\mathcal{G}$ is $\mathcal{H}\Hc^T$. Hence
-  \eqref{eq:optB} gives $\Hc^T \Delta x_\sigma = -\mathcal{H}^{-1}\Phi = d$.
+  The Schur complement of $W_{vv}$ in $\mathcal{G}$ is $\mathcal{H}\Hs^T$. Hence
+  \eqref{eq:optB} gives $\Hs^T \Delta x_\sigma = -\mathcal{H}^{-1}\Phi = d$.
 \end{proposition}
 \begin{proof}
-  $(I-J_P)\Hc^T + \cJ\Hc^{-1}W_{\sigma\sigma} - \cJ\Hc^{-1}W_{\sigma v}W_{vv}^{-1}W_{v\sigma}
-  = (I-J_P)\Hc^T + \cJ\Hc^{-1}W_{\mathrm{red}}
-  = \bigl[(I-J_P) + \cJ\Mp\bigr]\Hc^T$ by \eqref{eq:reduced}.
+  $(I-J_P)\Hs^T + \cJ\Hs^{-1}W_{\sigma\sigma} - \cJ\Hs^{-1}W_{\sigma v}W_{vv}^{-1}W_{v\sigma}
+  = (I-J_P)\Hs^T + \cJ\Hs^{-1}W_{\mathrm{red}}
+  = \bigl[(I-J_P) + \cJ\Mp\bigr]\Hs^T$ by \eqref{eq:reduced}.
 \end{proof}
 
 Size $2 n_n + 3 n_e$ (about 1.35 times (A)), about 10 nonzeros per row (3.6 times fewer
@@ -137,13 +137,13 @@ than (A)): the pattern is that of the mesh, not of its second neighbours. A fill
 ordering on $\mathcal{G} + \mathcal{G}^T$ (AMD) eliminates the 3$\times$3 stress block of
 each element first and leaves a nodal matrix, \emph{provided the pivots stay on the
 diagonal}. They do not with threshold partial pivoting: in the rows of a plastic element
-the diagonal block $(I-J_P)\Hc^T + \cJ\Hc^{-1}S$ is small (rank-one part $(I-J_P)$, plus
-$\rho$ times a compliance) compared with the off-diagonal $\cJ\Hc^{-1}W_{\sigma v} =
--h\theta\,\cJ\Hc^{-1}B$, so KLU and UMFPACK pick off-diagonal pivots and the fill comes back
+the diagonal block $(I-J_P)\Hs^T + \cJ\Hs^{-1}S$ is small (rank-one part $(I-J_P)$, plus
+$\rho$ times a compliance) compared with the off-diagonal $\cJ\Hs^{-1}W_{\sigma v} =
+-h\theta\,\cJ\Hs^{-1}B$, so KLU and UMFPACK pick off-diagonal pivots and the fill comes back
 (table~\ref{tab:measures}).
 
-A variant keeps $z$ as an unknown, $[W_{vv}, W_{v\sigma}, 0;\ W_{\sigma v}, W_{\sigma\sigma}, -\Hc;\
-0, (I-J_P)\Hc^T, \cJ]$: no inverse of $\Hc$, but a saddle-point matrix with
+A variant keeps $z$ as an unknown, $[W_{vv}, W_{v\sigma}, 0;\ W_{\sigma v}, W_{\sigma\sigma}, -\Hs;\
+0, (I-J_P)\Hs^T, \cJ]$: no inverse of $\Hs$, but a saddle-point matrix with
 rank-deficient diagonal blocks (the kind on which KLU's default pivoting failed for the
 GFC2D cable problem); CSparse with diagonal pivoting gave a residual of $3\cdot10^{2}$ on it.
 It is not considered further.
@@ -151,20 +151,20 @@ It is not considered further.
 \subsection{Option C: condensation on the velocities}
 Eliminate $\Delta x_\sigma$ in \eqref{eq:optB} instead of $\Delta x_v$. Let
 \begin{equation}
-  D = (I-J_P)\Hc^T + \cJ \Hc^{-1} W_{\sigma\sigma} = \bigl[(I - J_P) + \cJ\St\bigr]\Hc^T,
-  \qquad \St = \Hc^{-1} S \Hc^{-T},
-  \qquad R_v = \cJ\Hc^{-1}W_{\sigma v}.
+  D = (I-J_P)\Hs^T + \cJ \Hs^{-1} W_{\sigma\sigma} = \bigl[(I - J_P) + \cJ\St\bigr]\Hs^T,
+  \qquad \St = \Hs^{-1} S \Hs^{-T},
+  \qquad R_v = \cJ\Hs^{-1}W_{\sigma v}.
 \end{equation}
 $D$ is block diagonal (one 3$\times$3 block per element, up to the permutation of
-$\Hc$): $\St$ is the compliance of the element in the $y$ coordinates and
+$\Hs$): $\St$ is the compliance of the element in the $y$ coordinates and
 $(I-J_P) + J_P \rho_e G_e \St_e$ is the Jacobian of the \emph{one-element} problem with
 the compliance as Delassus operator (the local problem of the NSGS solvers). Then
 \begin{align}
   K_v &= W_{vv} - W_{v\sigma} D^{-1} R_v
-       = M + h^2\theta^2 B^T \Hc^{-T} C_{\mathrm{alg}} \Hc^{-1} B,
+       = M + h^2\theta^2 B^T \Hs^{-T} C_{\mathrm{alg}} \Hs^{-1} B,
   \qquad C_{\mathrm{alg}} = \bigl[(I-J_P) + \cJ\St\bigr]^{-1}\cJ, \label{eq:Kv}\\
   K_v\,\Delta x_v &= W_{v\sigma} D^{-1}\Phi, \qquad
-  \Delta x_\sigma = -D^{-1}\bigl(\Phi + R_v \Delta x_v\bigr), \qquad d = \Hc^T\Delta x_\sigma .
+  \Delta x_\sigma = -D^{-1}\bigl(\Phi + R_v \Delta x_v\bigr), \qquad d = \Hs^T\Delta x_\sigma .
   \label{eq:optC}
 \end{align}
 $K_v$ is a dynamic stiffness: mass plus $h^2\theta^2$ times the stiffness built with the
@@ -284,9 +284,9 @@ numerics since: section~\ref{sec:impl}).
 \paragraph{Recommendation.} Option C (implemented, section~\ref{sec:impl}). The error, the merit functions, the line search
 and the watchdog of \texttt{PLASTICITY\_2D\_NSN} work on $y$ and stay as they are; only the
 linear solve of the Newton step changes, from \eqref{eq:optA} to \eqref{eq:optC}. It
-requires numerics to receive the blocks $W_{vv}, W_{v\sigma}, W_{\sigma v}, W_{\sigma\sigma}, \Hc$ (a global
+requires numerics to receive the blocks $W_{vv}, W_{v\sigma}, W_{\sigma v}, W_{\sigma\sigma}, \Hs$ (a global
 plasticity problem, as \texttt{GlobalFrictionContactProblem} is to
-\texttt{FrictionContactProblem}), with the requirement that $W_{\sigma\sigma}$ and $\Hc$ be block
+\texttt{FrictionContactProblem}), with the requirement that $W_{\sigma\sigma}$ and $\Hs$ be block
 diagonal per element (all stresses constrained, one interaction per element). Contacts
 (\texttt{MIXED\_NSN}) add a few rows acting on $x_v$; they can be kept in a bordered system
 on $(\Delta x_v, \Delta z_{\mathrm{contact}})$.
@@ -295,9 +295,9 @@ on $(\Delta x_v, \Delta z_{\mathrm{contact}})$.
 
 \paragraph{numerics.} \texttt{PlasticityProblem} has an optional
 \texttt{PlasticitySchurStructure} $(A, B_1, B_2, C)$ with $M = C - B_2 A^{-1} B_1$ (owned
-by the caller). For the FEM problems $A = W_{vv}$, $B_1 = W_{v\sigma}\Hc^{-T}$,
-$B_2 = \Hc^{-1}W_{\sigma v}$, $C = \St$, i.e.\ \eqref{eq:optB} written in the unknowns
-$(\Delta x_v, \Delta y)$ with $\Delta y = \Hc^T\Delta x_\sigma$:
+by the caller). For the FEM problems $A = W_{vv}$, $B_1 = W_{v\sigma}\Hs^{-T}$,
+$B_2 = \Hs^{-1}W_{\sigma v}$, $C = \St$, i.e.\ \eqref{eq:optB} written in the unknowns
+$(\Delta x_v, \Delta y)$ with $\Delta y = \Hs^T\Delta x_\sigma$:
 \[
   \begin{pmatrix} A & B_1 \\ \cJ B_2 & \hat D \end{pmatrix}
   \begin{pmatrix} \Delta x_v \\ \Delta y \end{pmatrix}

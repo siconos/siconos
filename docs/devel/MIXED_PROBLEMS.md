@@ -113,7 +113,7 @@ FrictionContact and Plasticity drivers and NSGS):
 One iteration is a Gauss–Seidel sweep over the blocks, in their order.
 
 * **Friction 2D/3D, Drucker–Prager, Von Mises blocks**: sweep over the elements of the block,
-  directly on the global M (dense, sparse or sparse-block). For element e (rows r..r+d−1):
+  directly on the global M (dense, sparse or sparse-block). For element e (rows i_e..i_e+d−1):
 
       M_ee z_e + q_e + sum_{f != e} M_ef z_f
 
