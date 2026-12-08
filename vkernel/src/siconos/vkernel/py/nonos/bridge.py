@@ -63,7 +63,7 @@ class SpaceFilter(Stored):
         self._fdisks = {}
 
     # Fixed segment
-    def insertSegment(self, x1, y1, x2, y2, collision_group=0):
+    def insertSegment(self, x1, y1, x2, y2, collision_group=0, number=None):
         segment = vkernel.disks.add_segment_shape(self.data())
         segment.set_p1_p2(array([x1, y1, 0, x2, y2, 0]), 0)
         segment.set_collision_group(collision_group)
@@ -80,9 +80,13 @@ class SpaceFilter(Stored):
         segment.initialize(0)
 
         # ident is attached in io.hpp
-        # it is negative for static shape
+        # it is negative for static shape, and unique per shape
         ident = -self._static_shape_counter
         segment.set_ident(ident)
+        # the id of the static object this segment belongs to: cf_info
+        # column 5 (static_body) reports it, so the four segments of a
+        # Box2d share it (a segment may be removed alone by its ident)
+        segment.set_static_id(0 if number is None else int(number))
         self._static_shape_counter = self._static_shape_counter + 1
 
         diskfsegment = vkernel.disks.add_diskfsegment_r(self.data())
@@ -98,7 +102,7 @@ class SpaceFilter(Stored):
         mesh
 
     # Fixed line (to be removed)
-    def insertLine(self, a, b, c):
+    def insertLine(self, a, b, c, number=None):
         line = vkernel.disks.add_line_shape(self.data())
         line.set_a(a)
         line.set_b(b)
@@ -108,6 +112,7 @@ class SpaceFilter(Stored):
 
         # negative for static shape
         line.set_ident(-self._static_shape_counter)
+        line.set_static_id(0 if number is None else int(number))
         self._static_shape_counter = self._static_shape_counter + 1
 
         print("new line,  p0:", line.p0())
@@ -121,7 +126,7 @@ class SpaceFilter(Stored):
         return line
 
     # Fixed disk
-    def insertTranslatedDisk(self, radius, translation, collision_group=0):
+    def insertTranslatedDisk(self, radius, translation, collision_group=0, number=None):
         disk_shape = None
         if radius in self._fdisks:
             disk_shape = self._fdisks[radius]
@@ -142,6 +147,7 @@ class SpaceFilter(Stored):
 
         # negative for static shape
         translated_disk_shape.set_ident(-self._static_shape_counter)
+        translated_disk_shape.set_static_id(0 if number is None else int(number))
         self._static_shape_counter = self._static_shape_counter + 1
 
         diskfdisk = vkernel.disks.add_diskfdisk_r(self.data())

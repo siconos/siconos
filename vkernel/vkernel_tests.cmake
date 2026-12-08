@@ -312,6 +312,9 @@ if(WITH_TESTING)
     new_python_test(NAME vkernel_python_sliding_square_schemes SCRIPT sliding_square_schemes.py)
     new_python_test(NAME vkernel_python_add_objects SCRIPT test_add_objects.py PYTEST)
     new_python_test(NAME vkernel_python_contact_work SCRIPT test_contact_work.py PYTEST)
+    # cf_info column 5 (static_body) is the static object id, not the shape ident
+    new_python_test(NAME vkernel_python_contact_info_static_id SCRIPT
+                    test_contact_info_static_id.py PYTEST)
     new_python_test(NAME vkernel_python_energy_work SCRIPT test_energy_work.py PYTEST)
     new_python_test(NAME vkernel_python_nonos SCRIPT test_nonos.py PYTEST)
     new_python_test(NAME vkernel_python_svg SCRIPT test_svg.py PYTEST)

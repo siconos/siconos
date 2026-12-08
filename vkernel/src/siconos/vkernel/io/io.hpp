@@ -78,8 +78,17 @@ struct io : item {
                                  some::vector<some::scalar, some::indice_value<7>>>>>;
 
   using properties =
-      // an attached global ident for contact shapes
-      gather<storage::attached<ContactShapes, symbol<"ident">, some::integer>...>;
+      // an attached global ident for contact shapes, unique per shape: the
+      // removal of a static item finds the shape by this ident
+      // (space_filter::remove_static_segment), and the SVG material sides
+      // name it
+      gather<storage::attached<ContactShapes, symbol<"ident">, some::integer>...,
+             // the id of the static object a contact shape belongs to, the
+             // number of the object in the file (negative: -1, -2, ...).  A
+             // Box2d is four shapes of the same object, all with this id.
+             // cf_info column 5 (static_body) reports it, as the AOS
+             // MechanicsIO does with staticBody->number.
+             storage::attached<ContactShapes, symbol<"static_id">, some::integer>...>;
 
   template <typename Handle>
   struct interface : default_interface<Handle> {
@@ -658,14 +667,16 @@ struct io : item {
           auto id_ds2 = prop<"id", topology>(hds2);
 
           indice inter_index = k++; /* index of interaction in indexset 1 */
-          // a pair type of shape (unsigned int) + index
+          // the static object the shape of a relation1 belongs to: the id
+          // attached by the io (the object number, -1, -2, ...), not the
+          // shape ident (a Box2d is four shapes with four idents)
           auto static_shape_info =
               variant::visit(data, relation,
                              mp::overload(
                                  // relation1 with static shape : the concept is missing
                                  [&]<match::relation1 Relation>(Relation rrel) {
                                    // must provide shape method
-                                   return storage::prop<"ident", io>(rrel.shape());
+                                   return storage::prop<"static_id", io>(rrel.shape());
                                  },
                                  [&](auto) {
                                    // another kind of relation

@@ -1137,7 +1137,7 @@ class MechanicsHdf5Runner(siconos.io.mechanics_hdf5.MechanicsHdf5):
                 b = self._shape._io.shapes()[ctor.shape_name][:][0][1]
                 c = self._shape._io.shapes()[ctor.shape_name][:][0][2]
 
-                bdy = self._interman.insertLine(a, b, c)
+                bdy = self._interman.insertLine(a, b, c, number=number)
             elif self._shape.attributes(ctor.shape_name)["primitive"] == "Segment":
                 x10 = self._shape._io.shapes()[ctor.shape_name][:][0][0]
                 y10 = self._shape._io.shapes()[ctor.shape_name][:][0][1]
@@ -1157,7 +1157,9 @@ class MechanicsHdf5Runner(siconos.io.mechanics_hdf5.MechanicsHdf5):
                 x2 = x2a + tx
                 y2 = y2a + ty
 
-                bdy = self._interman.insertSegment(x1, y1, x2, y2, ctor.collision_group)
+                bdy = self._interman.insertSegment(
+                    x1, y1, x2, y2, ctor.collision_group, number=number
+                )
             elif self._shape.attributes(ctor.shape_name)["primitive"] == "Box2d":
                 thickness = self._shape._io.shapes()[ctor.shape_name][:][0][0]
                 size = self._shape._io.shapes()[ctor.shape_name][:][0][1]
@@ -1196,17 +1198,25 @@ class MechanicsHdf5Runner(siconos.io.mechanics_hdf5.MechanicsHdf5):
                 x4 = x4r + tx
                 y4 = y4r + ty
 
-                s1 = self._interman.insertSegment(x1, y1, x2, y2, ctor.collision_group)
-                s2 = self._interman.insertSegment(x2, y2, x3, y3, ctor.collision_group)
-                s3 = self._interman.insertSegment(x3, y3, x4, y4, ctor.collision_group)
-                s4 = self._interman.insertSegment(x4, y4, x1, y1, ctor.collision_group)
+                s1 = self._interman.insertSegment(
+                    x1, y1, x2, y2, ctor.collision_group, number=number
+                )
+                s2 = self._interman.insertSegment(
+                    x2, y2, x3, y3, ctor.collision_group, number=number
+                )
+                s3 = self._interman.insertSegment(
+                    x3, y3, x4, y4, ctor.collision_group, number=number
+                )
+                s4 = self._interman.insertSegment(
+                    x4, y4, x1, y1, ctor.collision_group, number=number
+                )
 
                 bdy = [s1, s2, s3, s4]
 
             elif self._shape.attributes(ctor.shape_name)["primitive"] == "Disk":
                 r = self._shape._io.shapes()[ctor.shape_name][:][0][0]
                 bdy = self._interman.insertTranslatedDisk(
-                    r, translation, ctor.collision_group
+                    r, translation, ctor.collision_group, number=number
                 )
             else:
                 self.print_verbose(
