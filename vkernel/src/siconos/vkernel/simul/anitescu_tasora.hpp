@@ -8,7 +8,7 @@
 #pragma once
 
 #include <SolverOptions.h>
-#include <projectionOnRollingCone.h>
+#include <projection_rolling_cone.h>
 
 #include <algorithm>
 #include <cmath>
@@ -74,7 +74,7 @@ namespace siconos::vkernel::simul::anitescu_tasora {
    With rolling resistance (model::newton_impact_rolling_friction) the cone
    of a contact that resists rolling is K = {|lambda_T| <= mu lambda_N,
    |lambda_R| <= mu_r lambda_N} on its three rows (normal, tangent,
-   rolling), projected on as in numerics (projectionOn2DRollingCone); the
+   rolling), projected on as in numerics (rolling_cone_2d_projection); the
    other contacts keep the 2D cone on their first two rows. APGD: one
    problem has one contact dimension, three rows per contact if one of them
    resists rolling. */
@@ -103,7 +103,7 @@ void project_on_cone(auto& lambda, auto mu) {
 // tangent, rolling)
 void project_on_rolling_cone(auto& lambda, double mu, double mu_r) {
   double r[3] = {lambda(0), lambda(1), lambda(2)};
-  projectionOn2DRollingCone(r, mu, mu_r);
+  rolling_cone_2d_projection(r, mu, mu_r);
   lambda(0) = r[0];
   lambda(1) = r[1];
   lambda(2) = r[2];
@@ -370,7 +370,7 @@ inline apgd_result apgd(NumericsMatrix* w, const double* q, const double* mu,
   auto project = [&](vector& x) {
     for (std::size_t c = 0; c < n / d; ++c) {
       if (d == 3) {
-        projectionOn2DRollingCone(&x[3 * c], mu[c], mu_r[c]);
+        rolling_cone_2d_projection(&x[3 * c], mu[c], mu_r[c]);
       } else if (d == 2) {
         Eigen::Map<Eigen::Vector2d> contact(&x[2 * c]);
         project_on_cone(contact, mu[c]);
