@@ -85,8 +85,10 @@ class SpaceFilter(Stored):
         segment.set_ident(ident)
         # the id of the static object this segment belongs to: cf_info
         # column 5 (static_body) reports it, so the four segments of a
-        # Box2d share it (a segment may be removed alone by its ident)
-        segment.set_static_id(0 if number is None else int(number))
+        # Box2d share it (a segment may be removed alone by its ident).
+        # Without a number, the ident: 0 is the column of a contact with no
+        # static shape
+        segment.set_static_id(ident if number is None else int(number))
         self._static_shape_counter = self._static_shape_counter + 1
 
         diskfsegment = vkernel.disks.add_diskfsegment_r(self.data())
@@ -111,8 +113,9 @@ class SpaceFilter(Stored):
         line.initialize()
 
         # negative for static shape
-        line.set_ident(-self._static_shape_counter)
-        line.set_static_id(0 if number is None else int(number))
+        ident = -self._static_shape_counter
+        line.set_ident(ident)
+        line.set_static_id(ident if number is None else int(number))
         self._static_shape_counter = self._static_shape_counter + 1
 
         print("new line,  p0:", line.p0())
@@ -146,8 +149,9 @@ class SpaceFilter(Stored):
         translated_disk_shape.set_collision_group(collision_group)
 
         # negative for static shape
-        translated_disk_shape.set_ident(-self._static_shape_counter)
-        translated_disk_shape.set_static_id(0 if number is None else int(number))
+        ident = -self._static_shape_counter
+        translated_disk_shape.set_ident(ident)
+        translated_disk_shape.set_static_id(ident if number is None else int(number))
         self._static_shape_counter = self._static_shape_counter + 1
 
         diskfdisk = vkernel.disks.add_diskfdisk_r(self.data())

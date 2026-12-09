@@ -1137,7 +1137,11 @@ class MechanicsHdf5Runner(siconos.io.mechanics_hdf5.MechanicsHdf5):
                 b = self._shape._io.shapes()[ctor.shape_name][:][0][1]
                 c = self._shape._io.shapes()[ctor.shape_name][:][0][2]
 
-                bdy = self._interman.insertLine(a, b, c, number=number)
+                if self.config.backend == "vnative":
+                    bdy = self._interman.insertLine(a, b, c, number=number)
+                else:
+                    # the SpaceFilter of the native backend takes no number
+                    bdy = self._interman.insertLine(a, b, c)
             elif self._shape.attributes(ctor.shape_name)["primitive"] == "Segment":
                 x10 = self._shape._io.shapes()[ctor.shape_name][:][0][0]
                 y10 = self._shape._io.shapes()[ctor.shape_name][:][0][1]
