@@ -101,14 +101,14 @@ static inline size_t storeAllStates(size_t indx, size_t startColumn,
     auto i = column;
     auto& x = *DSG0.bundle(*dsvi)->x();
     for (decltype(x.size()) j = 0; j < x.size(); ++i, ++j) {
-      data(indx, i) = x(j);
+      data(static_cast<Eigen::Index>(indx), static_cast<Eigen::Index>(i)) = x(j);
     }
     column += x.size();
 
     if (DSG0.u.hasKey(*dsvi)) {
       auto& u = *DSG0.u[*dsvi];
       for (decltype(u.size()) j = 0; j < u.size(); ++i, ++j) {
-        data(indx, i) = u(j);
+        data(static_cast<Eigen::Index>(indx), static_cast<Eigen::Index>(i)) = u(j);
       }
       column += u.size();
     }
@@ -116,7 +116,7 @@ static inline size_t storeAllStates(size_t indx, size_t startColumn,
     if (DSG0.eVector.hasKey(*dsvi)) {
       auto& e = *DSG0.eVector[*dsvi];
       for (decltype(e.size()) j = 0; j < e.size(); ++i, ++j) {
-        data(indx, i) = e(j);
+        data(static_cast<Eigen::Index>(indx), static_cast<Eigen::Index>(i)) = e(j);
       }
       column += e.size();
     }
@@ -127,13 +127,13 @@ static inline size_t storeAllStates(size_t indx, size_t startColumn,
     auto i = column;
     auto& y = *IG0.bundle(*ivi)->y(0);
     for (decltype(y.size()) j = 0; j < y.size(); ++i, ++j) {
-      data(indx, i) = y(j);
+      data(static_cast<Eigen::Index>(indx), static_cast<Eigen::Index>(i)) = y(j);
     }
     column += y.size();
 
     auto& lambda = *IG0.bundle(*ivi)->lambda(0);
     for (decltype(lambda.size()) j = 0; j < lambda.size(); ++i, ++j) {
-      data(indx, i) = lambda(j);
+      data(static_cast<Eigen::Index>(indx), static_cast<Eigen::Index>(i)) = lambda(j);
     }
     column += lambda.size();
   }
