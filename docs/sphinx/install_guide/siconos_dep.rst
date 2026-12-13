@@ -159,25 +159,19 @@ If this fails, or if you need a specific implementation, the following variables
 About Boost
 -----------
 
-Boost provides many useful C++ libraries, in particular uBLAS, a C++ template class library that provides BLAS level 1, 2 and 3 functionality
-for dense, packed and sparse matrices.
-
-uBLAS is used in Siconos to define and implement matrices and vectors.
+Siconos uses the header-only part of Boost: the Boost Graph Library for the graphs of
+dynamical systems and interactions, and Boost serialization when Siconos is built with
+WITH_SERIALIZATION (the serialization library is then required). Matrices and vectors are
+Eigen objects in the kernel; uBLAS is no longer used, except by the optional vkernel component
+(cxd backend).
 
 About Boost: http://www.boost.org/
 
-About Ublas: http://www.boost.org/libs/numeric/ublas/doc/index.htm
-
-Installation: a suitable Boost version comes with most Linux distributions, so no extra installation is usually required.
+Installation: a suitable Boost version (at least 1.75) comes with most Linux distributions, so
+no extra installation is usually required.
 
 To get and install Boost, see
 Boost Getting Started.
-
-Note that we also use boost-bindings:
-"Boost Bindings is a bindings library (not just) for Boost.Ublas. It offers an easy way of calling BLAS, LAPACK, UMFPACK, MUMPS and many other mature legacy numerical codes from within C++."
-
-They are distributed and installed with Siconos, but you can also get the latest version here:
-http://mathema.tician.de/software/boost-bindings
 
 GMP
 ---
