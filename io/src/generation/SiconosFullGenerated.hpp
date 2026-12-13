@@ -478,19 +478,14 @@ SICONOS_IO_REGISTER(OneStepNSProblem,
   (_sizeOutput))
 SICONOS_IO_REGISTER(OSNSMatrix,
   (_M1)
-  (_M2)
+  (_blockColumn)
+  (_blockRowStart)
+  (_blockSizes)
   (_dimColumn)
   (_dimRow)
   (_storageType))
 SICONOS_IO_REGISTER_WITH_BASES(OSNSMatrixProjectOnConstraints,(OSNSMatrix),
 )
-SICONOS_IO_REGISTER(BlockCSRMatrix,
-  (_colIndex)
-  (_diagsize0)
-  (_diagsize1)
-  (_nr)
-  (_rowStart)
-  (_sparseBlockStructuredMatrix))
 SICONOS_IO_REGISTER_WITH_BASES(MoreauJeanGOSI,(OneStepIntegrator),
   (_IterationMatrixBoundaryConditionsMap)
   (_explicitNewtonEulerDSOperators)
@@ -1012,7 +1007,6 @@ void siconos_io_register_generated_Kernel(Archive& ar)
   ar.register_type(static_cast<EventsManager*>(nullptr));
   ar.register_type(static_cast<OSNSMatrix*>(nullptr));
   ar.register_type(static_cast<OSNSMatrixProjectOnConstraints*>(nullptr));
-  ar.register_type(static_cast<BlockCSRMatrix*>(nullptr));
   ar.register_type(static_cast<MoreauJeanGOSI*>(nullptr));
   ar.register_type(static_cast<MoreauJeanOSI*>(nullptr));
   ar.register_type(static_cast<EulerMoreauOSI*>(nullptr));
