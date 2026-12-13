@@ -42,10 +42,10 @@ void fc3d_local_problem_compute_q(FrictionContactProblem* problem,
                                   int contact) {
   double* qLocal = localproblem->q;
 
-  size_t n = to_size_t(3 * problem->numberOfContacts);
+  int n = 3 * problem->numberOfContacts;
 
-  size_t in = to_size_t(3 * contact);
-  size_t it = in + 1, is = it + 1;
+  int in = 3 * contact;
+  int it = in + 1, is = it + 1;
   /* qLocal computation*/
   qLocal[0] = problem->q[in];
   qLocal[1] = problem->q[it];
@@ -100,9 +100,9 @@ void fc3d_local_problem_compute_q_parallel(FrictionContactProblem* problem,
                                            FrictionContactProblem* localproblem,
                                            double* reaction, int contact) {
   double* qLocal = localproblem->q;
-  size_t n = to_size_t(3 * problem->numberOfContacts);
+  int n = 3 * problem->numberOfContacts;
 
-  size_t in = to_size_t(3 * contact), it = in + 1, is = it + 1;
+  int in = 3 * contact, it = in + 1, is = it + 1;
 
   /* qLocal computation*/
   qLocal[0] = problem->q[in];

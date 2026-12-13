@@ -118,8 +118,8 @@ SparseBlockStructuredMatrix* mixedProblem_extract_diagonal_blocks(MixedProblem* 
     const MixedProblemBlock* block = &problem->blocks[b];
     const int d = block->dimension;
     for (int k = 0; k < block->num_elements; k++, e++) {
-      const size_t row = (size_t)(block->start_index + k * d);
-      D->blocksize0[e] = row + (size_t)d;
+      const int row = block->start_index + k * d;
+      D->blocksize0[e] = (size_t)(row + d);
       D->index1_data[e] = (size_t)e;
       D->index2_data[e] = (size_t)e;
       D->diagonal_blocks[e] = (size_t)e;

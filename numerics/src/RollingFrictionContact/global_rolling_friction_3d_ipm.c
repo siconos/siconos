@@ -115,7 +115,7 @@ static double global_rolling_friction_3d_ipm_get_step_length(const double* const
       alphaL = -cL / bL / 2;
     else
       alphaL = DBL_MAX;
-    min_alpha = ((alphaL < min_alpha) ? alphaL : min_alpha);
+    min_alpha = (double)((alphaL < min_alpha) ? alphaL : min_alpha);
   }
   min_alpha = gamma * min_alpha;
   min_alpha = ((min_alpha < 1.0) ? min_alpha : 1.0);
@@ -295,74 +295,76 @@ static void family_of_f(const double* const x, const double* const z, const int 
     wf[i / dimension] = w;
     if (F2 || Finv2) w2 = gamz / gamx;
 
-    f[i] = z[i] / w + w * x[i];
+    f[i] = (double)(z[i] / w + w * x[i]);
     for (int j = 1; j < dimension; ++j) {
-      f[i + j] = z[i + j] / w - w * x[i + j];
+      f[i + j] = (double)(z[i + j] / w - w * x[i + j]);
     }
 
     gamf = ld_gammal(f + i, dimension);
     for (int j = 0; j < dimension; ++j) {
-      f[i + j] = f[i + j] / gamf;
+      f[i + j] = (double)(f[i + j] / gamf);
     }
 
     // Construct matrix F
     if (F) {
-      F_block->dense[0] = f[i] * w;
+      F_block->dense[0] = (double)(f[i] * w);
       for (int j = 1; j < dimension; ++j) {
-        F_block->dense[j] = f[i + j] * w;
+        F_block->dense[j] = (double)(f[i + j] * w);
         F_block->dense[j * dimension] = F_block->dense[j];
       }
       for (int j = 1; j < dimension; ++j) {
         for (int k = 1; k < dimension; ++k)
-          F_block->dense[j + dimension * k] = (j == k)
-                                                  ? (1 + f[i + j] * f[i + k] / (1 + f[i])) * w
-                                                  : f[i + j] * f[i + k] / (1 + f[i]) * w;
+          F_block->dense[j + dimension * k] =
+              (double)((j == k) ? (1 + f[i + j] * f[i + k] / (1 + f[i])) * w
+                                : f[i + j] * f[i + k] / (1 + f[i]) * w);
       }
       NM_insert(F, F_block, i, i);
     }
 
     // Construct matrix F^-1
     if (Finv) {
-      Finv_block->dense[0] = f[i] / w;
+      Finv_block->dense[0] = (double)(f[i] / w);
       for (int j = 1; j < dimension; ++j) {
-        Finv_block->dense[j] = -f[i + j] / w;
+        Finv_block->dense[j] = (double)(-f[i + j] / w);
         Finv_block->dense[j * dimension] = Finv_block->dense[j];
       }
       for (int j = 1; j < dimension; ++j) {
         for (int k = 1; k < dimension; ++k)
           Finv_block->dense[j + dimension * k] =
-              (j == k) ? (1 + f[i + j] * f[i + k] / (1 + f[i])) / w
-                       : f[i + j] * f[i + k] / (1 + f[i]) / w;
+              (double)((j == k) ? (1 + f[i + j] * f[i + k] / (1 + f[i])) / w
+                                : f[i + j] * f[i + k] / (1 + f[i]) / w);
       }
       NM_insert(Finv, Finv_block, i, i);
     }
 
     // Construct matrix F^2
     if (F2) {
-      F2_block->dense[0] = w2 * cblas_ddot(dimension, f + i, 1, f + i, 1);
+      F2_block->dense[0] = (double)(w2 * cblas_ddot(dimension, f + i, 1, f + i, 1));
       for (int j = 1; j < dimension; ++j) {
-        F2_block->dense[j] = 2 * f[i] * f[i + j] * w2;
+        F2_block->dense[j] = (double)(2 * f[i] * f[i + j] * w2);
         F2_block->dense[j * dimension] = F2_block->dense[j];
       }
       for (int j = 1; j < dimension; ++j) {
         for (int k = 1; k < dimension; ++k)
           F2_block->dense[j + dimension * k] =
-              (j == k) ? (1 + 2 * f[i + j] * f[i + k]) * w2 : 2 * f[i + j] * f[i + k] * w2;
+              (double)((j == k) ? (1 + 2 * f[i + j] * f[i + k]) * w2
+                                : 2 * f[i + j] * f[i + k] * w2);
       }
       NM_insert(F2, F2_block, i, i);
     }
 
     // Construct matrix F^-2
     if (Finv2) {
-      Finv2_block->dense[0] = cblas_ddot(dimension, f + i, 1, f + i, 1) / w2;
+      Finv2_block->dense[0] = (double)(cblas_ddot(dimension, f + i, 1, f + i, 1) / w2);
       for (int j = 1; j < dimension; ++j) {
-        Finv2_block->dense[j] = -2 * f[i] * f[i + j] / w2;
+        Finv2_block->dense[j] = (double)(-2 * f[i] * f[i + j] / w2);
         Finv2_block->dense[j * dimension] = Finv2_block->dense[j];
       }
       for (int j = 1; j < dimension; ++j) {
         for (int k = 1; k < dimension; ++k)
           Finv2_block->dense[j + dimension * k] =
-              (j == k) ? (1 + 2 * f[i + j] * f[i + k]) / w2 : 2 * f[i + j] * f[i + k] / w2;
+              (double)((j == k) ? (1 + 2 * f[i + j] * f[i + k]) / w2
+                                : 2 * f[i + j] * f[i + k] / w2);
       }
       NM_insert(Finv2, Finv2_block, i, i);
     }
@@ -418,17 +420,17 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     tmp2 = 2 * f[i * dim] * dnrm2l(dim - 1, f + i * dim + 1) / dnrm2l(dim, f + i * dim);
     tmp3 = dnrm2l(dim, g + i * dim);
     tmp4 = 2 * g[i * dim] * dnrm2l(dim - 1, g + i * dim + 1) / dnrm2l(dim, g + i * dim);
-    out15->dense[0] = 1. / sqrtl((tmp1 - tmp2) * (tmp1 + tmp2) / (wf[i] * wf[i]) +
-                                 (tmp3 - tmp4) * (tmp3 + tmp4) / (wg[i] * wg[i]));
+    out15->dense[0] = (double)(1. / sqrtl((tmp1 - tmp2) * (tmp1 + tmp2) / (wf[i] * wf[i]) +
+                                          (tmp3 - tmp4) * (tmp3 + tmp4) / (wg[i] * wg[i])));
 
     coef = 2 * f[i * dim] * out15->dense[0] / dnrm2sqrl(dim, f + i * dim);
     for (int k = 1; k < dim; k++) {
-      out15->dense[k] = coef * f[i * dim + k];
+      out15->dense[k] = (double)(coef * f[i * dim + k]);
     }
 
     coef = 2 * g[i * dim] * out15->dense[0] / dnrm2sqrl(dim, g + i * dim);
     for (int k = 1; k < dim; k++) {
-      out15->dense[k + 2] = coef * g[i * dim + k];
+      out15->dense[k + 2] = (double)(coef * g[i * dim + k]);
     }
     NM_insert(out, out15, i * d5, i * d5);
 
@@ -440,8 +442,8 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     int pos = 0;
     for (int k = 1; k < dim; k++) {
       for (int l = 1; l < dim; l++) {
-        out22->dense[pos++] =
-            coef * (coef_tmp * f[i * dim + k] * f[i * dim + l] + othor[k - 1] * othor[l - 1]);
+        out22->dense[pos++] = (double)(coef * (coef_tmp * f[i * dim + k] * f[i * dim + l] +
+                                               othor[k - 1] * othor[l - 1]));
       }
     }
     NM_insert(out, out22, i * d5 + 1, i * d5 + 1);
@@ -454,8 +456,8 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     pos = 0;
     for (int k = 1; k < dim; k++) {
       for (int l = 1; l < dim; l++) {
-        out22->dense[pos++] =
-            coef * (coef_tmp * g[i * dim + k] * g[i * dim + l] + othor[k - 1] * othor[l - 1]);
+        out22->dense[pos++] = (double)(coef * (coef_tmp * g[i * dim + k] * g[i * dim + l] +
+                                               othor[k - 1] * othor[l - 1]));
       }
     }
     NM_insert(out, out22, i * d5 + 3, i * d5 + 3);
@@ -508,18 +510,18 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
                   (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
 
     // Assign data for out[0,0]
-    cs_entry(out_triplet, id5, id5, p0inv);
+    cs_entry(out_triplet, id5, id5, (double)p0inv);
 
     // Assign data for out[0,1:2]
     for (int k = 1; k < d3; k++) {
       data = -2. * p0inv * x[id3] * x[id3 + k] / nx2;
-      cs_entry(out_triplet, id5, id5 + k, data);
+      cs_entry(out_triplet, id5, id5 + k, (double)data);
     }
 
     // Assign data for out[0,3:4]
     for (int k = 1; k < d3; k++) {
       data = -2. * p0inv * z[id3] * z[id3 + k] / nz2;
-      cs_entry(out_triplet, id5, id5 + 2 + k, data);
+      cs_entry(out_triplet, id5, id5 + 2 + k, (double)data);
     }
 
     // Assign data for matrix A = out[1:2,1:2]
@@ -547,7 +549,7 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
         data = (x[id3 + k] * x[id3 + l] / nx +
                 powl(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
                dnrm2sqrl(d3 - 1, x + id3 + 1);
-        cs_entry(out_triplet, id5 + k, id5 + l, data);
+        cs_entry(out_triplet, id5 + k, id5 + l, (double)data);
       }
     }
 
@@ -576,7 +578,7 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
         data = (z[id3 + k] * z[id3 + l] / nz +
                 powl(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
                dnrm2sqrl(d3 - 1, z + id3 + 1);
-        cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, data);
+        cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, (double)data);
       }
     }
   }
@@ -629,9 +631,10 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
 
     // out[0,0]
     out[id5] =
-        p0inv *
-        (y[id5] - 2. * x[id3] * cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) / nx2 -
-         2. * z[id3] * cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) / nz2);
+        (double)(p0inv *
+                 (y[id5] -
+                  2. * x[id3] * cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) / nx2 -
+                  2. * z[id3] * cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) / nz2));
 
     // out[1:2]
     othor[0] = -x[id3 + 2];
@@ -654,10 +657,11 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
       det_u = (u1[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
-      out[id5 + k] = (cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) * x[id3 + k] / nx +
-                      powl(det_r / det_u, 0.25) *
-                          cblas_ddot(d3 - 1, othor, 1, y + id5 + 1, 1) * othor[k - 1]) /
-                     dnrm2sqrl(d3 - 1, x + id3 + 1);
+      out[id5 + k] =
+          (double)((cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) * x[id3 + k] / nx +
+                    powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 1, 1) *
+                        othor[k - 1]) /
+                   dnrm2sqrl(d3 - 1, x + id3 + 1));
     }
 
     // out[3:4]
@@ -682,10 +686,10 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
 
     for (int k = 1; k < d3; k++) {
       out[id5 + k + 2] =
-          (cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) * z[id3 + k] / nz +
-           powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 3, 1) *
-               othor[k - 1]) /
-          dnrm2sqrl(d3 - 1, z + id3 + 1);
+          (double)((cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) * z[id3 + k] / nz +
+                    powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 3, 1) *
+                        othor[k - 1]) /
+                   dnrm2sqrl(d3 - 1, z + id3 + 1));
     }
   }
 
@@ -734,7 +738,7 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
                   (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
 
     // out[0,0]
-    out[id5] = p0inv * y[id5];
+    out[id5] = (double)(p0inv * y[id5]);
 
     // out[1:2]
     othor[0] = -x[id3 + 2];
@@ -757,11 +761,12 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
       det_u = (u1[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
-      out[id5 + k] = -2. * x[id3] * y[id5] * p0inv * x[id3 + k] / nx2 +
-                     (cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) * x[id3 + k] / nx +
-                      powl(det_r / det_u, 0.25) *
-                          cblas_ddot(d3 - 1, othor, 1, y + id5 + 1, 1) * othor[k - 1]) /
-                         dnrm2sqrl(d3 - 1, x + id3 + 1);
+      out[id5 + k] =
+          (double)(-2. * x[id3] * y[id5] * p0inv * x[id3 + k] / nx2 +
+                   (cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) * x[id3 + k] / nx +
+                    powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 1, 1) *
+                        othor[k - 1]) /
+                       dnrm2sqrl(d3 - 1, x + id3 + 1));
     }
 
     // out[3:4]
@@ -786,11 +791,11 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 
     for (int k = 1; k < d3; k++) {
       out[id5 + k + 2] =
-          -2. * z[id3] * y[id5] * p0inv * z[id3 + k] / nz2 +
-          (cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) * z[id3 + k] / nz +
-           powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 3, 1) *
-               othor[k - 1]) /
-              dnrm2sqrl(d3 - 1, z + id3 + 1);
+          (double)(-2. * z[id3] * y[id5] * p0inv * z[id3 + k] / nz2 +
+                   (cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) * z[id3 + k] / nz +
+                    powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 3, 1) *
+                        othor[k - 1]) /
+                       dnrm2sqrl(d3 - 1, z + id3 + 1));
     }
   }
 
@@ -1203,20 +1208,20 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
     id5 = i * d5;
 
     // Assign data for out[0,0]
-    cs_entry(out_triplet, id5, id5, dnrm2sqrl(d3, x + id3) + dnrm2sqrl(d3, z + id3));
+    cs_entry(out_triplet, id5, id5, (double)(dnrm2sqrl(d3, x + id3) + dnrm2sqrl(d3, z + id3)));
 
     // Assign data for out[0,1:2] & out[1:2, 0]
     for (int k = 1; k < d3; k++) {
       data = 2. * x[id3] * x[id3 + k];
-      cs_entry(out_triplet, id5, id5 + k, data);
-      cs_entry(out_triplet, id5 + k, id5, data);
+      cs_entry(out_triplet, id5, id5 + k, (double)data);
+      cs_entry(out_triplet, id5 + k, id5, (double)data);
     }
 
     // Assign data for out[0,3:4] & out[3:4, 0]
     for (int k = 1; k < d3; k++) {
       data = 2. * z[id3] * z[id3 + k];
-      cs_entry(out_triplet, id5, id5 + 2 + k, data);
-      cs_entry(out_triplet, id5 + 2 + k, id5, data);
+      cs_entry(out_triplet, id5, id5 + 2 + k, (double)data);
+      cs_entry(out_triplet, id5 + 2 + k, id5, (double)data);
     }
 
     // Assign data for matrix A = out[1:2,1:2]
@@ -1243,7 +1248,7 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
           data = sqrtl(det_u / det_r) + 2. * x[id3 + k] * x[id3 + l];
         else
           data = 2. * x[id3 + k] * x[id3 + l];
-        cs_entry(out_triplet, id5 + k, id5 + l, data);
+        cs_entry(out_triplet, id5 + k, id5 + l, (double)data);
       }
     }
 
@@ -1271,7 +1276,7 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
           data = sqrtl(det_u / det_r) + 2. * z[id3 + k] * z[id3 + l];
         else
           data = 2. * z[id3 + k] * z[id3 + l];
-        cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, data);
+        cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, (double)data);
       }
     }
   }
@@ -1557,27 +1562,31 @@ static NumericsMatrix* compute_factor_u(const double* u1, const double* r1, cons
     // out[0,0]
     p0 = sqrtl(detx * detx * nz2 + detz * detz * nx2) /
          (dnrm2l(d3, x + id3) * dnrm2l(d3, z + id3));
-    cs_entry(out_triplet, id5, id5, p0);
+    cs_entry(out_triplet, id5, id5, (double)p0);
 
     // out[0, 1:2]
     // if (detx <= 0.) detx = EPS;
-    cs_entry(out_triplet, id5, id5 + 1, 2 * x[id3] * x[id3 + 1] * sqrtl(detx / (nx2 * tmpx)));
-    cs_entry(out_triplet, id5, id5 + 2, 2 * x[id3] * x[id3 + 2] / sqrtl(tmpx));
+    cs_entry(out_triplet, id5, id5 + 1,
+             (double)(2 * x[id3] * x[id3 + 1] * sqrtl(detx / (nx2 * tmpx))));
+    cs_entry(out_triplet, id5, id5 + 2, (double)(2 * x[id3] * x[id3 + 2] / sqrtl(tmpx)));
 
     // out[1:2, 1:2]
-    cs_entry(out_triplet, id5 + 1, id5 + 1, sqrtl(nx2 * detx / tmpx));
-    cs_entry(out_triplet, id5 + 1, id5 + 2, 2 * x[id3 + 1] * x[id3 + 2] / sqrtl(tmpx));
-    cs_entry(out_triplet, id5 + 2, id5 + 2, sqrtl(tmpx));
+    cs_entry(out_triplet, id5 + 1, id5 + 1, (double)sqrtl(nx2 * detx / tmpx));
+    cs_entry(out_triplet, id5 + 1, id5 + 2,
+             (double)(2 * x[id3 + 1] * x[id3 + 2] / sqrtl(tmpx)));
+    cs_entry(out_triplet, id5 + 2, id5 + 2, (double)sqrtl(tmpx));
 
     // out[0, 3:4]
     // if (detz <= 0.) detz = EPS;
-    cs_entry(out_triplet, id5, id5 + 3, 2 * z[id3] * z[id3 + 1] * sqrtl(detz / (nz2 * tmpz)));
-    cs_entry(out_triplet, id5, id5 + 4, 2 * z[id3] * z[id3 + 2] / sqrtl(tmpz));
+    cs_entry(out_triplet, id5, id5 + 3,
+             (double)(2 * z[id3] * z[id3 + 1] * sqrtl(detz / (nz2 * tmpz))));
+    cs_entry(out_triplet, id5, id5 + 4, (double)(2 * z[id3] * z[id3 + 2] / sqrtl(tmpz)));
 
     // out[3:4, 3:4]
-    cs_entry(out_triplet, id5 + 3, id5 + 3, sqrtl(nz2 * detz / tmpz));
-    cs_entry(out_triplet, id5 + 3, id5 + 4, 2 * z[id3 + 1] * z[id3 + 2] / sqrtl(tmpz));
-    cs_entry(out_triplet, id5 + 4, id5 + 4, sqrtl(tmpz));
+    cs_entry(out_triplet, id5 + 3, id5 + 3, (double)sqrtl(nz2 * detz / tmpz));
+    cs_entry(out_triplet, id5 + 3, id5 + 4,
+             (double)(2 * z[id3 + 1] * z[id3 + 2] / sqrtl(tmpz)));
+    cs_entry(out_triplet, id5 + 4, id5 + 4, (double)sqrtl(tmpz));
   }
   free(x);
   free(z);
@@ -2076,13 +2085,13 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
     id5 = i * d5;
 
     // a0
-    cs_entry(out_triplet, id5, id3, dnrm2sqrl(d3, x + id3));
+    cs_entry(out_triplet, id5, id3, (double)dnrm2sqrl(d3, x + id3));
 
     // b
     for (int k = 1; k < d3; k++) {
       data = 2. * x[id3] * x[id3 + k];
-      cs_entry(out_triplet, id5, id3 + k, data);
-      cs_entry(out_triplet, id5 + k, id3, data);
+      cs_entry(out_triplet, id5, id3 + k, (double)data);
+      cs_entry(out_triplet, id5 + k, id3, (double)data);
     }
 
     // A
@@ -2109,18 +2118,18 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
           data = powl(det_u / det_r, 0.25) + 2. * x[id3 + k] * x[id3 + l];
         else
           data = 2. * x[id3 + k] * x[id3 + l];
-        cs_entry(out_triplet, id5 + k, id3 + l, data);
+        cs_entry(out_triplet, id5 + k, id3 + l, (double)data);
       }
     }
 
     // c0
-    cs_entry(out_triplet, id5, id3 + nx3, dnrm2sqrl(d3, z + id3));
+    cs_entry(out_triplet, id5, id3 + nx3, (double)dnrm2sqrl(d3, z + id3));
 
     // d
     for (int k = 1; k < d3; k++) {
       data = 2. * z[id3] * z[id3 + k];
-      cs_entry(out_triplet, id5, id3 + k + nx3, data);
-      cs_entry(out_triplet, id5 + k + 2, id3 + nx3, data);
+      cs_entry(out_triplet, id5, id3 + k + nx3, (double)data);
+      cs_entry(out_triplet, id5 + k + 2, id3 + nx3, (double)data);
     }
 
     // C
@@ -2147,7 +2156,7 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
           data = powl(det_u / det_r, 0.25) + 2. * z[id3 + k] * z[id3 + l];
         else
           data = 2. * z[id3 + k] * z[id3 + l];
-        cs_entry(out_triplet, id5 + k + 2, id3 + l + nx3, data);
+        cs_entry(out_triplet, id5 + k + 2, id3 + l + nx3, (double)data);
       }
     }
   }
@@ -3122,9 +3131,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LU_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS1_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS1_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 4. Retrieve the directions for PREDICTOR step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -3233,9 +3242,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           }
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS2_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS2_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 8. Retrieve the directions for CORRECTOR step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -3361,9 +3370,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS1_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS1_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 4. Retrieve the directions for PREDICTOR step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -3551,9 +3560,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS2_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS2_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 8. Retrieve the directions for CORRECTOR step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -3683,9 +3692,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS1_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS1_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 4. Retrieve the directions for PREDICTOR step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -3906,9 +3915,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS2_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS2_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 8. Retrieve the directions for CORRECTOR step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -4042,8 +4051,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 4. Retrieve the solutions for predictor step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -4283,8 +4292,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           // iteration);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 8. Retrieve the solutions for predictor step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -4477,8 +4486,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 4. Retrieve the solutions for predictor step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -4768,8 +4777,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 8. Retrieve the solutions for predictor step */
           cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
@@ -4917,7 +4926,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 4. Retrieve the solutions for predictor step */
           cblas_dcopy(nd, rhs, 1, d_reaction, 1);  // d_reaction = rhs
@@ -5097,7 +5106,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 8. Retrieve the solutions for predictor step */
           cblas_dcopy(nd, rhs, 1, d_reaction, 1);  // d_reaction = rhs
@@ -5230,7 +5239,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 4. Retrieve the solutions for predictor step */
           cblas_dcopy(nd, rhs, 1, tmp_nd, 1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction
@@ -5424,7 +5433,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 8. Retrieve the solutions for predictor step */
           cblas_dcopy(nd, rhs, 1, tmp_nd, 1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction

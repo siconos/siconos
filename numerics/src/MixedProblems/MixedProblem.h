@@ -438,7 +438,7 @@ int mixedProblem_driver(MixedProblem* problem, double* z, double* w, SolverOptio
  * \return the block (column-major): for a sparse-block M (or the extracted diagonal blocks)
  *   the block of the SBM (no copy), otherwise `buffer`, filled
  */
-double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, size_t row, int dim,
+double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, int row, int dim,
                                         double* buffer);
 
 /**

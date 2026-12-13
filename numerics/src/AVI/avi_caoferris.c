@@ -42,7 +42,7 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
     numerics_error_nonfatal("avi_caoferris", "unsupported set type %d", problem->poly.set->id);
     return -1;
   }
-  int n = problem->size;
+  int n = (int)problem->size;
   assert(n > 0);
   int nrows = (int)problem->poly.split->size_ineq;
   assert(nrows - n > 0);

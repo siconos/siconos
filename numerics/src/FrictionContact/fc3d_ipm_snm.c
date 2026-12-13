@@ -36,7 +36,7 @@ static void primal_residual_s_for_local_friction(const double* velocity,
                                                  const double* reaction, NumericsMatrix* W,
                                                  const double* q, const double* s, double* out,
                                                  double* rnorm, const double tol) {
-  const int nd = to_size_t(W->size0);
+  const int nd = W->size0;
   double rn;
   const blasint blasnd = nd;
 
@@ -65,9 +65,9 @@ static void primal_residual_s_for_local_friction(const double* velocity,
  * friction contact. So, it is not necessary to create a separate struct
  */
 void fc3d_IPM_SNM_init(FrictionContactProblem* problem, SolverOptions* options) {
-  int n = to_size_t(problem->numberOfContacts);
+  int n = problem->numberOfContacts;
   // int m = 3 * n;
-  int d = to_size_t(problem->dimension);
+  int d = problem->dimension;
   int nd = n * d;
 
   const int worksize = 2 * nd + n;
@@ -177,10 +177,10 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
                   double* restrict velocity, int* restrict info,
                   SolverOptions* restrict options) {
   // the size of the problem detection
-  const int n = to_size_t(problem->numberOfContacts);
+  const int n = problem->numberOfContacts;
   const blasint blas_n = n;
   const int m = 3 * n;
-  const int d = to_size_t(problem->dimension);
+  const int d = problem->dimension;
   const int nd = n * d;
   const blasint blasnd = nd;
   int no_nd = 0;

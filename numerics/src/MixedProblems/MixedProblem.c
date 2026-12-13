@@ -511,19 +511,19 @@ const char* mixedModelType_to_string(MixedModelType model_type) {
   }
 }
 
-double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, size_t row, int dim,
+double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, int row, int dim,
                                         double* buffer) {
   /* NM_SPARSE with the diagonal blocks of the elements extracted by mixedProblem_driver (the
    * partition of M->sparse_block must be that of the elements: rows [row, row + dim)) */
   if (M->storageType == NM_SPARSE && M->sparse_block) {
     SparseBlockStructuredMatrix* D = M->sparse_block;
     if ((size_t)elem < D->blocknumber0 && D->blocksize0 &&
-        D->blocksize0[elem] == row + (size_t)dim &&
-        (elem == 0 ? row == 0 : D->blocksize0[elem - 1] == row))
+        D->blocksize0[elem] == (size_t)(row + dim) &&
+        (elem == 0 ? row == 0 : D->blocksize0[elem - 1] == (size_t)row))
       return D->block[SBM_diagonal_block_index(D, (size_t)elem)];
   }
   double* B = buffer;
-  int same_size = (row == (size_t)dim * (size_t)elem);
+  int same_size = (row == dim * elem);
   if (same_size && dim == 2)
     NM_extract_diag_block2(M, elem, &B);
   else if (same_size && dim == 3)

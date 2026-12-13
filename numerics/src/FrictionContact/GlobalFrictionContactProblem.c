@@ -778,7 +778,7 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
         numerics_printf_verbose(1, "block_number = %zu\n", block_number);
         /* for (size_t k = 0; k < block_number; k++) */
         /*   printf("blocksize[%i] = %i\n", k , (blocksizes)[k]); */
-        Minv = NM_inverse_diagonal_block_matrix(M, block_number, blocksizes);
+        Minv = NM_inverse_diagonal_block_matrix(M, (int)block_number, blocksizes);
         free(blocksizes);
         blocksizes = NULL;
       } else {

@@ -109,7 +109,7 @@ static int gmp_lcp_compute_error(GMP_LocalProblem* local, const double* reaction
                                  double* velocity, double tolerance, double* error) {
   (void)tolerance;
   double localError = 0.;
-  lcp_compute_error_only(local->size, reaction, velocity, &localError);
+  lcp_compute_error_only((int)local->size, reaction, velocity, &localError);
   localError = localError / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
   if (localError > *error) *error = localError;
   return 0;
@@ -264,9 +264,9 @@ static void gmp_build_local_q(const GenericMechanicalProblem* problem, int block
    * zeros the diagonal block in the x vector and restores it; the cast below
    * reflects that the function is not const-correct, but the input vector is
    * logically unchanged on return. */
-  CHECK_RETURN(NM_row_prod_no_diag(problem->globalSize, block_size, blockRowIndex, row_start,
-                                   problem->M, (double*)reaction, q_local, NULL,
-                                   0) == NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag((int)problem->globalSize, (int)block_size, blockRowIndex,
+                                   (int)row_start, problem->M, (double*)reaction, q_local,
+                                   NULL, 0) == NUMERICS_OK);
 }
 
 /* ===========================================================================
@@ -358,12 +358,12 @@ int gmp_compute_error(const GenericMechanicalProblem* problem, const double* rea
 
     double* diagBlock = 0;
     if (storageType == NM_DENSE) {
-      CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+      CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, (int)global_offset,
                                          (int)local_size,
                                          &bufForLocalProblemDense) == NUMERICS_OK);
       diagBlock = bufForLocalProblemDense;
     } else {
-      CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+      CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, (int)global_offset,
                                          (int)local_size, &diagBlock) == NUMERICS_OK);
     }
     DEBUG_PRINT_MAT_STR("diagBlock", diagBlock, (unsigned)local_size, (unsigned)local_size);
@@ -493,12 +493,12 @@ static void gmp_gauss_seidel_internal(GenericMechanicalProblem* problem, double*
       /* Extract the diagonal block for the local solver. */
       double* diagBlock = 0;
       if (storageType == NM_DENSE) {
-        CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+        CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, (int)global_offset,
                                            (int)local_size,
                                            &ws->diag_dense_buffer) == NUMERICS_OK);
         diagBlock = ws->diag_dense_buffer;
       } else {
-        CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+        CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, (int)global_offset,
                                            (int)local_size, &diagBlock) == NUMERICS_OK);
       }
 

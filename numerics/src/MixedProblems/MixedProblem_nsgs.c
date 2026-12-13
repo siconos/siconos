@@ -411,10 +411,10 @@ static int mixedProblem_solve_element(MixedProblemBlock* block, int e, double* M
 }
 
 /* qe = q(row:row+dim) + (row of M) z without the diagonal block of element `elem`. */
-static void mixedProblem_element_q(MixedProblem* problem, int elem, size_t row, int dim,
+static void mixedProblem_element_q(MixedProblem* problem, int elem, int row, int dim,
                                    double* z, double* qe) {
-  size_t n = (size_t)problem->total_dimension;
-  for (int i = 0; i < dim; i++) qe[i] = problem->q[row + (size_t)i];
+  int n = problem->total_dimension;
+  for (int i = 0; i < dim; i++) qe[i] = problem->q[row + i];
   switch (dim) {
     case 1:
       NM_row_prod_no_diag1x1(n, elem, row, problem->M, z, qe, false);
@@ -454,7 +454,7 @@ static int mixedProblem_block_sweep(MixedProblem* problem, int block_index, int 
 
   int info = 0;
   for (int e = 0; e < block->num_elements; e++) {
-    size_t row = (size_t)(block->start_index + dim * e);
+    int row = block->start_index + dim * e;
     int elem = first_elem + e;
     double* Me = mixedProblem_extract_diag_block(problem->M, elem, row, dim, Me_buffer);
     mixedProblem_element_q(problem, elem, row, dim, z, qe);

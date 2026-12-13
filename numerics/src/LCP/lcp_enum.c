@@ -137,7 +137,7 @@ void lcp_enum(LinearComplementarityProblem* problem, double* z, double* w, int* 
   ipiv = zw_indices + size;
   *info = 0;
   EnumerationStruct* enum_struct = enum_init(size);
-  enum_struct->current = (size_t)options->iparam[SICONOS_LCP_IPARAM_ENUM_SEED];
+  enum_struct->current = (unsigned long long)options->iparam[SICONOS_LCP_IPARAM_ENUM_SEED];
   while (enum_next(zw_indices, size, enum_struct)) {
     lcp_buildM(zw_indices, M_linear_system, problem->M->dense, size, column_of_zero);
     NV_memcpy(q_linear_system, q_linear_systemref, size);

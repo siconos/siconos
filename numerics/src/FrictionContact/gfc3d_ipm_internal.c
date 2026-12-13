@@ -47,7 +47,7 @@ double* array_getStepLength(const double* const x, const double* const dx, const
     else
       alphaL = DBL_MAX;
 
-    arr_alpha[i] = alphaL;
+    arr_alpha[i] = (double)alphaL;
   }
 
   return arr_alpha;
@@ -59,7 +59,7 @@ double* array_getStepLength(const double* const x, const double* const dx, const
 void primalResidual_s(const double* velocity, NumericsMatrix* H, const double* globalVelocity,
                       const double* w, const double* s, double* out, double* rnorm,
                       const double tol) {
-  const int nd = to_size_t(H->size0);
+  const int nd = H->size0;
   const blasint blas_nd = nd;
   double rn;
 
@@ -79,7 +79,7 @@ void primalResidual_s(const double* velocity, NumericsMatrix* H, const double* g
 void primalResidual_s_type(const double* velocity, NumericsMatrix* H,
                            const double* globalVelocity, const double* w, const double* s,
                            double* out, double* rnorm, const double tol, const int type) {
-  const int nd = to_size_t(H->size0);
+  const int nd = H->size0;
   const blasint blas_nd = nd;
   double rn;
 

@@ -1419,28 +1419,28 @@ clean_mem:
 
 static int NM_insert_dense_test() {
   int info = 0;
-  size_t Asize0 = 5, Asize1 = 6;
-  size_t Bsize0 = 3, Bsize1 = 3;
-  size_t start_i = 1, start_j = 1;
-  size_t end_i = start_i + Bsize0;
-  size_t end_j = start_j + Bsize1;
+  int Asize0 = 5, Asize1 = 6;
+  int Bsize0 = 3, Bsize1 = 3;
+  int start_i = 1, start_j = 1;
+  int end_i = start_i + Bsize0;
+  int end_j = start_j + Bsize1;
 
   /* create and fill the dense matrix A */
-  NumericsMatrix* A_dense = NM_create_with_data(
-      NM_DENSE, Asize0, Asize1, calloc((size_t)(Asize0) * (Asize1), sizeof(double)));
-  for (size_t i = 0; i < Asize0; ++i)
-    for (size_t j = 0; j < Asize1; ++j) NM_entry(A_dense, i, j, 10.0);
+  NumericsMatrix* A_dense =
+      NM_create_with_data(NM_DENSE, Asize0, Asize1, NV_calloc(Asize0 * Asize1));
+  for (int i = 0; i < Asize0; ++i)
+    for (int j = 0; j < Asize1; ++j) NM_entry(A_dense, i, j, 10.0);
 
   /* create and fill the dense matrix B */
-  NumericsMatrix* B_dense = NM_create_with_data(
-      NM_DENSE, Bsize0, Bsize1, calloc((size_t)(Bsize0) * (Bsize1), sizeof(double)));
-  for (size_t i = 0; i < Bsize0; ++i)
-    for (size_t j = 0; j < Bsize1; ++j) NM_entry(B_dense, i, j, 999.0);
+  NumericsMatrix* B_dense =
+      NM_create_with_data(NM_DENSE, Bsize0, Bsize1, NV_calloc(Bsize0 * Bsize1));
+  for (int i = 0; i < Bsize0; ++i)
+    for (int j = 0; j < Bsize1; ++j) NM_entry(B_dense, i, j, 999.0);
 
   /* create an expected result */
   NumericsMatrix* AB_dense = NM_copy(A_dense);
-  for (size_t i = start_i; i < end_i; ++i)
-    for (size_t j = start_j; j < end_j; ++j) NM_entry(AB_dense, i, j, 999.0);
+  for (int i = start_i; i < end_i; ++i)
+    for (int j = start_j; j < end_j; ++j) NM_entry(AB_dense, i, j, 999.0);
 
   NM_insert(A_dense, B_dense, 1, 1);
 
@@ -1456,32 +1456,32 @@ static int NM_insert_dense_test() {
 
 static int NM_insert_sparse_test() {
   int info = 0;
-  size_t Asize0 = 5, Asize1 = 6;
-  size_t Bsize0 = 3, Bsize1 = 3;
-  size_t start_i = 1, start_j = 1;
-  size_t end_i = start_i + Bsize0;
-  size_t end_j = start_j + Bsize1;
+  int Asize0 = 5, Asize1 = 6;
+  int Bsize0 = 3, Bsize1 = 3;
+  int start_i = 1, start_j = 1;
+  int end_i = start_i + Bsize0;
+  int end_j = start_j + Bsize1;
 
   /* create and fill the dense matrix A */
   NumericsMatrix* A_sparse = NM_create(NM_SPARSE, Asize0, Asize1);
   NM_triplet_alloc(A_sparse, 12);
   A_sparse->sparse->origin = NSM_TRIPLET;
 
-  for (size_t i = 0; i < Asize0; i += 2)
-    for (size_t j = 0; j < Asize1; j += 2) NM_entry(A_sparse, i, j, 10.0);
+  for (int i = 0; i < Asize0; i += 2)
+    for (int j = 0; j < Asize1; j += 2) NM_entry(A_sparse, i, j, 10.0);
 
   /* create and fill the dense matrix B */
   NumericsMatrix* B_sparse = NM_create(NM_SPARSE, Bsize0, Bsize1);
   NM_triplet_alloc(B_sparse, 4);
   B_sparse->sparse->origin = NSM_TRIPLET;
 
-  for (size_t i = 0; i < Bsize0; i += 2)
-    for (size_t j = 0; j < Bsize1; j += 2) NM_entry(B_sparse, i, j, 999.0);
+  for (int i = 0; i < Bsize0; i += 2)
+    for (int j = 0; j < Bsize1; j += 2) NM_entry(B_sparse, i, j, 999.0);
 
   /* create an expected result */
   NumericsMatrix* AB_sparse = NM_copy(A_sparse);
-  for (size_t i = start_i; i < end_i; i += 2)
-    for (size_t j = start_j; j < end_j; j += 2) NM_entry(AB_sparse, i, j, 999.0);
+  for (int i = start_i; i < end_i; i += 2)
+    for (int j = start_j; j < end_j; j += 2) NM_entry(AB_sparse, i, j, 999.0);
 
   NM_insert(A_sparse, B_sparse, 1, 1);
 

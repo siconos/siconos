@@ -56,7 +56,7 @@ void lcp_nsgs_SBM_buildLocalProblem(int rowNumber, SparseBlockStructuredMatrix* 
      row of blocks of M
   */
   cblas_dcopy_msan(local_problem->size, &q[pos], 1, local_problem->q, 1);
-  SBM_row_prod_no_diag(blmat->blocksize0[blmat->blocknumber0 - 1], local_problem->size,
+  SBM_row_prod_no_diag((int)blmat->blocksize0[blmat->blocknumber0 - 1], local_problem->size,
                        (size_t)rowNumber, blmat, z, local_problem->q, 0);
   DEBUG_EXPR(NM_display(local_problem->M););
   DEBUG_EXPR(NV_display(local_problem->q, 2););

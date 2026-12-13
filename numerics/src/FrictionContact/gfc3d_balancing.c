@@ -218,9 +218,9 @@ GlobalFrictionContactProblem* gfc3d_balancing_problem(GlobalFrictionContactProbl
     NM_triplet_alloc(MHHT, (CS_INT)(n + m));
     MHHT->sparse->origin = NSM_TRIPLET;
     NM_insert(MHHT, problem->M, 0, 0);
-    NM_insert(MHHT, problem->H, 0, n);
+    NM_insert(MHHT, problem->H, 0, (int)n);
     NumericsMatrix* HT = NM_transpose(H);
-    NM_insert(MHHT, HT, n, 0);
+    NM_insert(MHHT, HT, (int)n, 0);
     // NM_display(MHHT);
     BalancingMatrices* B_for_MHHT = NM_BalancingMatrices_new(MHHT);
     NM_compute_balancing_matrices(MHHT, 1e-2, 5, B_for_MHHT);

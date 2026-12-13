@@ -295,8 +295,8 @@ void SBM_gemv(int sizeX, int sizeY, double alpha,
   assert(A->index2_data);
 
   /* Checks sizes */
-  assert(sizeX == A->blocksize1[A->blocknumber1 - 1]);
-  assert(sizeY == A->blocksize0[A->blocknumber0 - 1]);
+  assert((size_t)sizeX == A->blocksize1[A->blocknumber1 - 1]);
+  assert((size_t)sizeY == A->blocksize0[A->blocknumber0 - 1]);
 
   /* Column (block) position of the current block*/
   size_t colNumber;
@@ -320,19 +320,19 @@ void SBM_gemv(int sizeX, int sizeY, double alpha,
     /* Get dim. of the current block */
     nbRows = A->blocksize0[currentRowNumber];
     if (currentRowNumber != 0) nbRows -= A->blocksize0[currentRowNumber - 1];
-    assert((nbRows <= sizeY));
+    assert(nbRows <= (size_t)sizeY);
     for (size_t blockNum = A->index1_data[currentRowNumber];
          blockNum < A->index1_data[currentRowNumber + 1]; ++blockNum) {
       assert(blockNum < A->filled2);
 
       colNumber = A->index2_data[blockNum];
 
-      assert(colNumber < sizeX);
+      assert(colNumber < (size_t)sizeX);
 
       nbColumns = A->blocksize1[colNumber];
       if (colNumber != 0) nbColumns -= A->blocksize1[colNumber - 1];
 
-      assert((nbColumns <= sizeX));
+      assert(nbColumns <= (size_t)sizeX);
 
       /* Get position in x of the sub-block multiplied by A sub-block */
       posInX = 0;
@@ -364,8 +364,8 @@ void SBM_gemv_3x3(int sizeX, int sizeY, const SparseBlockStructuredMatrix* const
   assert(A->index2_data);
 
   /* Checks sizes */
-  assert(sizeX == A->blocksize1[A->blocknumber1 - 1]);
-  assert(sizeY == A->blocksize0[A->blocknumber0 - 1]);
+  assert((size_t)sizeX == A->blocksize1[A->blocknumber1 - 1]);
+  assert((size_t)sizeY == A->blocksize0[A->blocknumber0 - 1]);
 
   /* Loop over all non-null blocks
      Works whatever the ordering order of the block is, in A->block
@@ -376,7 +376,7 @@ void SBM_gemv_3x3(int sizeX, int sizeY, const SparseBlockStructuredMatrix* const
     size_t nbRows = A->blocksize0[currentRowNumber];
     if (currentRowNumber != 0) nbRows -= A->blocksize0[currentRowNumber - 1];
 
-    assert((nbRows <= sizeY));
+    assert(nbRows <= (size_t)sizeY);
     (void)nbRows;  // only used in assertions (NDEBUG)
     for (size_t blockNum = A->index1_data[currentRowNumber];
          blockNum < A->index1_data[currentRowNumber + 1]; ++blockNum) {
@@ -385,12 +385,12 @@ void SBM_gemv_3x3(int sizeX, int sizeY, const SparseBlockStructuredMatrix* const
       /* Column (block) position of the current block*/
       size_t colNumber = A->index2_data[blockNum];
 
-      assert(colNumber < sizeX);
+      assert(colNumber < (size_t)sizeX);
 
       size_t nbColumns = A->blocksize1[colNumber];
       if (colNumber != 0) nbColumns -= A->blocksize1[colNumber - 1];
 
-      assert((nbColumns <= sizeX));
+      assert(nbColumns <= (size_t)sizeX);
       (void)nbColumns;  // only used in assertions (NDEBUG)
 
       /* Get position in x of the sub-block multiplied by A sub-block */
@@ -1297,7 +1297,7 @@ void SBM_row_prod(int sizeX, int sizeY, size_t currentRowNumber,
   assert(y);
 
   /* Checks sizes */
-  assert(sizeX == A->blocksize1[A->blocknumber1 - 1]);
+  assert((size_t)sizeX == A->blocksize1[A->blocknumber1 - 1]);
 
   /* Column (block) position of the current block*/
   size_t colNumber = 0;
@@ -1376,7 +1376,7 @@ void SBM_row_prod_no_diag(int sizeX, int sizeY, size_t currentRowNumber,
   assert(A);
   assert(x);
   assert(y);
-  assert(sizeX == A->blocksize1[A->blocknumber1 - 1]);
+  assert((size_t)sizeX == A->blocksize1[A->blocknumber1 - 1]);
   assert(currentRowNumber <= A->blocknumber0);
 
   /* Get dim (rows) of the current block */
@@ -1449,7 +1449,7 @@ void SBM_row_prod_no_diag_3x3(int sizeX, int sizeY, size_t currentRowNumber,
   assert(A);
   assert(x);
   assert(y);
-  assert(sizeX == A->blocksize1[A->blocknumber1 - 1]);
+  assert((size_t)sizeX == A->blocksize1[A->blocknumber1 - 1]);
   assert(currentRowNumber <= A->blocknumber0);
 
   /* Loop over all non-null blocks. Works whatever the ordering order
@@ -1511,7 +1511,7 @@ void SBM_row_prod_no_diag_2x2(int sizeX, int sizeY, size_t currentRowNumber,
   // assert(A);
   // assert(x);
   // assert(y);
-  // assert(sizeX == A->blocksize1[A->blocknumber1 - 1]);
+  // assert((size_t)sizeX == A->blocksize1[A->blocknumber1 - 1]);
   // assert(currentRowNumber <= A->blocknumber0);
 
   /* Loop over all non-null blocks. Works whatever the ordering order
@@ -1580,7 +1580,7 @@ void SBM_row_prod_no_diag_1x1(int sizeX, int sizeY, size_t currentRowNumber,
   assert(A);
   assert(x);
   assert(y);
-  assert(sizeX == A->blocksize1[A->blocknumber1 - 1]);
+  assert((size_t)sizeX == A->blocksize1[A->blocknumber1 - 1]);
   assert(currentRowNumber <= A->blocknumber0);
 
   /* Loop over all non-null blocks. Works whatever the ordering order

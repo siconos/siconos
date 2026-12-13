@@ -326,7 +326,7 @@ static int global_linesearch_goldstein_price(
   const double slope_lower_bound = GFC2D_NSN_AC_LS_SLOPE_LOWER;
   const double slope_upper_bound = GFC2D_NSN_AC_LS_SLOPE_UPPER;
 
-  const int num_global_dofs = NM_triplet(problem->M)->m;
+  const int num_global_dofs = (int)NM_triplet(problem->M)->m;
   const int num_contact_dofs = problem->H->size1;
   const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
@@ -517,7 +517,7 @@ void gfc2d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   NM_triplet(problem->M);
   NM_triplet(problem->H);
 
-  const int num_global_dofs = NM_triplet(problem->M)->m;
+  const int num_global_dofs = (int)NM_triplet(problem->M)->m;
   const int num_contact_dofs = problem->H->size1;
   const int system_size = num_global_dofs + 2 * num_contact_dofs;
 

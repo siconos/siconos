@@ -41,7 +41,7 @@ int fc3d_LmgcDriver(double* reaction, double* velocity, double* q, double* mu, d
 
   SparseBlockStructuredMatrix* M = SBCM_to_SBM(MC);
 
-  NumericsMatrix* NM = NM_new_SBM(nc * 3, nc * 3, M);
+  NumericsMatrix* NM = NM_new_SBM((int)(nc * 3), (int)(nc * 3), M);
 
   FrictionContactProblem* FC = frictionContactProblem_new_with_data(3, nc, NM, q, mu);
 

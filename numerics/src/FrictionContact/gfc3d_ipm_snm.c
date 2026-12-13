@@ -465,7 +465,7 @@ static void gfc3d_ipm_snm_compute_starting_point(int m, int nd, int d, int n,
       // Traverse the problem names in data file for a match
       for (int i = 0; i < 1091; i++) {
         if (fgets(read_prob_name, sizeof(read_prob_name), sol_file) != NULL) {
-          len_prob_name = strlen(read_prob_name);
+          len_prob_name = (int)strlen(read_prob_name);
           if (len_prob_name > 0 && read_prob_name[len_prob_name - 1] == '\n') {
             read_prob_name[len_prob_name - 1] =
                 '\0';  // Replace the newline character with null terminator
@@ -1335,7 +1335,7 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       if (type == NORM_2)
         diff_fixp = cblas_dnrm2(n, diff_fixp_vec, 1);
       else if (type == NORM_INF) {
-        int maxIndex = cblas_idamax(n, diff_fixp_vec, 1);
+        int maxIndex = (int)cblas_idamax(n, diff_fixp_vec, 1);
         diff_fixp = fabs(diff_fixp_vec[maxIndex]);
       } else {
         assert(0);

@@ -764,8 +764,8 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
                           : 1.0;
   for (int e = 0; e < ne; e++) {
     double block[9];
-    const double* B = mixedProblem_extract_diag_block(problem->M, e, (size_t)d.el[e].row,
-                                                      d.el[e].dim, block);
+    const double* B =
+        mixedProblem_extract_diag_block(problem->M, e, d.el[e].row, d.el[e].dim, block);
     d.rho[e] = element_rho(d.el[e].dim, B, rho_strategy);
   }
 

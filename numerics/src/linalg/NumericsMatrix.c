@@ -2918,8 +2918,8 @@ int NM_row_prod_no_diag(int sizeX, int sizeY, int block_start, int row_start,
   assert(A);
   assert(x);
   assert(y);
-  assert((size_t)A->size0 >= sizeY);
-  assert((size_t)A->size1 == sizeX);
+  assert(A->size0 >= sizeY);
+  assert(A->size1 == sizeX);
 
   switch (A->storageType) {
     case NM_DENSE: {
@@ -3012,7 +3012,7 @@ int NM_row_prod_no_diag3(int sizeX, int block_start, int row_start, NumericsMatr
   assert(x);
   assert(y);
   assert((size_t)A->size0 >= 3);
-  assert((size_t)A->size1 == sizeX);
+  assert(A->size1 == sizeX);
 
   switch (A->storageType) {
     case NM_DENSE: {
@@ -3144,7 +3144,7 @@ int NM_row_prod_no_diag3_parallel(int sizeX, int block_start, int row_start, Num
   assert(x);
   assert(y);
   assert((size_t)A->size0 >= 3);
-  assert((size_t)A->size1 == sizeX);
+  assert(A->size1 == sizeX);
 
   switch (A->storageType) {
     case NM_DENSE: {
@@ -3221,7 +3221,7 @@ int NM_row_prod_no_diag2(int sizeX, int block_start, int row_start, NumericsMatr
   assert(x);
   assert(y);
   assert((size_t)A->size0 >= 2);
-  assert((size_t)A->size1 == sizeX);
+  assert(A->size1 == sizeX);
 
   switch (A->storageType) {
     case NM_DENSE: {
@@ -3300,7 +3300,7 @@ int NM_row_prod_no_diag2_parallel(int sizeX, int block_start, int row_start, Num
   assert(x);
   assert(y);
   assert((size_t)A->size0 >= 2);
-  assert((size_t)A->size1 == sizeX);
+  assert(A->size1 == sizeX);
 
   switch (A->storageType) {
     case NM_DENSE: {
@@ -3371,7 +3371,7 @@ int NM_row_prod_no_diag1x1(int sizeX, int block_start, int row_start, NumericsMa
   assert(x);
   assert(y);
   assert((size_t)A->size0 >= 1);
-  assert((size_t)A->size1 == sizeX);
+  assert(A->size1 == sizeX);
 
   switch (A->storageType) {
     case NM_DENSE: {
@@ -3572,7 +3572,7 @@ int NM_row_prod_graph(int sizeX, int block, int row, int size_left, int col_star
   assert(left);
   assert(right);
   assert((size_t)A->size0 >= 1);
-  assert((size_t)A->size1 == sizeX);
+  assert(A->size1 == sizeX);
 
   switch (A->storageType) {
     case NM_DENSE: {

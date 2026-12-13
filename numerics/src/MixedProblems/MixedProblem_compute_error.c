@@ -53,7 +53,7 @@ static const double* mixedProblem_compute_error_rho(MixedProblem* problem,
     for (int k = 0; k < block->num_elements; k++, elem++) {
       double buffer[9];
       const double* B =
-          mixedProblem_extract_diag_block(problem->M, elem, (size_t)index[elem], 3, buffer);
+          mixedProblem_extract_diag_block(problem->M, elem, index[elem], 3, buffer);
       rho_all[elem] = plasticity_2d_compute_error_rho_element(B, T);
     }
   }

@@ -71,7 +71,7 @@ double getStepLength(const double* const x, const double* const dx, const int ve
     else
       alphaL = DBL_MAX;
 
-    min_alpha = ((alphaL < min_alpha) ? alphaL : min_alpha);
+    min_alpha = (double)((alphaL < min_alpha) ? alphaL : min_alpha);
   }
   min_alpha = gamma * min_alpha;
   min_alpha = ((min_alpha < 1.0) ? min_alpha : 1.0);
@@ -172,7 +172,7 @@ double NV_norm_type(const int vecSize, const double* const vec, const int type) 
 
   else if (type == NORM_INF)  // L-inf norm
   {
-    int maxIndex = cblas_idamax(vecSize, vec, 1);
+    int maxIndex = (int)cblas_idamax(vecSize, vec, 1);
     norm = fabs(vec[maxIndex]);
   }
 
@@ -581,7 +581,7 @@ static NumericsMatrix* qnt_ph(const double* const x, const double* const y, Nume
             n_beta++;
             beta_old = beta_current;
           }
-          beta[n_beta] = beta_current;
+          beta[n_beta] = (int)beta_current;
         }
         n_beta++;
 
@@ -1082,7 +1082,7 @@ static void gfc3d_ipm_prepare_problem(GlobalFrictionContactProblem* problem,
   *Minv_out = NULL;
   if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_LS_FORM] ==
       SICONOS_FRICTION_3D_IPM_IPARAM_LS_1X1_QPH) {
-    int block_number_of_M = to_size_t((*M_out)->size0) / 3;
+    int block_number_of_M = (*M_out)->size0 / 3;
     size_t* blocksizes_of_M = (size_t*)malloc((size_t)block_number_of_M * sizeof(size_t));
     for (int i = 0; i < block_number_of_M; i++) *(blocksizes_of_M + i) = 3;
     *Minv_out = NM_inverse_diagonal_block_matrix(*M_out, block_number_of_M, blocksizes_of_M);
@@ -5142,7 +5142,7 @@ void gfc3d_IPM_fixed(GlobalFrictionContactProblem* restrict problem, double* res
   ws.n = n;
   ws.type = NORM_2;
   ws.tol = tol;
-  ws.max_iter = (size_t)max_iter;
+  ws.max_iter = max_iter;
   ws.problem = problem;
   ws.options = options;
   ws.data = data;
@@ -5176,7 +5176,7 @@ void gfc3d_IPM_fixed(GlobalFrictionContactProblem* restrict problem, double* res
   ws.diff_fixp_vec = diff_fixp_vec;
   ws.internal_allocation = internal_allocation;
   ws.hasNotConverged = hasNotConverged;
-  ws.iteration = (size_t)iteration;
+  ws.iteration = iteration;
   ws.pinfeas = pinfeas;
   ws.dinfeas = dinfeas;
   ws.complem = complem;

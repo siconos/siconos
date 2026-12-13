@@ -882,10 +882,10 @@ void NSM_extract_block(NumericsMatrix* M, double* blockM, int pos_row, int pos_c
   assert(M);
   assert(M->storageType == NM_SPARSE);
   assert(blockM);
-  assert(pos_row < (size_t)M->size0);
-  assert(pos_col < (size_t)M->size1);
-  assert(block_row_size > 0 && block_row_size + pos_row <= (unsigned long int)M->size0);
-  assert(block_col_size > 0 && block_col_size + pos_col <= (unsigned long int)M->size1);
+  assert(pos_row >= 0 && pos_row < M->size0);
+  assert(pos_col >= 0 && pos_col < M->size1);
+  assert(block_row_size > 0 && block_row_size + pos_row <= M->size0);
+  assert(block_col_size > 0 && block_col_size + pos_col <= M->size1);
 
   assert(M->sparse);
 
