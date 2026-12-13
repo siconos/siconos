@@ -36,7 +36,7 @@ SICONOS_IO_REGISTER_WITH_BASES(MultipleImpactNSL, (NonSmoothLaw), (_ElasCof)(_Re
 SICONOS_IO_REGISTER_WITH_BASES(ComplementarityConditionNSL, (NonSmoothLaw), )
 SICONOS_IO_REGISTER_WITH_BASES(HarmonicBC, (BoundaryCondition),
                                (_a)(aVector_)(_b)(bVector_)(_omega)(omega_)(_phi)(phi_))
-SICONOS_IO_REGISTER(NSLawMatrix, )
+SICONOS_IO_REGISTER(NSLawMatrix, (_laws)(_n))
 SICONOS_IO_REGISTER_WITH_BASES(EqualityConditionNSL, (NonSmoothLaw), )
 SICONOS_IO_REGISTER_WITH_BASES(siconos::modeling::NewtonImpactFrictionNSL, (NonSmoothLaw),
                                (_en)(_et)(_mu))
@@ -461,13 +461,12 @@ SICONOS_IO_REGISTER(OSNSMatrix,
 SICONOS_IO_REGISTER_WITH_BASES(OSNSMatrixProjectOnConstraints,(OSNSMatrix),
 )
 SICONOS_IO_REGISTER(BlockCSRMatrix,
+  (_colIndex)
   (_diagsize0)
   (_diagsize1)
-  (_nc)
   (_nr)
-  (_sparseBlockStructuredMatrix)
-  (colPos)
-  (rowPos))
+  (_rowStart)
+  (_sparseBlockStructuredMatrix))
 SICONOS_IO_REGISTER_WITH_BASES(MoreauJeanGOSI,(OneStepIntegrator),
   (_IterationMatrixBoundaryConditionsMap)
   (_explicitNewtonEulerDSOperators)
