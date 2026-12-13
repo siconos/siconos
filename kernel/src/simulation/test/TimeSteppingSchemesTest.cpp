@@ -19,6 +19,8 @@
 #include "BoundaryCondition.hpp"
 #include "FirstOrderType2R.hpp"
 #include "LagrangianSparseLinearTIDS.hpp"
+#include "NumericsMatrix.h"
+#include "OSNSMatrixProjectOnConstraints.hpp"
 #include "SiconosKernel.hpp"
 #include "io.hpp"
 
@@ -915,10 +917,41 @@ void TimeSteppingSchemesTest::beadsCombinedProjection() {
   check("beadsCombinedProjection", run(c, 300, "beadsCombinedProjection"));
 }
 
+/* The position-level matrix of the projection, built with the dense and the sparse block
+   storages from the same index set, must be the same (the MLCP solvers do not accept the
+   sparse block storage: the matrix is checked alone). The beads have parallel edges
+   (interactions sharing two dynamical systems). Returns the number of coupled matrices
+   checked. */
+int checkProjectionSparseBlockMatrix(sim::Simulation& simulation) {
+  auto pb = simulation.oneStepNSProblem(sim::SICONOS_OSNSP_TS_POS);
+  auto& indexSet = *simulation.indexSet(pb->indexSetLevel());
+  if (indexSet.size() == 0 || indexSet.edges_number() == 0) return 0;
+  // only after a projection that computed every block
+  for (auto [vi, viend] = indexSet.vertices(); vi != viend; ++vi)
+    if (!indexSet.blockProj[*vi]) return 0;
+  for (auto [ei, eiend] = indexSet.edges(); ei != eiend; ++ei)
+    if (!indexSet.upper_blockProj[*ei] || !indexSet.lower_blockProj[*ei]) return 0;
+  osns::OSNSMatrixProjectOnConstraints dense(0, 0, NM_DENSE), blocks(0, 0, NM_SPARSE_BLOCK);
+  dense.fillM(indexSet);
+  blocks.fillM(indexSet);
+  CPPUNIT_ASSERT_EQUAL(dense.rows(), blocks.rows());
+  const auto& M = *dense.defaultMatrix();
+  const NumericsMatrix* B = blocks.numericsMatrix().get();
+  for (int i = 0; i < static_cast<int>(dense.rows()); ++i)
+    for (int j = 0; j < static_cast<int>(dense.rows()); ++j)
+      CPPUNIT_ASSERT_EQUAL(M(i, j), NM_get_value(B, i, j));
+  return 1;
+}
+
 void TimeSteppingSchemesTest::beadsDirectProjection() {
   auto c = beads();
   setupSimulation(c, Scheme::direct_projection, 2e-3);
+  int checked = 0;
+  c.extra = [&](std::vector<double>&) {
+    checked += checkProjectionSparseBlockMatrix(*c.simulation);
+  };
   check("beadsDirectProjection", run(c, 300, "beadsDirectProjection"));
+  CPPUNIT_ASSERT_MESSAGE("no coupled projection matrix checked", checked > 0);
 }
 
 void TimeSteppingSchemesTest::beadsD1MinusAccelerationLevel() {

@@ -13,6 +13,7 @@
 #define OSNSM_H
 
 #include <memory>
+#include <vector>
 
 #include "NM_types.h"  // for NM_DENSE etc
 #include "NumericsFwd.h"
@@ -25,10 +26,6 @@ struct InteractionsGraph;
 struct DynamicalSystemsGraph;
 
 }  // namespace siconos::graphs
-
-namespace siconos::simulation {
-class BlockCSRMatrix;
-}
 
 namespace siconos::nonsmooth_formulations {
 
@@ -73,7 +70,7 @@ namespace siconos::nonsmooth_formulations {
  M=\left\lbrace\begin{array}{cccc}
  m22 & m23 & m28 &  0 \\
  m32 & m33 & 0   &  0 \\
- 0  &  0  & m88 & m812 \\
+ m82 &  0  & m88 & m812 \\
  0  &  0  & m128& m1212
  \end{array}\right.
 
@@ -87,9 +84,29 @@ namespace siconos::nonsmooth_formulations {
  all the required interactionBlocks mij are COPIED into M.
 
  - Sparse Block Storage (_storageType = NM_SPARSE_BLOCK): corresponds to
- SparseBlockStructuredMatrix structure of Numerics. Only non-null
- interactionBlocks are saved in the matrix M and there is no copy of
- sub-interactionBlocks, only links thanks to pointers.
+ SparseBlockStructuredMatrix structure of Numerics, a compressed sparse row (CSR) matrix
+ of blocks. Only non-null interactionBlocks are stored and there is no copy of
+ sub-interactionBlocks, only links thanks to pointers: the matrix points to the data of the
+ SiconosMatrix of the index set (vertex property \c block for the diagonal blocks, edge
+ properties \c upper_block and \c lower_block for the others; \c blockProj,
+ \c upper_blockProj and \c lower_blockProj in OSNSMatrixProjectOnConstraints).
+ This class owns the CSR arrays (see fillSparseBlock()), the Numerics structure points to
+ them (no copy):
+
+ - _blockRowStart (index1_data): block row r holds the blocks _blockRowStart[r] to
+   _blockRowStart[r+1]-1;
+ - _blockColumn (index2_data): the block column of each block;
+ - _blockData (block): the data of each block (column-major);
+ - _blockSizes (blocksize0 and blocksize1, the matrix being square): cumulated sizes of the
+   diagonal blocks.
+
+ With the matrix M above, each block being a 3x3 matrix, the block rows and columns are
+ numbered in the order of the index set (2, 3, 8, 12) and
+ _blockRowStart = [0 3 5 8 10], _blockColumn = [0 1 2 0 1 0 2 3 2 3],
+ _blockSizes = [3 6 9 12].
+
+ The vectors are kept between the calls to fillM(): once their capacity is reached, no
+ memory is allocated anymore.
 
  - Sparse matrix (_storageType = NM_SPARSE): at the time of writting, only
  csc (compressed-sparse column). Could also be triplet (coo or coordinate) or csr
@@ -117,9 +134,44 @@ class OSNSMatrix {
   /** Matrix used for default storage type (_storageType = NM_DENSE) */
   std::shared_ptr<siconos::algebra::SiconosMatrix> _M1{nullptr};
 
-  /** Matrix which corresponds to Numerics SparseBlockStructuredMatrix
-      (_storageType = NM_SPARSE_BLOCK) */
-  std::shared_ptr<siconos::simulation::BlockCSRMatrix> _M2{nullptr};
+  /** NM_SPARSE_BLOCK storage, start of each block row in _blockColumn and _blockData (size
+   * number of block rows + 1) */
+  std::vector<std::size_t> _blockRowStart;
+
+  /** NM_SPARSE_BLOCK storage, block column of each non null block */
+  std::vector<std::size_t> _blockColumn;
+
+  /** NM_SPARSE_BLOCK storage, _blockSizes[i] = _blockSizes[i-1] + ni, ni being the size of
+   * the (square) diagonal block i */
+  std::vector<std::size_t> _blockSizes;
+
+  /** NM_SPARSE_BLOCK storage, data of each non null block (column-major), not owned */
+  std::vector<double*> _blockData;
+
+  /** NM_SPARSE_BLOCK storage, work vector: next free position in each block row */
+  std::vector<std::size_t> _blockFillPos;
+
+  /** Numerics structure pointing to the arrays above (_storageType = NM_SPARSE_BLOCK) */
+  std::shared_ptr<SparseBlockStructuredMatrix> _sparseBlock{nullptr};
+
+  /** which blocks of the index set fill the NM_SPARSE_BLOCK storage */
+  enum class BlockSet {
+    /** block, upper_block and lower_block */
+    interaction,
+    /** blockProj, upper_blockProj and lower_blockProj */
+    projection
+  };
+
+  /** fill the CSR arrays of the NM_SPARSE_BLOCK storage from the index set
+   *
+   *  One diagonal block per interaction, one upper and one lower block per edge; the block
+   *  row of an interaction is its index in the index set. Two interactions sharing two
+   *  dynamical systems have two parallel edges with the same blocks: only one is kept.
+   *
+   *  \param indexSet the index set of the active constraints
+   *  \param blocks the blocks to use
+   */
+  void fillSparseBlock(siconos::graphs::InteractionsGraph& indexSet, BlockSet blocks);
 
   /** For each Interaction in the graph, compute its absolute position
    *
@@ -282,7 +334,7 @@ class OSNSMatrix {
    */
   void computeX(std::shared_ptr<NumericsMatrix> H0, std::shared_ptr<NumericsMatrix> Winverse);
 
-  /** fill the numerics structure _numericsMatSparse using MBlockCSR */
+  /** point the NumericsMatrix to the storage of the current matrix */
   void convert();
 
   /** display the current matrix

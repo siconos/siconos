@@ -11,7 +11,6 @@
 #include <iostream>
 #include <memory>
 
-#include "BlockCSRMatrix.hpp"
 #include "BoundaryCondition.hpp"  // IWYU pragma: keep
 #include "Interaction.hpp"
 #include "LagrangianR.hpp"
@@ -21,6 +20,9 @@
 #include "SecondOrderDS.hpp"
 #include "SiconosAlgebraAddons.hpp"
 #include "SiconosMatrix.hpp"
+#include "SimulationGraphs.hpp"
+#include "SparseBlockMatrix.h"
+#include "Tools.hpp"  // For print
 
 // #define DEBUG_NOCOLOR
 // #define DEBUG_STDOUT
@@ -49,7 +51,11 @@ siconos::nonsmooth_formulations::OSNSMatrix::OSNSMatrix(siconos::algebra::Index 
       break;
     }
     case NM_SPARSE_BLOCK: {
-      _M2 = std::make_shared<siconos::simulation::BlockCSRMatrix>(n);
+      // memory reserved for n diagonal blocks
+      _blockRowStart.reserve(n + 1);
+      _blockColumn.reserve(n);
+      _blockSizes.reserve(n);
+      _blockData.reserve(n);
       break;
     }
     default: {
@@ -210,14 +216,8 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillM(
                                  *indexSet.properties(*ei).lower_block, *_M1);
     }
   } else if (_storageType == NM_SPARSE_BLOCK) {
-    if (!_M2) {
-      DEBUG_PRINT("Reset _M2 shared pointer with make_shared<BlockCSRMatrix>(indexSet) \n ");
-      _M2 = std::make_shared<siconos::simulation::BlockCSRMatrix>(indexSet);
-    } else {
-      DEBUG_PRINT("fill existing _M2\n");
-      _M2->fill(indexSet);
-      DEBUG_EXPR(_M2->display(););
-    }
+    fillSparseBlock(indexSet, BlockSet::interaction);
+    DEBUG_EXPR(display(););
   }
   if (update) convert();
   DEBUG_END(
@@ -225,6 +225,105 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillM(
       "siconos:simulation::OSNSMatrix::fillM(std::shared_ptr<siconos::graphs::"
       "InteractionsGraph> indexSet, "
       "bool update)\n");
+}
+
+// Fill the CSR arrays of the NM_SPARSE_BLOCK storage
+void siconos::nonsmooth_formulations::OSNSMatrix::fillSparseBlock(
+    siconos::graphs::InteractionsGraph& indexSet, BlockSet blocks) {
+  const bool proj = (blocks == BlockSet::projection);
+  auto diagonal = [&](auto v) -> siconos::algebra::SiconosMatrix& {
+    return proj ? *indexSet.blockProj[v] : *indexSet.properties(v).block;
+  };
+  auto upper = [&](auto e) -> siconos::algebra::SiconosMatrix& {
+    return proj ? *indexSet.upper_blockProj[e] : *indexSet.properties(e).upper_block;
+  };
+  auto lower = [&](auto e) -> siconos::algebra::SiconosMatrix& {
+    return proj ? *indexSet.lower_blockProj[e] : *indexSet.properties(e).lower_block;
+  };
+
+  const std::size_t nr = indexSet.size();
+
+  // === number of blocks in each row: one diagonal block per interaction, one upper or lower
+  // block per edge in the rows of its two interactions; size of the diagonal blocks ===
+  _blockRowStart.assign(nr + 1, 0);
+  _blockSizes.assign(nr, 0);
+  siconos::graphs::InteractionsGraph::VIterator vi, viend;
+  for (std::tie(vi, viend) = indexSet.vertices(); vi != viend; ++vi) {
+    const std::size_t i = indexSet.index(*vi);
+    assert(i < nr);
+    auto& block = diagonal(*vi);
+    assert(block.rows() == block.cols() && block.rows() > 0);
+    ++_blockRowStart[i + 1];
+    _blockSizes[i] = static_cast<std::size_t>(block.rows());
+  }
+  siconos::graphs::InteractionsGraph::EIterator ei, eiend;
+  for (std::tie(ei, eiend) = indexSet.edges(); ei != eiend; ++ei) {
+    ++_blockRowStart[indexSet.index(indexSet.source(*ei)) + 1];
+    ++_blockRowStart[indexSet.index(indexSet.target(*ei)) + 1];
+  }
+  for (std::size_t r = 0; r < nr; ++r) {
+    _blockRowStart[r + 1] += _blockRowStart[r];
+    if (r > 0) _blockSizes[r] += _blockSizes[r - 1];
+  }
+  const std::size_t nnz = _blockRowStart[nr];
+  _blockColumn.resize(nnz);
+  _blockData.resize(nnz);
+  _blockFillPos.assign(_blockRowStart.begin(), _blockRowStart.end() - 1);
+
+  auto place = [this](std::size_t row, std::size_t col, double* data) {
+    const std::size_t k = _blockFillPos[row]++;
+    _blockColumn[k] = col;
+    _blockData[k] = data;
+  };
+
+  // === diagonal blocks ===
+  for (std::tie(vi, viend) = indexSet.vertices(); vi != viend; ++vi) {
+    const std::size_t i = indexSet.index(*vi);
+    place(i, i, diagonal(*vi).data());
+  }
+
+  // === extra-diagonal blocks ===
+  for (std::tie(ei, eiend) = indexSet.edges(); ei != eiend; ++ei) {
+    const std::size_t pos = indexSet.index(indexSet.source(*ei));
+    const std::size_t col = indexSet.index(indexSet.target(*ei));
+    assert(pos < nr && col < nr && pos != col);
+    auto& up = upper(*ei);
+    auto& low = lower(*ei);
+    place(std::min(pos, col), std::max(pos, col), up.data());
+    place(std::max(pos, col), std::min(pos, col), low.data());
+  }
+
+  // === sort each row by column (a few blocks per row: insertion sort, stable so that the
+  // last of two parallel edges comes last), then remove the duplicates of parallel edges
+  // (interactions sharing two dynamical systems), keeping the last one ===
+  std::size_t out = 0;
+  for (std::size_t r = 0; r < nr; ++r) {
+    const std::size_t begin = _blockRowStart[r], end = _blockRowStart[r + 1];
+    for (std::size_t k = begin + 1; k < end; ++k) {
+      const std::size_t c = _blockColumn[k];
+      double* b = _blockData[k];
+      std::size_t l = k;
+      for (; l > begin && _blockColumn[l - 1] > c; --l) {
+        _blockColumn[l] = _blockColumn[l - 1];
+        _blockData[l] = _blockData[l - 1];
+      }
+      _blockColumn[l] = c;
+      _blockData[l] = b;
+    }
+    _blockRowStart[r] = out;
+    for (std::size_t k = begin; k < end; ++k) {
+      if (out > _blockRowStart[r] && _blockColumn[out - 1] == _blockColumn[k])
+        _blockData[out - 1] = _blockData[k];
+      else {
+        _blockColumn[out] = _blockColumn[k];
+        _blockData[out] = _blockData[k];
+        ++out;
+      }
+    }
+  }
+  _blockRowStart[nr] = out;
+  _blockColumn.resize(out);
+  _blockData.resize(out);
 }
 
 // convert current matrix to NumericsMatrix structure
@@ -244,13 +343,42 @@ void siconos::nonsmooth_formulations::OSNSMatrix::convert() {
       break;
     }
     case NM_SPARSE_BLOCK: {
-      _M2->convert();
+      if (!_sparseBlock) {
+        // the arrays of the structure point to the vectors of this object, which may already
+        // be destroyed: detach them before freeing the structure (SBM_free writes NULL in
+        // block[i])
+        auto deleter = [](SparseBlockStructuredMatrix* p) {
+          p->block = nullptr;
+          p->index1_data = nullptr;
+          p->index2_data = nullptr;
+          p->blocksize0 = nullptr;
+          p->blocksize1 = nullptr;
+          SBM_free(p, SBM_FREE_SBM);
+        };
+        _sparseBlock.reset(SBM_new(), deleter);
+      }
+      // Pointer links to the CSR arrays, no copy
+      SparseBlockStructuredMatrix& sbm = *_sparseBlock;
+      const std::size_t nr = _blockSizes.size();
+      sbm.blocknumber0 = nr;
+      sbm.blocknumber1 = nr;
+      sbm.nbblocks = _blockColumn.size();
+      sbm.blocksize0 = _blockSizes.data();
+      sbm.blocksize1 = _blockSizes.data();
+      sbm.filled1 = nr + 1;
+      sbm.filled2 = _blockColumn.size();
+      sbm.index1_data = _blockRowStart.data();
+      sbm.index2_data = _blockColumn.data();
+      sbm.block = _blockData.data();
+      if (sbm.diagonal_blocks) {
+        free(sbm.diagonal_blocks);
+        sbm.diagonal_blocks = nullptr;
+      }
       _numericsMatrix.reset(NM_new(), NM_free_not_SBM);
       _numericsMatrix.get()->storageType = _storageType;
       _numericsMatrix.get()->size0 = _dimRow;
       _numericsMatrix.get()->size1 = _dimColumn;
-      _numericsMatrix->sparse_block =
-          &*_M2->getNumericsMatSparse();  // Pointer link, be careful when freed.
+      _numericsMatrix->sparse_block = &sbm;  // Pointer link, be careful when freed.
       break;
     }
     case NM_SPARSE: {
@@ -635,10 +763,12 @@ void siconos::nonsmooth_formulations::OSNSMatrix::display() const {
     std::cout << "----- OSNS Matrix using Sparse InteractionBlock storage type for Numerics "
                  "(SparseBlockStructuredMatrix)"
               << std::endl;
-    if (!_M2)
-      std::cout << " matrix = nullptr pointer" << std::endl;
-    else
-      _M2->display();
+    std::cout << _blockSizes.size() << " blocks in a row/col and " << _blockColumn.size()
+              << " non-null blocks\n";
+    siconos::tools::print("index1_data (start of each block row)\t", _blockRowStart);
+    siconos::tools::print("index2_data (column number for each block)\t", _blockColumn);
+    siconos::tools::print("blocksize0/1 (cumulated sizes of the diagonal blocks)\t",
+                          _blockSizes);
   } else if (_storageType == NM_SPARSE) {
     std::cout << "----- OSNS Matrix using sparse storage, nothing to show" << std::endl;
   }

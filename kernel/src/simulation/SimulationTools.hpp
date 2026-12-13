@@ -11,7 +11,6 @@ This should be used only by final user.
 */
 
 #include "AVI.hpp"
-#include "BlockCSRMatrix.hpp"
 #include "CohesiveFrictionContact.hpp"
 #include "D1MinusLinearOSI.hpp"
 #include "Equality.hpp"

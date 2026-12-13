@@ -9,7 +9,6 @@
 
 #include <assert.h>
 
-#include "BlockCSRMatrix.hpp"
 #include "Interaction.hpp"
 #include "NonSmoothLaw.hpp"
 #include "Relation.hpp"
@@ -129,12 +128,7 @@ void siconos::nonsmooth_formulations::OSNSMatrixProjectOnConstraints::fillM(
                                  *(indexSet.lower_blockProj[*ei]), *_M1);
     }
   } else  // if _storageType == NM_SPARSE_BLOCK
-  {
-    if (!_M2)
-      _M2 = std::make_shared<siconos::simulation::BlockCSRMatrix>(indexSet);
-    else
-      _M2->fill(indexSet);
-  }
+    fillSparseBlock(indexSet, BlockSet::projection);
   if (update) convert();
 }
 
