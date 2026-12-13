@@ -225,7 +225,9 @@ if(WITH_CXX)
   #https: // gitlab.kitware.com/cmake/cmake/issues/19714
   #set(Boost_USE_MULTITHREADED ON)
   #  set(Boost_NO_BOOST_CMAKE 1)
-  set(boost_min_version 1.75) # This is the minimum for c++20 compatibility of ublas.
+  # Boost is header-only for Siconos (graph, plus serialization when WITH_SERIALIZATION).
+  # 1.75: minimum for C++20 (ublas is used only by the cxd backend of vkernel).
+  set(boost_min_version 1.75)
   # Set the list of required boost components
   if(WITH_SERIALIZATION)
     list(APPEND boost_required_components serialization filesystem)

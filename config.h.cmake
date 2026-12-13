@@ -52,12 +52,6 @@ Example : if cmake is executed with WITH_MPI=ON
 #cmakedefine HAS_LAPACK_dtrtrs
 #cmakedefine HAS_LAPACK_dgels
 
-// Some definitions required for boost numeric_bindings
-#define BOOST_NUMERIC_BINDINGS_BLAS_CBLAS
-#if defined(HAS_MKL_CBLAS)
-#define BOOST_NUMERIC_BINDINGS_BLAS_MKL
-#endif
-
 // -- Optional solvers and tools for numerics --
 // Gams stuff
 #cmakedefine GAMS_MODELS_SOURCE_DIR "@GAMS_MODELS_SOURCE_DIR@"
