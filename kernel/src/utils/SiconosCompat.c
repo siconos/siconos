@@ -58,3 +58,6 @@ void csqrt(void* z) {
 #endif  // _MSC_VER < 1800
 
 #endif
+
+/* ISO C forbids an empty translation unit (the code above is conditional) */
+typedef int siconos_iso_c_nonempty_translation_unit;

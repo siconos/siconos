@@ -493,8 +493,9 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillHtrans(
                                                DBL_EPSILON);
             } else {
               if (relationSubType == modeling::RelationSubType::StressLinearTIR) {
-                abs_pos_ds += sizeDS;  // In that case, H applies to stress and is applied
-                                       // after the velocity dimension
+                abs_pos_ds += static_cast<siconos::algebra::Index>(
+                    sizeDS);  // In that case, H applies to stress and is applied
+                              // after the velocity dimension
                 sizeDS = ds->real_size() - ds->dimension();
                 // contact matrix stored as a column block B (columns [first, first +
                 // B.cols()) of the stresses of ds1 then ds2): insert the part of B on ds
@@ -502,8 +503,9 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillHtrans(
                 siconos::algebra::Index first = 0;
                 if (auto B = lagr->contactMatrixColumnBlock(first)) {
                   auto lo = std::max(first, stressPos);
-                  auto hi =
-                      std::min<siconos::algebra::Index>(first + B->cols(), stressPos + sizeDS);
+                  auto hi = std::min<siconos::algebra::Index>(
+                      first + B->cols(),
+                      stressPos + static_cast<siconos::algebra::Index>(sizeDS));
                   if (lo < hi)
                     CSparseMatrix_block_dense_zentry(
                         Htriplet, pos, abs_pos_ds + lo - stressPos,
