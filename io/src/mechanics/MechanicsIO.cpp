@@ -511,8 +511,8 @@ siconos::algebra::SiconosMatrix siconos::io::MechanicsIO::domains(
     return siconos::algebra::SiconosMatrix{};  // empty matrix
 
   auto& graph = *nsds.topology()->indexSet(1);
-  siconos::algebra::SiconosMatrix result =
-      siconos::algebra::SiconosMatrix::Zero(graph.vertices_number(), 2);
+  siconos::algebra::SiconosMatrix result = siconos::algebra::SiconosMatrix::Zero(
+      static_cast<Eigen::Index>(graph.vertices_number()), 2);
   siconos::graphs::InteractionsGraph::VIterator vi, viend;
   siconos::algebra::Index current_row;
   for (current_row = 0, std::tie(vi, viend) = graph.vertices(); vi != viend;
@@ -609,8 +609,8 @@ siconos::algebra::SiconosMatrix siconos::io::MechanicsIO::contactPoints(
   // if (nsds.topology()->numberOfIndexSet() > 0) {
   auto& graph = *nsds.topology()->indexSet(index_set);
   siconos::algebra::Index current_row;
-  siconos::algebra::SiconosMatrix result =
-      siconos::algebra::SiconosMatrix::Zero(graph.vertices_number(), 25);
+  siconos::algebra::SiconosMatrix result = siconos::algebra::SiconosMatrix::Zero(
+      static_cast<Eigen::Index>(graph.vertices_number()), 25);
 
   // Width of the rows, taken from the contacts only: the last interaction of the
   // graph may be a joint (no data), whose size must not truncate the rows.
@@ -748,8 +748,8 @@ std::optional<siconos::algebra::SiconosMatrix> siconos::io::MechanicsIO::contact
 
   auto& graph = *nsds.topology()->indexSet(index_set);
   siconos::algebra::Index current_row;
-  siconos::algebra::SiconosMatrix result =
-      siconos::algebra::SiconosMatrix::Zero(graph.vertices_number(), 4);
+  siconos::algebra::SiconosMatrix result = siconos::algebra::SiconosMatrix::Zero(
+      static_cast<Eigen::Index>(graph.vertices_number()), 4);
 
   // Width of the rows, taken from the contacts only: the last interaction of the
   // graph may be a joint (no data), whose size must not truncate the rows.
@@ -1079,8 +1079,8 @@ siconos::algebra::SiconosMatrix siconos::io::MechanicsIO::contactContactWork(
   auto& graph = *nsds.topology()->indexSet(index_set);
 
   siconos::algebra::Index current_row;
-  siconos::algebra::SiconosMatrix result =
-      siconos::algebra::SiconosMatrix::Zero(graph.vertices_number(), 25);
+  siconos::algebra::SiconosMatrix result = siconos::algebra::SiconosMatrix::Zero(
+      static_cast<Eigen::Index>(graph.vertices_number()), 25);
 
   // Width of the rows, taken from the contacts only: the last interaction of the
   // graph may be a joint (no data), whose size must not truncate the rows.
@@ -1229,8 +1229,8 @@ siconos::algebra::SiconosMatrix siconos::io::MechanicsIO::contactInternalVariabl
   // if (nsds.topology()->numberOfIndexSet() > 0) {
   auto& graph = *nsds.topology()->indexSet(index_set);
   siconos::algebra::Index current_row;
-  siconos::algebra::SiconosMatrix result =
-      siconos::algebra::SiconosMatrix::Zero(graph.vertices_number(), 25);
+  siconos::algebra::SiconosMatrix result = siconos::algebra::SiconosMatrix::Zero(
+      static_cast<Eigen::Index>(graph.vertices_number()), 25);
 
   // Width of the rows, taken from the contacts only: the last interaction of the
   // graph may be a joint (no data), whose size must not truncate the rows.
