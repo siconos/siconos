@@ -92,11 +92,6 @@ SPDX-License-Identifier = "MIT"
 SPDX-FileCopyrightText = "1999 Michael Saunders <saunders@stanford.edu>"
 
 [[annotations]]
-path = "externals/numeric_bindings/**"
-SPDX-FileCopyrightText = "Boost bindings authors"
-SPDX-License-Identifier = "BSL-1.0"
-
-[[annotations]]
 path = ["externals/boost_hana_pfr/**", "externals/boost_serialization/**"]
 SPDX-FileCopyrightText = "Boost authors"
 SPDX-License-Identifier = "BSL-1.0"
@@ -115,21 +110,6 @@ SPDX-License-Identifier = "BSD-3-Clause"
 path = "externals/lbl/**"
 SPDX-FileCopyrightText = "1998 Regents of the University of Minnesota"
 SPDX-License-Identifier = "LicenseRef-METIS-4"
-
-[[annotations]]
-path = ["externals/boost_contribs/random.hpp"]
-SPDX-License-Identifier = "BSL-1.0"
-SPDX-FileCopyrightText = "Toon Knapen, Karl Meerbergen"
-
-[[annotations]]
-path = ["externals/boost_contribs/expm.hpp"]
-SPDX-License-Identifier = "LicenseRef-expm"
-SPDX-FileCopyrightText = "2007 Dung-Bang Tsai"
-
-[[annotations]]
-path = ["externals/boost_contribs/bindings_utils.hpp"]
-SPDX-License-Identifier = "BSL-1.0"
-SPDX-FileCopyrightText = "2008 Toon Knapen, Karl Meerbergen, Thomas Klimpel, Vincent Acary"
 
 [[annotations]]
 path = ["externals/optim_misc/ql0001/ql0001.f"]
