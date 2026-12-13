@@ -136,20 +136,20 @@ class OSNSMatrix {
 
   /** NM_SPARSE_BLOCK storage, start of each block row in _blockColumn and _blockData (size
    * number of block rows + 1) */
-  std::vector<std::size_t> _blockRowStart;
+  std::vector<int> _blockRowStart;
 
   /** NM_SPARSE_BLOCK storage, block column of each non null block */
-  std::vector<std::size_t> _blockColumn;
+  std::vector<int> _blockColumn;
 
   /** NM_SPARSE_BLOCK storage, _blockSizes[i] = _blockSizes[i-1] + ni, ni being the size of
    * the (square) diagonal block i */
-  std::vector<std::size_t> _blockSizes;
+  std::vector<int> _blockSizes;
 
   /** NM_SPARSE_BLOCK storage, data of each non null block (column-major), not owned */
   std::vector<double*> _blockData;
 
   /** NM_SPARSE_BLOCK storage, work vector: next free position in each block row */
-  std::vector<std::size_t> _blockFillPos;
+  std::vector<int> _blockFillPos;
 
   /** Numerics structure pointing to the arrays above (_storageType = NM_SPARSE_BLOCK) */
   std::shared_ptr<SparseBlockStructuredMatrix> _sparseBlock{nullptr};

@@ -52,10 +52,11 @@ siconos::nonsmooth_formulations::OSNSMatrix::OSNSMatrix(siconos::algebra::Index 
     }
     case NM_SPARSE_BLOCK: {
       // memory reserved for n diagonal blocks
-      _blockRowStart.reserve(n + 1);
-      _blockColumn.reserve(n);
-      _blockSizes.reserve(n);
-      _blockData.reserve(n);
+      const auto nb = static_cast<std::size_t>(n);
+      _blockRowStart.reserve(nb + 1);
+      _blockColumn.reserve(nb);
+      _blockSizes.reserve(nb);
+      _blockData.reserve(nb);
       break;
     }
     default: {
@@ -254,7 +255,7 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillSparseBlock(
     auto& block = diagonal(*vi);
     assert(block.rows() == block.cols() && block.rows() > 0);
     ++_blockRowStart[i + 1];
-    _blockSizes[i] = static_cast<std::size_t>(block.rows());
+    _blockSizes[i] = block.rows();
   }
   siconos::graphs::InteractionsGraph::EIterator ei, eiend;
   for (std::tie(ei, eiend) = indexSet.edges(); ei != eiend; ++ei) {
@@ -265,14 +266,14 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillSparseBlock(
     _blockRowStart[r + 1] += _blockRowStart[r];
     if (r > 0) _blockSizes[r] += _blockSizes[r - 1];
   }
-  const std::size_t nnz = _blockRowStart[nr];
+  const auto nnz = static_cast<std::size_t>(_blockRowStart[nr]);
   _blockColumn.resize(nnz);
   _blockData.resize(nnz);
   _blockFillPos.assign(_blockRowStart.begin(), _blockRowStart.end() - 1);
 
   auto place = [this](std::size_t row, std::size_t col, double* data) {
-    const std::size_t k = _blockFillPos[row]++;
-    _blockColumn[k] = col;
+    const auto k = static_cast<std::size_t>(_blockFillPos[row]++);
+    _blockColumn[k] = static_cast<int>(col);
     _blockData[k] = data;
   };
 
@@ -298,9 +299,10 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillSparseBlock(
   // (interactions sharing two dynamical systems), keeping the last one ===
   std::size_t out = 0;
   for (std::size_t r = 0; r < nr; ++r) {
-    const std::size_t begin = _blockRowStart[r], end = _blockRowStart[r + 1];
+    const auto begin = static_cast<std::size_t>(_blockRowStart[r]);
+    const auto end = static_cast<std::size_t>(_blockRowStart[r + 1]);
     for (std::size_t k = begin + 1; k < end; ++k) {
-      const std::size_t c = _blockColumn[k];
+      const int c = _blockColumn[k];
       double* b = _blockData[k];
       std::size_t l = k;
       for (; l > begin && _blockColumn[l - 1] > c; --l) {
@@ -310,9 +312,10 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillSparseBlock(
       _blockColumn[l] = c;
       _blockData[l] = b;
     }
-    _blockRowStart[r] = out;
+    const std::size_t begin_out = out;
+    _blockRowStart[r] = static_cast<int>(out);
     for (std::size_t k = begin; k < end; ++k) {
-      if (out > _blockRowStart[r] && _blockColumn[out - 1] == _blockColumn[k])
+      if (out > begin_out && _blockColumn[out - 1] == _blockColumn[k])
         _blockData[out - 1] = _blockData[k];
       else {
         _blockColumn[out] = _blockColumn[k];
@@ -321,7 +324,7 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillSparseBlock(
       }
     }
   }
-  _blockRowStart[nr] = out;
+  _blockRowStart[nr] = static_cast<int>(out);
   _blockColumn.resize(out);
   _blockData.resize(out);
 }
@@ -359,14 +362,15 @@ void siconos::nonsmooth_formulations::OSNSMatrix::convert() {
       }
       // Pointer links to the CSR arrays, no copy
       SparseBlockStructuredMatrix& sbm = *_sparseBlock;
-      const std::size_t nr = _blockSizes.size();
+      const auto nr = static_cast<int>(_blockSizes.size());
+      const auto nbblocks = static_cast<int>(_blockColumn.size());
       sbm.blocknumber0 = nr;
       sbm.blocknumber1 = nr;
-      sbm.nbblocks = _blockColumn.size();
+      sbm.nbblocks = nbblocks;
       sbm.blocksize0 = _blockSizes.data();
       sbm.blocksize1 = _blockSizes.data();
       sbm.filled1 = nr + 1;
-      sbm.filled2 = _blockColumn.size();
+      sbm.filled2 = nbblocks;
       sbm.index1_data = _blockRowStart.data();
       sbm.index2_data = _blockColumn.data();
       sbm.block = _blockData.data();
