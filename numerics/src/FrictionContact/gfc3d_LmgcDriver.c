@@ -200,15 +200,16 @@ int gfc3d_LmgcDriver(double* reaction, double* velocity, double* globalVelocity,
 
       FILE* foutput = fopen(fname, "w");
       int n = 100;
-      char* title = (char*)malloc(n * sizeof(char));
+      char* title = (char*)malloc((size_t)n * sizeof(char));
       strncpy(title, "LMGC dump in hdf5", n);
       size_t req_size =
-          snprintf(NULL, 0, "Rewriting in hdf5 through siconos of %s in FCLIB format", fname) +
-          1;
+          (size_t)(snprintf(NULL, 0, "Rewriting in hdf5 through siconos of %s in FCLIB format",
+                            fname) +
+                   1);
       char* description = malloc(req_size);
       snprintf(description, req_size,
                "Rewriting in hdf5 through siconos of %s in FCLIB format", fname);
-      char* mathInfo = (char*)malloc(n * sizeof(char));
+      char* mathInfo = (char*)malloc((size_t)n * sizeof(char));
       strncpy(mathInfo, "unknown", n);
 
       globalFrictionContact_fclib_write(problem, title, description, mathInfo, fname);

@@ -151,7 +151,8 @@ void SBM_print(const SparseBlockStructuredMatrix* const m) {
   size_t diagonalblocknumber =
       m->blocknumber1 +
       ((m->blocknumber0 - m->blocknumber1) &
-       -(m->blocknumber0 < m->blocknumber1));  // min(m->blocknumber0,m->blocknumber1);
+       (size_t)(-(m->blocknumber0 <
+                  m->blocknumber1)));  // min(m->blocknumber0,m->blocknumber1);
   for (size_t i = 0; i < diagonalblocknumber; i++) {
     size0 = m->blocksize0[i];
     if (i != 0) size0 -= m->blocksize0[i - 1];
@@ -3263,7 +3264,7 @@ int SBM_to_sparse(const SparseBlockStructuredMatrix* const A, CSparseMatrix* out
         } else
           isparsecolumnstart = 0;
 
-        outSparseMat->p[isparserow + 1] += nbColumns;
+        outSparseMat->p[isparserow + 1] += (CS_INT)nbColumns;
 
         DEBUG_PRINTF("isparsecolumnstart = %zu\t", isparsecolumnstart);
         DEBUG_PRINTF("isparsecolumnend = %zu\n", isparsecolumnend);

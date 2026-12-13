@@ -51,7 +51,7 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   /* Computes error = dnorm2( GlobalVelocity -M^-1( q + H reaction)*/
   int nc = problem->numberOfContacts;
   int m = nc * 3;
-  size_t n = problem->M->size0;
+  size_t n = (size_t)problem->M->size0;
   double* mu = problem->mu;
   double* q = problem->q;
 
@@ -118,7 +118,7 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   double* comp_work = NULL;
   double* comp_tmp = NULL;
-  if (error_compute_alloc_pair(nc, m, &comp_work, &comp_tmp)) {
+  if (error_compute_alloc_pair((size_t)nc, (size_t)m, &comp_work, &comp_tmp)) {
     free(velocity_ref);
     return numerics_error("gfc3d_compute_error", "bad alloc");
   }
@@ -157,7 +157,7 @@ int gfc3d_compute_error_r(GlobalFrictionContactProblem* problem, double* reactio
   /* Computes error = dnorm2( GlobalVelocity -M^-1( q + H reaction)*/
   int nc = problem->numberOfContacts;
   int m = nc * 3;
-  size_t n = problem->M->size0;
+  size_t n = (size_t)problem->M->size0;
   double* mu = problem->mu;
   double* q = problem->q;
 
@@ -185,7 +185,7 @@ int gfc3d_compute_error_r(GlobalFrictionContactProblem* problem, double* reactio
   double* tmp = options->dWork;
   double* tmp_1 = &options->dWork[n];
 
-  cblas_dcopy_msan(n, q, 1, tmp, 1);
+  cblas_dcopy_msan((int)n, q, 1, tmp, 1);
   // if(nc >0)
   // {
   //   NM_gemv(1.0, H, reaction, 0.0, tmp);
@@ -353,7 +353,7 @@ int gfc3d_compute_error_convex(GlobalFrictionContactProblem* problem, double* re
   NumericsMatrix* H = problem->H;
   NumericsMatrix* M = problem->M;
 
-  size_t d_work_size = 2 * n > m ? 2 * n : m;
+  size_t d_work_size = 2 * n > m ? (size_t)(2 * n) : (size_t)m;
   if (!options->dWork || options->dWorkSize < d_work_size) {
     double* p = (double*)realloc(options->dWork, d_work_size * sizeof(double));
     if (!p) {
@@ -368,7 +368,7 @@ int gfc3d_compute_error_convex(GlobalFrictionContactProblem* problem, double* re
 
   double norm_Hr = 0.0, norm_Mv = 0.0;
   *error = friction_error_toolkit_global_primal_residual(
-      M, H, q, reaction, globalVelocity, n, nc > 0, tmp, tmp_1, &norm_Hr, &norm_Mv);
+      M, H, q, reaction, globalVelocity, (size_t)n, nc > 0, tmp, tmp_1, &norm_Hr, &norm_Mv);
   DEBUG_PRINTF("norm of H r %e\n", norm_Hr);
   DEBUG_PRINTF("norm of M v %e\n", norm_Mv);
 

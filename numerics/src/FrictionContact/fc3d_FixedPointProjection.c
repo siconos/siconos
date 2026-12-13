@@ -50,7 +50,7 @@ void fc3d_fixedPointProjection(FrictionContactProblem* problem, double* reaction
   int hasNotConverged = 1;
   int contact; /* Number of the current row of blocks in M */
   int nLocal = 3;
-  double* velocitytmp = (double*)malloc(n * sizeof(double));
+  double* velocitytmp = (double*)malloc((size_t)n * sizeof(double));
 
   double rho = 0.0, rho_k = 0.0;
   int isVariable = 0;
@@ -85,9 +85,9 @@ void fc3d_fixedPointProjection(FrictionContactProblem* problem, double* reaction
   double* velocity_k = 0;
   double* reactiontmp = 0;
   if (isVariable) {
-    reaction_k = (double*)calloc(n, sizeof(double));
-    velocity_k = (double*)calloc(n, sizeof(double));
-    reactiontmp = (double*)calloc(n, sizeof(double));
+    reaction_k = (double*)calloc((size_t)n, sizeof(double));
+    velocity_k = (double*)calloc((size_t)n, sizeof(double));
+    reactiontmp = (double*)calloc((size_t)n, sizeof(double));
   }
 
   // Compute new rho if variable
@@ -251,4 +251,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_FPP, "FC3D_FPP",
                 fc3d_fixed_point_projection_set_default, /* set_default */
                 1000,                                    /* default_max_iter */
                 1e-4,                                    /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

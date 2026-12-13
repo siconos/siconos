@@ -88,7 +88,7 @@ void gmp_reduced_convert_solution(GenericMechanicalProblem* problem, double* rea
   local = problem->firstLocal;
   size_t local_size = 0;
   while (local) {
-    local_size = to_size_t(local->size);
+    local_size = to_size_t((int)local->size);
     switch (local->type) {
       case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
         memcpy(reaction, Re, local_size * sizeof(double));
@@ -142,7 +142,8 @@ static GenericMechanicalProblem* gmp_build_reduced_gs_problem(
   GMP_LocalProblem* local = problem->firstLocal;
   while (local) {
     if (local->type != SICONOS_NUMERICS_PROBLEM_EQUALITY) {
-      void* prb = gmp_add(reduced, local->type, to_size_t(local->size));
+      void* prb = gmp_add(reduced, (SICONOS_NUMERICS_PROBLEM_TYPE)local->type,
+                          to_size_t((int)local->size));
       if (!prb) {
         genericMechanicalProblem_free(reduced, GMP_FREE_GMP);
         return NULL;
@@ -165,10 +166,10 @@ static void _GMPReducedGetSizes(GenericMechanicalProblem* problem, size_t* Me_si
   local = problem->firstLocal;
   while (local) {
     if (local->type == SICONOS_NUMERICS_PROBLEM_EQUALITY) {
-      (*Me_size) += to_size_t(local->size);
+      (*Me_size) += to_size_t((int)local->size);
       ;
     } else {
-      (*Mi_size) += to_size_t(local->size);
+      (*Mi_size) += to_size_t((int)local->size);
     }
     local = local->next;
   }
@@ -470,7 +471,7 @@ void gmp_reduced_equality_solve(GenericMechanicalProblem* problem, double* react
   size_t equalityPosition = 0;
   size_t inequalityPosition = Me_size;
   while (local) {
-    size_t local_size = to_size_t(local->size);
+    size_t local_size = to_size_t((int)local->size);
     switch (local->type) {
       case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
         memcpy(Vreduced + equalityPosition, velocity + currentPosition,

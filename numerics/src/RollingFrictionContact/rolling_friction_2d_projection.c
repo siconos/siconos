@@ -122,8 +122,8 @@ int rolling_friction_2d_projectionOnCone_solve(RollingFrictionContactProblem* lo
 void rolling_friction_2d_projectionOnConeWithLocalIteration_initialize(
     RollingFrictionContactProblem* problem, RollingFrictionContactProblem* localproblem,
     SolverOptions* localsolver_options) {
-  size_t nc = problem->numberOfContacts;
-  localsolver_options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS] = nc;
+  size_t nc = (size_t)problem->numberOfContacts;
+  localsolver_options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS] = (int)nc;
   /* printf("rolling_friction_2d_projectionOnConeWithLocalIteration_initialize. Allocation of
    * dwork\n"); */
   if (!localsolver_options->dWork || localsolver_options->dWorkSize < nc) {
@@ -131,18 +131,18 @@ void rolling_friction_2d_projectionOnConeWithLocalIteration_initialize(
             ->iparam[SICONOS_FRICTION_3D_NSGS_LOCALSOLVER_IPARAM_USE_TRIVIAL_SOLUTION] ==
         SICONOS_FRICTION_3D_NSGS_LOCALSOLVER_USE_TRIVIAL_SOLUTION_TRUE) {
       /* nc for rho parameter + 30 * nc for inverse of diagonal matrix */
-      unsigned int d_size = nc + 10 * nc;
+      unsigned int d_size = (unsigned int)(nc + 10 * nc);
       localsolver_options->dWork =
           (double*)realloc(localsolver_options->dWork, d_size * sizeof(double));
       localsolver_options->dWorkSize = d_size;
-      unsigned int i_size = 3 * nc;
+      unsigned int i_size = (unsigned int)(3 * nc);
       localsolver_options->iWork =
           (int*)realloc(localsolver_options->iWork, i_size * sizeof(int));
       localsolver_options->iWorkSize = i_size;
 
     } else {
       /* nc for rho parameter */
-      unsigned int size = nc;
+      unsigned int size = (unsigned int)nc;
       localsolver_options->dWork =
           (double*)realloc(localsolver_options->dWork, size * sizeof(double));
       localsolver_options->dWorkSize = size;
@@ -156,9 +156,9 @@ void rolling_friction_2d_projectionOnConeWithLocalIteration_initialize(
             ->iparam[SICONOS_FRICTION_3D_NSGS_LOCALSOLVER_IPARAM_USE_TRIVIAL_SOLUTION] ==
         SICONOS_FRICTION_3D_NSGS_LOCALSOLVER_USE_TRIVIAL_SOLUTION_TRUE) {
       /* The part of MGlobal which corresponds to the current block is copied into MLocal */
-      rolling_friction_2d_local_problem_fill_M(problem, localproblem, i);
+      rolling_friction_2d_local_problem_fill_M(problem, localproblem, (int)i);
       double* MLocal = localproblem->M->dense;
-      unsigned int pos = i * 10 + nc;
+      unsigned int pos = (unsigned int)(i * 10 + nc);
       double* MLocal_LU = &(localsolver_options->dWork[pos]);
       memcpy(MLocal_LU, MLocal, 9 * sizeof(double));
       int* ipiv = &(localsolver_options->iWork[i * 3]);
@@ -167,7 +167,7 @@ void rolling_friction_2d_projectionOnConeWithLocalIteration_initialize(
       assert(!info);
     }
   }
-};
+}
 
 void rolling_friction_2d_projectionOnConeWithLocalIteration_free(
     RollingFrictionContactProblem* problem, RollingFrictionContactProblem* localproblem,
@@ -274,9 +274,9 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_LOCALSOLVER_IPARAM_USE_TRIVIAL_SOLUTION] ==
       SICONOS_FRICTION_3D_NSGS_LOCALSOLVER_USE_TRIVIAL_SOLUTION_TRUE) {
     int trivial = rolling_friction_2d_check_trivial_solution(
-        options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER],
-        options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS], qLocal, mu_i, mu_r_i,
-        reaction_k, options);
+        (unsigned int)options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER],
+        (unsigned int)options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS], qLocal, mu_i,
+        mu_r_i, reaction_k, options);
     if (trivial) {
       /* rolling_friction_2d_unitary_compute_and_add_error(reaction_k , velocity_k, */
       /*                                            mu_i, mu_r_i, */
@@ -376,7 +376,7 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
       /*       rolling_cone_projection_status_display(rolling_cone_projection(&reaction[0],
        * mu_i, mu_r_i)); */
       /* #else */
-      status = rolling_cone_2d_projection(&reaction[0], mu_i, mu_r_i);
+      status = (int)rolling_cone_2d_projection(&reaction[0], mu_i, mu_r_i);
       /* #endif */
       /* DEBUG_EXPR(NV_display(reaction,5);); */
       /* velocity <- q  */

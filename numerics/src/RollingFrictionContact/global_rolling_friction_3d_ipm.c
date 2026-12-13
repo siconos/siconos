@@ -92,12 +92,12 @@ static double global_rolling_friction_3d_ipm_get_step_length(const double* const
   min_alpha = 1e20;  // 1.0;
 
   for (size_t i = 0; i < varsCount; ++i) {
-    pos = i * dimension;
-    aL = dnrm2l(dimension - 1, dx + pos + 1);
+    pos = i * (size_t)dimension;
+    aL = dnrm2l((size_t)(dimension - 1), dx + pos + 1);
     aL = (dx[pos] - aL) * (dx[pos] + aL);
     bL = x[pos] * dx[pos];
-    for (int k = 1; k < dimension; bL -= x[pos + k] * dx[pos + k], k++);
-    nxb = dnrm2l(dimension - 1, x + pos + 1);
+    for (int k = 1; k < dimension; bL -= x[pos + (size_t)k] * dx[pos + (size_t)k], k++);
+    nxb = dnrm2l((size_t)(dimension - 1), x + pos + 1);
     // cL = (x[pos] - nxb)*(x[pos] + nxb);
     cL = x[pos] - nxb;
     if (cL <= 0.)
@@ -115,7 +115,7 @@ static double global_rolling_friction_3d_ipm_get_step_length(const double* const
       alphaL = -cL / bL / 2;
     else
       alphaL = DBL_MAX;
-    min_alpha = ((alphaL < min_alpha) ? alphaL : min_alpha);
+    min_alpha = (double)((alphaL < min_alpha) ? alphaL : min_alpha);
   }
   min_alpha = gamma * min_alpha;
   min_alpha = ((min_alpha < 1.0) ? min_alpha : 1.0);
@@ -132,10 +132,10 @@ static double global_rolling_friction_3d_ipm_rel_gap(NumericsMatrix* M, const do
   double vMv, pval, dval;
 
   NM_gemv(0.5, M, globalVelocity, 0.0, Mv);
-  vMv = cblas_ddot(m, globalVelocity, 1, Mv, 1);
+  vMv = cblas_ddot((blasint)m, globalVelocity, 1, Mv, 1);
   free(Mv);
-  pval = vMv - cblas_ddot(m, f, 1, globalVelocity, 1);
-  dval = -vMv - cblas_ddot(nd, w, 1, reaction, 1);
+  pval = vMv - cblas_ddot((blasint)m, f, 1, globalVelocity, 1);
+  dval = -vMv - cblas_ddot((blasint)nd, w, 1, reaction, 1);
   return gapVal / (1 + fabs(pval) + fabs(dval));
 }
 
@@ -146,7 +146,7 @@ static double global_rolling_friction_3d_ipm_complem_residual_norm(
     const size_t varsCount) {
   double* resid = (double*)calloc(vecSize, sizeof(double));
   JA_prod(velocity, reaction, vecSize, varsCount, resid);
-  double norm2 = cblas_dnrm2(vecSize, resid, 1);
+  double norm2 = cblas_dnrm2((blasint)vecSize, resid, 1);
   free(resid);
   return norm2;
 }
@@ -165,7 +165,7 @@ static void extract_vector(const double* const vec, const size_t vecSize,
   assert(i <= j);
   if (!out) return;
 
-  size_t vec_dim = (int)(vecSize / varsCount);
+  size_t vec_dim = vecSize / varsCount;
   assert(j <= vec_dim);
 
   assert(vec_dim > 2);
@@ -208,11 +208,11 @@ static void extract_vector(const double* const vec, const size_t vecSize,
 static NumericsMatrix* compute_j_matrix(const size_t varsCount) {
   assert(varsCount > 0);
 
-  NumericsMatrix* J = NM_create(NM_SPARSE, 5 * varsCount, 3 * varsCount * 2);
+  NumericsMatrix* J = NM_create(NM_SPARSE, (int)(5 * varsCount), (int)(3 * varsCount * 2));
   NumericsMatrix* J_1 = NM_create(NM_SPARSE, 5, 3);
   NumericsMatrix* J_2 = NM_create(NM_SPARSE, 5, 3);
 
-  long J_nzmax = 3 * 2 * varsCount;
+  long J_nzmax = (long)(3 * 2 * varsCount);
   long J_1_nzmax = 3;
   //  long J_2_nzmax = 3;
 
@@ -271,19 +271,19 @@ static void family_of_f(const double* const x, const double* const z, const size
     wf = (float_type*)calloc(varsCount, sizeof(float_type));
   }
   if (F) {
-    F_block = NM_create_with_data(NM_DENSE, dimension, dimension,
+    F_block = NM_create_with_data(NM_DENSE, (int)dimension, (int)dimension,
                                   calloc(dimension * dimension, sizeof(double)));
   }
   if (Finv) {
-    Finv_block = NM_create_with_data(NM_DENSE, dimension, dimension,
+    Finv_block = NM_create_with_data(NM_DENSE, (int)dimension, (int)dimension,
                                      calloc(dimension * dimension, sizeof(double)));
   }
   if (F2) {
-    F2_block = NM_create_with_data(NM_DENSE, dimension, dimension,
+    F2_block = NM_create_with_data(NM_DENSE, (int)dimension, (int)dimension,
                                    calloc(dimension * dimension, sizeof(double)));
   }
   if (Finv2) {
-    Finv2_block = NM_create_with_data(NM_DENSE, dimension, dimension,
+    Finv2_block = NM_create_with_data(NM_DENSE, (int)dimension, (int)dimension,
                                       calloc(dimension * dimension, sizeof(double)));
   }
 
@@ -296,74 +296,77 @@ static void family_of_f(const double* const x, const double* const z, const size
     wf[(int)(i / dimension)] = w;
     if (F2 || Finv2) w2 = gamz / gamx;
 
-    f[i] = z[i] / w + w * x[i];
+    f[i] = (double)(z[i] / w + w * x[i]);
     for (size_t j = 1; j < dimension; ++j) {
-      f[i + j] = z[i + j] / w - w * x[i + j];
+      f[i + j] = (double)(z[i + j] / w - w * x[i + j]);
     }
 
     gamf = ld_gammal(f + i, dimension);
     for (size_t j = 0; j < dimension; ++j) {
-      f[i + j] = f[i + j] / gamf;
+      f[i + j] = (double)(f[i + j] / gamf);
     }
 
     // Construct matrix F
     if (F) {
-      F_block->dense[0] = f[i] * w;
+      F_block->dense[0] = (double)(f[i] * w);
       for (size_t j = 1; j < dimension; ++j) {
-        F_block->dense[j] = f[i + j] * w;
+        F_block->dense[j] = (double)(f[i + j] * w);
         F_block->dense[j * dimension] = F_block->dense[j];
       }
       for (size_t j = 1; j < dimension; ++j) {
         for (size_t k = 1; k < dimension; ++k)
-          F_block->dense[j + dimension * k] = (j == k)
-                                                  ? (1 + f[i + j] * f[i + k] / (1 + f[i])) * w
-                                                  : f[i + j] * f[i + k] / (1 + f[i]) * w;
+          F_block->dense[j + dimension * k] =
+              (double)((j == k) ? (1 + f[i + j] * f[i + k] / (1 + f[i])) * w
+                                : f[i + j] * f[i + k] / (1 + f[i]) * w);
       }
       NM_insert(F, F_block, i, i);
     }
 
     // Construct matrix F^-1
     if (Finv) {
-      Finv_block->dense[0] = f[i] / w;
+      Finv_block->dense[0] = (double)(f[i] / w);
       for (size_t j = 1; j < dimension; ++j) {
-        Finv_block->dense[j] = -f[i + j] / w;
+        Finv_block->dense[j] = (double)(-f[i + j] / w);
         Finv_block->dense[j * dimension] = Finv_block->dense[j];
       }
       for (size_t j = 1; j < dimension; ++j) {
         for (size_t k = 1; k < dimension; ++k)
           Finv_block->dense[j + dimension * k] =
-              (j == k) ? (1 + f[i + j] * f[i + k] / (1 + f[i])) / w
-                       : f[i + j] * f[i + k] / (1 + f[i]) / w;
+              (double)((j == k) ? (1 + f[i + j] * f[i + k] / (1 + f[i])) / w
+                                : f[i + j] * f[i + k] / (1 + f[i]) / w);
       }
       NM_insert(Finv, Finv_block, i, i);
     }
 
     // Construct matrix F^2
     if (F2) {
-      F2_block->dense[0] = w2 * cblas_ddot(dimension, f + i, 1, f + i, 1);
+      F2_block->dense[0] = (double)(w2 * cblas_ddot((blasint)dimension, f + i, 1, f + i, 1));
       for (size_t j = 1; j < dimension; ++j) {
-        F2_block->dense[j] = 2 * f[i] * f[i + j] * w2;
+        F2_block->dense[j] = (double)(2 * f[i] * f[i + j] * w2);
         F2_block->dense[j * dimension] = F2_block->dense[j];
       }
       for (size_t j = 1; j < dimension; ++j) {
         for (size_t k = 1; k < dimension; ++k)
           F2_block->dense[j + dimension * k] =
-              (j == k) ? (1 + 2 * f[i + j] * f[i + k]) * w2 : 2 * f[i + j] * f[i + k] * w2;
+              (double)((j == k) ? (1 + 2 * f[i + j] * f[i + k]) * w2
+                                : 2 * f[i + j] * f[i + k] * w2);
       }
       NM_insert(F2, F2_block, i, i);
     }
 
     // Construct matrix F^-2
     if (Finv2) {
-      Finv2_block->dense[0] = cblas_ddot(dimension, f + i, 1, f + i, 1) / w2;
+      Finv2_block->dense[0] =
+          (double)(cblas_ddot((blasint)dimension, f + i, 1, f + i, 1) / w2);
       for (size_t j = 1; j < dimension; ++j) {
-        Finv2_block->dense[j] = -2 * f[i] * f[i + j] / w2;
+        Finv2_block->dense[j] = (double)(-2 * f[i] * f[i + j] / w2);
         Finv2_block->dense[j * dimension] = Finv2_block->dense[j];
       }
       for (size_t j = 1; j < dimension; ++j) {
         for (size_t k = 1; k < dimension; ++k)
           Finv2_block->dense[j + dimension * k] =
-              (j == k) ? (1 + 2 * f[i + j] * f[i + k]) / w2 : 2 * f[i + j] * f[i + k] / w2;
+              (double)((j == k) ? (1 + 2 * f[i + j] * f[i + k]) / w2
+                                : 2 * f[i + j] * f[i + k] / w2);
       }
       NM_insert(Finv2, Finv2_block, i, i);
     }
@@ -403,8 +406,8 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
   size_t dim = (size_t)(vecSize / varsCount);  // dim must be 3
   size_t d5 = dim + 2;                         // d5 must be 5
 
-  NumericsMatrix* out = NM_create(NM_SPARSE, 5 * varsCount, 5 * varsCount);
-  NM_triplet_alloc(out, (5 + 2 * (2 * 2)) * varsCount);
+  NumericsMatrix* out = NM_create(NM_SPARSE, (int)(5 * varsCount), (int)(5 * varsCount));
+  NM_triplet_alloc(out, (CS_INT)((5 + 2 * (2 * 2)) * varsCount));
 
   NumericsMatrix* out15 = NM_create_with_data(NM_DENSE, 1, 5, calloc(5, sizeof(double)));
   NumericsMatrix* out22 = NM_create_with_data(NM_DENSE, 2, 2, calloc(4, sizeof(double)));
@@ -419,17 +422,17 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     tmp2 = 2 * f[i * dim] * dnrm2l(dim - 1, f + i * dim + 1) / dnrm2l(dim, f + i * dim);
     tmp3 = dnrm2l(dim, g + i * dim);
     tmp4 = 2 * g[i * dim] * dnrm2l(dim - 1, g + i * dim + 1) / dnrm2l(dim, g + i * dim);
-    out15->dense[0] = 1. / sqrtl((tmp1 - tmp2) * (tmp1 + tmp2) / (wf[i] * wf[i]) +
-                                 (tmp3 - tmp4) * (tmp3 + tmp4) / (wg[i] * wg[i]));
+    out15->dense[0] = (double)(1. / sqrtl((tmp1 - tmp2) * (tmp1 + tmp2) / (wf[i] * wf[i]) +
+                                          (tmp3 - tmp4) * (tmp3 + tmp4) / (wg[i] * wg[i])));
 
     coef = 2 * f[i * dim] * out15->dense[0] / dnrm2sqrl(dim, f + i * dim);
     for (size_t k = 1; k < dim; k++) {
-      out15->dense[k] = coef * f[i * dim + k];
+      out15->dense[k] = (double)(coef * f[i * dim + k]);
     }
 
     coef = 2 * g[i * dim] * out15->dense[0] / dnrm2sqrl(dim, g + i * dim);
     for (size_t k = 1; k < dim; k++) {
-      out15->dense[k + 2] = coef * g[i * dim + k];
+      out15->dense[k + 2] = (double)(coef * g[i * dim + k]);
     }
     NM_insert(out, out15, i * d5, i * d5);
 
@@ -441,8 +444,8 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     size_t pos = 0;
     for (size_t k = 1; k < dim; k++) {
       for (size_t l = 1; l < dim; l++) {
-        out22->dense[pos++] =
-            coef * (coef_tmp * f[i * dim + k] * f[i * dim + l] + othor[k - 1] * othor[l - 1]);
+        out22->dense[pos++] = (double)(coef * (coef_tmp * f[i * dim + k] * f[i * dim + l] +
+                                               othor[k - 1] * othor[l - 1]));
       }
     }
     NM_insert(out, out22, i * d5 + 1, i * d5 + 1);
@@ -455,8 +458,8 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     pos = 0;
     for (size_t k = 1; k < dim; k++) {
       for (size_t l = 1; l < dim; l++) {
-        out22->dense[pos++] =
-            coef * (coef_tmp * g[i * dim + k] * g[i * dim + l] + othor[k - 1] * othor[l - 1]);
+        out22->dense[pos++] = (double)(coef * (coef_tmp * g[i * dim + k] * g[i * dim + l] +
+                                               othor[k - 1] * othor[l - 1]));
       }
     }
     NM_insert(out, out22, i * d5 + 3, i * d5 + 3);
@@ -483,8 +486,8 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
   Nesterov_Todd_vector(3, u1, r1, vecSize, varsCount, x);  // x = pinv2_bar
   Nesterov_Todd_vector(3, u2, r2, vecSize, varsCount, z);  // z = pinv2_tilde
 
-  NumericsMatrix* out = NM_create(NM_SPARSE, 5 * varsCount, 5 * varsCount);
-  NM_triplet_alloc(out, (5 + 2 * (2 * 2)) * varsCount);
+  NumericsMatrix* out = NM_create(NM_SPARSE, (int)(5 * varsCount), (int)(5 * varsCount));
+  NM_triplet_alloc(out, (CS_INT)((5 + 2 * (2 * 2)) * varsCount));
   CSparseMatrix* out_triplet = out->sparse->triplet;
 
   double* othor = (double*)calloc(2, sizeof(double));
@@ -494,8 +497,8 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
 
   int id3, id5;
   for (size_t i = 0; i < varsCount; i++) {
-    id3 = i * d3;
-    id5 = i * d5;
+    id3 = (int)(i * d3);
+    id5 = (int)(i * d5);
 
     nxb = dnrm2l(d3 - 1, x + id3 + 1);
     nzb = dnrm2l(d3 - 1, z + id3 + 1);
@@ -509,18 +512,18 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
                   (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
 
     // Assign data for out[0,0]
-    cs_entry(out_triplet, id5, id5, p0inv);
+    cs_entry(out_triplet, id5, id5, (double)p0inv);
 
     // Assign data for out[0,1:2]
     for (size_t k = 1; k < d3; k++) {
-      data = -2. * p0inv * x[id3] * x[id3 + k] / nx2;
-      cs_entry(out_triplet, id5, id5 + k, data);
+      data = -2. * p0inv * x[id3] * x[(size_t)id3 + k] / nx2;
+      cs_entry(out_triplet, id5, (CS_INT)((size_t)id5 + k), (double)data);
     }
 
     // Assign data for out[0,3:4]
     for (size_t k = 1; k < d3; k++) {
-      data = -2. * p0inv * z[id3] * z[id3 + k] / nz2;
-      cs_entry(out_triplet, id5, id5 + 2 + k, data);
+      data = -2. * p0inv * z[id3] * z[(size_t)id3 + k] / nz2;
+      cs_entry(out_triplet, id5, (CS_INT)((size_t)(id5 + 2) + k), (double)data);
     }
 
     // Assign data for matrix A = out[1:2,1:2]
@@ -545,10 +548,11 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
 
     for (size_t k = 1; k < d3; k++) {
       for (size_t l = 1; l < d3; l++) {
-        data = (x[id3 + k] * x[id3 + l] / nx +
+        data = (x[(size_t)id3 + k] * x[(size_t)id3 + l] / nx +
                 powl(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
                dnrm2sqrl(d3 - 1, x + id3 + 1);
-        cs_entry(out_triplet, id5 + k, id5 + l, data);
+        cs_entry(out_triplet, (CS_INT)((size_t)id5 + k), (CS_INT)((size_t)id5 + l),
+                 (double)data);
       }
     }
 
@@ -574,10 +578,11 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
 
     for (size_t k = 1; k < d3; k++) {
       for (size_t l = 1; l < d3; l++) {
-        data = (z[id3 + k] * z[id3 + l] / nz +
+        data = (z[(size_t)id3 + k] * z[(size_t)id3 + l] / nz +
                 powl(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
                dnrm2sqrl(d3 - 1, z + id3 + 1);
-        cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, data);
+        cs_entry(out_triplet, (CS_INT)((size_t)id5 + k + 2), (CS_INT)((size_t)id5 + l + 2),
+                 (double)data);
       }
     }
   }
@@ -615,8 +620,8 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
 
   int id3, id5;
   for (size_t i = 0; i < varsCount; i++) {
-    id3 = i * d3;
-    id5 = i * d5;
+    id3 = (int)(i * d3);
+    id5 = (int)(i * d5);
 
     nxb = dnrm2l(d3 - 1, x + id3 + 1);
     nzb = dnrm2l(d3 - 1, z + id3 + 1);
@@ -631,9 +636,12 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
 
     // out[0,0]
     out[id5] =
-        p0inv *
-        (y[id5] - 2. * x[id3] * cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) / nx2 -
-         2. * z[id3] * cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) / nz2);
+        (double)(p0inv *
+                 (y[id5] -
+                  2. * x[id3] * cblas_ddot((blasint)(d3 - 1), x + id3 + 1, 1, y + id5 + 1, 1) /
+                      nx2 -
+                  2. * z[id3] * cblas_ddot((blasint)(d3 - 1), z + id3 + 1, 1, y + id5 + 3, 1) /
+                      nz2));
 
     // out[1:2]
     othor[0] = -x[id3 + 2];
@@ -656,10 +664,13 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
       det_u = (u1[id3] + nub) * 1e-20;
 
     for (size_t k = 1; k < d3; k++) {
-      out[id5 + k] = (cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) * x[id3 + k] / nx +
-                      powl(det_r / det_u, 0.25) *
-                          cblas_ddot(d3 - 1, othor, 1, y + id5 + 1, 1) * othor[k - 1]) /
-                     dnrm2sqrl(d3 - 1, x + id3 + 1);
+      out[(size_t)id5 + k] =
+          (double)((cblas_ddot((blasint)(d3 - 1), x + id3 + 1, 1, y + id5 + 1, 1) *
+                        x[(size_t)id3 + k] / nx +
+                    powl(det_r / det_u, 0.25) *
+                        cblas_ddot((blasint)(d3 - 1), othor, 1, y + id5 + 1, 1) *
+                        othor[k - 1]) /
+                   dnrm2sqrl(d3 - 1, x + id3 + 1));
     }
 
     // out[3:4]
@@ -683,11 +694,13 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
       det_u = (u2[id3] + nub) * 1e-20;
 
     for (size_t k = 1; k < d3; k++) {
-      out[id5 + k + 2] =
-          (cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) * z[id3 + k] / nz +
-           powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 3, 1) *
-               othor[k - 1]) /
-          dnrm2sqrl(d3 - 1, z + id3 + 1);
+      out[(size_t)id5 + k + 2] =
+          (double)((cblas_ddot((blasint)(d3 - 1), z + id3 + 1, 1, y + id5 + 3, 1) *
+                        z[(size_t)id3 + k] / nz +
+                    powl(det_r / det_u, 0.25) *
+                        cblas_ddot((blasint)(d3 - 1), othor, 1, y + id5 + 3, 1) *
+                        othor[k - 1]) /
+                   dnrm2sqrl(d3 - 1, z + id3 + 1));
     }
   }
 
@@ -722,8 +735,8 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 
   int id3, id5;
   for (size_t i = 0; i < varsCount; i++) {
-    id3 = i * d3;
-    id5 = i * d5;
+    id3 = (int)(i * d3);
+    id5 = (int)(i * d5);
 
     nxb = dnrm2l(d3 - 1, x + id3 + 1);
     nzb = dnrm2l(d3 - 1, z + id3 + 1);
@@ -737,7 +750,7 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
                   (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
 
     // out[0,0]
-    out[id5] = p0inv * y[id5];
+    out[id5] = (double)(p0inv * y[id5]);
 
     // out[1:2]
     othor[0] = -x[id3 + 2];
@@ -760,11 +773,14 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
       det_u = (u1[id3] + nub) * 1e-20;
 
     for (size_t k = 1; k < d3; k++) {
-      out[id5 + k] = -2. * x[id3] * y[id5] * p0inv * x[id3 + k] / nx2 +
-                     (cblas_ddot(d3 - 1, x + id3 + 1, 1, y + id5 + 1, 1) * x[id3 + k] / nx +
-                      powl(det_r / det_u, 0.25) *
-                          cblas_ddot(d3 - 1, othor, 1, y + id5 + 1, 1) * othor[k - 1]) /
-                         dnrm2sqrl(d3 - 1, x + id3 + 1);
+      out[(size_t)id5 + k] =
+          (double)(-2. * x[id3] * y[id5] * p0inv * x[(size_t)id3 + k] / nx2 +
+                   (cblas_ddot((blasint)(d3 - 1), x + id3 + 1, 1, y + id5 + 1, 1) *
+                        x[(size_t)id3 + k] / nx +
+                    powl(det_r / det_u, 0.25) *
+                        cblas_ddot((blasint)(d3 - 1), othor, 1, y + id5 + 1, 1) *
+                        othor[k - 1]) /
+                       dnrm2sqrl(d3 - 1, x + id3 + 1));
     }
 
     // out[3:4]
@@ -788,12 +804,14 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
       det_u = (u2[id3] + nub) * 1e-20;
 
     for (size_t k = 1; k < d3; k++) {
-      out[id5 + k + 2] =
-          -2. * z[id3] * y[id5] * p0inv * z[id3 + k] / nz2 +
-          (cblas_ddot(d3 - 1, z + id3 + 1, 1, y + id5 + 3, 1) * z[id3 + k] / nz +
-           powl(det_r / det_u, 0.25) * cblas_ddot(d3 - 1, othor, 1, y + id5 + 3, 1) *
-               othor[k - 1]) /
-              dnrm2sqrl(d3 - 1, z + id3 + 1);
+      out[(size_t)id5 + k + 2] =
+          (double)(-2. * z[id3] * y[id5] * p0inv * z[(size_t)id3 + k] / nz2 +
+                   (cblas_ddot((blasint)(d3 - 1), z + id3 + 1, 1, y + id5 + 3, 1) *
+                        z[(size_t)id3 + k] / nz +
+                    powl(det_r / det_u, 0.25) *
+                        cblas_ddot((blasint)(d3 - 1), othor, 1, y + id5 + 3, 1) *
+                        othor[k - 1]) /
+                       dnrm2sqrl(d3 - 1, z + id3 + 1));
     }
   }
 
@@ -1194,32 +1212,32 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
   Nesterov_Todd_vector(3, u1, r1, vecSize, varsCount, x);  // x = pinv2_bar
   Nesterov_Todd_vector(3, u2, r2, vecSize, varsCount, z);  // z = pinv2_tilde
 
-  NumericsMatrix* out = NM_create(NM_SPARSE, 5 * varsCount, 5 * varsCount);
-  NM_triplet_alloc(out, (9 + 2 * (2 * 2)) * varsCount);
+  NumericsMatrix* out = NM_create(NM_SPARSE, (int)(5 * varsCount), (int)(5 * varsCount));
+  NM_triplet_alloc(out, (CS_INT)((9 + 2 * (2 * 2)) * varsCount));
   CSparseMatrix* out_triplet = out->sparse->triplet;
 
   float_type data = 0., nub = 0., nrb = 0., det_u = 0., det_r = 0.;
 
   int id3, id5;
   for (size_t i = 0; i < varsCount; i++) {
-    id3 = i * d3;
-    id5 = i * d5;
+    id3 = (int)(i * d3);
+    id5 = (int)(i * d5);
 
     // Assign data for out[0,0]
-    cs_entry(out_triplet, id5, id5, dnrm2sqrl(d3, x + id3) + dnrm2sqrl(d3, z + id3));
+    cs_entry(out_triplet, id5, id5, (double)(dnrm2sqrl(d3, x + id3) + dnrm2sqrl(d3, z + id3)));
 
     // Assign data for out[0,1:2] & out[1:2, 0]
     for (size_t k = 1; k < d3; k++) {
-      data = 2. * x[id3] * x[id3 + k];
-      cs_entry(out_triplet, id5, id5 + k, data);
-      cs_entry(out_triplet, id5 + k, id5, data);
+      data = 2. * x[id3] * x[(size_t)id3 + k];
+      cs_entry(out_triplet, id5, (CS_INT)((size_t)id5 + k), (double)data);
+      cs_entry(out_triplet, (CS_INT)((size_t)id5 + k), id5, (double)data);
     }
 
     // Assign data for out[0,3:4] & out[3:4, 0]
     for (size_t k = 1; k < d3; k++) {
-      data = 2. * z[id3] * z[id3 + k];
-      cs_entry(out_triplet, id5, id5 + 2 + k, data);
-      cs_entry(out_triplet, id5 + 2 + k, id5, data);
+      data = 2. * z[id3] * z[(size_t)id3 + k];
+      cs_entry(out_triplet, id5, (CS_INT)((size_t)(id5 + 2) + k), (double)data);
+      cs_entry(out_triplet, (CS_INT)((size_t)(id5 + 2) + k), id5, (double)data);
     }
 
     // Assign data for matrix A = out[1:2,1:2]
@@ -1243,10 +1261,11 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
     for (size_t k = 1; k < d3; k++) {
       for (size_t l = 1; l < d3; l++) {
         if (k == l)
-          data = sqrtl(det_u / det_r) + 2. * x[id3 + k] * x[id3 + l];
+          data = sqrtl(det_u / det_r) + 2. * x[(size_t)id3 + k] * x[(size_t)id3 + l];
         else
-          data = 2. * x[id3 + k] * x[id3 + l];
-        cs_entry(out_triplet, id5 + k, id5 + l, data);
+          data = 2. * x[(size_t)id3 + k] * x[(size_t)id3 + l];
+        cs_entry(out_triplet, (CS_INT)((size_t)id5 + k), (CS_INT)((size_t)id5 + l),
+                 (double)data);
       }
     }
 
@@ -1271,10 +1290,11 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
     for (size_t k = 1; k < d3; k++) {
       for (size_t l = 1; l < d3; l++) {
         if (k == l)
-          data = sqrtl(det_u / det_r) + 2. * z[id3 + k] * z[id3 + l];
+          data = sqrtl(det_u / det_r) + 2. * z[(size_t)id3 + k] * z[(size_t)id3 + l];
         else
-          data = 2. * z[id3 + k] * z[id3 + l];
-        cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, data);
+          data = 2. * z[(size_t)id3 + k] * z[(size_t)id3 + l];
+        cs_entry(out_triplet, (CS_INT)((size_t)id5 + k + 2), (CS_INT)((size_t)id5 + l + 2),
+                 (double)data);
       }
     }
   }
@@ -1530,8 +1550,8 @@ static NumericsMatrix* compute_factor_u(const double* u1, const double* r1, cons
   Nesterov_Todd_vector(3, u1, r1, vecSize, varsCount, x);  // x = pinv2_bar
   Nesterov_Todd_vector(3, u2, r2, vecSize, varsCount, z);  // z = pinv2_tilde
 
-  NumericsMatrix* out = NM_create(NM_SPARSE, 5 * varsCount, 5 * varsCount);
-  NM_triplet_alloc(out, 11 * varsCount);
+  NumericsMatrix* out = NM_create(NM_SPARSE, (int)(5 * varsCount), (int)(5 * varsCount));
+  NM_triplet_alloc(out, (CS_INT)(11 * varsCount));
   CSparseMatrix* out_triplet = out->sparse->triplet;
 
   float_type p0 = 0., detx = 0., detz = 0., tmpx = 0., tmpz = 0., nx2 = 0., nz2 = 0.;
@@ -1539,8 +1559,8 @@ static NumericsMatrix* compute_factor_u(const double* u1, const double* r1, cons
 
   int id3, id5;
   for (size_t i = 0; i < varsCount; i++) {
-    id3 = i * d3;
-    id5 = i * d5;
+    id3 = (int)(i * d3);
+    id5 = (int)(i * d5);
 
     nxb = dnrm2l(2, x + id3 + 1);
     nzb = dnrm2l(2, z + id3 + 1);
@@ -1560,27 +1580,31 @@ static NumericsMatrix* compute_factor_u(const double* u1, const double* r1, cons
     // out[0,0]
     p0 = sqrtl(detx * detx * nz2 + detz * detz * nx2) /
          (dnrm2l(d3, x + id3) * dnrm2l(d3, z + id3));
-    cs_entry(out_triplet, id5, id5, p0);
+    cs_entry(out_triplet, id5, id5, (double)p0);
 
     // out[0, 1:2]
     // if (detx <= 0.) detx = EPS;
-    cs_entry(out_triplet, id5, id5 + 1, 2 * x[id3] * x[id3 + 1] * sqrtl(detx / (nx2 * tmpx)));
-    cs_entry(out_triplet, id5, id5 + 2, 2 * x[id3] * x[id3 + 2] / sqrtl(tmpx));
+    cs_entry(out_triplet, id5, id5 + 1,
+             (double)(2 * x[id3] * x[id3 + 1] * sqrtl(detx / (nx2 * tmpx))));
+    cs_entry(out_triplet, id5, id5 + 2, (double)(2 * x[id3] * x[id3 + 2] / sqrtl(tmpx)));
 
     // out[1:2, 1:2]
-    cs_entry(out_triplet, id5 + 1, id5 + 1, sqrtl(nx2 * detx / tmpx));
-    cs_entry(out_triplet, id5 + 1, id5 + 2, 2 * x[id3 + 1] * x[id3 + 2] / sqrtl(tmpx));
-    cs_entry(out_triplet, id5 + 2, id5 + 2, sqrtl(tmpx));
+    cs_entry(out_triplet, id5 + 1, id5 + 1, (double)sqrtl(nx2 * detx / tmpx));
+    cs_entry(out_triplet, id5 + 1, id5 + 2,
+             (double)(2 * x[id3 + 1] * x[id3 + 2] / sqrtl(tmpx)));
+    cs_entry(out_triplet, id5 + 2, id5 + 2, (double)sqrtl(tmpx));
 
     // out[0, 3:4]
     // if (detz <= 0.) detz = EPS;
-    cs_entry(out_triplet, id5, id5 + 3, 2 * z[id3] * z[id3 + 1] * sqrtl(detz / (nz2 * tmpz)));
-    cs_entry(out_triplet, id5, id5 + 4, 2 * z[id3] * z[id3 + 2] / sqrtl(tmpz));
+    cs_entry(out_triplet, id5, id5 + 3,
+             (double)(2 * z[id3] * z[id3 + 1] * sqrtl(detz / (nz2 * tmpz))));
+    cs_entry(out_triplet, id5, id5 + 4, (double)(2 * z[id3] * z[id3 + 2] / sqrtl(tmpz)));
 
     // out[3:4, 3:4]
-    cs_entry(out_triplet, id5 + 3, id5 + 3, sqrtl(nz2 * detz / tmpz));
-    cs_entry(out_triplet, id5 + 3, id5 + 4, 2 * z[id3 + 1] * z[id3 + 2] / sqrtl(tmpz));
-    cs_entry(out_triplet, id5 + 4, id5 + 4, sqrtl(tmpz));
+    cs_entry(out_triplet, id5 + 3, id5 + 3, (double)sqrtl(nz2 * detz / tmpz));
+    cs_entry(out_triplet, id5 + 3, id5 + 4,
+             (double)(2 * z[id3 + 1] * z[id3 + 2] / sqrtl(tmpz)));
+    cs_entry(out_triplet, id5 + 4, id5 + 4, (double)sqrtl(tmpz));
   }
   free(x);
   free(z);
@@ -1829,12 +1853,12 @@ static int compute_errors(NumericsMatrix* M, NumericsMatrix* H, const double* w,
   if (M == NULL || H == NULL || w == NULL || f == NULL || r == NULL || u == NULL || v == NULL)
     return numerics_error("compute_errors", "null input");
 
-  size_t nd = H->size0;
-  size_t m = H->size1;
+  size_t nd = (size_t)H->size0;
+  size_t m = (size_t)H->size1;
   size_t n = nd / 5;
   // printf("\n\nn = %zu, m = %zu\n\n", n, m);
-  double norm_r = cblas_dnrm2(nd, r, 1);
-  double norm_u = cblas_dnrm2(nd, u, 1);
+  double norm_r = cblas_dnrm2((blasint)nd, r, 1);
+  double norm_u = cblas_dnrm2((blasint)nd, u, 1);
   double max_val = 0.;
 
   double worktmp[5];
@@ -1843,27 +1867,29 @@ static int compute_errors(NumericsMatrix* M, NumericsMatrix* H, const double* w,
   double* HTr = (double*)calloc(m, sizeof(double));
 
   NM_gemv(1.0, M, v, 0.0, dualConstraint);  // dualConstraint = Mv
-  max_val = cblas_dnrm2(m, dualConstraint, 1);
-  cblas_daxpy(m, -1.0, f, 1, dualConstraint, 1);    // dualConstraint = Mv - f
-  NM_tgemv(1.0, H, r, 0.0, HTr);                    // HTr = H'r
-  cblas_daxpy(m, -1.0, HTr, 1, dualConstraint, 1);  // dualConstraint = Mv - f - H'r
-  max_val = fmax(max_val, cblas_dnrm2(m, f, 1));
-  max_val = fmax(max_val, cblas_dnrm2(m, HTr, 1));  // max_val = max{|Mv|, |f|, |H'r|, typr}
+  max_val = cblas_dnrm2((blasint)m, dualConstraint, 1);
+  cblas_daxpy((blasint)m, -1.0, f, 1, dualConstraint, 1);    // dualConstraint = Mv - f
+  NM_tgemv(1.0, H, r, 0.0, HTr);                             // HTr = H'r
+  cblas_daxpy((blasint)m, -1.0, HTr, 1, dualConstraint, 1);  // dualConstraint = Mv - f - H'r
+  max_val = fmax(max_val, cblas_dnrm2((blasint)m, f, 1));
+  max_val =
+      fmax(max_val, cblas_dnrm2((blasint)m, HTr, 1));  // max_val = max{|Mv|, |f|, |H'r|, typr}
 
-  *dinfeas = cblas_dnrm2(m, dualConstraint, 1);
+  *dinfeas = cblas_dnrm2((blasint)m, dualConstraint, 1);
   if (max_val >= tolerance) *dinfeas /= max_val;
   free(HTr);
 
   /* --- Relative primal residual = |H'v + w - u|/max{|H'v|, |w|, |u|} --- */
   max_val = 0.;
   NM_gemv(-1.0, H, v, 0.0, primalConstraint);  // primalConstraint = -Hv
-  max_val = cblas_dnrm2(nd, primalConstraint, 1);
-  cblas_daxpy(nd, -1.0, w, 1, primalConstraint, 1);  // primalConstraint = -Hv - w
-  cblas_daxpy(nd, 1.0, u, 1, primalConstraint, 1);   // primalConstraint = u - Hv - w
+  max_val = cblas_dnrm2((blasint)nd, primalConstraint, 1);
+  cblas_daxpy((blasint)nd, -1.0, w, 1, primalConstraint, 1);  // primalConstraint = -Hv - w
+  cblas_daxpy((blasint)nd, 1.0, u, 1, primalConstraint, 1);   // primalConstraint = u - Hv - w
   max_val = fmax(max_val, norm_u);
-  max_val = fmax(max_val, cblas_dnrm2(nd, w, 1));  // max_val = max{|Hv|, |u|, |w|, typu}
+  max_val =
+      fmax(max_val, cblas_dnrm2((blasint)nd, w, 1));  // max_val = max{|Hv|, |u|, |w|, typu}
 
-  *pinfeas = cblas_dnrm2(nd, primalConstraint, 1);  // max_val = 1;
+  *pinfeas = cblas_dnrm2((blasint)nd, primalConstraint, 1);  // max_val = 1;
   if (max_val >= tolerance) *pinfeas /= max_val;
 
   /* --- Projection error = |r - rolling_cone_projection(r-u)|/max{|r|, |u|} for convex case
@@ -2066,8 +2092,8 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
   Nesterov_Todd_vector(1, u1, r1, vecSize, varsCount, x);  // x = pinv_bar
   Nesterov_Todd_vector(1, u2, r2, vecSize, varsCount, z);  // z = pinv_tilde
 
-  NumericsMatrix* out = NM_create(NM_SPARSE, 5 * varsCount, 6 * varsCount);
-  NM_triplet_alloc(out, (10 + 2 * (2 * 2)) * varsCount);
+  NumericsMatrix* out = NM_create(NM_SPARSE, (int)(5 * varsCount), (int)(6 * varsCount));
+  NM_triplet_alloc(out, (CS_INT)((10 + 2 * (2 * 2)) * varsCount));
   CSparseMatrix* out_triplet = out->sparse->triplet;
 
   float_type data = 0., nub = 0., nrb = 0., det_u = 0., det_r = 0.;
@@ -2079,13 +2105,13 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
     id5 = i * d5;
 
     // a0
-    cs_entry(out_triplet, id5, id3, dnrm2sqrl(d3, x + id3));
+    cs_entry(out_triplet, (CS_INT)id5, (CS_INT)id3, (double)dnrm2sqrl(d3, x + id3));
 
     // b
     for (size_t k = 1; k < d3; k++) {
       data = 2. * x[id3] * x[id3 + k];
-      cs_entry(out_triplet, id5, id3 + k, data);
-      cs_entry(out_triplet, id5 + k, id3, data);
+      cs_entry(out_triplet, (CS_INT)id5, (CS_INT)(id3 + k), (double)data);
+      cs_entry(out_triplet, (CS_INT)(id5 + k), (CS_INT)id3, (double)data);
     }
 
     // A
@@ -2112,18 +2138,18 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
           data = powl(det_u / det_r, 0.25) + 2. * x[id3 + k] * x[id3 + l];
         else
           data = 2. * x[id3 + k] * x[id3 + l];
-        cs_entry(out_triplet, id5 + k, id3 + l, data);
+        cs_entry(out_triplet, (CS_INT)(id5 + k), (CS_INT)(id3 + l), (double)data);
       }
     }
 
     // c0
-    cs_entry(out_triplet, id5, id3 + nx3, dnrm2sqrl(d3, z + id3));
+    cs_entry(out_triplet, (CS_INT)id5, (CS_INT)(id3 + nx3), (double)dnrm2sqrl(d3, z + id3));
 
     // d
     for (size_t k = 1; k < d3; k++) {
       data = 2. * z[id3] * z[id3 + k];
-      cs_entry(out_triplet, id5, id3 + k + nx3, data);
-      cs_entry(out_triplet, id5 + k + 2, id3 + nx3, data);
+      cs_entry(out_triplet, (CS_INT)id5, (CS_INT)(id3 + k + nx3), (double)data);
+      cs_entry(out_triplet, (CS_INT)(id5 + k + 2), (CS_INT)(id3 + nx3), (double)data);
     }
 
     // C
@@ -2150,7 +2176,7 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
           data = powl(det_u / det_r, 0.25) + 2. * z[id3 + k] * z[id3 + l];
         else
           data = 2. * z[id3 + k] * z[id3 + l];
-        cs_entry(out_triplet, id5 + k + 2, id3 + l + nx3, data);
+        cs_entry(out_triplet, (CS_INT)(id5 + k + 2), (CS_INT)(id3 + l + nx3), (double)data);
       }
     }
   }
@@ -2242,11 +2268,11 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
   /* -------------------------- Variable declaration -------------------------- */
   // the size of the problem detection
-  size_t m = problem->M->size0;
-  size_t nd = problem->H->size1;
-  size_t d = problem->dimension;
+  size_t m = (size_t)problem->M->size0;
+  size_t nd = (size_t)problem->H->size1;
+  size_t d = (size_t)problem->dimension;
 
-  size_t n = problem->numberOfContacts;  // n = 1; nd = 5;
+  size_t n = (size_t)problem->numberOfContacts;  // n = 1; nd = 5;
   size_t m_plus_nd = m + nd;
   size_t d_minus_2 = d - 2;
   size_t d_plus_1 = d + 1;
@@ -2304,7 +2330,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
   }
 
   printf("nnz H = %8zu density = %9.4f, \t mu = %.2e\n", NM_nnz(problem->H),
-         NM_nnz(problem->H) / 1.0 / nd / m, problem->mu[0]);
+         (double)NM_nnz(problem->H) / 1.0 / (double)nd / (double)m, problem->mu[0]);
 
   // initialize solver if it is not set
   int internal_allocation = 0;
@@ -2330,9 +2356,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
   double sigma_mu = 0.0;
 
   // Copy the initial data into executive vars
-  cblas_dcopy(nd, data->starting_point->reaction, 1, reaction, 1);
-  cblas_dcopy(nd, data->starting_point->velocity, 1, velocity, 1);
-  cblas_dcopy(m, data->starting_point->globalVelocity, 1, globalVelocity, 1);
+  cblas_dcopy((blasint)nd, data->starting_point->reaction, 1, reaction, 1);
+  cblas_dcopy((blasint)nd, data->starting_point->velocity, 1, velocity, 1);
+  cblas_dcopy((blasint)m, data->starting_point->globalVelocity, 1, globalVelocity, 1);
 
   size_t no_n = 0, no_m = 0, no_nd = 0, no_ndm2 = 0;
 
@@ -2364,7 +2390,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
   double* rhs = options->dWork;
 
   double tol = options->dparam[SICONOS_DPARAM_TOL];
-  size_t max_iter = options->iparam[SICONOS_IPARAM_MAX_ITER];
+  size_t max_iter = (size_t)options->iparam[SICONOS_IPARAM_MAX_ITER];
   double sgmp1 = options->dparam[SICONOS_FRICTION_3D_IPM_SIGMA_PARAMETER_1];
   double sgmp2 = options->dparam[SICONOS_FRICTION_3D_IPM_SIGMA_PARAMETER_2];
   double sgmp3 = options->dparam[SICONOS_FRICTION_3D_IPM_SIGMA_PARAMETER_3];
@@ -2411,8 +2437,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
   double gmm = gmmp0;
   double barr_param_a, e;
-  double norm_f = cblas_dnrm2(m, f, 1);
-  double norm_w = cblas_dnrm2(nd, w, 1);
+  double norm_f = cblas_dnrm2((blasint)m, f, 1);
+  double norm_w = cblas_dnrm2((blasint)nd, w, 1);
 
   // compute -f
   // cblas_dscal(m, -1.0, f, 1); // f <== -f because some different storages in fclib and paper
@@ -2645,9 +2671,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
       Qinv2x_bar = data->tmp_vault_n_dminus2[no_ndm2++];
       Qinv2x_tilde = data->tmp_vault_n_dminus2[no_ndm2++];
 
-      blocksizes_of_M = (size_t*)malloc(block_number_of_M * sizeof(size_t));
+      blocksizes_of_M = (size_t*)malloc((size_t)block_number_of_M * sizeof(size_t));
       for (int i = 0; i < block_number_of_M; i++) *(blocksizes_of_M + i) = 3;
-      Minv = NM_inverse_diagonal_block_matrix(M, block_number_of_M, blocksizes_of_M);
+      Minv = NM_inverse_diagonal_block_matrix(M, (size_t)block_number_of_M, blocksizes_of_M);
       free(blocksizes_of_M);
       blocksizes_of_M = NULL;
 
@@ -2684,9 +2710,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
       Qinv2x_bar = data->tmp_vault_n_dminus2[no_ndm2++];
       Qinv2x_tilde = data->tmp_vault_n_dminus2[no_ndm2++];
 
-      blocksizes_of_M = (size_t*)malloc(block_number_of_M * sizeof(size_t));
+      blocksizes_of_M = (size_t*)malloc((size_t)block_number_of_M * sizeof(size_t));
       for (int i = 0; i < block_number_of_M; i++) *(blocksizes_of_M + i) = 3;
-      Minv = NM_inverse_diagonal_block_matrix(M, block_number_of_M, blocksizes_of_M);
+      Minv = NM_inverse_diagonal_block_matrix(M, (size_t)block_number_of_M, blocksizes_of_M);
       free(blocksizes_of_M);
       blocksizes_of_M = NULL;
 
@@ -2757,7 +2783,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
       // iterates = fopen("iterates.m", "w");
       iterates = fopen(matlab_name, "w");
 
-      print_data_prob_matlab_file(M, f, H, w, d, n, m, problem->mu, problem->mu_r, iterates);
+      print_data_prob_matlab_file(M, f, H, w, (int)d, (int)n, (int)m, problem->mu,
+                                  problem->mu_r, iterates);
     }
 
     // ComputeErrorGlobalRollingPtr computeError = NULL;
@@ -2900,16 +2927,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
       /* writing data in a Matlab file */
       if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_MATLAB_FILE]) {
-        print_interes_prob_matlab_file(iteration, globalVelocity, velocity_1, velocity_2,
-                                       reaction_1, reaction_2, d, n, m, iterates);
+        print_interes_prob_matlab_file((int)iteration, globalVelocity, velocity_1, velocity_2,
+                                       reaction_1, reaction_2, (int)d, (int)n, (int)m,
+                                       iterates);
       }
 
       /* writing solution data in a Python file */
       if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_PYTHON_FILE]) {
         if (iteration == 0) iterates_python = fopen(python_name, "w");
-        print_interes_prob_python_file(iteration, globalVelocity, velocity, velocity_1,
-                                       velocity_2, reaction, reaction_1, reaction_2, d, n, m,
-                                       iterates_python);
+        print_interes_prob_python_file((int)iteration, globalVelocity, velocity, velocity_1,
+                                       velocity_2, reaction, reaction_1, reaction_2, (int)d,
+                                       (int)n, (int)m, iterates_python);
       }
 
       // Update w
@@ -2943,7 +2971,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
       // dualgap = dualGap(M, f, w, globalVelocity, reaction, nd, m);
 
       /* Gap value = u'.v */
-      gapVal = cblas_ddot(nd, reaction, 1, velocity, 1);
+      gapVal = cblas_ddot((blasint)nd, reaction, 1, velocity, 1);
       // gapVal = cblas_ddot(n_dminus2, reaction_1, 1, velocity_1, 1) + cblas_ddot(n_dminus2,
       // reaction_1, 1, velocity_1, 1);
 
@@ -2951,7 +2979,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
       relgap = global_rolling_friction_3d_ipm_rel_gap(M, f, w, globalVelocity, reaction, nd, m,
                                                       gapVal);
 
-      barr_param = gapVal / n;
+      barr_param = gapVal / (double)n;
       // barr_param = global_rolling_friction_3d_ipm_complem_residual_norm(velocity, reaction,
       // nd, n); barr_param = fabs(barr_param);
 
@@ -2999,8 +3027,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
         }
 
         if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_MATLAB_FILE])
-          print_interes_prob_matlab_file(iteration, globalVelocity, velocity_1, velocity_2,
-                                         reaction_1, reaction_2, d, n, m, iterates);
+          print_interes_prob_matlab_file((int)iteration, globalVelocity, velocity_1,
+                                         velocity_2, reaction_1, reaction_2, (int)d, (int)n,
+                                         (int)m, iterates);
 
         hasNotConverged = 0;
         break;
@@ -3048,8 +3077,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *  R = diag(arw(r0,r_bar), arw(r0,r_tilde))
            *
            */
-          Jac = NM_create(NM_SPARSE, m + nd + n_dplus1, m + nd + n_dplus1);
-          Jac_nzmax = M_nzmax + 2 * H_nzmax + 2 * 9 * n * n + 6 * n;
+          Jac = NM_create(NM_SPARSE, (int)(m + nd + n_dplus1), (int)(m + nd + n_dplus1));
+          Jac_nzmax = (long)(M_nzmax + 2 * H_nzmax + 2 * 9 * n * n + 6 * n);
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
 
@@ -3064,8 +3093,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           arrowMat_u1 = Arrow_repr(velocity_1, n_dminus2, n);
           arrowMat_u2 = Arrow_repr(velocity_2, n_dminus2, n);
-          Z = NM_create(NM_SPARSE, n_dplus1, n_dplus1);
-          NM_triplet_alloc(Z, 7 * 2 * n);
+          Z = NM_create(NM_SPARSE, (int)n_dplus1, (int)n_dplus1);
+          NM_triplet_alloc(Z, (CS_INT)(7 * 2 * n));
           Z->sparse->origin = NSM_TRIPLET;
           NM_insert(Z, arrowMat_u1, 0, 0);
           NM_insert(Z, arrowMat_u2, n_dminus2, n_dminus2);
@@ -3099,20 +3128,21 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *        [   u_1 o r_1    ]  n(d-2)    complemConstraint 1
            *        [   u_2 o r_2    ]  n(d-2)    complemConstraint 2
            */
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, primalConstraint, 1, rhs + m, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m, 1);
 
           JA_prod(velocity_1, reaction_1, n_dminus2, n,
                   complemConstraint_1);  // complemConstraint_1 = u1 o r1
           JA_prod(velocity_2, reaction_2, n_dminus2, n,
                   complemConstraint_2);  // complemConstraint_2 = u2 o r2
-          cblas_dcopy(n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
           assert((m_plus_nd + 2 * n_dminus2) ==
                  (m_plus_nd + n_dplus1));  // m + nd + n(d+1): size of rhs
-          cblas_dcopy(n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2,
+                      1);
 
-          cblas_dscal(m + nd + n_dplus1, -1.0, rhs, 1);
-          cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_save, 1);
+          cblas_dscal((blasint)(m + nd + n_dplus1), -1.0, rhs, 1);
+          cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_save, 1);
 
           /* 3. Solve non-symmetric Newton system without NT scaling via LU factorization */
           jacobian_is_nan = NM_isnan(Jac);
@@ -3124,20 +3154,20 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LU_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS1_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS1_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 4. Retrieve the directions for PREDICTOR step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
           assert((m_plus_nd + 2 * n_dminus2) ==
                  (m_plus_nd + n_dplus1));  // m + nd + n(d+1): size of rhs
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
 
           for (size_t i = 0; i < n; i++) {
             id5 = i * d;
@@ -3169,17 +3199,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           /* -------------------------- Predictor step of Mehrotra --------------------------
            */
-          cblas_dcopy(nd, velocity, 1, v_plus_dv, 1);
-          cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
-          cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          cblas_dcopy((blasint)nd, velocity, 1, v_plus_dv, 1);
+          cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+          cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
+          cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
           /* affine barrier parameter */
-          barr_param_a = cblas_ddot(nd, v_plus_dv, 1, r_plus_dr, 1) / n;
+          barr_param_a = cblas_ddot((blasint)nd, v_plus_dv, 1, r_plus_dr, 1) / (double)n;
 
           /* computing the centralization parameter */
           e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * alpha_primal * alpha_primal) : sgmp3;
-          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / d;
+          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / (double)d;
           // sigma = fmin(1.0, pow(barr_param_a / barr_param, e));
 
           /* -------------------------- SECOND linear system -------------------------- */
@@ -3189,7 +3219,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           // 2nd term: 2 * barr_param * sigma * e
           iden = JA_iden(n_dminus2, n);
-          cblas_dscal(n_dminus2, 2 * barr_param * sigma, iden, 1);  // iden = 2nd term
+          cblas_dscal((blasint)n_dminus2, 2 * barr_param * sigma, iden, 1);  // iden = 2nd term
 
           // 3rd term: du_1 o dr_1
           JA_prod(d_velocity_1, d_reaction_1, n_dminus2, n, dvdr_jprod_1);
@@ -3208,13 +3238,14 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                  complemConstraint_2);  // complemConstraint_1 = updated rhs_2
 
           // Update rhs
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, primalConstraint, 1, rhs + m, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2,
+                      1);
 
-          cblas_dscal(m + nd + n_dplus1, -1.0, rhs, 1);
-          cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_save, 1);
+          cblas_dscal((blasint)(m + nd + n_dplus1), -1.0, rhs, 1);
+          cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_save, 1);
 
           /* 7. Solve the 2nd linear system */
           // print_NAN_in_matrix(Jac);
@@ -3229,24 +3260,24 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
               SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES) {
-            nRefine = NM_LU_refine(Jac, rhs, 1e-10, max_iter, &residu_refine);
+            nRefine = NM_LU_refine(Jac, rhs, 1e-10, (int)max_iter, &residu_refine);
           } else {
             NM_LU_solve(Jac, rhs, 1);
           }
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS2_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS2_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 8. Retrieve the directions for CORRECTOR step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
 
           for (size_t i = 0; i < n; i++) {
             id5 = i * d;
@@ -3267,18 +3298,18 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           /* -------------------------- Compute NT directions -------------------------- */
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
               SICONOS_FRICTION_3D_IPM_NESTEROV_TODD_SCALING_WITH_F) {
-            Qp_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp2_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp2_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            NM_triplet_alloc(Qp_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp2_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp2_tilde, d_minus_2 * d_minus_2 * n);
+            Qp_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp2_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp2_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            NM_triplet_alloc(Qp_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp2_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp2_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
 
             family_of_f(velocity_1, reaction_1, n_dminus2, n, NULL, NULL, Qp_bar, Qpinv_bar,
                         Qp2_bar, NULL);
@@ -3315,8 +3346,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *        |  0      Qp_tilde | n(d-2)
            */
 
-          Jac = NM_create(NM_SPARSE, m + nd + n_dplus1, m + nd + n_dplus1);
-          Jac_nzmax = M_nzmax + 2 * H_nzmax + 2 * 9 * n * n + 6 * n;
+          Jac = NM_create(NM_SPARSE, (int)(m + nd + n_dplus1), (int)(m + nd + n_dplus1));
+          Jac_nzmax = (long)(M_nzmax + 2 * H_nzmax + 2 * 9 * n * n + 6 * n);
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, M, 0, 0);
@@ -3339,16 +3370,16 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            * r_1       ]  n(d-2)    complemConstraint 1 | [      r_2       ]  n(d-2)
            * complemConstraint 2 | = c
            */
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, primalConstraint, 1, rhs + m, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m, 1);
 
-          cblas_dcopy(n_dminus2, reaction_1, 1, rhs + m_plus_nd, 1);
+          cblas_dcopy((blasint)n_dminus2, reaction_1, 1, rhs + m_plus_nd, 1);
           assert((m_plus_nd + 2 * n_dminus2) ==
                  (m_plus_nd + n_dplus1));  // m + nd + n(d+1): size of rhs
-          cblas_dcopy(n_dminus2, reaction_2, 1, rhs + m_plus_nd + n_dminus2, 1);
+          cblas_dcopy((blasint)n_dminus2, reaction_2, 1, rhs + m_plus_nd + n_dminus2, 1);
 
-          cblas_dscal(m + nd + n_dplus1, -1.0, rhs, 1);
-          cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_save, 1);
+          cblas_dscal((blasint)(m + nd + n_dplus1), -1.0, rhs, 1);
+          cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_save, 1);
 
           /* 3. Solve full symmetric Newton system with NT scaling via LDLT factorization */
 
@@ -3362,18 +3393,18 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS1_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS1_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 4. Retrieve the directions for PREDICTOR step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
 
           for (size_t i = 0; i < n; i++) {
             id5 = i * d;
@@ -3404,17 +3435,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           /* -------------------------- Predictor step of Mehrotra --------------------------
            */
-          cblas_dcopy(nd, velocity, 1, v_plus_dv, 1);
-          cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
-          cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          cblas_dcopy((blasint)nd, velocity, 1, v_plus_dv, 1);
+          cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+          cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
+          cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
           /* affine barrier parameter */
-          barr_param_a = cblas_ddot(nd, v_plus_dv, 1, r_plus_dr, 1) / (n);
+          barr_param_a = cblas_ddot((blasint)nd, v_plus_dv, 1, r_plus_dr, 1) / ((double)n);
 
           /* computing the centralization parameter */
           e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * alpha_primal * alpha_primal) : sgmp3;
-          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / d;
+          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / (double)d;
 
           /* -------------------------- SECOND linear system -------------------------- */
           // 6. Update the RHS
@@ -3511,27 +3542,28 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           /* 3rd term: 2 * barr_param * sigma * (u_1)^-1  */
           Jinv(velocity_1, n_dminus2, n, velocity_1_inv);  // velocity_1_inv    = u_1^-1
           Jinv(velocity_2, n_dminus2, n, velocity_2_inv);  // velocity_2_inv    = u_2^-1
-          cblas_dscal(n_dminus2, 2 * barr_param * sigma, velocity_1_inv,
+          cblas_dscal((blasint)n_dminus2, 2 * barr_param * sigma, velocity_1_inv,
                       1);  // velocity_1_inv = 3rd term
-          cblas_dscal(n_dminus2, 2 * barr_param * sigma, velocity_2_inv,
+          cblas_dscal((blasint)n_dminus2, 2 * barr_param * sigma, velocity_2_inv,
                       1);  // velocity_2_inv = 3rd term
 
           /* Update complemConstraint = r_1 + 2nd term - 3rd term */
-          cblas_daxpy(n_dminus2, 1.0, reaction_1, 1, complemConstraint_1,
+          cblas_daxpy((blasint)n_dminus2, 1.0, reaction_1, 1, complemConstraint_1,
                       1);  // complemConstraint_1 = r_1 + 2nd term_1
-          cblas_daxpy(n_dminus2, 1.0, reaction_2, 1, complemConstraint_2, 1);
-          cblas_daxpy(n_dminus2, -1.0, velocity_1_inv, 1, complemConstraint_1,
+          cblas_daxpy((blasint)n_dminus2, 1.0, reaction_2, 1, complemConstraint_2, 1);
+          cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1_inv, 1, complemConstraint_1,
                       1);  // complemConstraint_1 = r_1 + 2nd term_1 - - 3rd term
-          cblas_daxpy(n_dminus2, -1.0, velocity_2_inv, 1, complemConstraint_2, 1);
+          cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2_inv, 1, complemConstraint_2, 1);
 
           // Update rhs
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, primalConstraint, 1, rhs + m, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2,
+                      1);
 
-          cblas_dscal(m + nd + n_dplus1, -1.0, rhs, 1);
-          cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_save, 1);
+          cblas_dscal((blasint)(m + nd + n_dplus1), -1.0, rhs, 1);
+          cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_save, 1);
 
           /* 7. Solve the 2nd linear system */
           // print_NAN_in_matrix(Jac);
@@ -3546,24 +3578,24 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
               SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES) {
-            cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_save, 1);
+            cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_save, 1);
             NM_LDLT_refine(J, rhs, rhs_save, 1, tol, 10, 0);
           } else
             NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS2_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS2_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 8. Retrieve the directions for CORRECTOR step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd, 1, d_velocity_1, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd + n_dminus2, 1, d_velocity_2, 1);
 
           for (size_t i = 0; i < n; i++) {
             id5 = i * d;
@@ -3586,18 +3618,18 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           /* -------------------------- Compute NT directions -------------------------- */
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
               SICONOS_FRICTION_3D_IPM_NESTEROV_TODD_SCALING_WITH_F) {
-            Qp_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp2_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp2_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            NM_triplet_alloc(Qp_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp2_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp2_tilde, d_minus_2 * d_minus_2 * n);
+            Qp_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp2_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp2_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            NM_triplet_alloc(Qp_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp2_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp2_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
 
             family_of_f(velocity_1, reaction_1, n_dminus2, n, NULL, NULL, Qp_bar, Qpinv_bar,
                         Qp2_bar, NULL);
@@ -3627,8 +3659,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *        |  0      Qp_tilde | n(d-2)
            */
 
-          Jac = NM_create(NM_SPARSE, m + nd + n_dplus1, m + nd + n_dplus1);
-          Jac_nzmax = M_nzmax + 2 * H_nzmax + nd * n_dplus1 + n_dplus1;
+          Jac = NM_create(NM_SPARSE, (int)(m + nd + n_dplus1), (int)(m + nd + n_dplus1));
+          Jac_nzmax = (long)(M_nzmax + 2 * H_nzmax + nd * n_dplus1 + n_dplus1);
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, M, 0, 0);
@@ -3664,13 +3696,14 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             QNTpinvz(velocity_2, reaction_2, reaction_2, n_dminus2, n, complemConstraint_2);
           }
 
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, primalConstraint, 1, rhs + m, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2,
+                      1);
 
-          cblas_dscal(m + nd + n_dplus1, -1.0, rhs, 1);
-          cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_save, 1);
+          cblas_dscal((blasint)(m + nd + n_dplus1), -1.0, rhs, 1);
+          cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_save, 1);
 
           /* 3. Solve full symmetric Newton system with NT scaling via LDLT factorization */
           jacobian_is_nan = NM_isnan(Jac);
@@ -3683,20 +3716,20 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS1_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS1_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 4. Retrieve the directions for PREDICTOR step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
 
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd, 1, tmp_n_dminus2_1,
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd, 1, tmp_n_dminus2_1,
                       1);  // tmp_n_dminus2_1 <-- d^_velocity_1 = Qp_bar * d_velocity_1
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd + n_dminus2, 1, tmp_n_dminus2_2, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd + n_dminus2, 1, tmp_n_dminus2_2, 1);
 
           // Recover d_velocity
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
@@ -3743,13 +3776,13 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           /* -------------------------- Predictor step of Mehrotra --------------------------
            */
-          cblas_dcopy(nd, velocity, 1, v_plus_dv, 1);
-          cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
-          cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          cblas_dcopy((blasint)nd, velocity, 1, v_plus_dv, 1);
+          cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+          cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
+          cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
           /* affine barrier parameter */
-          barr_param_a = cblas_ddot(nd, v_plus_dv, 1, r_plus_dr, 1) / (n);
+          barr_param_a = cblas_ddot((blasint)nd, v_plus_dv, 1, r_plus_dr, 1) / ((double)n);
 
           /* computing the centralization parameter */
           // e = barr_param > sgmp1 ? fmax(1.0, 2. * alpha_primal) : sgmp3;
@@ -3820,8 +3853,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             NM_gemv(1.0, Qpinv_tilde, velocity_2_hat_inv_dvhat_drcheck_2, 0.0,
                     tmp_n_dminus2_2);  // tmp_n_dminus2_2 = 2nd term_2
 
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck, 1);
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_2, 1,
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck,
+                        1);
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_2, 1,
                         velocity_hat_inv_dvhat_drcheck + n_dminus2,
                         1);  // velocity_hat_inv_dvhat_drcheck = 2nd term
 
@@ -3870,20 +3904,21 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                     velocity_2_hat_inv_dvhat_drcheck_2);
 
             // Update Complementarity constraints
-            cblas_daxpy(n_dminus2, 1.0, velocity_1_hat_inv_dvhat_drcheck_1, 1,
+            cblas_daxpy((blasint)n_dminus2, 1.0, velocity_1_hat_inv_dvhat_drcheck_1, 1,
                         complemConstraint_1, 1);
-            cblas_daxpy(n_dminus2, 1.0, velocity_2_hat_inv_dvhat_drcheck_2, 1,
+            cblas_daxpy((blasint)n_dminus2, 1.0, velocity_2_hat_inv_dvhat_drcheck_2, 1,
                         complemConstraint_2, 1);
           }
 
           // Update rhs
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, primalConstraint, 1, rhs + m, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
-          cblas_dcopy(n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_1, 1, rhs + m_plus_nd, 1);
+          cblas_dcopy((blasint)n_dminus2, complemConstraint_2, 1, rhs + m_plus_nd + n_dminus2,
+                      1);
 
-          cblas_dscal(m + nd + n_dplus1, -1.0, rhs, 1);
-          cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_save, 1);
+          cblas_dscal((blasint)(m + nd + n_dplus1), -1.0, rhs, 1);
+          cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_save, 1);
 
           /* 7. Solve the 2nd linear system */
           // print_NAN_in_matrix(Jac);
@@ -3899,27 +3934,27 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
               SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES) {
             double* rhs_TMP = (double*)calloc(m + nd + n_dplus1, sizeof(double));
-            cblas_dcopy(m + nd + n_dplus1, rhs, 1, rhs_TMP, 1);
+            cblas_dcopy((blasint)(m + nd + n_dplus1), rhs, 1, rhs_TMP, 1);
             NM_LDLT_refine(Jac, rhs, rhs_TMP, 1, 1e-12, 10, 0);
             free(rhs_TMP);
           } else
             NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
-          residu_LS2_ndplus1 = dnrm2l(n_dplus1, rhs_save + m + nd);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
+          residu_LS2_ndplus1 = (double)dnrm2l(n_dplus1, rhs_save + m + nd);
 
           /* 8. Retrieve the directions for CORRECTOR step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
 
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd, 1, tmp_n_dminus2_1,
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd, 1, tmp_n_dminus2_1,
                       1);  // tmp_n_dminus2_1 <-- d^_velocity_1 = Qp_bar * d_velocity_1
-          cblas_dcopy(n_dminus2, rhs + m_plus_nd + n_dminus2, 1, tmp_n_dminus2_2, 1);
+          cblas_dcopy((blasint)n_dminus2, rhs + m_plus_nd + n_dminus2, 1, tmp_n_dminus2_2, 1);
 
           // Recover d_velocity
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
@@ -3957,18 +3992,18 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           /* -------------------------- Compute NT directions -------------------------- */
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
               SICONOS_FRICTION_3D_IPM_NESTEROV_TODD_SCALING_WITH_F) {
-            Qp_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv2_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv2_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            NM_triplet_alloc(Qp_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv2_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv2_tilde, d_minus_2 * d_minus_2 * n);
+            Qp_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv2_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv2_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            NM_triplet_alloc(Qp_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv2_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv2_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
 
             double* f_NT = (double*)calloc(n_dminus2, sizeof(double));
             double* g_NT = (double*)calloc(n_dminus2, sizeof(double));
@@ -4003,8 +4038,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *  Jac = |                  |
            *        |   H   J*Q^-2*J'  | nd
            */
-          Jac = NM_create(NM_SPARSE, m + nd, m + nd);
-          Jac_nzmax = M_nzmax + 2 * H_nzmax + nd * nd;
+          Jac = NM_create(NM_SPARSE, (int)(m + nd), (int)(m + nd));
+          Jac_nzmax = (long)(M_nzmax + 2 * H_nzmax + nd * nd);
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, minus_M, 0, 0);
@@ -4024,12 +4059,12 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *        [ M*v - H'*r + f ]  m
            *        [     -H*v-w     ]  nd
            */
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
 
-          NM_gemv(-1.0, H, globalVelocity, 0.0, Hvw);  // Hvw = -H*v
-          cblas_daxpy(nd, -1.0, w, 1, Hvw, 1);         // Hvw = -H*v - w
-          cblas_dcopy(nd, Hvw, 1, rhs + m, 1);
-          cblas_dcopy(m + nd, rhs, 1, rhs_save, 1);
+          NM_gemv(-1.0, H, globalVelocity, 0.0, Hvw);    // Hvw = -H*v
+          cblas_daxpy((blasint)nd, -1.0, w, 1, Hvw, 1);  // Hvw = -H*v - w
+          cblas_dcopy((blasint)nd, Hvw, 1, rhs + m, 1);
+          cblas_dcopy((blasint)(m + nd), rhs, 1, rhs_save, 1);
 
           /* 3. Solving full symmetric Newton system with NT scaling via LDLT factorization */
           jacobian_is_nan = NM_isnan(Jac);
@@ -4042,12 +4077,12 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 4. Retrieve the solutions for predictor step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
 
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
@@ -4055,7 +4090,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -4075,13 +4110,13 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -4109,17 +4144,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           /* -------------------------- Predictor step of Mehrotra --------------------------
            */
-          cblas_dcopy(nd, velocity, 1, v_plus_dv, 1);
-          cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
-          cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          cblas_dcopy((blasint)nd, velocity, 1, v_plus_dv, 1);
+          cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+          cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
+          cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
           /* affine barrier parameter */
-          barr_param_a = cblas_ddot(nd, v_plus_dv, 1, r_plus_dr, 1) / (n);
+          barr_param_a = cblas_ddot((blasint)nd, v_plus_dv, 1, r_plus_dr, 1) / ((double)n);
 
           /* computing the centralization parameter */
           e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * alpha_primal * alpha_primal) : sgmp3;
-          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / d;
+          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / (double)d;
 
           /* -------------------------- SECOND linear system -------------------------- */
           // 6. Update the RHS
@@ -4183,8 +4218,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             NM_gemv(1.0, Qpinv_tilde, velocity_2_hat_inv_dvhat_drcheck_2, 0.0,
                     tmp_n_dminus2_2);  // tmp_n_dminus2_2 = 2nd term_2
 
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck, 1);
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_2, 1,
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck,
+                        1);
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_2, 1,
                         velocity_hat_inv_dvhat_drcheck + n_dminus2,
                         1);  // velocity_hat_inv_dvhat_drcheck = 2nd term
 
@@ -4247,8 +4283,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             QNTpinvz(velocity_2, reaction_2, velocity_2_hat_inv_dvhat_drcheck_2, n_dminus2, n,
                      tmp_n_dminus2_2);  // tmp_n_dminus2_2 = 2nd term_2
 
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck, 1);
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_2, 1,
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck,
+                        1);
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_2, 1,
                         velocity_hat_inv_dvhat_drcheck + n_dminus2,
                         1);  // velocity_hat_inv_dvhat_drcheck = 2nd term
 
@@ -4258,10 +4295,10 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           }
 
           // Update rhs
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, Hvw, 1, rhs + m, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, Hvw, 1, rhs + m, 1);
 
-          cblas_dcopy(m + nd, rhs, 1, rhs_save, 1);
+          cblas_dcopy((blasint)(m + nd), rhs, 1, rhs_save, 1);
 
           /* 7. Solve the 2nd linear system */
           jacobian_is_nan = NM_isnan(Jac);
@@ -4272,7 +4309,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
               SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES) {
-            cblas_dcopy(m + nd, rhs, 1, rhs_save, 1);
+            cblas_dcopy((blasint)(m + nd), rhs, 1, rhs_save, 1);
             NM_LDLT_refine(J, rhs, rhs_save, 1, tol, 10, 0);
           }
 
@@ -4283,20 +4320,20 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           // iteration);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 8. Retrieve the solutions for predictor step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
 
-          cblas_dcopy(nd, rhs + m, 1, d_reaction, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, d_reaction, 1);
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -4316,17 +4353,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1 - 2nd term
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -4347,18 +4384,18 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           /* -------------------------- Compute NT directions -------------------------- */
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
               SICONOS_FRICTION_3D_IPM_NESTEROV_TODD_SCALING_WITH_F) {
-            Qp_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv2_bar = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qp_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            Qpinv2_tilde = NM_create(NM_SPARSE, n_dminus2, n_dminus2);
-            NM_triplet_alloc(Qp_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv2_bar, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qp_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv_tilde, d_minus_2 * d_minus_2 * n);
-            NM_triplet_alloc(Qpinv2_tilde, d_minus_2 * d_minus_2 * n);
+            Qp_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv2_bar = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qp_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            Qpinv2_tilde = NM_create(NM_SPARSE, (int)n_dminus2, (int)n_dminus2);
+            NM_triplet_alloc(Qp_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv2_bar, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qp_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
+            NM_triplet_alloc(Qpinv2_tilde, (CS_INT)(d_minus_2 * d_minus_2 * n));
 
             double* f_NT = (double*)calloc(n_dminus2, sizeof(double));
             double* g_NT = (double*)calloc(n_dminus2, sizeof(double));
@@ -4411,8 +4448,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *  Jac = |                 |
            *        | P^-1H      I    | nd
            */
-          Jac = NM_create(NM_SPARSE, m + nd, m + nd);
-          Jac_nzmax = M_nzmax + 2 * m * nd + nd;
+          Jac = NM_create(NM_SPARSE, (int)(m + nd), (int)(m + nd));
+          Jac_nzmax = (long)(M_nzmax + 2 * m * nd + nd);
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, minus_M, 0, 0);
@@ -4430,9 +4467,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *        [ M*v - H'*r + f ]  m
            *        [  P^-1*(-H*v-w) ]  nd
            */
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          NM_gemv(-1.0, H, globalVelocity, 0.0, Hvw);  // Hvw = -H*v
-          cblas_daxpy(nd, -1.0, w, 1, Hvw, 1);         // Hvw = -H*v - w
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          NM_gemv(-1.0, H, globalVelocity, 0.0, Hvw);    // Hvw = -H*v
+          cblas_daxpy((blasint)nd, -1.0, w, 1, Hvw, 1);  // Hvw = -H*v - w
 
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
               SICONOS_FRICTION_3D_IPM_NESTEROV_TODD_SCALING_WITH_F) {
@@ -4449,7 +4486,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY] ==
                 SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY_YES) {
               if (chol_L || chol_U) {
-                cblas_dcopy(nd, Hvw, 1, rhs + m, 1);
+                cblas_dcopy((blasint)nd, Hvw, 1, rhs + m, 1);
                 cs_usolve(chol_U_csc, rhs + m);
               } else {
                 printf("\n Cholesky factor is NULL! 2. Build the right-hand-side \n");
@@ -4463,7 +4500,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             }
           }
 
-          cblas_dcopy(m + nd, rhs, 1, rhs_save, 1);
+          cblas_dcopy((blasint)(m + nd), rhs, 1, rhs_save, 1);
 
           /* 3. Solving full symmetric Newton system with NT scaling via LDLT factorization */
 
@@ -4477,12 +4514,12 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_m = dnrm2l(m, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS1_m = (double)dnrm2l(m, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 4. Retrieve the solutions for predictor step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
-          cblas_dcopy(nd, rhs + m, 1, tmp_nd,
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, tmp_nd,
                       1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction
 
           // Recover d_reaction
@@ -4503,7 +4540,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY] ==
                 SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY_YES) {
               if (chol_L || chol_U) {
-                cblas_dcopy(nd, tmp_nd, 1, d_reaction, 1);
+                cblas_dcopy((blasint)nd, tmp_nd, 1, d_reaction, 1);
                 cs_utsolve(chol_U_csc, d_reaction);
               } else {
                 printf("\n Cholesky factor is NULL! \n");
@@ -4521,7 +4558,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -4543,13 +4580,13 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -4577,17 +4614,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           /* -------------------------- Predictor step of Mehrotra --------------------------
            */
-          cblas_dcopy(nd, velocity, 1, v_plus_dv, 1);
-          cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
-          cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          cblas_dcopy((blasint)nd, velocity, 1, v_plus_dv, 1);
+          cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+          cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
+          cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
           /* affine barrier parameter */
-          barr_param_a = cblas_ddot(nd, v_plus_dv, 1, r_plus_dr, 1) / (n);
+          barr_param_a = cblas_ddot((blasint)nd, v_plus_dv, 1, r_plus_dr, 1) / ((double)n);
 
           /* computing the centralization parameter */
           e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * alpha_primal * alpha_primal) : sgmp3;
-          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / d;
+          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / (double)d;
 
           /* -------------------------- SECOND linear system -------------------------- */
           // 6. Update the RHS
@@ -4651,8 +4688,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             NM_gemv(1.0, Qpinv_tilde, velocity_2_hat_inv_dvhat_drcheck_2, 0.0,
                     tmp_n_dminus2_2);  // tmp_n_dminus2_2 = 2nd term_2
 
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck, 1);
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_2, 1,
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck,
+                        1);
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_2, 1,
                         velocity_hat_inv_dvhat_drcheck + n_dminus2,
                         1);  // velocity_hat_inv_dvhat_drcheck = 2nd term
 
@@ -4717,8 +4755,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             QNTpinvz(velocity_2, reaction_2, velocity_2_hat_inv_dvhat_drcheck_2, n_dminus2, n,
                      tmp_n_dminus2_2);  // tmp_n_dminus2_2 = 2nd term_2
 
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck, 1);
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_2, 1,
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck,
+                        1);
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_2, 1,
                         velocity_hat_inv_dvhat_drcheck + n_dminus2,
                         1);  // velocity_hat_inv_dvhat_drcheck = 2nd term
 
@@ -4731,7 +4770,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY] ==
                 SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY_YES) {
               if (chol_L || chol_U) {
-                cblas_dcopy(nd, Hvw, 1, tmp_nd, 1);
+                cblas_dcopy((blasint)nd, Hvw, 1, tmp_nd, 1);
                 cs_usolve(chol_U_csc, tmp_nd);
 
                 // cs_lsolve (chol_L, tmp_nd) ;
@@ -4746,10 +4785,10 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           }
 
           // Update rhs
-          cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-          cblas_dcopy(nd, tmp_nd, 1, rhs + m, 1);
+          cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, tmp_nd, 1, rhs + m, 1);
 
-          cblas_dcopy(m + nd, rhs, 1, rhs_save, 1);
+          cblas_dcopy((blasint)(m + nd), rhs, 1, rhs_save, 1);
 
           /* 7. Solve the 2nd linear system */
           jacobian_is_nan = NM_isnan(Jac);
@@ -4760,7 +4799,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
               SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES) {
-            cblas_dcopy(m + nd, rhs, 1, rhs_save, 1);
+            cblas_dcopy((blasint)(m + nd), rhs, 1, rhs_save, 1);
             NM_LDLT_refine(J, rhs, rhs_save, 1, tol, 10, 0);
           }
 
@@ -4768,12 +4807,12 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_m = dnrm2l(m, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save + m);
+          residu_LS2_m = (double)dnrm2l(m, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save + m);
 
           /* 8. Retrieve the solutions for predictor step */
-          cblas_dcopy(m, rhs, 1, d_globalVelocity, 1);
-          cblas_dcopy(nd, rhs + m, 1, tmp_nd,
+          cblas_dcopy((blasint)m, rhs, 1, d_globalVelocity, 1);
+          cblas_dcopy((blasint)nd, rhs + m, 1, tmp_nd,
                       1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction
 
           // Recover d_reaction
@@ -4794,7 +4833,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY] ==
                 SICONOS_FRICTION_3D_IPM_IPARAM_CHOLESKY_YES) {
               if (chol_L || chol_U) {
-                cblas_dcopy(nd, tmp_nd, 1, d_reaction, 1);
+                cblas_dcopy((blasint)nd, tmp_nd, 1, d_reaction, 1);
                 cs_utsolve(chol_U_csc, d_reaction);
 
                 // cs_ltsolve (chol_L, d_reaction) ;
@@ -4815,7 +4854,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -4837,17 +4876,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1 - 2nd term
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -4884,7 +4923,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *  Jac = H*M^-1*H' + J*Qp^-2*J'
            *
            */
-          Jac = NM_create(NM_SPARSE, nd, nd);
+          Jac = NM_create(NM_SPARSE, (int)nd, (int)nd);
           Jac = NM_add(1.0, HMinvHt, 1.0, JQJ);
 
           if (JQJ) JQJ = NM_free(JQJ);
@@ -4898,13 +4937,13 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *  rhs = -H*M^-1*(H'r+f) - w
            *
            */
-          cblas_dcopy(m, f, 1, Hrf, 1);
-          NM_gemv(1.0, Ht, reaction, 1.0, Hrf);    // Hrf = H'r + f
-          NM_gemv(-1.0, HMinv, Hrf, 0.0, HMHrfw);  // HMHrfw = -H*M^-1*(H'r+f)
-          cblas_daxpy(nd, -1.0, w, 1, HMHrfw, 1);  // HMHrfw = -H*M^-1*(H'r+f) - w
+          cblas_dcopy((blasint)m, f, 1, Hrf, 1);
+          NM_gemv(1.0, Ht, reaction, 1.0, Hrf);             // Hrf = H'r + f
+          NM_gemv(-1.0, HMinv, Hrf, 0.0, HMHrfw);           // HMHrfw = -H*M^-1*(H'r+f)
+          cblas_daxpy((blasint)nd, -1.0, w, 1, HMHrfw, 1);  // HMHrfw = -H*M^-1*(H'r+f) - w
 
-          cblas_dcopy(nd, HMHrfw, 1, rhs, 1);
-          cblas_dcopy(nd, HMHrfw, 1, rhs_save, 1);
+          cblas_dcopy((blasint)nd, HMHrfw, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, HMHrfw, 1, rhs_save, 1);
 
           /* 3. Solving full symmetric Newton system with NT scaling via LDLT factorization */
           jacobian_is_nan = NM_isnan(Jac);
@@ -4917,25 +4956,25 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 4. Retrieve the solutions for predictor step */
-          cblas_dcopy(nd, rhs, 1, d_reaction, 1);  // d_reaction = rhs
+          cblas_dcopy((blasint)nd, rhs, 1, d_reaction, 1);  // d_reaction = rhs
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);     // rdr = r + dr
+          cblas_dcopy((blasint)m, f, 1, MfHrdr, 1);  // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);        // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
-          cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
+          cblas_daxpy((blasint)m, -1.0, globalVelocity, 1, d_globalVelocity,
                       1);  // d_globalVelocity = -v + M^-1*(f + H'(r+dr))
 
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -4955,13 +4994,13 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -4989,17 +5028,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           /* -------------------------- Predictor step of Mehrotra --------------------------
            */
-          cblas_dcopy(nd, velocity, 1, v_plus_dv, 1);
-          cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
-          cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          cblas_dcopy((blasint)nd, velocity, 1, v_plus_dv, 1);
+          cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+          cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
+          cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
           /* affine barrier parameter */
-          barr_param_a = cblas_ddot(nd, v_plus_dv, 1, r_plus_dr, 1) / (n);
+          barr_param_a = cblas_ddot((blasint)nd, v_plus_dv, 1, r_plus_dr, 1) / ((double)n);
 
           /* computing the centralization parameter */
           e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * alpha_primal * alpha_primal) : sgmp3;
-          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / d;
+          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / (double)d;
 
           /* -------------------------- SECOND linear system -------------------------- */
           /* 6. Update the RHS
@@ -5074,17 +5113,18 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             QNTpinvz(velocity_2, reaction_2, velocity_2_hat_inv_dvhat_drcheck_2, n_dminus2, n,
                      tmp_n_dminus2_2);  // tmp_n_dminus2_2 = 2nd term_2
 
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck, 1);
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_2, 1,
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck,
+                        1);
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_2, 1,
                         velocity_hat_inv_dvhat_drcheck + n_dminus2,
                         1);  // velocity_hat_inv_dvhat_drcheck = 2nd term
           }
 
           // Update rhs = -H*M^-1*(H'r+f) - w - J*2nd term
-          cblas_dcopy(nd, HMHrfw, 1, rhs, 1);
+          cblas_dcopy((blasint)nd, HMHrfw, 1, rhs, 1);
           NM_gemv(-1.0, J, velocity_hat_inv_dvhat_drcheck, 1.0, rhs);
 
-          cblas_dcopy(nd, rhs, 1, rhs_save, 1);
+          cblas_dcopy((blasint)nd, rhs, 1, rhs_save, 1);
 
           /* 7. Solve the 2nd linear system */
           jacobian_is_nan = NM_isnan(Jac);
@@ -5097,25 +5137,25 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 8. Retrieve the solutions for predictor step */
-          cblas_dcopy(nd, rhs, 1, d_reaction, 1);  // d_reaction = rhs
+          cblas_dcopy((blasint)nd, rhs, 1, d_reaction, 1);  // d_reaction = rhs
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);     // rdr = r + dr
+          cblas_dcopy((blasint)m, f, 1, MfHrdr, 1);  // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);        // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
-          cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
+          cblas_daxpy((blasint)m, -1.0, globalVelocity, 1, d_globalVelocity,
                       1);  // d_globalVelocity = -v + M^-1*(f + H'(r+dr))
 
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -5135,17 +5175,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1 - 2nd term
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -5181,7 +5221,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *  Jac = P^-1H*M^-1*H'P^-1' + I
            *
            */
-          Jac = NM_create(NM_SPARSE, nd, nd);
+          Jac = NM_create(NM_SPARSE, (int)nd, (int)nd);
 
           P_invT = NM_transpose(P_inv);
           HMHP = NM_multiply(HMinvHt, P_invT);
@@ -5198,10 +5238,10 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
            *  rhs = P^-1 * [ -H*M^-1*(H'r+f) - w ]
            *
            */
-          cblas_dcopy(m, f, 1, Hrf, 1);
-          NM_gemv(1.0, Ht, reaction, 1.0, Hrf);    // Hrf = H'r + f
-          NM_gemv(-1.0, HMinv, Hrf, 0.0, HMHrfw);  // HMHrfw = -H*M^-1*(H'r+f)
-          cblas_daxpy(nd, -1.0, w, 1, HMHrfw, 1);  // HMHrfw = -H*M^-1*(H'r+f) - w
+          cblas_dcopy((blasint)m, f, 1, Hrf, 1);
+          NM_gemv(1.0, Ht, reaction, 1.0, Hrf);             // Hrf = H'r + f
+          NM_gemv(-1.0, HMinv, Hrf, 0.0, HMHrfw);           // HMHrfw = -H*M^-1*(H'r+f)
+          cblas_daxpy((blasint)nd, -1.0, w, 1, HMHrfw, 1);  // HMHrfw = -H*M^-1*(H'r+f) - w
 
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
               SICONOS_FRICTION_3D_IPM_NESTEROV_TODD_SCALING_WITH_F) {
@@ -5217,7 +5257,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                    rhs);  // rhs = P^-1 * [ -H*M^-1*(H'r+f) - w ]
           }
 
-          cblas_dcopy(nd, rhs, 1, rhs_save, 1);
+          cblas_dcopy((blasint)nd, rhs, 1, rhs_save, 1);
 
           /* 3. Solving full symmetric Newton system with NT scaling via LDLT factorization */
           jacobian_is_nan = NM_isnan(Jac);
@@ -5230,10 +5270,11 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS1_nd = dnrm2l(nd, rhs_save);
+          residu_LS1_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 4. Retrieve the solutions for predictor step */
-          cblas_dcopy(nd, rhs, 1, tmp_nd, 1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction
+          cblas_dcopy((blasint)nd, rhs, 1, tmp_nd,
+                      1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction
           if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NESTEROV_TODD_SCALING_METHOD] ==
               SICONOS_FRICTION_3D_IPM_NESTEROV_TODD_SCALING_WITH_F) {
             // TO DO
@@ -5250,18 +5291,18 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);     // rdr = r + dr
+          cblas_dcopy((blasint)m, f, 1, MfHrdr, 1);  // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);        // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
-          cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
+          cblas_daxpy((blasint)m, -1.0, globalVelocity, 1, d_globalVelocity,
                       1);  // d_globalVelocity = -v + M^-1*(f + H'(r+dr))
 
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -5281,13 +5322,13 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -5315,17 +5356,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
           /* -------------------------- Predictor step of Mehrotra --------------------------
            */
-          cblas_dcopy(nd, velocity, 1, v_plus_dv, 1);
-          cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
-          cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          cblas_dcopy((blasint)nd, velocity, 1, v_plus_dv, 1);
+          cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+          cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, v_plus_dv, 1);
+          cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
           /* affine barrier parameter */
-          barr_param_a = cblas_ddot(nd, v_plus_dv, 1, r_plus_dr, 1) / (n);
+          barr_param_a = cblas_ddot((blasint)nd, v_plus_dv, 1, r_plus_dr, 1) / ((double)n);
 
           /* computing the centralization parameter */
           e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * alpha_primal * alpha_primal) : sgmp3;
-          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / d;
+          sigma = fmin(1.0, pow(barr_param_a / barr_param, e)) / (double)d;
 
           /* -------------------------- SECOND linear system -------------------------- */
           /* 6. Update the RHS
@@ -5400,18 +5441,19 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             QNTpinvz(velocity_2, reaction_2, velocity_2_hat_inv_dvhat_drcheck_2, n_dminus2, n,
                      tmp_n_dminus2_2);  // tmp_n_dminus2_2 = 2nd term_2
 
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck, 1);
-            cblas_dcopy(n_dminus2, tmp_n_dminus2_2, 1,
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_1, 1, velocity_hat_inv_dvhat_drcheck,
+                        1);
+            cblas_dcopy((blasint)n_dminus2, tmp_n_dminus2_2, 1,
                         velocity_hat_inv_dvhat_drcheck + n_dminus2,
                         1);  // velocity_hat_inv_dvhat_drcheck = 2nd term
           }
 
           // Update rhs = P^-1 * [ -H*M^-1*(H'r+f) - w - J*2nd term ]
-          cblas_dcopy(nd, HMHrfw, 1, tmp_nd, 1);
+          cblas_dcopy((blasint)nd, HMHrfw, 1, tmp_nd, 1);
           NM_gemv(-1.0, J, velocity_hat_inv_dvhat_drcheck, 1.0, tmp_nd);
           pinv_y(velocity_1, reaction_1, velocity_2, reaction_2, n_dminus2, n, tmp_nd, rhs);
 
-          cblas_dcopy(nd, rhs, 1, rhs_save, 1);
+          cblas_dcopy((blasint)nd, rhs, 1, rhs_save, 1);
 
           /* 7. Solve the 2nd linear system */
           jacobian_is_nan = NM_isnan(Jac);
@@ -5424,27 +5466,28 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_LDLT_solve(Jac, rhs, 1);
 
           NM_gemv(1.0, Jac, rhs, -1.0, rhs_save);
-          residu_LS2_nd = dnrm2l(nd, rhs_save);
+          residu_LS2_nd = (double)dnrm2l(nd, rhs_save);
 
           /* 8. Retrieve the solutions for predictor step */
-          cblas_dcopy(nd, rhs, 1, tmp_nd, 1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction
+          cblas_dcopy((blasint)nd, rhs, 1, tmp_nd,
+                      1);  // tmp_nd <-- d_reaction_reduced = P'*d_reaction
           pinv_ty(velocity_1, reaction_1, velocity_2, reaction_2, n_dminus2, n, tmp_nd,
                   d_reaction);  // d_reaction = P^-1'*d_reaction_reduced
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);     // rdr = r + dr
+          cblas_dcopy((blasint)m, f, 1, MfHrdr, 1);  // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);        // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
-          cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
+          cblas_daxpy((blasint)m, -1.0, globalVelocity, 1, d_globalVelocity,
                       1);  // d_globalVelocity = -v + M^-1*(f + H'(r+dr))
 
           // Recover d_velocity = (dt + dt', d_u_bar, d_u_tilde)
           // Recover du_bar & du_tilde
           NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity = H*dv
-          cblas_daxpy(nd, -1.0, primalConstraint, 1, d_velocity,
+          cblas_daxpy((blasint)nd, -1.0, primalConstraint, 1, d_velocity,
                       1);  // d_velocity = H*dv - (u-Hv-w)
           extract_vector(d_velocity, nd, n, 2, 3, d_velocity_1);
           extract_vector(d_velocity, nd, n, 4, 5, d_velocity_2);
@@ -5464,17 +5507,17 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
                       Qinv2x_bar);  // Qinv2x_bar = Qpbar^-2*d_reaction_1
             QNTpinv2z(velocity_2, reaction_2, d_reaction_2, n_dminus2, n, Qinv2x_tilde);
 
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_bar,
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1
-            cblas_dscal(n_dminus2, -1.0, Qinv2x_tilde, 1);
+            cblas_dscal((blasint)n_dminus2, -1.0, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1
-            cblas_daxpy(n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, velocity_2, 1, Qinv2x_tilde, 1);
 
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_1, 1, Qinv2x_bar,
                         1);  // Qinv2x_bar = - Qpbar^-2*d_reaction_1 - velocity_1 - 2nd term
-            cblas_daxpy(n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
+            cblas_daxpy((blasint)n_dminus2, -1.0, tmp_n_dminus2_2, 1, Qinv2x_tilde, 1);
           }
 
           for (size_t i = 0; i < n; i++) {
@@ -5521,11 +5564,12 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             "| %.1e | %.1e | %.1e | %.1e | %.1e | %.1e %.1e %.1e | %.1e %.1e %.1e | %.1e |",
             iteration, nRefine, relgap, pinfeas, dinfeas, udotr, proj_error, complem_1,
             complem_2, full_error, barr_param, alpha_primal, alpha_dual, sigma,
-            cblas_dnrm2(m, d_globalVelocity, 1) / cblas_dnrm2(m, globalVelocity, 1),
-            cblas_dnrm2(nd, d_velocity, 1) / cblas_dnrm2(nd, velocity, 1),
-            cblas_dnrm2(nd, d_reaction, 1) / cblas_dnrm2(nd, reaction, 1), residu_LS1_m,
-            residu_LS1_nd, residu_LS1_ndplus1, residu_LS2_m, residu_LS2_nd, residu_LS2_ndplus1,
-            residu_refine);
+            cblas_dnrm2((blasint)m, d_globalVelocity, 1) /
+                cblas_dnrm2((blasint)m, globalVelocity, 1),
+            cblas_dnrm2((blasint)nd, d_velocity, 1) / cblas_dnrm2((blasint)nd, velocity, 1),
+            cblas_dnrm2((blasint)nd, d_reaction, 1) / cblas_dnrm2((blasint)nd, reaction, 1),
+            residu_LS1_m, residu_LS1_nd, residu_LS1_ndplus1, residu_LS2_m, residu_LS2_nd,
+            residu_LS2_ndplus1, residu_refine);
       } else {
         numerics_printf_verbose(
             -1,
@@ -5533,18 +5577,19 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
             "%.1e | %.1e | %.1e | %.1e %.1e %.1e |",
             iteration, relgap, pinfeas, dinfeas, udotr, proj_error, complem_1, complem_2,
             barr_param, alpha_primal, sigma,
-            cblas_dnrm2(m, d_globalVelocity, 1) / cblas_dnrm2(m, globalVelocity, 1),
-            cblas_dnrm2(nd, d_velocity, 1) / cblas_dnrm2(nd, velocity, 1),
-            cblas_dnrm2(nd, d_reaction, 1) / cblas_dnrm2(nd, reaction, 1), residu_LS2_m,
-            residu_LS2_nd, residu_LS2_ndplus1);
+            cblas_dnrm2((blasint)m, d_globalVelocity, 1) /
+                cblas_dnrm2((blasint)m, globalVelocity, 1),
+            cblas_dnrm2((blasint)nd, d_velocity, 1) / cblas_dnrm2((blasint)nd, velocity, 1),
+            cblas_dnrm2((blasint)nd, d_reaction, 1) / cblas_dnrm2((blasint)nd, reaction, 1),
+            residu_LS2_m, residu_LS2_nd, residu_LS2_ndplus1);
       }
 
       // 10. Update variables
-      cblas_daxpy(m, alpha_primal, d_globalVelocity, 1, globalVelocity, 1);
-      cblas_daxpy(nd, alpha_primal, d_velocity, 1, velocity, 1);
-      cblas_daxpy(nd, alpha_dual, d_reaction, 1, reaction, 1);
-      cblas_daxpy(n, alpha_dual, d_t, 1, t, 1);
-      cblas_daxpy(n, alpha_dual, d_t_prime, 1, t_prime, 1);
+      cblas_daxpy((blasint)m, alpha_primal, d_globalVelocity, 1, globalVelocity, 1);
+      cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, velocity, 1);
+      cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, reaction, 1);
+      cblas_daxpy((blasint)n, alpha_dual, d_t, 1, t, 1);
+      cblas_daxpy((blasint)n, alpha_dual, d_t_prime, 1, t_prime, 1);
 
       if (block_1) {
         block_1 = NM_free(block_1);
@@ -5668,7 +5713,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
   // options->dparam[SICONOS_DPARAM_RESIDU] = full_error; //NV_max(error, 4);
   options->dparam[SICONOS_DPARAM_RESIDU] =
       fmax(pinfeas, fmax(dinfeas, fmin(udotr, proj_error)));
-  options->iparam[SICONOS_IPARAM_ITER_DONE] = iteration;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = (int)iteration;
 
   /* writing data in a Matlab file */
   // if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_MATLAB_FILE])
@@ -5751,10 +5796,10 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 /* initialize solver (allocate memory) */
 void global_rolling_friction_3d_IPM_init(GlobalRollingFrictionContactProblem* problem,
                                          SolverOptions* options) {
-  size_t m = problem->M->size0;
-  size_t nd = problem->H->size1;
-  size_t d = problem->dimension;  // d must be 5 because of rolling friction problem
-  size_t n = problem->numberOfContacts;
+  size_t m = (size_t)problem->M->size0;
+  size_t nd = (size_t)problem->H->size1;
+  size_t d = (size_t)problem->dimension;  // d must be 5 because of rolling friction problem
+  size_t n = (size_t)problem->numberOfContacts;
 
   size_t n_dminus2 = n * (d - 2);
   size_t n_dplus1 = n * (d + 1);
@@ -5818,8 +5863,8 @@ void global_rolling_friction_3d_IPM_init(GlobalRollingFrictionContactProblem* pr
 
   /* ------ initialize the change of variable matrix P_mu ------- */
   data->P_mu = (IPM_change_of_variable*)malloc(sizeof(IPM_change_of_variable));
-  data->P_mu->mat = NM_create(NM_SPARSE, nd, nd);
-  NM_triplet_alloc(data->P_mu->mat, nd);
+  data->P_mu->mat = NM_create(NM_SPARSE, (int)nd, (int)nd);
+  NM_triplet_alloc(data->P_mu->mat, (CS_INT)nd);
   data->P_mu->mat->sparse->origin = NSM_TRIPLET;
   for (size_t i = 0; i < nd; ++i) {
     if (i % d == 0)
@@ -5832,8 +5877,8 @@ void global_rolling_friction_3d_IPM_init(GlobalRollingFrictionContactProblem* pr
   }
 
   /* ------ initialize the inverse P_mu_inv of the change of variable matrix P_mu ------- */
-  data->P_mu->inv_mat = NM_create(NM_SPARSE, nd, nd);
-  NM_triplet_alloc(data->P_mu->inv_mat, nd);
+  data->P_mu->inv_mat = NM_create(NM_SPARSE, (int)nd, (int)nd);
+  NM_triplet_alloc(data->P_mu->inv_mat, (CS_INT)nd);
   data->P_mu->inv_mat->sparse->origin = NSM_TRIPLET;
   for (size_t i = 0; i < nd; ++i) {
     if (i % d == 0)
@@ -6004,7 +6049,7 @@ static int global_rolling_friction_3d_ipm_solve_wrap(void* problem, double* reac
   /* Note: SICONOS_GLOBAL_ROLLING_FRICTION_3D_IPM requires globalVelocity as an additional
    * argument. We allocate a temporary array for it here. */
   GlobalRollingFrictionContactProblem* p = (GlobalRollingFrictionContactProblem*)problem;
-  size_t m = p->M->size0;
+  size_t m = (size_t)p->M->size0;
   double* globalVelocity = (double*)calloc(m, sizeof(double));
   global_rolling_friction_3d_IPM(p, reaction, velocity, globalVelocity, &info, options);
   free(globalVelocity);

@@ -119,7 +119,7 @@ unsigned soc_projection_jacobian_3d(double* J, const double* x, double mu) {
 void soc_projection_3d_stack(int nc, double* x, const double* mu, double* work) {
   int alloc_work = 0;
   if (work == NULL) {
-    work = (double*)malloc(nc * sizeof(double));
+    work = (double*)malloc((size_t)nc * sizeof(double));
     alloc_work = 1;
   }
   /* Tangential norms of all the cones at once: a plain loop is faster than per-cone BLAS

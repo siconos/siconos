@@ -81,14 +81,14 @@ void convexQP_ProjectedGradient(ConvexQP* problem, double* z, double* w, int* in
   }
 
   double rho_k = rho;
-  double* z_tmp = (double*)malloc(n * sizeof(double));
+  double* z_tmp = (double*)malloc((size_t)n * sizeof(double));
   double* z_k;
   double* direction;
   double* w_k;
   if (isVariable) {
-    z_k = (double*)malloc(n * sizeof(double));
-    direction = (double*)malloc(n * sizeof(double));
-    w_k = (double*)malloc(n * sizeof(double));
+    z_k = (double*)malloc((size_t)n * sizeof(double));
+    direction = (double*)malloc((size_t)n * sizeof(double));
+    w_k = (double*)malloc((size_t)n * sizeof(double));
   }
   double alpha = 1.0;
   double beta = 1.0;

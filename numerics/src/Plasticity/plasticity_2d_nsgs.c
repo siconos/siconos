@@ -74,7 +74,7 @@ static double squared_norm_3(double localstress[3]) {
 static double calculate_light_error(double light_error_sum, size_t nc, double* stress,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
-  *norm_r = cblas_dnrm2(nc * 3, stress, 1);
+  *norm_r = cblas_dnrm2((blasint)(nc * 3), stress, 1);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   return error;
 }
@@ -87,8 +87,9 @@ static void accept_local_reaction_unconditionally(size_t cone, double* stress,
 static void stats_iteration_callback(PlasticityProblem* problem, SolverOptions* options,
                                      double* stress, double* strainrate, double error) {
   if (options->callback) {
-    options->callback->collectStatsIteration(
-        options->callback->env, problem->numberOfCones * 3, stress, strainrate, error, NULL);
+    options->callback->collectStatsIteration(options->callback->env,
+                                             (size_t)(problem->numberOfCones * 3), stress,
+                                             strainrate, error, NULL);
   }
 }
 
@@ -249,11 +250,11 @@ static int plasticity_2d_nsgs_initialize_local_solver(
 
 static size_t* alloc_shuffled_cones(PlasticityProblem* problem, SolverOptions* options) {
   size_t* scones = 0;
-  size_t nc = problem->numberOfCones;
+  size_t nc = (size_t)problem->numberOfCones;
   if (options->iparam[PLASTICITY_NSGS_SHUFFLE] == PLASTICITY_NSGS_SHUFFLE_TRUE ||
       options->iparam[PLASTICITY_NSGS_SHUFFLE] == PLASTICITY_NSGS_SHUFFLE_TRUE_EACH_LOOP) {
     if (options->iparam[PLASTICITY_NSGS_SHUFFLE_SEED] > 0) {
-      srand((size_t)options->iparam[PLASTICITY_NSGS_SHUFFLE_SEED]);
+      srand((unsigned int)options->iparam[PLASTICITY_NSGS_SHUFFLE_SEED]);
     } else
       srand(1);
     scones = (size_t*)malloc(nc * sizeof(size_t));
@@ -266,7 +267,7 @@ static size_t* alloc_shuffled_cones(PlasticityProblem* problem, SolverOptions* o
 }
 static size_t* alloc_freezing_cones(PlasticityProblem* problem, SolverOptions* options) {
   size_t* fcones = 0;
-  size_t nc = problem->numberOfCones;
+  size_t nc = (size_t)problem->numberOfCones;
   if (options->iparam[PLASTICITY_NSGS_FREEZING_CONE] > 0) {
     fcones = (size_t*)malloc(nc * sizeof(size_t));
     for (size_t i = 0; i < nc; ++i) {
@@ -281,11 +282,11 @@ static int solve_local_reaction(UpdatePtr update_localproblem, SolverPtr local_s
                                 PlasticityProblem* problem, PlasticityProblem* localproblem,
                                 double* stress, SolverOptions* localsolver_options,
                                 double localstress[3]) {
-  (*update_localproblem)(cone, problem, localproblem, stress, localsolver_options);
+  (*update_localproblem)((int)cone, problem, localproblem, stress, localsolver_options);
 
-  localsolver_options->iparam[PLASTICITY_CURRENT_CONE_NUMBER] = cone;
+  localsolver_options->iparam[PLASTICITY_CURRENT_CONE_NUMBER] = (int)cone;
 
-  copyLocalReaction(&(stress[cone * problem->dimension]), localstress);
+  copyLocalReaction(&(stress[cone * (size_t)problem->dimension]), localstress);
 
   return (*local_solver)(localproblem, localstress, localsolver_options);
 }
@@ -351,8 +352,8 @@ static void accept_local_reaction_filtered(PlasticityProblem* localproblem,
         "with local_error = %e",
         cone, iter, SOLVER_RESIDUAL(localsolver_options));
   } else
-    memcpy(&stress[cone * localproblem->dimension], localstress,
-           sizeof(double) * localproblem->dimension);
+    memcpy(&stress[cone * (size_t)localproblem->dimension], localstress,
+           sizeof(double) * (size_t)localproblem->dimension);
 }
 
 static double calculate_full_error_adaptive_interval(PlasticityProblem* problem,
@@ -499,7 +500,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
   }
 
   /* Number of cones */
-  size_t nc = problem->numberOfCones;
+  size_t nc = (size_t)problem->numberOfCones;
 
   /* Maximum number of iterations */
   int itermax = SOLVER_MAX_ITER(options);
@@ -508,7 +509,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
   double tolerance = SOLVER_TOL(options);
   SolverOptions* local_opts = options->internalSolvers[0];
   double local_tolerance_save = LOCAL_SOLVER_TOL(local_opts);
-  double norm_q = cblas_dnrm2(nc * 3, problem->q, 1);
+  double norm_q = cblas_dnrm2((blasint)(nc * 3), problem->q, 1);
   double omega = dparam[PLASTICITY_NSGS_RELAXATION_VALUE];
 
   double norm_r[] = {1e24};
@@ -548,7 +549,8 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
     }
     // Diagonal blocks of M (which is NM_SPARSE, so matrix2 is used), are saved (copied) in
     // M->sparse_block!
-    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
+    problem->M->sparse_block =
+        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
   }
 
   /*****  Initialize various solver options *****/
@@ -622,8 +624,8 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
             localProblemFunctionToolkit->light_error_squared(localstress, &stress[cone * 3]);
 
         /* #if 0 */
-        accept_local_reaction_filtered(localproblem, localsolver_options, cone, iter, stress,
-                                       localstress);
+        accept_local_reaction_filtered(localproblem, localsolver_options, cone, (size_t)iter,
+                                       stress, localstress);
       }
 
       error = calculate_light_error(light_error_sum, nc, stress, norm_r);
@@ -647,8 +649,8 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
       plasticity_2d_set_internalsolver_tolerance(problem, options, localsolver_options, error);
 
       size_t number_of_freezed_cone = 0;
-      double tmp_criteria1 = tolerance * tolerance / (nc * nc * 1000);
-      double tmp_criteria2 = *norm_r * *norm_r / (nc * nc * 1000);
+      double tmp_criteria1 = tolerance * tolerance / (double)(nc * nc * 1000);
+      double tmp_criteria2 = *norm_r * *norm_r / (double)(nc * nc * 1000);
 
       if (iparam[PLASTICITY_NSGS_FREEZING_CONE] > 0) {
         for (size_t i = 0; i < nc; ++i) {
@@ -712,7 +714,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
           /*     && iter >=10) */
           {
             /* we  freeze the cone for n iterations*/
-            freeze_cones[cone] = iparam[PLASTICITY_NSGS_FREEZING_CONE];
+            freeze_cones[cone] = (size_t)iparam[PLASTICITY_NSGS_FREEZING_CONE];
             DEBUG_EXPR(
                 NV_display(localstress, 3); NV_display(&stress[cone * 3], 3);
                 printf("light_error_2 = %e\n", light_error_2[cone]);
@@ -732,8 +734,8 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
 
         if (iparam[PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION] ==
             PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION_TRUE)
-          accept_local_reaction_filtered(localproblem, localsolver_options, cone, iter, stress,
-                                         localstress);
+          accept_local_reaction_filtered(localproblem, localsolver_options, cone, (size_t)iter,
+                                         stress, localstress);
         else
           accept_local_reaction_unconditionally(cone, stress, localstress);
       }

@@ -294,4 +294,4 @@ REGISTER_SOLVER(SICONOS_AVI_PATHAVI, "AVI_PATHAVI", "PATHVI solver for AVI",
                 avi_pathavi_init_wrap, avi_pathavi_solve_wrap, avi_pathavi_free_wrap, NULL,
                 avi_pathavi_set_default, 1000, /* default_max_iter */
                 1e-4,                          /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

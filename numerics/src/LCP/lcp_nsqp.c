@@ -62,38 +62,38 @@ void lcp_nsqp(LinearComplementarityProblem* problem, double* z, double* w, int* 
   /* / Creation of objective function matrix Q and the the constant vector of the objective
    * function p*/
 
-  Q = (double*)malloc(nmax * nmax * sizeof(double));
+  Q = (double*)malloc((size_t)(nmax * nmax) * sizeof(double));
   for (i = 0; i < n; i++) {
     for (j = 0; j < n; j++) Q[j * n + i] = (M[j * n + i] + M[i * n + j]);
   }
   /* /for (i=0;i<n*n;i++) printf("Q[%i] = %g\n",i,Q[i]);*/
 
-  p = (double*)malloc(nmax * sizeof(double));
+  p = (double*)malloc((size_t)nmax * sizeof(double));
   for (i = 0; i < n; i++) p[i] = q[i];
   /* /for (i=0;i<n;i++) printf("p[%i] = %g\n",i,p[i]);*/
 
   /* / Creation of the data matrix of the linear constraints, A and  the constant data of the
    * linear constraints b*/
-  A = (double*)malloc(mmax * nmax * sizeof(double));
+  A = (double*)malloc((size_t)(mmax * nmax) * sizeof(double));
   for (i = 0; i < m; i++) {
     for (j = 0; j < n; j++) A[j * mmax + i] = M[j * n + i];
   }
 
   /* /for (i=0;i<mmax*mmax;i++) printf("A[%i] = %g\n",i,A[i]);*/
 
-  b = (double*)malloc(mmax * sizeof(double));
+  b = (double*)malloc((size_t)mmax * sizeof(double));
   for (i = 0; i < m; i++) b[i] = q[i];
 
   /* /for (i=0;i<m;i++) printf("b[%i] = %g\n",i,b[i]);*/
 
   /* / Creation of the the lower and upper bounds for the variables.*/
-  xu = (double*)malloc(n * sizeof(double));
+  xu = (double*)malloc((size_t)n * sizeof(double));
   for (i = 0; i < n; i++) xu[i] = 1e300;
-  xl = (double*)malloc(n * sizeof(double));
+  xl = (double*)malloc((size_t)n * sizeof(double));
   for (i = 0; i < n; i++) xl[i] = 0.0;
 
   /* / on return, lambda contains the lagrange multipliers.*/
-  lambda = (double*)malloc(mnn * sizeof(double));
+  lambda = (double*)malloc((size_t)mnn * sizeof(double));
   for (i = 0; i < mnn; i++) lambda[i] = 0.0;
 
   /* /   integer indicating the desired output unit number,*/
@@ -104,10 +104,10 @@ void lcp_nsqp(LinearComplementarityProblem* problem, double* z, double* w, int* 
 
   /* / real working array. */
   lwar = 3 * nmax * nmax / 2 + 10 * nmax + 2 * mmax;
-  war = (double*)malloc(lwar * sizeof(double));
+  war = (double*)malloc((size_t)lwar * sizeof(double));
   /* / integer working array. */
   liwar = n;
-  iwar = (int*)malloc(liwar * sizeof(int));
+  iwar = (int*)malloc((size_t)liwar * sizeof(int));
   iwar[0] = 1;
 
 #ifdef HAVE_QL0001
@@ -178,4 +178,4 @@ REGISTER_SOLVER(SICONOS_LCP_NSQP, "LCP_NSQP", "Non-smooth QP solver for LCP",
                 lcp_nsqp_set_default, /* set_default */
                 1000,                 /* default_max_iter */
                 1e-6,                 /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

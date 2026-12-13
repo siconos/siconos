@@ -23,19 +23,20 @@ void FB_compute_F_lcp(void* data_opaque, double* z, double* w) {
   LinearComplementarityProblem* data = (LinearComplementarityProblem*)data_opaque;
   assert(data->M);
   assert(data->M->dense);
-  unsigned int n = data->size;
-  cblas_dcopy(n, data->q, 1, w, 1);
+  unsigned int n = (unsigned int)data->size;
+  cblas_dcopy((blasint)n, data->q, 1, w, 1);
   // Mz+q --> w
-  cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, 1.0, data->M->dense, n, z, 1, 1.0, w, 1);
+  cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)n, (blasint)n, 1.0, data->M->dense,
+              (blasint)n, z, 1, 1.0, w, 1);
 }
 
 void FB_compute_H_lcp(void* data_opaque, double* z, double* w, double* workV1, double* workV2,
                       NumericsMatrix* H) {
   LinearComplementarityProblem* data = (LinearComplementarityProblem*)data_opaque;
-  unsigned int n = data->size;
+  unsigned int n = (unsigned int)data->size;
   assert(data->M);
 
-  Jac_F_FB(0, n, z, w, workV1, workV2, data->M, H);
+  Jac_F_FB(0, (int)n, z, w, workV1, workV2, data->M, H);
 }
 
 void FB_compute_error_lcp(void* data_opaque, double* z, double* w, double* notused, double tol,
@@ -55,7 +56,8 @@ void lcp_newton_FB(LinearComplementarityProblem* problem, double* z, double* w, 
   functions_FBLSA_lcp.compute_error = &FB_compute_error_lcp;
 
   set_lsa_params_data(options, problem->M);
-  newton_LSA(problem->size, z, w, info, (void*)problem, options, &functions_FBLSA_lcp);
+  newton_LSA((unsigned int)problem->size, z, w, info, (void*)problem, options,
+             &functions_FBLSA_lcp);
 }
 
 void lcp_newton_FB_set_default(SolverOptions* options) {

@@ -163,3 +163,6 @@ void SN_path_interface(MCP_Interface* restrict mcp_interface, double* restrict z
 }
 
 #endif
+
+/* ISO C forbids an empty translation unit (the code above is conditional) */
+typedef int siconos_iso_c_nonempty_translation_unit;

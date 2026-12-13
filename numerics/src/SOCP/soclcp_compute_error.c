@@ -37,7 +37,7 @@ void soclcp_unitary_compute_and_add_error(double z[3], double w[3], unsigned int
   /*   printf("-- worktmp[%i]=%e\t\t\t",i,(worktmp)[i]); */
   /*   printf("z[%i]=%e\n",i,(z)[i]); */
   /* } */
-  soc_projection(worktmp, mu, dim);
+  soc_projection(worktmp, mu, (int)dim);
   /* for (int i=0; i < dim; i++ ) */
   /* { */
   /*   printf("-- worktmp[%i]=%e\t\t\n",i,(worktmp)[i]); */
@@ -90,16 +90,18 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
   for (int ic = 0; ic < nc; ic++) {
-    const int start = problem->coneIndex[ic];
+    const int start = (int)problem->coneIndex[ic];
     ConvexSet K =
-        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &mu[ic], NULL);
+        convex_set(CONVEX_SET_SOC, (int)(problem->coneIndex[ic + 1] - (unsigned int)start), 1,
+                   &mu[ic], NULL);
     natural_map_error_scale_add(&scaling, &K, z + start, w + start, w_ref + start,
                                 rho ? rho + ic : NULL, &sum);
   }
   for (int ic = 0; ic < nc; ic++) {
-    const int start = problem->coneIndex[ic];
+    const int start = (int)problem->coneIndex[ic];
     ConvexSet K =
-        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &mu[ic], NULL);
+        convex_set(CONVEX_SET_SOC, (int)(problem->coneIndex[ic + 1] - (unsigned int)start), 1,
+                   &mu[ic], NULL);
     natural_map_error_add(&scaling, &K, z + start, w + start, w_ref + start,
                           rho ? rho + ic : NULL, &sum);
   }
@@ -150,18 +152,20 @@ int soclcp_compute_error_v(SecondOrderConeLinearComplementarityProblem* problem,
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
   for (int ic = 0; ic < nc; ic++) {
-    const int start = problem->coneIndex[ic];
+    const int start = (int)problem->coneIndex[ic];
     const double inv = 1.0 / mu[ic];
     ConvexSet K =
-        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &inv, NULL);
+        convex_set(CONVEX_SET_SOC, (int)(problem->coneIndex[ic + 1] - (unsigned int)start), 1,
+                   &inv, NULL);
     natural_map_error_scale_add(&scaling, &K, w + start, z + start, z_ref + start,
                                 rho ? rho + ic : NULL, &sum);
   }
   for (int ic = 0; ic < nc; ic++) {
-    const int start = problem->coneIndex[ic];
+    const int start = (int)problem->coneIndex[ic];
     const double inv = 1.0 / mu[ic];
     ConvexSet K =
-        convex_set(CONVEX_SET_SOC, problem->coneIndex[ic + 1] - start, 1, &inv, NULL);
+        convex_set(CONVEX_SET_SOC, (int)(problem->coneIndex[ic + 1] - (unsigned int)start), 1,
+                   &inv, NULL);
     natural_map_error_add(&scaling, &K, w + start, z + start, z_ref + start,
                           rho ? rho + ic : NULL, &sum);
   }

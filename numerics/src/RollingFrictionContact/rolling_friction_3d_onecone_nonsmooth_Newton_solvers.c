@@ -91,7 +91,7 @@ static void rolling_friction_3d_onecone_nonsmooth_newton_initialize(
   }
 
   /* Compute and store default value of rho value */
-  size_t nc = main_problem->numberOfContacts;
+  size_t nc = (size_t)main_problem->numberOfContacts;
 
   if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN ||
       options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP) {
@@ -124,7 +124,7 @@ static void rolling_friction_3d_onecone_nonsmooth_newton_initialize(
 
     switch (options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY]) {
       case SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_SPECTRAL_NORM: {
-        rolling_friction_3d_local_problem_fill_M(main_problem, local_p, cone);
+        rolling_friction_3d_local_problem_fill_M(main_problem, local_p, (int)cone);
         compute_rho_spectral_norm(local_p, rho);
         break;
       }
@@ -142,7 +142,7 @@ static void rolling_friction_3d_onecone_nonsmooth_newton_initialize(
                                 "strategy for computing rho is unknown");
         numerics_printf_verbose(2, "rolling_friction_3d_onecone_nonsmooth_newton_initialize",
                                 "switch back to RHO_STRATEGY_SPECTRAL_NORM");
-        rolling_friction_3d_local_problem_fill_M(main_problem, local_p, cone);
+        rolling_friction_3d_local_problem_fill_M(main_problem, local_p, (int)cone);
         compute_rho_spectral_norm(local_p, rho);
       }
     }
@@ -363,7 +363,7 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
       options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP) {
     rho = &options->dWork[iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]];
   } else {
-    int nc = options->dWorkSize / 4;
+    int nc = (int)(options->dWorkSize / 4);
     rho = &options->dWork[iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] + nc];
   }
 

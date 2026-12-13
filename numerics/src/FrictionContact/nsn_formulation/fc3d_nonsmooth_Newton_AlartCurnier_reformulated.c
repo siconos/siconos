@@ -65,7 +65,7 @@ static void fc3d_compute_f_merit(void* data_opaque, double* reaction, double* ve
   FrictionContactProblem* problem = dat->problem;
   fc3d_nonsmooth_Newton_solvers* equation = dat->equation;
 
-  (void)equation->function(equation->data, problem->M->size0, reaction, velocity,
+  (void)equation->function(equation->data, (unsigned int)problem->M->size0, reaction, velocity,
                            equation->problem->mu, dat->rho, F, dat->Ax, dat->Bx);
   dat->AwpB_data_computed = true;
 }
@@ -133,7 +133,7 @@ void fc3d_nonsmooth_Newton_AlartCurnier_reformulated(FrictionContactProblem* pro
   /*************************************************************************
    * START NEW STUFF
    */
-  size_t problemSize = problem->M->size0;
+  size_t problemSize = (size_t)problem->M->size0;
   size_t _3problemSize = problemSize + problemSize + problemSize;
   FC3D_Newton_data opaque_data;
   opaque_data.problem = problem;
@@ -142,7 +142,7 @@ void fc3d_nonsmooth_Newton_AlartCurnier_reformulated(FrictionContactProblem* pro
   for (size_t i = 0; i < problemSize; ++i) opaque_data.rho[i] = 1.;
   opaque_data.Ax = (double*)calloc(_3problemSize, sizeof(double));
   opaque_data.Bx = (double*)calloc(_3problemSize, sizeof(double));
-  opaque_data.normq = cblas_dnrm2(problemSize, problem->q, 1);
+  opaque_data.normq = cblas_dnrm2((blasint)problemSize, problem->q, 1);
   opaque_data.AwpB_data_computed = false;
 
   functions_LSA functions_AC;
@@ -172,12 +172,12 @@ void fc3d_nonsmooth_Newton_AlartCurnier_reformulated(FrictionContactProblem* pro
     solver_options_delete(options_vi_eg);
     options_vi_eg = NULL;
 
-    newton_LSA(problemSize, reaction, velocity, info, (void*)&opaque_data, options,
-               &functions_AC);
+    newton_LSA((unsigned int)problemSize, reaction, velocity, info, (void*)&opaque_data,
+               options, &functions_AC);
   } else if (options->iparam[SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY] ==
              SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY_NO) {
-    newton_LSA(problemSize, reaction, velocity, info, (void*)&opaque_data, options,
-               &functions_AC);
+    newton_LSA((unsigned int)problemSize, reaction, velocity, info, (void*)&opaque_data,
+               options, &functions_AC);
   } else {
     *info = numerics_error("fc3d_nonsmooth_Newton_AlartCurnier", "Unknown nsn hybrid solver");
   }

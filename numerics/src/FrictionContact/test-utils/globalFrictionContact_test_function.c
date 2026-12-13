@@ -83,9 +83,9 @@ int globalFrictionContact_test_function(TestCase* current) {
   int dim = problem->dimension;
   int n = problem->M->size1;
 
-  double* reaction = calloc(dim * NC, sizeof(double));
-  double* velocity = calloc(dim * NC, sizeof(double));
-  double* globalvelocity = calloc(n, sizeof(double));
+  double* reaction = calloc((size_t)(dim * NC), sizeof(double));
+  double* velocity = calloc((size_t)(dim * NC), sizeof(double));
+  double* globalvelocity = calloc((size_t)n, sizeof(double));
 
   long clk_tck = CLOCKS_PER_SEC;
 
@@ -159,8 +159,8 @@ int globalFrictionContact_test_function(TestCase* current) {
   if (current->options->solverId == SICONOS_GLOBAL_FRICTION_3D_IPM_SNM ||
       current->options->solverId == SICONOS_GLOBAL_FRICTION_3D_IPM) {
     // Take projerr value from test
-    classify_BNRT_velocity_modified(problem->mu, velocity, reaction, NC * dim, NC, &nB, &nN,
-                                    &nR, &nT);
+    classify_BNRT_velocity_modified(problem->mu, velocity, reaction, (size_t)(NC * dim),
+                                    (size_t)NC, &nB, &nN, &nR, &nT);
     printf("\nsumry: %d  %.2e    %5i %5i   %4i %4i %4i %4i    %.6f   %s\n", info,
            current->options->dparam[SICONOS_DPARAM_RESIDU],
            current->options->iparam[SICONOS_IPARAM_ITER_DONE], NC, nB, nN, nR,

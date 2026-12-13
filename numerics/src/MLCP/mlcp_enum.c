@@ -66,11 +66,11 @@ static void print_current_system(MixedLinearComplementarityProblem* problem,
    depending on round-off (exact zero pivot or not). Whether the solution is accepted is
    decided afterwards by the usual checks (cone, mlcp_compute_error). Returns 0 on success. */
 static int mlcp_enum_solve_svd(int dim, double* A, double* b) {
-  double* S = (double*)malloc(dim * sizeof(double));
-  double* U = (double*)malloc(dim * dim * sizeof(double));
-  double* VT = (double*)malloc(dim * dim * sizeof(double));
-  double* superb = (double*)malloc(dim * sizeof(double));
-  double* tmp = (double*)malloc(dim * sizeof(double));
+  double* S = (double*)malloc((size_t)dim * sizeof(double));
+  double* U = (double*)malloc((size_t)(dim * dim) * sizeof(double));
+  double* VT = (double*)malloc((size_t)(dim * dim) * sizeof(double));
+  double* superb = (double*)malloc((size_t)dim * sizeof(double));
+  double* tmp = (double*)malloc((size_t)dim * sizeof(double));
   lapack_int LAinfo = 0;
   DGESVD('A', 'A', dim, dim, A, dim, S, U, dim, VT, dim, superb, &LAinfo);
   if (!LAinfo) {
@@ -169,7 +169,7 @@ static void mlcp_enum_block(MixedLinearComplementarityProblem* problem, double* 
                               indexInBlock);
 
       /* copy q_ref in q */
-      memcpy(q_linear_system, q_linear_system_ref, n_row * sizeof(double));
+      memcpy(q_linear_system, q_linear_system_ref, (size_t)n_row * sizeof(double));
 
       if (verbose > 1) print_current_system(problem, M_linear_system, q_linear_system);
       if (useDGELS) {
@@ -187,7 +187,7 @@ static void mlcp_enum_block(MixedLinearComplementarityProblem* problem, double* 
           if (LAinfo > 0 && svd_pass) {  // singular system (LU overwrote it): retry by SVD
             mlcp_enum_build_M_Block(zw_indices, M_linear_system, problem->M->dense, n, m,
                                     n_row, indexInBlock);
-            memcpy(q_linear_system, q_linear_system_ref, n_row * sizeof(double));
+            memcpy(q_linear_system, q_linear_system_ref, (size_t)n_row * sizeof(double));
             LAinfo = mlcp_enum_solve_svd(npm, M_linear_system, q_linear_system);
           }
         } else
@@ -353,7 +353,7 @@ void mlcp_enum(MixedLinearComplementarityProblem* problem, double* z, double* w,
       mlcp_enum_build_M(zw_indices, M_linear_system, problem->M->dense, n, m, n_row);
 
       /* copy q_ref in q */
-      memcpy(q_linear_system, q_linear_system_ref, n_row * sizeof(double));
+      memcpy(q_linear_system, q_linear_system_ref, (size_t)n_row * sizeof(double));
 
       if (verbose > 1) print_current_system(problem, M_linear_system, q_linear_system);
 
@@ -369,7 +369,7 @@ void mlcp_enum(MixedLinearComplementarityProblem* problem, double* z, double* w,
         numerics_printf_verbose(1, "Solution of dgesv\n");
         if (LAinfo > 0 && svd_pass) {  // singular system (LU overwrote it): retry by SVD
           mlcp_enum_build_M(zw_indices, M_linear_system, problem->M->dense, n, m, n_row);
-          memcpy(q_linear_system, q_linear_system_ref, n_row * sizeof(double));
+          memcpy(q_linear_system, q_linear_system_ref, (size_t)n_row * sizeof(double));
           LAinfo = mlcp_enum_solve_svd(npm, M_linear_system, q_linear_system);
         }
         if (verbose > 1) {

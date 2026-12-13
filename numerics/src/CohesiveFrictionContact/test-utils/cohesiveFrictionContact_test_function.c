@@ -30,8 +30,8 @@ int cohesiveFrictionContact_test_function(TestCase* current) {
   int ncoh = problem->numberOfCohesivePoints;
   int n = dim * (nc + ncoh);
 
-  double* reaction = (double*)calloc(n, sizeof(double));
-  double* velocity = (double*)calloc(n, sizeof(double));
+  double* reaction = (double*)calloc((size_t)n, sizeof(double));
+  double* velocity = (double*)calloc((size_t)n, sizeof(double));
 
   solver_options_print(current->options);
 

@@ -82,7 +82,7 @@ int fc3d_ACLMFixedPoint(FrictionContactProblem* problem, double* reaction, doubl
     soclcp->q[i] = problem->q[i];
   }
   for (int i = 0; i < soclcp->nc + 1; i++) {
-    soclcp->coneIndex[i] = 3 * i;
+    soclcp->coneIndex[i] = (unsigned int)(3 * i);
   }
 
   if (internalsolver_options->solverId == SICONOS_SOCLCP_NSGS) {
@@ -120,7 +120,7 @@ int fc3d_ACLMFixedPoint(FrictionContactProblem* problem, double* reaction, doubl
       soclcp->q[3 * ic] = problem->q[3 * ic] + problem->mu[ic] * normUT;
     }
 
-    fc3d_set_internalsolver_tolerance(nc, options, internalsolver_options, error);
+    fc3d_set_internalsolver_tolerance((int)nc, options, internalsolver_options, error);
 
     (*internalsolver)(soclcp, reaction, velocity, info, internalsolver_options);
     cumul_iter += internalsolver_options->iparam[SICONOS_IPARAM_ITER_DONE];
@@ -202,4 +202,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_ACLMFP, "FC3D_ACLMFP",
                 fc3d_alart_curnier_lm_fixed_point_set_default, /* set_default */
                 1000,                                          /* default_max_iter */
                 1e-4,                                          /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

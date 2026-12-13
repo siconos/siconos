@@ -7,6 +7,8 @@
 
 #include "fc3d_local_problem_tools.h"
 
+#include <inttypes.h>  // PRIxPTR (address of a function pointer)
+
 #ifndef __cplusplus
 #include <stdbool.h>  // for false
 #endif
@@ -26,10 +28,11 @@ struct LocalProblemFunctionToolkit* localProblemFunctionToolkit_new(void) {
 }
 
 void localProblemFunctionToolkit_display(struct LocalProblemFunctionToolkit* lpft) {
-  printf("local_solver %p\n ", (void*)lpft->local_solver);
-  printf("update_local_problem %p\n ", (void*)lpft->update_local_problem);
-  printf("post_processed_local_result %p\n ", (void*)lpft->post_processed_local_result);
-  printf("free_local_solver %p\n ", (void*)lpft->free_local_solver);
+  printf("local_solver %#" PRIxPTR "\n ", (uintptr_t)lpft->local_solver);
+  printf("update_local_problem %#" PRIxPTR "\n ", (uintptr_t)lpft->update_local_problem);
+  printf("post_processed_local_result %#" PRIxPTR "\n ",
+         (uintptr_t)lpft->post_processed_local_result);
+  printf("free_local_solver %#" PRIxPTR "\n ", (uintptr_t)lpft->free_local_solver);
 }
 
 void fc3d_local_problem_compute_q(FrictionContactProblem* problem,

@@ -135,14 +135,16 @@ watchdog_step:
   switch (data_NMS->watchdog_search_type) {
     case LINESEARCH:
       /* compute the gradient JacThetaF_merit at the checkpoint z_c(0)*/
-      functions->compute_F(data, NMS_checkpoint_0(data_NMS, n), F);
-      functions->compute_H(data, NMS_checkpoint_0(data_NMS, n), F, workV1, workV2, Htmp);
-      functions->compute_F_merit(data, NMS_checkpoint_0(data_NMS, n), F, F_merit);
+      functions->compute_F(data, NMS_checkpoint_0(data_NMS, (unsigned int)n), F);
+      functions->compute_H(data, NMS_checkpoint_0(data_NMS, (unsigned int)n), F, workV1,
+                           workV2, Htmp);
+      functions->compute_F_merit(data, NMS_checkpoint_0(data_NMS, (unsigned int)n), F,
+                                 F_merit);
       cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, H, n, F_merit, 1, 0.0, JacThetaF_merit,
                   1);
       /* compute d = z_c(T_k) - z_c(0) */
-      cblas_dcopy(n, NMS_checkpoint_T(data_NMS, n), 1, workV1, 1);
-      cblas_daxpy(n, -1.0, NMS_checkpoint_0(data_NMS, n), 1, workV1, 1);
+      cblas_dcopy(n, NMS_checkpoint_T(data_NMS, (unsigned int)n), 1, workV1, 1);
+      cblas_daxpy(n, -1.0, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1, workV1, 1);
 
       dotprod = cblas_ddot(n, JacThetaF_merit, 1, workV1, 1);
       ref_merit = data_NMS->ref_merit;
@@ -155,14 +157,14 @@ watchdog_step:
         preRHS = -ref_merit;
       }
 
-      data_NMS->ls_data->z = NMS_checkpoint_0(data_NMS, n);
+      data_NMS->ls_data->z = NMS_checkpoint_0(data_NMS, (unsigned int)n);
       data_NMS->ls_data->alpha0 = .95;
       data_NMS->ls_data->searchtype = LINESEARCH;
       alpha_watchdog = search_Armijo_standalone(n, &ref_merit, preRHS, data_NMS->ls_data);
       if (alpha_watchdog > data_NMS->alpha_min_watchdog) {
         /* successful line search */
         /* XXX this is not needed. we could get it from ls_data->zc */
-        cblas_dcopy(n, NMS_checkpoint_0(data_NMS, n), 1, z_N, 1);
+        cblas_dcopy(n, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1, z_N, 1);
         cblas_daxpy(n, alpha_watchdog, workV1, 1, z_N, 1);  //  z_N + tau*d --> z_N
         theta_iter = ref_merit; /* on output ref_merit contains the current value of theta*/
         DEBUG_PRINTF("NMS :: successful watchdog_step: alpha = %2.2e; theta_iter = %2.2e\n",
@@ -186,22 +188,23 @@ watchdog_step:
   }
 
   /* compute the gradient JacThetaF_merit at the bestpoint z_b(0)*/
-  functions->compute_F(data, NMS_bestpoint(data_NMS, n), F);
-  functions->compute_H(data, NMS_bestpoint(data_NMS, n), F, workV1, workV2, Htmp);
-  functions->compute_F_merit(data, NMS_bestpoint(data_NMS, n), F, F_merit);
+  functions->compute_F(data, NMS_bestpoint(data_NMS, (unsigned int)n), F);
+  functions->compute_H(data, NMS_bestpoint(data_NMS, (unsigned int)n), F, workV1, workV2,
+                       Htmp);
+  functions->compute_F_merit(data, NMS_bestpoint(data_NMS, (unsigned int)n), F, F_merit);
   cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, H, n, F_merit, 1, 0.0, JacThetaF_merit, 1);
 
   switch (data_NMS->projected_gradient_search_type) {
     case LINESEARCH:
       /* workV1 is the same vector as the desc_dir used in the search */
       /* compute d = z_b(0) - JacThetaF_merit and project it onto the set*/
-      cblas_dcopy(n, NMS_bestpoint(data_NMS, n), 1, workV1, 1);
+      cblas_dcopy(n, NMS_bestpoint(data_NMS, (unsigned int)n), 1, workV1, 1);
       cblas_daxpy(n, -1.0, JacThetaF_merit, 1, workV1, 1);
 
       /* compute d_B = proj_B(d) */
       project_on_set(n, workV1, data_NMS->set);
       /* compute d_B - z_b(0) */
-      cblas_daxpy(n, -1.0, NMS_bestpoint(data_NMS, n), 1, workV1, 1);
+      cblas_daxpy(n, -1.0, NMS_bestpoint(data_NMS, (unsigned int)n), 1, workV1, 1);
       /* compute <JacThetaF_merit, d_B - z_b(0)> */
       dotprod = cblas_ddot(n, JacThetaF_merit, 1, workV1, 1);
 
@@ -216,7 +219,7 @@ watchdog_step:
         preRHS = -data_NMS->merit_bestpoint; /* we expect a plus in the LS function */
       }
 
-      data_NMS->ls_data->z = NMS_bestpoint(data_NMS, n);
+      data_NMS->ls_data->z = NMS_bestpoint(data_NMS, (unsigned int)n);
       data_NMS->ls_data->alpha0 = 1.0;
       data_NMS->ls_data->searchtype = LINESEARCH;
       alpha_projected_gradient =
@@ -230,7 +233,7 @@ watchdog_step:
             "NMS :: projected_gradient_step succeed: alpha = %2.2e; theta_iter = %2.2e\n",
             alpha_projected_gradient, theta_iter);
         /** \todo check sign here */
-        cblas_dcopy(n, NMS_bestpoint(data_NMS, n), 1, z_N, 1);
+        cblas_dcopy(n, NMS_bestpoint(data_NMS, (unsigned int)n), 1, z_N, 1);
         cblas_daxpy(n, alpha_projected_gradient, workV1, 1, z_N, 1);  //  z_N + tau*d --> z_N
         goto update_checkpoint;
       } else {
@@ -245,7 +248,7 @@ watchdog_step:
       cblas_dcopy(n, JacThetaF_merit, 1, workV1, 1);
       cblas_dscal(n, -1.0, workV1, 1);
       /* preRHS is not useful here */
-      data_NMS->ls_data->z = NMS_bestpoint(data_NMS, n);
+      data_NMS->ls_data->z = NMS_bestpoint(data_NMS, (unsigned int)n);
       data_NMS->ls_data->alpha0 = 1.0;
       data_NMS->ls_data->searchtype = ARCSEARCH;
       alpha_projected_gradient =
@@ -259,7 +262,7 @@ watchdog_step:
             "NMS :: projected_gradient_step succeed: alpha = %2.2e; theta_iter = %2.2e\n",
             alpha_projected_gradient, theta_iter);
         /** \todo check sign here */
-        cblas_dcopy(n, NMS_bestpoint(data_NMS, n), 1, z_N, 1);
+        cblas_dcopy(n, NMS_bestpoint(data_NMS, (unsigned int)n), 1, z_N, 1);
         cblas_daxpy(n, alpha_projected_gradient, workV1, 1, z_N, 1);  //  z_N + tau*d --> z_N
         goto update_checkpoint;
       } else {
@@ -279,8 +282,8 @@ update_checkpoint:
   /* save the new checkpoint */
   DEBUG_PRINTF("NMS :: updating checkpoint : theta_iter = %e; ref_merit = %e\n", theta_iter,
                data_NMS->ref_merit);
-  cblas_dcopy(n, z, 1, NMS_checkpoint_0(data_NMS, n), 1);
-  cblas_dcopy(n, z_N, 1, NMS_checkpoint_T(data_NMS, n), 1);
+  cblas_dcopy(n, z, 1, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1);
+  cblas_dcopy(n, z_N, 1, NMS_checkpoint_T(data_NMS, (unsigned int)n), 1);
 
   /* reinit some NMS  variables */
   data_NMS->n = 0;
@@ -296,7 +299,8 @@ update_checkpoint:
   if (theta_iter <= data_NMS->merit_bestpoint) {
     /* save z_c(0) as bestpoint */
     /** \todo check if z_c(T) is really not needed */
-    cblas_dcopy(n, NMS_checkpoint_0(data_NMS, n), 1, NMS_bestpoint(data_NMS, n), 1);
+    cblas_dcopy(n, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1,
+                NMS_bestpoint(data_NMS, (unsigned int)n), 1);
     /* update merit value and delta*/
     DEBUG_PRINTF("NMS :: updating bestpoint : theta_iter = %e; merit_bestpoint = %e\n",
                  theta_iter, data_NMS->merit_bestpoint);
@@ -326,7 +330,7 @@ NMS_data* create_NMS_data(unsigned size, int matrix_type, int* restrict iparam,
   data->checkpoint = (double*)malloc(2 * size * sizeof(double));
   data->bestpoint = (double*)malloc(size * sizeof(double));
   data->workspace = (double*)malloc(5 * size * sizeof(double));
-  data->H = NM_create(matrix_type, size, size);
+  data->H = NM_create((NM_types)matrix_type, (int)size, (int)size);
   data->ls_data = (search_data*)malloc(sizeof(search_data));
 
   /* set to NULL stuff that we can't create here */

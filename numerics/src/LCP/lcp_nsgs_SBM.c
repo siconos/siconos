@@ -36,14 +36,14 @@ void lcp_nsgs_SBM_buildLocalProblem(int rowNumber, SparseBlockStructuredMatrix* 
   assert(blmat->blocksize0[rowNumber] > 0);
 
   /* Position in vector blmat->block of the required diagonal block */
-  unsigned int diagPos = SBM_diagonal_block_index(blmat, rowNumber);
+  unsigned int diagPos = (unsigned int)SBM_diagonal_block_index(blmat, (size_t)rowNumber);
   /* Gets diagonal block = MLocal  */
   local_problem->M->dense = blmat->block[diagPos];
-  local_problem->size = blmat->blocksize0[rowNumber];
+  local_problem->size = (int)blmat->blocksize0[rowNumber];
   int pos = 0;
   if (rowNumber != 0) {
-    local_problem->size -= blmat->blocksize0[rowNumber - 1];
-    pos = blmat->blocksize0[rowNumber - 1];
+    local_problem->size -= (int)blmat->blocksize0[rowNumber - 1];
+    pos = (int)blmat->blocksize0[rowNumber - 1];
   }
 
   local_problem->M->size0 = local_problem->size;
@@ -55,8 +55,8 @@ void lcp_nsgs_SBM_buildLocalProblem(int rowNumber, SparseBlockStructuredMatrix* 
      row of blocks of M
   */
   cblas_dcopy_msan(local_problem->size, &q[pos], 1, local_problem->q, 1);
-  SBM_row_prod_no_diag(blmat->blocksize0[blmat->blocknumber0 - 1], local_problem->size,
-                       rowNumber, blmat, z, local_problem->q, 0);
+  SBM_row_prod_no_diag(blmat->blocksize0[blmat->blocknumber0 - 1], (size_t)local_problem->size,
+                       (size_t)rowNumber, blmat, z, local_problem->q, 0);
   DEBUG_EXPR(NM_display(local_problem->M););
   DEBUG_EXPR(NV_display(local_problem->q, 2););
 }
@@ -91,7 +91,7 @@ void lcp_nsgs_SBM(LinearComplementarityProblem* problem, double* z, double* w, i
   double* q = problem->q;
 
   /* Number of non-null blocks in blmat */
-  int nbOfNonNullBlocks = blmat->nbblocks;
+  int nbOfNonNullBlocks = (int)blmat->nbblocks;
   if (nbOfNonNullBlocks < 1) {
     assert(0);
   }
@@ -109,13 +109,13 @@ void lcp_nsgs_SBM(LinearComplementarityProblem* problem, double* z, double* w, i
 
   /* Memory allocation for q. Size of q = blsizemax, size of the largest square-block in blmat
    */
-  int blsizemax = blmat->blocksize0[0];
+  int blsizemax = (int)blmat->blocksize0[0];
   int k;
   for (unsigned int i = 1; i < blmat->blocknumber0; i++) {
-    k = blmat->blocksize0[i] - blmat->blocksize0[i - 1];
+    k = (int)(blmat->blocksize0[i] - blmat->blocksize0[i - 1]);
     if (k > blsizemax) blsizemax = k;
   }
-  local_problem->q = (double*)malloc(blsizemax * sizeof(double));
+  local_problem->q = (double*)malloc((size_t)blsizemax * sizeof(double));
 
   /* Current row (of blocks) number */
   unsigned int rowNumber;
@@ -153,7 +153,7 @@ void lcp_nsgs_SBM(LinearComplementarityProblem* problem, double* z, double* w, i
     for (rowNumber = 0; rowNumber < blmat->blocknumber0; ++rowNumber) {
       current_local_options = options[0].internalSolvers[solverid];
       /* Local problem formalization */
-      lcp_nsgs_SBM_buildLocalProblem(rowNumber, blmat, local_problem, q, z);
+      lcp_nsgs_SBM_buildLocalProblem((int)rowNumber, blmat, local_problem, q, z);
       /* Solve local problem */
       infoLocal =
           lcp_driver_DenseMatrix(local_problem, &z[pos], &w[pos], current_local_options);
@@ -249,4 +249,4 @@ REGISTER_SOLVER(SICONOS_LCP_NSGS_SBM, "LCP_NSGS_SBM",
                 lcp_nsgs_sbm_set_default, /* set_default */
                 1000,                     /* default_max_iter */
                 1e-6,                     /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

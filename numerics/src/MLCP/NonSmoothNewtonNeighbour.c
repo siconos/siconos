@@ -55,8 +55,8 @@ static int linesearch2_Armijo(int n, double* z, double psi_k, double descentCond
 /************************************************************************/
 /*useful for debug*/
 void NSNN_thisIsTheSolution(int n, double* z) {
-  sZsol = (double*)malloc(n * sizeof(double));
-  memcpy(sZsol, z, n * sizeof(double));
+  sZsol = (double*)malloc((size_t)n * sizeof(double));
+  memcpy(sZsol, z, (size_t)n * sizeof(double));
 }
 void NSNN_reset() {
   if (sZsol) free(sZsol);

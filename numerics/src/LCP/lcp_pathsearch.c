@@ -32,7 +32,7 @@ void lcp_pathsearch(LinearComplementarityProblem* problem, double* z, double* w,
   assert(problem);
   assert(problem->M);
 
-  unsigned n = problem->size;
+  unsigned n = (unsigned int)problem->size;
 
   /* we allocate each time here since this function is onyl for testing */
   double* x = (double*)malloc(n * sizeof(double));
@@ -40,7 +40,7 @@ void lcp_pathsearch(LinearComplementarityProblem* problem, double* z, double* w,
   double* r = (double*)malloc(n * sizeof(double));
 
   /* w = F(z) = M z + q */
-  cblas_dcopy(n, problem->q, 1, w, 1);
+  cblas_dcopy((blasint)n, problem->q, 1, w, 1);
   NM_gemv(1.0, problem->M, z, 1.0, w);
 
   /* find x from z and w */
@@ -48,25 +48,25 @@ void lcp_pathsearch(LinearComplementarityProblem* problem, double* z, double* w,
   pos_part(n, x, x_plus); /* update x_plus */
 
   /* compute F(x_plus) = q + M x_plus*/
-  cblas_dcopy(n, problem->q, 1, w, 1);
+  cblas_dcopy((blasint)n, problem->q, 1, w, 1);
   NM_gemv(1.0, problem->M, x_plus, 1.0, w);
 
   /* r = F_+(x) = F(x_+) + x - x_+ */
   /* the real q = q - r = x_+ - x - M x_plus */
 
   /* first compute r = x - x_+ */
-  cblas_dcopy(n, x, 1, r, 1);            /* r = x */
-  cblas_daxpy(n, -1.0, x_plus, 1, r, 1); /* r -= x_plus */
+  cblas_dcopy((blasint)n, x, 1, r, 1);            /* r = x */
+  cblas_daxpy((blasint)n, -1.0, x_plus, 1, r, 1); /* r -= x_plus */
 
   /* save original q */
-  cblas_dcopy(n, problem->q, 1, x, 1);
+  cblas_dcopy((blasint)n, problem->q, 1, x, 1);
   /* start with q = -M x_plus */
   NM_gemv(-1.0, problem->M, x_plus, 0.0, problem->q);
   /* we factorized computations and compute the final value of q */
-  cblas_daxpy(n, -1.0, r, 1, problem->q, 1); /* q -= x - x_plus */
+  cblas_daxpy((blasint)n, -1.0, r, 1, problem->q, 1); /* q -= x - x_plus */
 
   /* Finish r */
-  cblas_daxpy(n, 1.0, w, 1, r, 1); /* r += F(x_plus) */
+  cblas_daxpy((blasint)n, 1.0, w, 1, r, 1); /* r += F(x_plus) */
 
   /* end update M, q and r */
 
@@ -100,8 +100,8 @@ void lcp_pathsearch(LinearComplementarityProblem* problem, double* z, double* w,
   /* recover solution */
   pos_part(n, x_plus, z);
   /* restore original q */
-  cblas_dcopy(n, x, 1, problem->q, 1);
-  cblas_dcopy(n, problem->q, 1, w, 1);
+  cblas_dcopy((blasint)n, x, 1, problem->q, 1);
+  cblas_dcopy((blasint)n, problem->q, 1, w, 1);
   NM_gemv(1.0, problem->M, z, 1.0, w);
 
   free(x);

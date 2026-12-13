@@ -86,8 +86,8 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
 
   /* Allocation */
 
-  diagA = (double*)malloc(n * sizeof(double));
-  diagB = (double*)malloc(m * sizeof(double));
+  diagA = (double*)malloc((size_t)n * sizeof(double));
+  diagB = (double*)malloc((size_t)m * sizeof(double));
 
   incx = 1;
   incy = 1;

@@ -30,8 +30,8 @@ int rollingFrictionContact_test_function(TestCase* current) {
   int dim = problem->dimension;
 
   int info;
-  double* reaction = (double*)calloc(dim * NC, sizeof(double));
-  double* velocity = (double*)calloc(dim * NC, sizeof(double));
+  double* reaction = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* velocity = (double*)calloc((size_t)(dim * NC), sizeof(double));
   printf("\n rollingFrictionContact_test_function run\n");
   if (dim == 2) {
     info = 1;

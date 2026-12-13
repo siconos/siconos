@@ -684,7 +684,7 @@ NumericsSparseMatrix* NSM_triplet_eye(size_t size) {
   NumericsSparseMatrix* out = NSM_new();
   out->origin = _origin;
 
-  out->triplet = cs_spalloc(size, size, size, 1, 1);
+  out->triplet = cs_spalloc((CS_INT)size, (CS_INT)size, (CS_INT)size, 1, 1);
 
   for (CS_INT k = 0; k < to_csint(size); k++) {
     out->triplet->nz++;
@@ -701,7 +701,7 @@ NumericsSparseMatrix* NSM_triplet_scalar(size_t size, double s) {
   NumericsSparseMatrix* out = NSM_new();
   out->origin = _origin;
 
-  CSparseMatrix* C = cs_spalloc(size, size, size, 1, 1);
+  CSparseMatrix* C = cs_spalloc((CS_INT)size, (CS_INT)size, (CS_INT)size, 1, 1);
 
   for (CS_INT k = 0; k < to_csint(size); k++) {
     C->nz++;

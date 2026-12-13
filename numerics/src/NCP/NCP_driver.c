@@ -50,7 +50,7 @@ int ncp_driver(NonlinearComplementarityProblem* problem, double* z, double* F,
     /* check the conditions 0 <= z _|_ F(z) >= 0 */
     if (options->filterOn > 0) {
       int info_ =
-          ncp_compute_error(problem->n, z, F, options->dparam[0], &(options->dparam[1]));
+          ncp_compute_error((int)problem->n, z, F, options->dparam[0], &(options->dparam[1]));
       if (info <= 0) /* info was not set or the solver was happy */
         info = info_;
     }

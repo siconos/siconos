@@ -266,35 +266,35 @@ CohesiveFrictionContactProblem* cohesiveFrictionContact_newFromFile(FILE* file) 
   if (!problem->M) goto fail;
 
   int m = dim * (nc + n_coh);
-  problem->q = (double*)malloc(m * sizeof(double));
+  problem->q = (double*)malloc((size_t)m * sizeof(double));
   for (int i = 0; i < m; i++) {
     if (fscanf(file, "%lf", &problem->q[i]) != 1) goto fail;
   }
 
-  problem->mu = (double*)malloc(nc * sizeof(double));
+  problem->mu = (double*)malloc((size_t)nc * sizeof(double));
   for (int i = 0; i < nc; i++) {
     if (fscanf(file, "%lf", &problem->mu[i]) != 1) goto fail;
   }
 
   // Read cohesion intensities
-  problem->c_n = (double*)malloc(n_coh * sizeof(double));
+  problem->c_n = (double*)malloc((size_t)n_coh * sizeof(double));
   for (int i = 0; i < n_coh; i++) {
     if (fscanf(file, "%lf", &problem->c_n[i]) != 1) goto fail;
   }
 
-  problem->c_t = (double*)malloc(n_coh * sizeof(double));
+  problem->c_t = (double*)malloc((size_t)n_coh * sizeof(double));
   for (int i = 0; i < n_coh; i++) {
     if (fscanf(file, "%lf", &problem->c_t[i]) != 1) goto fail;
   }
 
   // Read q_u
-  problem->q_u = (double*)malloc(dim * n_coh * sizeof(double));
+  problem->q_u = (double*)malloc((size_t)(dim * n_coh) * sizeof(double));
   for (int i = 0; i < dim * n_coh; i++) {
     if (fscanf(file, "%lf", &problem->q_u[i]) != 1) goto fail;
   }
 
   // Read q_v
-  problem->q_v = (double*)malloc(dim * nc * sizeof(double));
+  problem->q_v = (double*)malloc((size_t)(dim * nc) * sizeof(double));
   for (int i = 0; i < dim * nc; i++) {
     if (fscanf(file, "%lf", &problem->q_v[i]) != 1) goto fail;
   }
@@ -341,7 +341,7 @@ void cohesiveFrictionContactProblem_compute_effective_q(
   int m = problem->dimension * problem->numberOfContacts;
 
   // Start with q
-  memcpy(q_eff, problem->q, m * sizeof(double));
+  memcpy(q_eff, problem->q, (size_t)m * sizeof(double));
 
   // Add cohesive contribution using V matrix and cohesion intensities
   // Note: The actual computation depends on how c_n and c_t are mapped
@@ -367,7 +367,7 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
 
   /* // Check that all required blocks are present */
   if ((nc > 0) && (n_coh > 0)) {
-    storageType = problem->W->storageType;
+    storageType = (int)problem->W->storageType;
     contact_friction_case = 0;
     if (!problem->W || !problem->V || !problem->U || !problem->X) {
       fprintf(stderr,
@@ -378,14 +378,14 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
   } else if ((nc == 0) && (n_coh > 0)) {
     contact_friction_case = 1;
     if (!problem->X) {
-      storageType = problem->X->storageType;
+      storageType = (int)problem->X->storageType;
       fprintf(stderr,
               "cohesiveFrictionContactProblem_build_M_q_from_blocks: "
               "Missing block matrix (X must  be set)\n");
       return -1;
     }
   } else if ((nc > 0) && (n_coh == 0)) {
-    storageType = problem->W->storageType;
+    storageType = (int)problem->W->storageType;
     contact_friction_case = 2;
     if (!problem->W) {
       fprintf(stderr,
@@ -426,7 +426,7 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
       NM_triplet_alloc(problem->M, M_size);
     } else {
       problem->M = NM_create_with_data(NM_DENSE, M_size, M_size,
-                                       calloc(M_size * M_size, sizeof(double)));
+                                       calloc((size_t)(M_size * M_size), sizeof(double)));
     }
   }
 
@@ -437,16 +437,16 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
     NM_insert(problem->M, problem->W, 0, 0);
 
     // Insert V at position (0, m)
-    NM_insert(problem->M, problem->V, 0, m);
+    NM_insert(problem->M, problem->V, 0, (size_t)m);
 
     // Insert U at position (m, 0)
-    NM_insert(problem->M, problem->U, m, 0);
+    NM_insert(problem->M, problem->U, (size_t)m, 0);
 
     // Insert X at position (m, m)
-    NM_insert(problem->M, problem->X, m, m);
+    NM_insert(problem->M, problem->X, (size_t)m, (size_t)m);
   } else if (contact_friction_case == 1) {
     // Insert X at position (m, m)
-    NM_insert(problem->M, problem->X, m, m);
+    NM_insert(problem->M, problem->X, (size_t)m, (size_t)m);
   } else if (contact_friction_case == 2) {
     // Insert W at position (0, 0)
     NM_insert(problem->M, problem->W, 0, 0);
@@ -456,11 +456,11 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
   if (problem->q) {
     free(problem->q);
   }
-  problem->q = (double*)malloc(M_size * sizeof(double));
+  problem->q = (double*)malloc((size_t)M_size * sizeof(double));
 
   // Build q = [q_v, q_u] by concatenation
-  memcpy(problem->q, problem->q_v, m * sizeof(double));
-  memcpy(problem->q + m, problem->q_u, n * sizeof(double));
+  memcpy(problem->q, problem->q_v, (size_t)m * sizeof(double));
+  memcpy(problem->q + m, problem->q_u, (size_t)n * sizeof(double));
 
   if (verbose > 0) {
     printf(

@@ -61,7 +61,7 @@ void lcp_pgs(LinearComplementarityProblem* problem, double* z, double* w, int* i
   }
 
   /* Preparation of the diagonal of the inverse matrix */
-  double* diag = (double*)malloc(n * sizeof(double));
+  double* diag = (double*)malloc((size_t)n * sizeof(double));
   double diag_i = 0.0;
   for (i = 0; i < n; ++i) {
     diag_i = NM_get_value(M, i, i);
@@ -93,7 +93,8 @@ void lcp_pgs(LinearComplementarityProblem* problem, double* z, double* w, int* i
 
       zi = q[i];
       DEBUG_PRINTF("zi = %e\n", zi);
-      CHECK_RETURN(NM_row_prod_no_diag1x1(n, i, i, M, z, &zi, false) == NUMERICS_OK);
+      CHECK_RETURN(NM_row_prod_no_diag1x1((size_t)n, i, (size_t)i, M, z, &zi, false) ==
+                   NUMERICS_OK);
       DEBUG_PRINTF("diag[i] = %e\t zi = %e\n", diag[i], zi);
       zi = -(zi)*diag[i];
 

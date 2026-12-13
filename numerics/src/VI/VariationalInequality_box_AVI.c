@@ -83,9 +83,9 @@ void vi_box_AVI_LSA(VariationalInequality* problem, double* z, double* F, int* i
   if (!options->solverData) {
     RelayProblem* relay_pb = (RelayProblem*)malloc(sizeof(RelayProblem));
     relay_pb->size = n;
-    relay_pb->M = NM_create_with_data(NM_DENSE, n, n, calloc(n * n, sizeof(double)));
+    relay_pb->M = NM_create_with_data(NM_DENSE, n, n, calloc((size_t)(n * n), sizeof(double)));
 
-    relay_pb->q = (double*)malloc(n * sizeof(double));
+    relay_pb->q = (double*)malloc((size_t)n * sizeof(double));
 
     box_constraints* box = (box_constraints*)problem->set;
     relay_pb->lb = box->lb;
@@ -105,7 +105,8 @@ void vi_box_AVI_LSA(VariationalInequality* problem, double* z, double* F, int* i
   functions_AVI_LSA.compute_descent_direction = &vi_compute_decent_dir_by_avi;
   functions_AVI_LSA.get_set_from_problem_data = &vi_get_set;
   set_lsa_params_data(options, problem->nabla_F);
-  newton_LSA(problem->size, z, F, info, (void*)problem, options, &functions_AVI_LSA);
+  newton_LSA((unsigned int)problem->size, z, F, info, (void*)problem, options,
+             &functions_AVI_LSA);
   vi_box_AVI_free(options);
 }
 
@@ -150,4 +151,4 @@ REGISTER_SOLVER(SICONOS_VI_BOX_AVI_LSA, "VI_BOX_AVI_LSA",
                 variationalInequality_BOX_AVI_set_default, /* set_default */
                 1000,                                      /* default_max_iter */
                 1e-4,                                      /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

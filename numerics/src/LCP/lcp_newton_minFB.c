@@ -25,10 +25,10 @@ static void lcp_min(void* data_opaque, double* z, double* F, double* Fmin) {
 static void min_compute_H_lcp(void* data_opaque, double* z, double* F, double* workV1,
                               double* workV2, NumericsMatrix* H) {
   LinearComplementarityProblem* data = (LinearComplementarityProblem*)data_opaque;
-  unsigned int n = data->size;
+  unsigned int n = (unsigned int)data->size;
   assert(data->M);
 
-  Jac_F_min(0, n, z, F, data->M, H);
+  Jac_F_min(0, (int)n, z, F, data->M, H);
 }
 
 void lcp_newton_minFB(LinearComplementarityProblem* problem, double* z, double* w, int* info,
@@ -41,7 +41,8 @@ void lcp_newton_minFB(LinearComplementarityProblem* problem, double* z, double* 
   functions_minFBLSA_lcp.compute_H_desc = &min_compute_H_lcp;
 
   set_lsa_params_data(options, problem->M);
-  newton_LSA(problem->size, z, w, info, (void*)problem, options, &functions_minFBLSA_lcp);
+  newton_LSA((unsigned int)problem->size, z, w, info, (void*)problem, options,
+             &functions_minFBLSA_lcp);
 }
 
 static void lcp_newton_minFB_set_default(SolverOptions* options) {

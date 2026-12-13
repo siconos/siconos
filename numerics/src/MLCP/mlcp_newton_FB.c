@@ -23,13 +23,14 @@ static void FB_compute_F_mlcp(void* data_opaque, double* z, double* w) {
   MixedLinearComplementarityProblem* problem = (MixedLinearComplementarityProblem*)data_opaque;
   assert(problem->M);
   assert(problem->M->dense);
-  unsigned int n = problem->n;
-  unsigned int m = problem->m;
+  unsigned int n = (unsigned int)problem->n;
+  unsigned int m = (unsigned int)problem->m;
   /* Problem in the form (M,q) */
   if (problem->isStorageType1) {
-    cblas_dcopy(n, problem->q, 1, w, 1);
+    cblas_dcopy((blasint)n, problem->q, 1, w, 1);
     // Mz+q --> w
-    cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, 1.0, problem->M->dense, n, z, 1, 1.0, w, 1);
+    cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)n, (blasint)n, 1.0, problem->M->dense,
+                (blasint)n, z, 1, 1.0, w, 1);
   } else {
     /* Links to problem data */
     double* a = problem->q;
@@ -40,18 +41,22 @@ static void FB_compute_F_mlcp(void* data_opaque, double* z, double* w) {
     double* D = problem->D;
 
     /* Compute "equalities" part, we = Au + Cv + a - Must be equal to 0 */
-    cblas_dcopy(n, a, 1, w, 1);  //  we = w[0..n-1] <-- a
-    cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, 1.0, A, n, z, 1, 1.0, w,
+    cblas_dcopy((blasint)n, a, 1, w, 1);  //  we = w[0..n-1] <-- a
+    cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)n, (blasint)n, 1.0, A, (blasint)n, z, 1,
+                1.0, w,
                 1);  // we <-- A*u + we
-    cblas_dgemv(CblasColMajor, CblasNoTrans, n, m, 1.0, C, m, &z[n], 1, 1.0, w,
+    cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)n, (blasint)m, 1.0, C, (blasint)m, &z[n],
+                1, 1.0, w,
                 1);  // we <-- C*v + we
 
     /* Computes part which corresponds to complementarity */
-    double* w_c = &w[n];           // No copy!!
-    cblas_dcopy(m, b, 1, w_c, 1);  //  wi = w[n..m] <-- b
-    cblas_dgemv(CblasColMajor, CblasNoTrans, m, n, 1.0, D, n, z, 1, 1.0, w_c,
+    double* w_c = &w[n];                    // No copy!!
+    cblas_dcopy((blasint)m, b, 1, w_c, 1);  //  wi = w[n..m] <-- b
+    cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)m, (blasint)n, 1.0, D, (blasint)n, z, 1,
+                1.0, w_c,
                 1);  // we <-- D*u + we
-    cblas_dgemv(CblasColMajor, CblasNoTrans, m, m, 1.0, B, m, &z[n], 1, 1.0, w_c,
+    cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)m, (blasint)m, 1.0, B, (blasint)m, &z[n],
+                1, 1.0, w_c,
                 1);  // we <-- B*v + we
   }
 }
@@ -112,7 +117,7 @@ static void mlcp_FB_wrapper(void* data_opaque, double* z, double* F, double* F_m
   MixedLinearComplementarityProblem* problem = (MixedLinearComplementarityProblem*)data_opaque;
   int info = 0;
   mlcp_FB(problem, z, F_merit, &info, NULL);
-};
+}
 
 void mlcp_newton_FB(MixedLinearComplementarityProblem* problem, double* z, double* w,
                     int* info, SolverOptions* options) {
@@ -123,6 +128,6 @@ void mlcp_newton_FB(MixedLinearComplementarityProblem* problem, double* z, doubl
   functions_FBLSA_mlcp.compute_error = &FB_compute_error_mlcp;
 
   set_lsa_params_data(options, problem->M);
-  newton_LSA(problem->n + problem->m, z, w, info, (void*)problem, options,
+  newton_LSA((unsigned int)(problem->n + problem->m), z, w, info, (void*)problem, options,
              &functions_FBLSA_mlcp);
 }

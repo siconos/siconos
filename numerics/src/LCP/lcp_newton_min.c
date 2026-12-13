@@ -62,7 +62,7 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
   }
 
   /* rho*/
-  rho = (double*)malloc(n * sizeof(double));
+  rho = (double*)malloc((size_t)n * sizeof(double));
   for (i = 0; i < n; i++) rho[i] = 1.0 / M[i * n + i];
   /* /for (i=0;i<n;i++) rho[i]=1.0/n ;
   // Sizw of the problem*/
@@ -70,8 +70,8 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
   mm = m * m;
   /* / Creation of the gradient of the function H*/
 
-  JacH = (double*)malloc(m * m * sizeof(double));
-  A = (double*)malloc(m * m * sizeof(double));
+  JacH = (double*)malloc((size_t)(m * m) * sizeof(double));
+  A = (double*)malloc((size_t)(m * m) * sizeof(double));
 
   for (j = 0; j < n; j++) {
     for (i = 0; i < n; i++)
@@ -86,7 +86,7 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
   }
 
   /* / Creation of the RHS H, */
-  H = (double*)malloc(m * sizeof(double));
+  H = (double*)malloc((size_t)m * sizeof(double));
   /* / Construction of the RHS*/
   a1 = -1.;
   b1 = -1.;
@@ -105,7 +105,7 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
       H[ii + n] = w[ii];
   }
 
-  ipiv = (lapack_int*)malloc(m * sizeof(lapack_int));
+  ipiv = (lapack_int*)malloc((size_t)m * sizeof(lapack_int));
 
   iter = 0;
   err = 1.;

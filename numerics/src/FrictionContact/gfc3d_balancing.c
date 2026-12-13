@@ -75,12 +75,12 @@ void gfc3d_balancing_MHHT(GlobalFrictionContactProblem* problem, BalancingMatric
   // NM_copy(M_tmp, problem->M);
 
   /* scaling of q */
-  double* q_tmp = (double*)calloc(n, sizeof(double));
+  double* q_tmp = (double*)calloc((size_t)n, sizeof(double));
   NM_gemv(1.0, B_for_M->D2, problem->q, 0.0, q_tmp);
   cblas_dcopy(n, q_tmp, 1, problem->q, 1);
 
   /* scaling of b */
-  double* b_tmp = (double*)calloc(m, sizeof(double));
+  double* b_tmp = (double*)calloc((size_t)m, sizeof(double));
   NM_gemv(1.0, B_for_H->D2, problem->b, 0.0, b_tmp);
   cblas_dcopy(m, b_tmp, 1, problem->b, 1);
 
@@ -125,7 +125,7 @@ void gfc3d_balancing_M(GlobalFrictionContactProblem* problem, BalancingMatrices*
 
   /* scaling of q */
   /* cblas_dscal(n,alpha*gamma,problem->q,1); */
-  double* q_tmp = (double*)calloc(n, sizeof(double));
+  double* q_tmp = (double*)calloc((size_t)n, sizeof(double));
   NM_gemv(1.0, B_for_M->D2, problem->q, 0.0, q_tmp);
   cblas_dcopy(n, q_tmp, 1, problem->q, 1);
 
@@ -155,8 +155,8 @@ GlobalFrictionContactProblem* gfc3d_balancing_problem(GlobalFrictionContactProbl
     return problem;
   }
 
-  size_t nc = problem->numberOfContacts;
-  size_t n = problem->M->size0;
+  size_t nc = (size_t)problem->numberOfContacts;
+  size_t n = (size_t)problem->M->size0;
   size_t m = 3 * nc;
   // double* q = problem->q;
   // double* b = problem->b;
@@ -213,8 +213,8 @@ GlobalFrictionContactProblem* gfc3d_balancing_problem(GlobalFrictionContactProbl
         1, "---- GFC3D - BALANCING - Rescaling of the problem by balancing MHHT");
 
     /****** compute balancing matrices **************************************/
-    NumericsMatrix* MHHT = NM_create(NM_SPARSE, n + m, n + m);
-    NM_triplet_alloc(MHHT, n + m);
+    NumericsMatrix* MHHT = NM_create(NM_SPARSE, (int)(n + m), (int)(n + m));
+    NM_triplet_alloc(MHHT, (CS_INT)(n + m));
     MHHT->sparse->origin = NSM_TRIPLET;
     NM_insert(MHHT, problem->M, 0, 0);
     NM_insert(MHHT, problem->H, 0, n);
@@ -262,8 +262,8 @@ void gfc3d_balancing_go_to_balanced_variables(GlobalFrictionContactProblem* bala
                                               SolverOptions* options, double* r, double* u,
                                               double* v) {
   if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-    size_t nc = balanced_problem->numberOfContacts;
-    size_t n = balanced_problem->M->size0;
+    size_t nc = (size_t)balanced_problem->numberOfContacts;
+    size_t n = (size_t)balanced_problem->M->size0;
     size_t m = 3 * nc;
 
     GlobalFrictionContactProblem_balancing_data* data =
@@ -273,9 +273,9 @@ void gfc3d_balancing_go_to_balanced_variables(GlobalFrictionContactProblem* bala
     /* rescale */
     if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] ==
         SICONOS_FRICTION_3D_RESCALING_SCALAR) {
-      cblas_dscal(m, data->alpha / data->beta, r, 1);
-      cblas_dscal(m, data->beta, u, 1);
-      cblas_dscal(n, 1.0 / data->gamma, v, 1);
+      cblas_dscal((blasint)m, data->alpha / data->beta, r, 1);
+      cblas_dscal((blasint)m, data->beta, u, 1);
+      cblas_dscal((blasint)n, 1.0 / data->gamma, v, 1);
     } else if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] ==
                SICONOS_FRICTION_3D_RESCALING_BALANCING_M) {
       for (size_t i = 0; i < n; i++) {
@@ -300,8 +300,8 @@ void gfc3d_balancing_back_to_original_variables(GlobalFrictionContactProblem* ba
                                                 SolverOptions* options, double* r, double* u,
                                                 double* v) {
   if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-    size_t nc = balanced_problem->numberOfContacts;
-    size_t n = balanced_problem->M->size0;
+    size_t nc = (size_t)balanced_problem->numberOfContacts;
+    size_t n = (size_t)balanced_problem->M->size0;
     size_t m = 3 * nc;
 
     GlobalFrictionContactProblem_balancing_data* data =
@@ -311,9 +311,9 @@ void gfc3d_balancing_back_to_original_variables(GlobalFrictionContactProblem* ba
     /* rescale */
     if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] ==
         SICONOS_FRICTION_3D_RESCALING_SCALAR) {
-      cblas_dscal(m, data->beta / data->alpha, r, 1);
-      cblas_dscal(m, 1.0 / data->beta, u, 1);
-      cblas_dscal(n, data->gamma, v, 1);
+      cblas_dscal((blasint)m, data->beta / data->alpha, r, 1);
+      cblas_dscal((blasint)m, 1.0 / data->beta, u, 1);
+      cblas_dscal((blasint)n, data->gamma, v, 1);
     } else if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] ==
                SICONOS_FRICTION_3D_RESCALING_BALANCING_M) {
       for (size_t i = 0; i < n; i++) {

@@ -70,26 +70,26 @@ FrictionContactProblem* from_fclib_local(const fclib_local* fclib_problem) {
 
   if (fclib_problem->W->nz == -1) {
     /* compressed colums */
-    W.p = (CS_INT*)malloc(sizeof(CS_INT) * (W.n + 1));
+    W.p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(W.n + 1));
     int_to_csi(fclib_problem->W->p, W.p, (unsigned)(W.n + 1));
   } else if (fclib_problem->W->nz == -2) {
     /* compressed rows */
-    W.p = (CS_INT*)malloc(sizeof(CS_INT) * (W.m + 1));
+    W.p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(W.m + 1));
     int_to_csi(fclib_problem->W->p, W.p, (unsigned)(W.m + 1));
   } else {
     /* triplet */
-    W.p = (CS_INT*)malloc(sizeof(CS_INT) * W.nzmax);
+    W.p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)W.nzmax);
     int_to_csi(fclib_problem->W->p, W.p, (unsigned)W.nzmax);
   }
 
-  W.i = (CS_INT*)malloc(sizeof(CS_INT) * W.nzmax);
+  W.i = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)W.nzmax);
   int_to_csi(fclib_problem->W->i, W.i, (unsigned)W.nzmax);
 
   W.x = fclib_problem->W->x;
 
   W.nz = fclib_problem->W->nz;
 
-  SBM_from_csparse_2(problem->dimension, &W, problem->M->sparse_block);
+  SBM_from_csparse_2((size_t)problem->dimension, &W, problem->M->sparse_block);
 
   free(W.p);
   free(W.i);
@@ -120,25 +120,25 @@ FrictionContactProblem* from_fclib_local_sparse(const fclib_local* fclib_problem
 
   if (fclib_problem->W->nz == -1) {
     /* compressed colums */
-    W->p = (CS_INT*)malloc(sizeof(CS_INT) * (W->n + 1));
+    W->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(W->n + 1));
     int_to_csi(fclib_problem->W->p, W->p, (unsigned)(W->n + 1));
     problem->M->sparse->csc = W;
     problem->M->sparse->origin = NSM_CSC;
   } else if (fclib_problem->W->nz == -2) {
     /* compressed rows */
-    W->p = (CS_INT*)malloc(sizeof(CS_INT) * (W->m + 1));
+    W->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(W->m + 1));
     int_to_csi(fclib_problem->W->p, W->p, (unsigned)(W->m + 1));
     problem->M->sparse->csr = W;
     problem->M->sparse->origin = NSM_CSR;
   } else {
     /* triplet */
-    W->p = (CS_INT*)malloc(sizeof(CS_INT) * W->nzmax);
+    W->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)W->nzmax);
     int_to_csi(fclib_problem->W->p, W->p, (unsigned)W->nzmax);
     problem->M->sparse->triplet = W;
     problem->M->sparse->origin = NSM_TRIPLET;
   }
 
-  W->i = (CS_INT*)malloc(sizeof(CS_INT) * W->nzmax);
+  W->i = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)W->nzmax);
   int_to_csi(fclib_problem->W->i, W->i, (unsigned)W->nzmax);
 
   W->x = fclib_problem->W->x;
@@ -195,9 +195,9 @@ int frictionContact_fclib_write_csr(FrictionContactProblem* problem, char* title
   {
     /* DEBUG_PRINT("NM_DENSE case\n"); */
     fclib_problem->W->nzmax = problem->M->size0 * problem->M->size1;
-    fclib_problem->W->p = (int*)malloc((fclib_problem->W->m + 1) * sizeof(int));
-    fclib_problem->W->i = (int*)malloc((fclib_problem->W->nzmax) * sizeof(int));
-    fclib_problem->W->x = (double*)malloc((fclib_problem->W->nzmax) * sizeof(double));
+    fclib_problem->W->p = (int*)malloc((size_t)(fclib_problem->W->m + 1) * sizeof(int));
+    fclib_problem->W->i = (int*)malloc(((size_t)fclib_problem->W->nzmax) * sizeof(int));
+    fclib_problem->W->x = (double*)malloc(((size_t)fclib_problem->W->nzmax) * sizeof(double));
     fclib_problem->W->nz = -2;
     fclib_problem->W->info = NULL;
     for (int i = 0; i < problem->M->size0; i++) {
@@ -223,17 +223,17 @@ int frictionContact_fclib_write_csr(FrictionContactProblem* problem, char* title
     fclib_problem->W->nz = (int)spmat->nz;
 
     if (spmat->nz == -1) {
-      fclib_problem->W->p = (int*)malloc(sizeof(int) * (spmat->n + 1));
+      fclib_problem->W->p = (int*)malloc(sizeof(int) * (size_t)(spmat->n + 1));
       csi_to_int(spmat->p, fclib_problem->W->p, (unsigned)(spmat->n + 1));
     } else if (spmat->nz == -2) {
-      fclib_problem->W->p = (int*)malloc(sizeof(int) * (spmat->m + 1));
+      fclib_problem->W->p = (int*)malloc(sizeof(int) * (size_t)(spmat->m + 1));
       csi_to_int(spmat->p, fclib_problem->W->p, (unsigned)(spmat->m + 1));
     } else {
-      fclib_problem->W->p = (int*)malloc(sizeof(int) * spmat->nzmax);
+      fclib_problem->W->p = (int*)malloc(sizeof(int) * (size_t)spmat->nzmax);
       csi_to_int(spmat->p, fclib_problem->W->p, (unsigned)spmat->nzmax);
     }
 
-    fclib_problem->W->i = (int*)malloc(sizeof(int) * spmat->nzmax);
+    fclib_problem->W->i = (int*)malloc(sizeof(int) * (size_t)spmat->nzmax);
     csi_to_int(spmat->i, fclib_problem->W->i, (unsigned)spmat->nzmax);
 
     fclib_problem->W->info = NULL;
@@ -295,9 +295,9 @@ int frictionContact_fclib_write(FrictionContactProblem* problem, const char* tit
   /* We output only values up to nz and we set nzmax to nz */
   /* There is no interest to save in fclib file values from nz to nzmax */
   fclib_problem->W->nzmax = (int)spmat->nz;
-  fclib_problem->W->p = (int*)malloc(sizeof(int) * (spmat->nz));
+  fclib_problem->W->p = (int*)malloc(sizeof(int) * ((size_t)spmat->nz));
   csi_to_int(spmat->p, fclib_problem->W->p, (unsigned)spmat->nz);
-  fclib_problem->W->i = (int*)malloc(sizeof(int) * (spmat->nz));
+  fclib_problem->W->i = (int*)malloc(sizeof(int) * ((size_t)spmat->nz));
   csi_to_int(spmat->i, fclib_problem->W->i, (unsigned)spmat->nz);
   fclib_problem->W->x = spmat->x;
   fclib_problem->W->nz = (int)spmat->nz;
@@ -320,7 +320,7 @@ int frictionContact_fclib_write_guess(double* reaction, double* velocity, const 
   int info = 0;
   int number_of_guesses = 1;
   fclib_solution* guesses =
-      (fclib_solution*)malloc(number_of_guesses * sizeof(fclib_solution));
+      (fclib_solution*)malloc((size_t)number_of_guesses * sizeof(fclib_solution));
   guesses->v = NULL;
   guesses->l = NULL;
   guesses->u = velocity;
@@ -356,12 +356,12 @@ GlobalFrictionContactProblem* from_fclib_global(const fclib_global* fclib_proble
     problem->M->sparse->csc = M;
     problem->M->sparse->origin = NSM_CSC;
     M->nz = (CS_INT)fclib_problem->M->nz;
-    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (M->n + 1));
+    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(M->n + 1));
     int_to_csi(fclib_problem->M->p, M->p, (unsigned)(M->n + 1));
   } else if (fclib_problem->M->nz == -2) {
     /* compressed rows */
     M->nz = (CS_INT)fclib_problem->M->nz;
-    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (M->m + 1));
+    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(M->m + 1));
     int_to_csi(fclib_problem->M->p, M->p, (unsigned)(M->m + 1));
     /* since  problem->M->sparse->csr does not exist, we need
        to fill transform M into a triplet or csc before returning
@@ -374,10 +374,10 @@ GlobalFrictionContactProblem* from_fclib_global(const fclib_global* fclib_proble
     problem->M->sparse->triplet = M;
     problem->M->sparse->origin = NSM_TRIPLET;
     M->nz = (CS_INT)fclib_problem->M->nz;
-    M->p = (CS_INT*)malloc(sizeof(CS_INT) * M->nzmax);
+    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)M->nzmax);
     int_to_csi(fclib_problem->M->p, M->p, (unsigned)M->nz);
   }
-  M->i = (CS_INT*)malloc(sizeof(CS_INT) * M->nzmax);
+  M->i = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)M->nzmax);
   /* nz < 0 (compressed columns: -1) is not a number of entries: copy nzmax entries */
   int_to_csi(fclib_problem->M->i, M->i, (unsigned)(M->nz >= 0 ? M->nz : M->nzmax));
 
@@ -395,7 +395,7 @@ GlobalFrictionContactProblem* from_fclib_global(const fclib_global* fclib_proble
     /* compressed colums */
     problem->H->sparse->csc = H;
     problem->H->sparse->origin = NSM_CSC;
-    H->p = (CS_INT*)malloc(sizeof(CS_INT) * (H->n + 1));
+    H->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(H->n + 1));
     int_to_csi(fclib_problem->H->p, H->p, (unsigned)(H->n + 1));
   } else if (fclib_problem->H->nz == -2) {
     /* compressed rows */
@@ -405,11 +405,11 @@ GlobalFrictionContactProblem* from_fclib_global(const fclib_global* fclib_proble
     /* triplet */
     problem->H->sparse->triplet = H;
     problem->H->sparse->origin = NSM_TRIPLET;
-    H->p = (CS_INT*)malloc(sizeof(CS_INT) * H->nzmax);
+    H->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)H->nzmax);
     int_to_csi(fclib_problem->H->p, H->p, (unsigned)H->nz);
   }
 
-  H->i = (CS_INT*)malloc(sizeof(CS_INT) * H->nzmax);
+  H->i = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)H->nzmax);
   /* nz < 0 (compressed columns: -1) is not a number of entries: copy nzmax entries */
   int_to_csi(fclib_problem->H->i, H->i, (unsigned)(H->nz >= 0 ? H->nz : H->nzmax));
 
@@ -485,9 +485,9 @@ int globalFrictionContact_fclib_write(GlobalFrictionContactProblem* problem, cha
   /* We output only values up to nz and we set nzmax to nz */
   /* There is no interest to save in fclib file values from nz to nzmax */
   fclib_problem->M->nzmax = (int)spmat->nz;
-  fclib_problem->M->p = (int*)malloc(sizeof(int) * (spmat->nz));
+  fclib_problem->M->p = (int*)malloc(sizeof(int) * ((size_t)spmat->nz));
   csi_to_int(spmat->p, fclib_problem->M->p, (unsigned)spmat->nz);
-  fclib_problem->M->i = (int*)malloc(sizeof(int) * (spmat->nz));
+  fclib_problem->M->i = (int*)malloc(sizeof(int) * ((size_t)spmat->nz));
   csi_to_int(spmat->i, fclib_problem->M->i, (unsigned)spmat->nz);
   fclib_problem->M->x = spmat->x;
   fclib_problem->M->nz = (int)spmat->nz;
@@ -499,9 +499,9 @@ int globalFrictionContact_fclib_write(GlobalFrictionContactProblem* problem, cha
   fclib_problem->H->n = (int)spmat->n;
   fclib_problem->H->m = (int)spmat->m;
   fclib_problem->H->nzmax = (int)spmat->nz;
-  fclib_problem->H->p = (int*)malloc(sizeof(int) * spmat->nz);
+  fclib_problem->H->p = (int*)malloc(sizeof(int) * (size_t)spmat->nz);
   csi_to_int(spmat->p, fclib_problem->H->p, (unsigned)spmat->nz);
-  fclib_problem->H->i = (int*)malloc(sizeof(int) * spmat->nz);
+  fclib_problem->H->i = (int*)malloc(sizeof(int) * (size_t)spmat->nz);
   csi_to_int(spmat->i, fclib_problem->H->i, (unsigned)spmat->nz);
   fclib_problem->H->x = spmat->x;
   fclib_problem->H->nz = (int)spmat->nz;
@@ -554,12 +554,12 @@ GlobalRollingFrictionContactProblem* from_fclib_global_rolling(
     problem->M->sparse->csc = M;
     problem->M->sparse->origin = NSM_CSC;
     M->nz = (CS_INT)fclib_problem->M->nz;
-    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (M->n + 1));
+    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(M->n + 1));
     int_to_csi(fclib_problem->M->p, M->p, (unsigned)(M->n + 1));
   } else if (fclib_problem->M->nz == -2) {
     /* compressed rows */
     M->nz = (CS_INT)fclib_problem->M->nz;
-    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (M->m + 1));
+    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(M->m + 1));
     int_to_csi(fclib_problem->M->p, M->p, (unsigned)(M->m + 1));
     /* since  problem->M->sparse->csr does not exist, we need
        to fill transform M into a triplet or csc before returning
@@ -572,10 +572,10 @@ GlobalRollingFrictionContactProblem* from_fclib_global_rolling(
     problem->M->sparse->triplet = M;
     problem->M->sparse->origin = NSM_TRIPLET;
     M->nz = (CS_INT)fclib_problem->M->nz;
-    M->p = (CS_INT*)malloc(sizeof(CS_INT) * M->nzmax);
+    M->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)M->nzmax);
     int_to_csi(fclib_problem->M->p, M->p, (unsigned)M->nz);
   }
-  M->i = (CS_INT*)malloc(sizeof(CS_INT) * M->nzmax);
+  M->i = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)M->nzmax);
   /* nz < 0 (compressed columns: -1) is not a number of entries: copy nzmax entries */
   int_to_csi(fclib_problem->M->i, M->i, (unsigned)(M->nz >= 0 ? M->nz : M->nzmax));
 
@@ -593,7 +593,7 @@ GlobalRollingFrictionContactProblem* from_fclib_global_rolling(
     /* compressed colums */
     problem->H->sparse->csc = H;
     problem->H->sparse->origin = NSM_CSC;
-    H->p = (CS_INT*)malloc(sizeof(CS_INT) * (H->n + 1));
+    H->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)(H->n + 1));
     int_to_csi(fclib_problem->H->p, H->p, (unsigned)(H->n + 1));
   } else if (fclib_problem->H->nz == -2) {
     /* compressed rows */
@@ -603,11 +603,11 @@ GlobalRollingFrictionContactProblem* from_fclib_global_rolling(
     /* triplet */
     problem->H->sparse->triplet = H;
     problem->H->sparse->origin = NSM_TRIPLET;
-    H->p = (CS_INT*)malloc(sizeof(CS_INT) * H->nzmax);
+    H->p = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)H->nzmax);
     int_to_csi(fclib_problem->H->p, H->p, (unsigned)H->nz);
   }
 
-  H->i = (CS_INT*)malloc(sizeof(CS_INT) * H->nzmax);
+  H->i = (CS_INT*)malloc(sizeof(CS_INT) * (size_t)H->nzmax);
   /* nz < 0 (compressed columns: -1) is not a number of entries: copy nzmax entries */
   int_to_csi(fclib_problem->H->i, H->i, (unsigned)(H->nz >= 0 ? H->nz : H->nzmax));
 
@@ -671,9 +671,9 @@ int globalRollingFrictionContact_fclib_write(GlobalRollingFrictionContactProblem
   /* There is no interest to save in fclib file values from nz to nzmax */
   fclib_problem->M->nzmax = (int)spmat->nz;
 
-  fclib_problem->M->p = (int*)malloc(sizeof(int) * (spmat->nz));
+  fclib_problem->M->p = (int*)malloc(sizeof(int) * ((size_t)spmat->nz));
   csi_to_int(spmat->p, fclib_problem->M->p, (unsigned)spmat->nz);
-  fclib_problem->M->i = (int*)malloc(sizeof(int) * (spmat->nz));
+  fclib_problem->M->i = (int*)malloc(sizeof(int) * ((size_t)spmat->nz));
   csi_to_int(spmat->i, fclib_problem->M->i, (unsigned)spmat->nz);
   fclib_problem->M->x = spmat->x;
   fclib_problem->M->nz = (int)spmat->nz;
@@ -685,9 +685,9 @@ int globalRollingFrictionContact_fclib_write(GlobalRollingFrictionContactProblem
   fclib_problem->H->n = (int)spmat->n;
   fclib_problem->H->m = (int)spmat->m;
   fclib_problem->H->nzmax = (int)spmat->nz;
-  fclib_problem->H->p = (int*)malloc(sizeof(int) * spmat->nz);
+  fclib_problem->H->p = (int*)malloc(sizeof(int) * (size_t)spmat->nz);
   csi_to_int(spmat->p, fclib_problem->H->p, (unsigned)spmat->nz);
-  fclib_problem->H->i = (int*)malloc(sizeof(int) * spmat->nz);
+  fclib_problem->H->i = (int*)malloc(sizeof(int) * (size_t)spmat->nz);
   csi_to_int(spmat->i, fclib_problem->H->i, (unsigned)spmat->nz);
   fclib_problem->H->x = spmat->x;
   fclib_problem->H->nz = (int)spmat->nz;

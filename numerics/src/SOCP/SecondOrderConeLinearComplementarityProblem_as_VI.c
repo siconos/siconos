@@ -45,7 +45,7 @@ void Projection_VI_SOCLCP(void* viIn, double* x, double* PX) {
   cblas_dcopy(n, x, 1, PX, 1);
   int dim;
   for (cone = 0; cone < soclcp->nc; ++cone) {
-    dim = soclcp->coneIndex[cone + 1] - soclcp->coneIndex[cone];
+    dim = (int)(soclcp->coneIndex[cone + 1] - soclcp->coneIndex[cone]);
     soc_projection(&PX[soclcp->coneIndex[cone]], soclcp->tau[cone], dim);
   }
 }

@@ -161,7 +161,7 @@ int soclcp_checkTrivialCase(SecondOrderConeLinearComplementarityProblem* problem
   /* r=0 ?*/
   int normal = 0;
   for (i = 0; i < nc; i++) {
-    normal = problem->coneIndex[i];
+    normal = (int)problem->coneIndex[i];
     if (q[normal] < -DBL_EPSILON) return -1;
   }
   for (i = 0; i < n; ++i) {

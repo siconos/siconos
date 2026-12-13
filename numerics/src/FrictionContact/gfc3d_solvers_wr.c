@@ -105,7 +105,7 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_NSGS_WR, "GFC3D_NSGS_WR",
                      fc3d_nsgs_set_default,  /* set_default */
                      1000,                   /* default_max_iter */
                      1e-4,                   /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);
 
 void gfc3d_admm_wr(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                    double* globalVelocity, int* info, SolverOptions* options) {
@@ -152,7 +152,7 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_ADMM_WR, "GFC3D_ADMM_WR",
                      fc3d_admm_set_default, /* set_default */
                      1000,                  /* default_max_iter */
                      1e-4,                  /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);
 
 void gfc3d_nonsmooth_Newton_AlartCurnier_wr(GlobalFrictionContactProblem* problem,
                                             double* reaction, double* velocity,
@@ -204,7 +204,7 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_NSN_AC_WR, "GFC3D_NSN_AC_WR",
                      fc3d_nonsmooth_newton_alart_curnier_set_default, /* set_default */
                      1000,                                            /* default_max_iter */
                      1e-4,                                            /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);
 
 void gfc3d_nonsmooth_Newton_AlartCurnier_reformulated_wr(GlobalFrictionContactProblem* problem,
                                                          double* reaction, double* velocity,
@@ -298,7 +298,7 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR, "GFC3D_NSGSV_WR",
                      fc3d_nsgs_velocity_set_default, /* set_default */
                      1000,                           /* default_max_iter */
                      1e-4,                           /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);
 
 void gfc3d_proximal_wr(GlobalFrictionContactProblem* problem, double* reaction,
                        double* velocity, double* globalVelocity, int* info,
@@ -346,7 +346,7 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_PROX_WR, "GFC3D_PROX_WR",
                      fc3d_proximal_set_default, /* set_default */
                      1000,                      /* default_max_iter */
                      1e-4,                      /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);
 
 void gfc3d_DeSaxceFixedPoint_wr(GlobalFrictionContactProblem* problem, double* reaction,
                                 double* velocity, double* globalVelocity, int* info,
@@ -394,7 +394,7 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_DSFP_WR, "GFC3D_DSFP_WR",
                      fc3d_de_saxce_fixed_point_set_default, /* set_default */
                      1000,                                  /* default_max_iter */
                      1e-4,                                  /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);
 
 void gfc3d_TrescaFixedPoint_wr(GlobalFrictionContactProblem* problem, double* reaction,
                                double* velocity, double* globalVelocity, int* info,
@@ -441,7 +441,7 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_TFP_WR, "GFC3D_TFP_WR",
                      fc3d_tresca_fixed_point_set_default, /* set_default */
                      1000,                                /* default_max_iter */
                      1e-4,                                /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);
 void gfc3d_ipm_snm_wr(GlobalFrictionContactProblem* problem, double* reaction,
                       double* velocity, double* globalVelocity, int* info,
                       SolverOptions* options) {
@@ -486,4 +486,4 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_WR, "GFC3D_IPM_SNM_WR",
                      fc3d_IPM_SNM_set_default, /* set_default */
                      1000,                     /* default_max_iter */
                      1e-4,                     /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);

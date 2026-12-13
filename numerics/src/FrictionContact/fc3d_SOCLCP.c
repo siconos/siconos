@@ -50,14 +50,14 @@ void fc3d_SOCLCP(FrictionContactProblem* problem, double* reaction, double* velo
   soclcp->n = problem->numberOfContacts * problem->dimension;
   soclcp->nc = problem->numberOfContacts;
   soclcp->M = problem->M;
-  soclcp->q = (double*)malloc(soclcp->n * sizeof(double));
+  soclcp->q = (double*)malloc((size_t)soclcp->n * sizeof(double));
   soclcp->tau = problem->mu;
-  soclcp->coneIndex = (unsigned int*)malloc((soclcp->nc + 1) * sizeof(unsigned int));
+  soclcp->coneIndex = (unsigned int*)malloc((size_t)(soclcp->nc + 1) * sizeof(unsigned int));
 
-  memcpy(soclcp->q, problem->q, (soclcp->n) * sizeof(double));
+  memcpy(soclcp->q, problem->q, (size_t)(soclcp->n) * sizeof(double));
 
   for (int i = 0; i <= soclcp->nc; ++i) {
-    soclcp->coneIndex[i] = 3 * i;
+    soclcp->coneIndex[i] = (unsigned int)(3 * i);
   }
 
   options->solverId = SICONOS_SOCLCP_NSGS;
@@ -84,8 +84,8 @@ void fc3d_SOCLCP(FrictionContactProblem* problem, double* reaction, double* velo
   fc3d_compute_error(problem, reaction, velocity, tolerance, options, &real_error);
 
   if (options->callback) {
-    options->callback->collectStatsIteration(options->callback->env, nc * 3, reaction,
-                                             velocity, error, NULL);
+    options->callback->collectStatsIteration(options->callback->env, (size_t)(nc * 3),
+                                             reaction, velocity, error, NULL);
   }
 
   if (verbose > 0) {
@@ -133,4 +133,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_SOCLCP, "FC3D_SOCLCP",
                 NULL,                                                  /* err_fn */
                 fc3d_soclcp_set_default, 1000,                         /* default_max_iter */
                 1e-4,                                                  /* default_tol */
-                0)                                                     /* is_local_solver */
+                0);                                                    /* is_local_solver */

@@ -24,7 +24,7 @@ typedef void (*plasticity_2d_internalSolverPtr)(PlasticityProblem*, double*, dou
                                                 SolverOptions*);
 
 /** pointer to function used to free memory for objects used in nsgs solvers */
-typedef void (*FreeSolverPtr)();
+typedef void (*FreeSolverPtr)(void);
 
 #if defined(__cplusplus)
 extern "C" {

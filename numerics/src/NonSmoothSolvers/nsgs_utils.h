@@ -160,7 +160,7 @@ static inline void nsgs_update_freeze_counter(unsigned int* freeze_blocks, unsig
   if (!freeze_blocks) return;
 
   if (should_freeze) {
-    freeze_blocks[block] = freezing_iter;
+    freeze_blocks[block] = (unsigned int)freezing_iter;
   }
 }
 

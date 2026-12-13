@@ -936,4 +936,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_NSGS_GRAPH, "SICONOS_FRICTION_3D_NSGS_GRAPH"
                 fc3d_nsgs_set_default, /* set_default */
                 1000,                  /* default_max_iter */
                 1e-4,                  /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

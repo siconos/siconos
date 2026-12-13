@@ -60,27 +60,27 @@ void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* in
 
   // Q= M;*/
   double* vec = problem->M->dense;
-  Q = (double*)malloc(nmax * nmax * sizeof(double));
+  Q = (double*)malloc((size_t)(nmax * nmax) * sizeof(double));
   for (j = 0; j < n; j++) {
     for (i = 0; i < n; i++) Q[j * nmax + i] = vec[j * n + i];
   }
 
-  p = (double*)malloc(nmax * sizeof(double));
+  p = (double*)malloc((size_t)nmax * sizeof(double));
   for (i = 0; i < n; i++) p[i] = problem->q[i];
 
   /* / Creation of the data matrix of the linear constraints, A and  the constant data of the
    * linear constraints b*/
-  A = (double*)calloc(mmax * nmax, sizeof(double));
+  A = (double*)calloc((size_t)(mmax * nmax), sizeof(double));
 
-  b = (double*)calloc(mmax, sizeof(double));
+  b = (double*)calloc((size_t)mmax, sizeof(double));
 
   /* Creation of the the lower and upper bounds for the variables.*/
-  xu = (double*)malloc(n * sizeof(double));
+  xu = (double*)malloc((size_t)n * sizeof(double));
   for (i = 0; i < n; i++) xu[i] = 1e32;
-  xl = (double*)calloc(n, sizeof(double));
+  xl = (double*)calloc((size_t)n, sizeof(double));
 
   /*  on return, lambda contains the lagrange multipliers.*/
-  lambda = (double*)malloc(mnn * sizeof(double));
+  lambda = (double*)malloc((size_t)mnn * sizeof(double));
   MSAN_INIT_VAR(lambda, mnn);
 
   /* /   integer indicating the desired output unit number,*/
@@ -91,10 +91,10 @@ void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* in
 
   /* / real working array. */
   lwar = 3 * nmax * nmax / 2 + 10 * nmax + 2 * mmax;
-  war = (double*)malloc(lwar * sizeof(double));
+  war = (double*)malloc((size_t)lwar * sizeof(double));
   /* / integer working array. */
   liwar = n;
-  iwar = (int*)malloc(liwar * sizeof(int));
+  iwar = (int*)malloc((size_t)liwar * sizeof(int));
   iwar[0] = 1;
 
 #ifdef HAVE_QL0001
@@ -164,4 +164,4 @@ REGISTER_SOLVER(SICONOS_LCP_QP, "LCP_QP", "Quadratic Programming solver for LCP"
                 lcp_qp_set_default, /* set_default */
                 1000,               /* default_max_iter */
                 1e-6,               /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

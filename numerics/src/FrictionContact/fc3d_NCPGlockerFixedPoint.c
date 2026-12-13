@@ -114,4 +114,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_NCPGlockerFBFixedPoint, "FC3D_NCPG_FP",
                 fc3d_ncpg_fp_solve_wrap, NULL, NULL, fc3d_ncpg_fp_set_default,
                 100,  /* default_max_iter */
                 1e-4, /* default_tol */
-                1)    /* is_local */
+                1);   /* is_local */

@@ -33,8 +33,8 @@ void fc2d_enum(FrictionContactProblem* problem, double* reaction, double* veloci
   /* frictionContactProblem_display(problem); */
   /* linearComplementarity_display(lcp_problem); */
 
-  double* zlcp = (double*)calloc(lcp_problem->size, sizeof(double));
-  double* wlcp = (double*)calloc(lcp_problem->size, sizeof(double));
+  double* zlcp = (double*)calloc((size_t)lcp_problem->size, sizeof(double));
+  double* wlcp = (double*)calloc((size_t)lcp_problem->size, sizeof(double));
 
   // Call the lcp_solver
   options->solverId = SICONOS_LCP_ENUM;

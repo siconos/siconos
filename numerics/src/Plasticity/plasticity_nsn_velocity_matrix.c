@@ -197,7 +197,7 @@ static PlasticityVelocityMatrix* velocity_matrix_new(const PlasticitySchurStruct
   for (int e = 0; e < ne; e++)
     for (int kk = 0; kk < block_cols(m, e); kk++)
       for (int ii = 0; ii < block_rows(m, e); ii++)
-        cs_entry(Tr, rows[m->off_r[e] + ii], cols[m->off_c[e] + kk], 0.0);
+        cs_entry(Tr, rows[m->off_r[e] + (size_t)ii], cols[m->off_c[e] + (size_t)kk], 0.0);
   CSparseMatrix* C = cs_compress(Tr);
   cs_spfree(Tr);
   cs_dupl(C);
@@ -208,7 +208,8 @@ static PlasticityVelocityMatrix* velocity_matrix_new(const PlasticitySchurStruct
   /* positions: column by column, row -> position in the column of K */
   CS_INT* colstart = (CS_INT*)calloc((size_t)size + 1, sizeof(CS_INT));
   for (int e = 0; e < ne; e++)
-    for (int kk = 0; kk < block_cols(m, e); kk++) colstart[cols[m->off_c[e] + kk] + 1]++;
+    for (int kk = 0; kk < block_cols(m, e); kk++)
+      colstart[cols[m->off_c[e] + (size_t)kk] + 1]++;
   for (int j = 0; j < size; j++) colstart[j + 1] += colstart[j];
   CS_INT* fill = (CS_INT*)malloc(((size_t)size + 1) * sizeof(CS_INT));
   memcpy(fill, colstart, ((size_t)size + 1) * sizeof(CS_INT));
@@ -216,7 +217,7 @@ static PlasticityVelocityMatrix* velocity_matrix_new(const PlasticitySchurStruct
   int* bucket_k = (int*)malloc((m->off_c[ne] + 1) * sizeof(int));
   for (int e = 0; e < ne; e++)
     for (int kk = 0; kk < block_cols(m, e); kk++) {
-      CS_INT q = fill[cols[m->off_c[e] + kk]]++;
+      CS_INT q = fill[cols[m->off_c[e] + (size_t)kk]]++;
       bucket_e[q] = e;
       bucket_k[q] = kk;
     }
@@ -232,7 +233,7 @@ static PlasticityVelocityMatrix* velocity_matrix_new(const PlasticitySchurStruct
       int e = bucket_e[q], kk = bucket_k[q], nr = block_rows(m, e);
       for (int ii = 0; ii < nr; ii++)
         m->pos[m->off_p[e] + (size_t)ii + (size_t)nr * (size_t)kk] =
-            where[rows[m->off_r[e] + ii]];
+            where[rows[m->off_r[e] + (size_t)ii]];
     }
   }
   m->K = NM_create(NM_SPARSE, size, size);

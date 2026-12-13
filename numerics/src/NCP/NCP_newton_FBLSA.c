@@ -18,28 +18,28 @@
 #include "solver_registry.h"
 
 void ncp_FB(void* data_opaque, double* z, double* F, double* F_FB) {
-  phi_FB(((NonlinearComplementarityProblem*)data_opaque)->n, z, F, F_FB);
+  phi_FB((int)(((NonlinearComplementarityProblem*)data_opaque)->n), z, F, F_FB);
 }
 
 void FB_compute_F_ncp(void* data_opaque, double* z, double* F) {
   // Computation of the new value F(z)
   NonlinearComplementarityProblem* data = (NonlinearComplementarityProblem*)data_opaque;
-  data->compute_F(data->env, data->n, z, F);
+  data->compute_F(data->env, (int)data->n, z, F);
 }
 
 void FB_compute_H_ncp(void* data_opaque, double* z, double* F, double* workV1, double* workV2,
                       NumericsMatrix* H) {
   NonlinearComplementarityProblem* data = (NonlinearComplementarityProblem*)data_opaque;
 
-  data->compute_nabla_F(data->env, data->n, z, data->nabla_F);
+  data->compute_nabla_F(data->env, (int)data->n, z, data->nabla_F);
 
-  Jac_F_FB(0, data->n, z, F, workV1, workV2, data->nabla_F, H);
+  Jac_F_FB(0, (int)data->n, z, F, workV1, workV2, data->nabla_F, H);
 }
 
 void FB_compute_error_ncp(void* data_opaque, double* z, double* w, double* Jac_F_merit,
                           double tol, double* err) {
   NonlinearComplementarityProblem* data = (NonlinearComplementarityProblem*)data_opaque;
-  *err = cblas_dnrm2(data->n, Jac_F_merit, 1);
+  *err = cblas_dnrm2((blasint)data->n, Jac_F_merit, 1);
 }
 
 void ncp_newton_FBLSA(NonlinearComplementarityProblem* problem, double* z, double* F,

@@ -35,7 +35,7 @@
 
 void cohesive_friction_3d_projection_initialize(CohesiveFrictionContactProblem* main_problem,
                                                 SolverOptions* localsolver_options) {
-  size_t n_coh = main_problem->numberOfCohesivePoints;
+  size_t n_coh = (size_t)main_problem->numberOfCohesivePoints;
   /* printf("fc3d_projectionOnConeWithLocalIteration_initialize. Allocation of dwork\n"); */
   if (!localsolver_options->dWork || localsolver_options->dWorkSize < n_coh) {
     localsolver_options->dWork =
@@ -247,4 +247,4 @@ REGISTER_SOLVER(SICONOS_COHESIVE_FRICTION_3D_PROJECTION,
                 "SICONOS_COHESIVE_FRICTION_3D_PROJECTION",
                 "Projection solver (local solver) for cohesion",
                 cohesive_friction_3d_proj_init_wrap, cohesive_friction_3d_proj_solve_wrap,
-                NULL, NULL, cohesive_friction_3d_proj_set_default, 100, 1e-14, 1)
+                NULL, NULL, cohesive_friction_3d_proj_set_default, 100, 1e-14, 1);

@@ -467,7 +467,7 @@ int globalFrictionContact_compute_rho_from_diagonal_approximation(
 
   const size_t n = to_size_t(problem->M->size0);
   const size_t m = to_size_t(problem->H->size1);
-  const size_t nc = problem->numberOfContacts;
+  const size_t nc = (size_t)problem->numberOfContacts;
 
   if (m != nc * (size_t)dim) {
     return numerics_error("globalFrictionContact_compute_rho_from_diagonal_approximation",
@@ -526,11 +526,11 @@ int globalFrictionContact_compute_rho_from_diagonal_approximation(
     double block[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
 
     for (int l1 = 0; l1 < dim; ++l1) {
-      const size_t col1 = c * dim + l1;
+      const size_t col1 = c * (size_t)dim + (size_t)l1;
       const CS_INT s1 = csc->p[col1];
       const CS_INT e1 = csc->p[col1 + 1];
       for (int l2 = l1; l2 < dim; ++l2) {
-        const size_t col2 = c * dim + l2;
+        const size_t col2 = c * (size_t)dim + (size_t)l2;
         const CS_INT s2 = csc->p[col2];
         const CS_INT e2 = csc->p[col2 + 1];
         double sum = 0.0;

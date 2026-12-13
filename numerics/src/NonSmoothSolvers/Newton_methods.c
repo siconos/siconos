@@ -186,7 +186,7 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
   if (!hdf5_filename) hdf5_filename = "newton_lsa.hdf5";
   SN_logh5* logger_s = NULL;
   if (log_hdf5) {
-    logger_s = SN_logh5_init(hdf5_filename, itermax);
+    logger_s = SN_logh5_init(hdf5_filename, (unsigned int)itermax);
     SN_logh5_scalar_uinteger(0, "version", logger_s->file);
   }
 
@@ -209,7 +209,7 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
     // functions->compute_F(data, z, F);
 
     if (log_hdf5) {
-      SN_logh5_new_iter(iter, logger_s);
+      SN_logh5_new_iter((unsigned int)iter, logger_s);
       SN_LOG_LIGHT(log_hdf5, SN_logh5_vec_double(n, z, "z", logger_s->group));
       SN_LOG_VEC(log_hdf5, SN_logh5_vec_double(n, F, "F", logger_s->group));
     }
@@ -436,7 +436,7 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
       stats_iteration.merit_value = theta;
       stats_iteration.alpha = tau;
       stats_iteration.status = 0;
-      options->callback->collectStatsIteration(options->callback->env, (int)n, z, F, err,
+      options->callback->collectStatsIteration(options->callback->env, (size_t)n, z, F, err,
                                                &stats_iteration);
     }
 
@@ -477,7 +477,7 @@ newton_LSA_free:
   free_ls_data(&ls_data);
 
   if (log_hdf5) {
-    SN_logh5_scalar_uinteger(iter, "nb_iter", logger_s->file);
+    SN_logh5_scalar_uinteger((size_t)iter, "nb_iter", logger_s->file);
     SN_logh5_scalar_double(err, "residual", logger_s->file);
     if (logger_s->group) SN_logh5_end_iter(logger_s);
     SN_logh5_end(logger_s);

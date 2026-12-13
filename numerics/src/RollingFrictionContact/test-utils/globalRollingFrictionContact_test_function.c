@@ -51,9 +51,9 @@ int globalRollingFrictionContact_test_function(TestCase* current) {
   int n = problem->M->size1;
 
   int info;
-  double* reaction = (double*)calloc(dim * NC, sizeof(double));
-  double* velocity = (double*)calloc(dim * NC, sizeof(double));
-  double* globalvelocity = calloc(n, sizeof(double));
+  double* reaction = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* velocity = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* globalvelocity = calloc((size_t)n, sizeof(double));
 
   long clk_tck = CLOCKS_PER_SEC;
 
@@ -70,9 +70,9 @@ int globalRollingFrictionContact_test_function(TestCase* current) {
 
   int print_size = 10;
 
-  printf("Norm velocity:  %Le\n", dnrm2l(NC * dim, velocity));
-  printf("Norm reaction:  %Le\n", dnrm2l(NC * dim, reaction));
-  printf("Norm GlobalVe:  %Le\n", dnrm2l(n, globalvelocity));
+  printf("Norm velocity:  %Le\n", dnrm2l((size_t)(NC * dim), velocity));
+  printf("Norm reaction:  %Le\n", dnrm2l((size_t)(NC * dim), reaction));
+  printf("Norm GlobalVe:  %Le\n", dnrm2l((size_t)n, globalvelocity));
 
   if (dim * NC >= print_size) {
     printf("First values (%i)\n", print_size);

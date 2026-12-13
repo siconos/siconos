@@ -16,10 +16,10 @@
 
 void relay_to_lcp(RelayProblem* problem, LinearComplementarityProblem* lcp_problem) {
   lcp_problem->size = 2 * problem->size;
-  lcp_problem->M =
-      NM_create_with_data(NM_DENSE, lcp_problem->size, lcp_problem->size,
-                          malloc(lcp_problem->size * lcp_problem->size * sizeof(double)));
-  lcp_problem->q = (double*)malloc(lcp_problem->size * sizeof(double));
+  lcp_problem->M = NM_create_with_data(
+      NM_DENSE, lcp_problem->size, lcp_problem->size,
+      malloc((size_t)(lcp_problem->size * lcp_problem->size) * sizeof(double)));
+  lcp_problem->q = (double*)malloc((size_t)lcp_problem->size * sizeof(double));
 
   int i, j;
   for (i = 0; i < problem->size; i++) {

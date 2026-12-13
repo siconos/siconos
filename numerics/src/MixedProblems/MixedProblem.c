@@ -41,7 +41,8 @@ MixedProblem* mixedProblem_new_with_data(int num_blocks, NumericsMatrix* M, doub
   problem->q = q;
 
   if (num_blocks > 0) {
-    problem->blocks = (MixedProblemBlock*)calloc(num_blocks, sizeof(MixedProblemBlock));
+    problem->blocks =
+        (MixedProblemBlock*)calloc((size_t)num_blocks, sizeof(MixedProblemBlock));
     if (problem->blocks == NULL) {
       int err =
           numerics_error("mixedProblem_new_with_data", "Failed to allocate blocks array");
@@ -516,7 +517,8 @@ double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, size_t row,
    * partition of M->sparse_block must be that of the elements: rows [row, row + dim)) */
   if (M->storageType == NM_SPARSE && M->sparse_block) {
     SparseBlockStructuredMatrix* D = M->sparse_block;
-    if ((size_t)elem < D->blocknumber0 && D->blocksize0 && D->blocksize0[elem] == row + dim &&
+    if ((size_t)elem < D->blocknumber0 && D->blocksize0 &&
+        D->blocksize0[elem] == row + (size_t)dim &&
         (elem == 0 ? row == 0 : D->blocksize0[elem - 1] == row))
       return D->block[SBM_diagonal_block_index(D, (size_t)elem)];
   }

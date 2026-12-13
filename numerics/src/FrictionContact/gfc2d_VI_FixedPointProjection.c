@@ -129,11 +129,11 @@ void gfc2d_VI_FixedPointProjection(GlobalFrictionContactProblem* problem, double
   DEBUG_EXPR(NV_display(reaction, m););
   DEBUG_EXPR(NV_display(globalVelocity, n););
 
-  double* z = (double*)malloc((n + m) * sizeof(double));
-  double* Fz = (double*)calloc((n + m), sizeof(double));
+  double* z = (double*)malloc((size_t)(n + m) * sizeof(double));
+  double* Fz = (double*)calloc((size_t)(n + m), sizeof(double));
 
-  memcpy(z, globalVelocity, n * sizeof(double));
-  memcpy(&z[n], reaction, m * sizeof(double));
+  memcpy(z, globalVelocity, (size_t)n * sizeof(double));
+  memcpy(&z[n], reaction, (size_t)m * sizeof(double));
   DEBUG_EXPR(NV_display(z, m + n););
   DEBUG_EXPR(NV_display(Fz, m + n););
 
@@ -143,8 +143,8 @@ void gfc2d_VI_FixedPointProjection(GlobalFrictionContactProblem* problem, double
   status_env.problem = problem;
   status_env.n_global = n;
   status_env.iteration = 1;
-  status_env.previous_status = (int*)malloc(nc * sizeof(int));
-  status_env.current_status = (int*)malloc(nc * sizeof(int));
+  status_env.previous_status = (int*)malloc((size_t)nc * sizeof(int));
+  status_env.current_status = (int*)malloc((size_t)nc * sizeof(int));
   for (int i = 0; i < nc; ++i) {
     status_env.previous_status[i] = -1;
   }
@@ -162,9 +162,9 @@ void gfc2d_VI_FixedPointProjection(GlobalFrictionContactProblem* problem, double
   free(status_env.previous_status);
   free(status_env.current_status);
 
-  memcpy(globalVelocity, z, n * sizeof(double));
-  memcpy(reaction, &z[n], m * sizeof(double));
-  memcpy(velocity, &Fz[n], m * sizeof(double));
+  memcpy(globalVelocity, z, (size_t)n * sizeof(double));
+  memcpy(reaction, &z[n], (size_t)m * sizeof(double));
+  memcpy(velocity, &Fz[n], (size_t)m * sizeof(double));
 
   free(z);
   free(Fz);

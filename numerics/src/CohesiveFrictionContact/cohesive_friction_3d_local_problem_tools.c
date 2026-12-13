@@ -6,6 +6,8 @@
 // of non smooth dynamical systems.
 
 #include "cohesive_friction_3d_local_problem_tools.h"
+
+#include <inttypes.h>  // PRIxPTR (address of a function pointer)
 #ifndef __cplusplus
 #include <stdbool.h>  // for false
 #endif
@@ -26,11 +28,12 @@ struct CohesiveLocalProblemFunctionToolkit* cohesiveLocalProblemFunctionToolkit_
 
 void cohesiveLocalProblemFunctionToolkit_display(
     struct CohesiveLocalProblemFunctionToolkit* lpft) {
-  printf("local_solver %p\n ", lpft->local_solver_contact);
-  printf("update_local_problem %p\n ", lpft->update_local_problem);
-  printf("post_processed_local_result %p\n ", lpft->post_processed_local_result);
-  printf("free_local_solver %p\n ", lpft->free_local_solver_contact);
-};
+  printf("local_solver %#" PRIxPTR "\n ", (uintptr_t)lpft->local_solver_contact);
+  printf("update_local_problem %#" PRIxPTR "\n ", (uintptr_t)lpft->update_local_problem);
+  printf("post_processed_local_result %#" PRIxPTR "\n ",
+         (uintptr_t)lpft->post_processed_local_result);
+  printf("free_local_solver %#" PRIxPTR "\n ", (uintptr_t)lpft->free_local_solver_contact);
+}
 
 CohesiveFrictionContactProblem* cohesive_friction_3d_local_problem_allocate(
     NM_types storageType) {
@@ -80,8 +83,8 @@ void cohesive_friction_3d_local_problem_compute_q(CohesiveFrictionContactProblem
   qLocal[1] = problem->q[it];
   qLocal[2] = problem->q[is];
 
-  CHECK_RETURN(NM_row_prod_no_diag3(n, contact, 3 * contact, problem->M, reaction, qLocal,
-                                    false) == NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag3((size_t)n, contact, (size_t)(3 * contact), problem->M,
+                                    reaction, qLocal, false) == NUMERICS_OK);
 }
 
 void cohesive_friction_3d_local_problem_fill_M(CohesiveFrictionContactProblem* problem,

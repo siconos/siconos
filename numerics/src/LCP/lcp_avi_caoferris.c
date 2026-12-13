@@ -24,7 +24,7 @@ Ferris solves the subsequent AVI.
 #include "solver_registry.h"
 void lcp_avi_caoferris(LinearComplementarityProblem* problem, double* z, double* w, int* info,
                        SolverOptions* options) {
-  unsigned int n = problem->size;
+  unsigned int n = (unsigned int)problem->size;
   assert(n > 0);
 
   double* d_vec = (double*)malloc(n * sizeof(double));

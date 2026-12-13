@@ -35,23 +35,23 @@ void siconos_find_vertex(const polyhedron* P, unsigned size, lapack_int* basis) 
   double* restrict H = P->H->dense;
   double* restrict K = P->K;
   lprec* lp;
-  lp = make_lp(nrows, nrows + size);
+  lp = make_lp((int)nrows, (int)(nrows + size));
   set_verbose(lp, CRITICAL);
   set_minim(lp);
 
   int* rowno = (int*)malloc(nrows * sizeof(int));
   for (unsigned i = 0; i < nrows; ++i) {
-    rowno[i] = i + 1;
-    set_mat(lp, i + 1, size + i + 1, -1.0);
+    rowno[i] = (int)(i + 1);
+    set_mat(lp, (int)(i + 1), (int)(size + i + 1), -1.0);
     // assert(K[nrows-1-i] >= 0.0);
-    set_mat(lp, 0, size + 1 + i, fabs(K[nrows - 1 - i]) + 0.0001 * (rand() % 100));
-    set_constr_type(lp, i + 1, EQ);
+    set_mat(lp, 0, (int)(size + 1 + i), fabs(K[nrows - 1 - i]) + 0.0001 * (rand() % 100));
+    set_constr_type(lp, (int)(i + 1), EQ);
   }
   //    set_constr_type(lp, nrows+1, GE);
 
   for (unsigned i = 1, j = 0; i <= size; ++i, j += nrows) {
-    set_columnex(lp, i, nrows, &H[j], rowno);
-    set_unbounded(lp, i);
+    set_columnex(lp, (int)i, (int)nrows, &H[j], rowno);
+    set_unbounded(lp, (int)i);
   }
   set_rh_vec(lp, &K[-1]);
   //  set_mat(lp, nrows+1, size+1, 1.0);

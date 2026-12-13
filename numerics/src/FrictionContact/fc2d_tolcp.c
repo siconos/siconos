@@ -33,9 +33,9 @@ int fc2d_tolcp(FrictionContactProblem* problem, LinearComplementarityProblem* lc
   lcp_problem->M->sparse = NULL;
   lcp_problem->M->internalData = NULL;
   lcp_problem->M->dense =
-      (double*)malloc(lcp_problem->size * lcp_problem->size * sizeof(double));
+      (double*)malloc((size_t)(lcp_problem->size * lcp_problem->size) * sizeof(double));
   ;
-  lcp_problem->q = (double*)malloc(lcp_problem->size * sizeof(double));
+  lcp_problem->q = (double*)malloc((size_t)lcp_problem->size * sizeof(double));
   int n = 2 * nc;
   int i, j;
   for (i = 0; i < nc; i++) {

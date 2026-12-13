@@ -153,7 +153,7 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_VI_FPP, "FC3D_VI_FPP",
                 NULL,                                                      /* err_fn */
                 fc3d_vi_fpp_set_default, 1000, /* default_max_iter */
                 1e-4,                          /* default_tol */
-                0)                             /* is_local_solver */
+                0);                            /* is_local_solver */
 
 static int fc3d_vi_fpp_cyl_solve_wrap(void* problem, double* reaction, double* velocity,
                                       SolverOptions* options) {
@@ -175,4 +175,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_VI_FPP_Cylinder, "FC3D_VI_FPP_Cylinder",
                 NULL,                              /* err_fn */
                 fc3d_vi_fpp_cyl_set_default, 1000, /* default_max_iter */
                 1e-4,                              /* default_tol */
-                0)                                 /* is_local_solver */
+                0);                                /* is_local_solver */

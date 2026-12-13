@@ -111,13 +111,13 @@ static CohesiveAndersonState* cohesive_anderson_new(int m, int n, double reg,
   st->n = n;
   st->reg = reg;
   st->safeguard = safeguard;
-  st->dF = (double*)calloc((size_t)n * m, sizeof(double));
-  st->dG = (double*)calloc((size_t)n * m, sizeof(double));
-  st->f_old = (double*)calloc(n, sizeof(double));
-  st->g_old = (double*)calloc(n, sizeof(double));
-  st->f = (double*)calloc(n, sizeof(double));
-  st->H = (double*)calloc((size_t)m * m, sizeof(double));
-  st->gamma = (double*)calloc(m, sizeof(double));
+  st->dF = (double*)calloc((size_t)n * (size_t)m, sizeof(double));
+  st->dG = (double*)calloc((size_t)n * (size_t)m, sizeof(double));
+  st->f_old = (double*)calloc((size_t)n, sizeof(double));
+  st->g_old = (double*)calloc((size_t)n, sizeof(double));
+  st->f = (double*)calloc((size_t)n, sizeof(double));
+  st->H = (double*)calloc((size_t)m * (size_t)m, sizeof(double));
+  st->gamma = (double*)calloc((size_t)m, sizeof(double));
   return st;
 }
 
@@ -178,8 +178,8 @@ static int cohesive_anderson_step(CohesiveAndersonState* st, const double* x, do
     st->head = 0;
     st->restarts++;
   } else if (st->has_old) {
-    double* dFc = st->dF + (size_t)st->head * n;
-    double* dGc = st->dG + (size_t)st->head * n;
+    double* dFc = st->dF + (size_t)st->head * (size_t)n;
+    double* dGc = st->dG + (size_t)st->head * (size_t)n;
     for (int i = 0; i < n; ++i) {
       dFc[i] = st->f[i] - st->f_old[i];
       dGc[i] = g[i] - st->g_old[i];
@@ -187,8 +187,8 @@ static int cohesive_anderson_step(CohesiveAndersonState* st, const double* x, do
     st->head = (st->head + 1) % st->m;
     if (st->count < st->m) st->count++;
   }
-  memcpy(st->f_old, st->f, n * sizeof(double));
-  memcpy(st->g_old, g, n * sizeof(double));
+  memcpy(st->f_old, st->f, (size_t)n * sizeof(double));
+  memcpy(st->g_old, g, (size_t)n * sizeof(double));
   st->norm_f_old = norm_f;
   st->has_old = 1;
 
@@ -198,9 +198,9 @@ static int cohesive_anderson_step(CohesiveAndersonState* st, const double* x, do
   /* Normal equations (dF^T dF + lambda I) gamma = dF^T f */
   double diag_max = 0.0;
   for (int a = 0; a < k; ++a) {
-    const double* Fa = st->dF + (size_t)a * n;
+    const double* Fa = st->dF + (size_t)a * (size_t)n;
     for (int b = 0; b <= a; ++b) {
-      const double* Fb = st->dF + (size_t)b * n;
+      const double* Fb = st->dF + (size_t)b * (size_t)n;
       double s = 0.0;
       for (int i = 0; i < n; ++i) s += Fa[i] * Fb[i];
       st->H[a + b * k] = s;
@@ -222,7 +222,7 @@ static int cohesive_anderson_step(CohesiveAndersonState* st, const double* x, do
     return 0;
   }
   for (int a = 0; a < k; ++a) {
-    const double* Ga = st->dG + (size_t)a * n;
+    const double* Ga = st->dG + (size_t)a * (size_t)n;
     const double ga = st->gamma[a];
     for (int i = 0; i < n; ++i) g[i] -= ga * Ga[i];
   }
@@ -240,7 +240,7 @@ static double squared_norm_3(double localreaction[3]) {
 static double calculate_light_error(double light_error_sum, unsigned int nc, double* reaction,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
-  *norm_r = cblas_dnrm2(nc * 3, reaction, 1);
+  *norm_r = cblas_dnrm2((blasint)(nc * 3), reaction, 1);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   return error;
 }
@@ -255,8 +255,8 @@ static void stats_iteration_callback(CohesiveFrictionContactProblem* problem,
                                      double* velocity, double error) {
   if (options->callback) {
     options->callback->collectStatsIteration(options->callback->env,
-                                             problem->numberOfContacts * 3, reaction, velocity,
-                                             error, NULL);
+                                             (size_t)(problem->numberOfContacts * 3), reaction,
+                                             velocity, error, NULL);
   }
 }
 
@@ -404,8 +404,8 @@ static int cohesive_fc3d_nsgs_initialize_local_solver(
 static unsigned int* alloc_shuffled_contacts(CohesiveFrictionContactProblem* problem,
                                              SolverOptions* options) {
   unsigned int* scontacts = 0;
-  unsigned int nc = problem->numberOfContacts;
-  unsigned int ncoh = problem->numberOfCohesivePoints;
+  unsigned int nc = (unsigned int)problem->numberOfContacts;
+  unsigned int ncoh = (unsigned int)problem->numberOfCohesivePoints;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
           SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE ||
       options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
@@ -425,8 +425,8 @@ static unsigned int* alloc_shuffled_contacts(CohesiveFrictionContactProblem* pro
 static unsigned int* alloc_freezing_contacts(CohesiveFrictionContactProblem* problem,
                                              SolverOptions* options) {
   unsigned int* fcontacts = 0;
-  unsigned int nc = problem->numberOfContacts;
-  unsigned int ncoh = problem->numberOfCohesivePoints;
+  unsigned int nc = (unsigned int)problem->numberOfContacts;
+  unsigned int ncoh = (unsigned int)problem->numberOfCohesivePoints;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
     fcontacts = (unsigned int*)malloc((nc + ncoh) * sizeof(unsigned int));
     for (unsigned int i = 0; i < (nc + ncoh); ++i) {
@@ -457,7 +457,7 @@ static int solve_local_reaction(
     CohesiveFrictionContactProblem* localproblem, FrictionContactProblem* localproblem_contact,
     double* reaction, SolverOptions* local_opts_contact, SolverOptions* local_opts_cohesion,
     double localreaction[3], CohesiveCompliance* compliance) {
-  (*localProblemFunctionToolkit->update_local_problem)(contact, problem, localproblem,
+  (*localProblemFunctionToolkit->update_local_problem)((int)contact, problem, localproblem,
                                                        reaction, local_opts_contact);
 
   /* Swap in a compliant copy of the diagonal block: the block of the problem (or the
@@ -474,10 +474,10 @@ static int solve_local_reaction(
   }
   int info = 0;
 
-  localProblemFunctionToolkit->copy_local_reaction(&(reaction[contact * problem->dimension]),
-                                                   localreaction);
+  localProblemFunctionToolkit->copy_local_reaction(
+      &(reaction[contact * (unsigned int)problem->dimension]), localreaction);
   if (contact < (unsigned int)problem->numberOfContacts) {
-    local_opts_contact->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = contact;
+    local_opts_contact->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = (int)contact;
     localproblem_contact->numberOfContacts = 1;
     localproblem_contact->dimension = 3;  // just for display
     localproblem_contact->M = localproblem->M;
@@ -488,7 +488,7 @@ static int solve_local_reaction(
         localproblem_contact, localreaction, local_opts_contact);
   } else {
     local_opts_cohesion->iparam[SICONOS_COHESIVE_FRICTION_IPARAM_CURRENT_CONTACT_NUMBER] =
-        contact - problem->numberOfContacts;
+        (int)(contact - (unsigned int)problem->numberOfContacts);
     info = (*localProblemFunctionToolkit->local_solver_cohesion)(localproblem, localreaction,
                                                                  local_opts_cohesion);
   }
@@ -524,7 +524,8 @@ static void accept_local_reaction_filtered(int dimension, SolverOptions* local_o
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(local_opts));
   } else
-    memcpy(&reaction[contact * dimension], localreaction, sizeof(double) * dimension);
+    memcpy(&reaction[contact * (unsigned int)dimension], localreaction,
+           sizeof(double) * (size_t)dimension);
 }
 
 static double calculate_full_error_final(CohesiveFrictionContactProblem* problem,
@@ -700,14 +701,14 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
   /* cohesiveFrictionContact_display(problem); */
 
   /* Number of contacts */
-  unsigned int nc = problem->numberOfContacts;
-  unsigned int ncoh = problem->numberOfCohesivePoints;
+  unsigned int nc = (unsigned int)problem->numberOfContacts;
+  unsigned int ncoh = (unsigned int)problem->numberOfCohesivePoints;
 
   /* Maximum number of iterations */
   int itermax = SOLVER_MAX_ITER(options);
 
   /* Tolerance setup with unified tolerance manager */
-  double norm_q = cblas_dnrm2((nc + ncoh) * 3, problem->q, 1);
+  double norm_q = cblas_dnrm2((blasint)((nc + ncoh) * 3), problem->q, 1);
 
   double norm_r[] = {1e24};
   if (options->numberOfInternalSolvers < 2) {
@@ -763,7 +764,8 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
       printf("Warning matrix 1 different from NULL");
     }
 
-    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
+    problem->M->sparse_block =
+        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
   }
 
   /*****  Initialize various solver options *****/
@@ -817,8 +819,9 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
   if (anderson_memory > 0) {
     double reg = options->dparam[SICONOS_COHESIVE_FRICTION_DPARAM_ANDERSON_REGULARIZATION];
     double safeguard = options->dparam[SICONOS_COHESIVE_FRICTION_DPARAM_ANDERSON_SAFEGUARD];
-    anderson = cohesive_anderson_new(anderson_memory, 3 * (nc + ncoh), reg > 0.0 ? reg : 1e-10,
-                                     safeguard > 0.0 ? safeguard : 1.0);
+    anderson =
+        cohesive_anderson_new(anderson_memory, (int)(3 * (nc + ncoh)), reg > 0.0 ? reg : 1e-10,
+                              safeguard > 0.0 ? safeguard : 1.0);
     reaction_before_sweep = (double*)malloc(3 * (nc + ncoh) * sizeof(double));
   }
 
@@ -923,7 +926,7 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
       if (options->iparam[SICONOS_NSGS_FILTER_LOCAL_SOLUTION] ==
           SICONOS_NSGS_FILTER_LOCAL_SOLUTION_TRUE)
         accept_local_reaction_filtered(localproblem_contact->dimension, local_opts_contact,
-                                       contact, iter, reaction, localreaction);
+                                       contact, (unsigned int)iter, reaction, localreaction);
       else
         accept_local_reaction_unconditionally(contact, reaction, localreaction);
     }

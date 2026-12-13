@@ -69,7 +69,7 @@ int AVI_newFromFile(AffineVariationalInequalities* avi, FILE* file) {
   avi->size = n;
   avi->M = NM_new_from_file(file);
 
-  avi->q = (double*)malloc(avi->M->size1 * sizeof(double));
+  avi->q = (double*)malloc((size_t)avi->M->size1 * sizeof(double));
   for (i = 0; i < avi->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(avi->q[i])));
   }

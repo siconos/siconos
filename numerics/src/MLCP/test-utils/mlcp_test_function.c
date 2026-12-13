@@ -32,8 +32,8 @@ int mlcp_test_function(TestCase* current) {
 
   /* mixedLinearComplementarity_display(problem); */
 
-  double* z = (double*)calloc(problem->n + problem->m, sizeof(double));
-  double* w = (double*)calloc(problem->n + problem->m, sizeof(double));
+  double* z = (double*)calloc((size_t)(problem->n + problem->m), sizeof(double));
+  double* w = (double*)calloc((size_t)(problem->n + problem->m), sizeof(double));
 
   mlcp_driver_init(problem, current->options);
   info = mlcp_driver(problem, z, w, current->options);

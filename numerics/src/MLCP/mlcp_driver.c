@@ -47,40 +47,42 @@ static void mlcp_driver_allocate_work_arrays(MixedLinearComplementarityProblem* 
   // compute internal work arrays size, depending on the chosen solver.
   switch (options->solverId) {
     case SICONOS_MLCP_DIRECT_ENUM:
-      iwsize =
-          mlcp_direct_getNbIWork(problem, options) + mlcp_enum_getNbIWork(problem, options);
-      dwsize =
-          mlcp_direct_getNbDWork(problem, options) + mlcp_enum_getNbDWork(problem, options);
+      iwsize = (size_t)(mlcp_direct_getNbIWork(problem, options) +
+                        mlcp_enum_getNbIWork(problem, options));
+      dwsize = (size_t)(mlcp_direct_getNbDWork(problem, options) +
+                        mlcp_enum_getNbDWork(problem, options));
       break;
     case SICONOS_MLCP_PATH_ENUM:
-      iwsize = mlcp_enum_getNbIWork(problem, options);
-      dwsize = mlcp_enum_getNbDWork(problem, options);
+      iwsize = (size_t)mlcp_enum_getNbIWork(problem, options);
+      dwsize = (size_t)mlcp_enum_getNbDWork(problem, options);
       break;
     case SICONOS_MLCP_DIRECT_PATH_ENUM:
-      iwsize =
-          mlcp_direct_getNbIWork(problem, options) + mlcp_enum_getNbIWork(problem, options);
-      dwsize =
-          mlcp_direct_getNbDWork(problem, options) + mlcp_enum_getNbDWork(problem, options);
+      iwsize = (size_t)(mlcp_direct_getNbIWork(problem, options) +
+                        mlcp_enum_getNbIWork(problem, options));
+      dwsize = (size_t)(mlcp_direct_getNbDWork(problem, options) +
+                        mlcp_enum_getNbDWork(problem, options));
       break;
     case SICONOS_MLCP_ENUM:
-      iwsize = mlcp_enum_getNbIWork(problem, options);
-      dwsize = mlcp_enum_getNbDWork(problem, options);
+      iwsize = (size_t)mlcp_enum_getNbIWork(problem, options);
+      dwsize = (size_t)mlcp_enum_getNbDWork(problem, options);
       break;
     case SICONOS_MLCP_DIRECT_SIMPLEX:
-      iwsize = mlcp_direct_getNbIWork(problem, options);
-      dwsize = mlcp_direct_getNbDWork(problem, options);
+      iwsize = (size_t)mlcp_direct_getNbIWork(problem, options);
+      dwsize = (size_t)mlcp_direct_getNbDWork(problem, options);
       break;
     case SICONOS_MLCP_DIRECT_PATH:
-      iwsize = mlcp_direct_getNbIWork(problem, options);
-      dwsize = mlcp_direct_getNbDWork(problem, options);
+      iwsize = (size_t)mlcp_direct_getNbIWork(problem, options);
+      dwsize = (size_t)mlcp_direct_getNbDWork(problem, options);
       break;
     case SICONOS_MLCP_FB:
-      iwsize = mlcp_FB_getNbIWork(problem, options);
-      dwsize = mlcp_FB_getNbDWork(problem, options);
+      iwsize = (size_t)mlcp_FB_getNbIWork(problem, options);
+      dwsize = (size_t)mlcp_FB_getNbDWork(problem, options);
       break;
     case SICONOS_MLCP_DIRECT_FB:
-      iwsize = mlcp_direct_getNbIWork(problem, options) + mlcp_FB_getNbIWork(problem, options);
-      dwsize = mlcp_direct_getNbDWork(problem, options) + mlcp_FB_getNbDWork(problem, options);
+      iwsize = (size_t)(mlcp_direct_getNbIWork(problem, options) +
+                        mlcp_FB_getNbIWork(problem, options));
+      dwsize = (size_t)(mlcp_direct_getNbDWork(problem, options) +
+                        mlcp_FB_getNbDWork(problem, options));
       break;
 
     default:

@@ -29,8 +29,8 @@ int relay_test_function(TestCase* current) {
   current->options->iparam[SICONOS_IPARAM_MAX_ITER] = maxIter;
   current->options->dparam[SICONOS_DPARAM_TOL] = tolerance;
 
-  double* z = (double*)calloc(problem->size, sizeof(double));
-  double* w = (double*)calloc(problem->size, sizeof(double));
+  double* z = (double*)calloc((size_t)problem->size, sizeof(double));
+  double* w = (double*)calloc((size_t)problem->size, sizeof(double));
 
   info = relay_driver(problem, z, w, current->options);
 

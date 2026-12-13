@@ -83,7 +83,7 @@ void* gmp_add(GenericMechanicalProblem* problem, SICONOS_NUMERICS_PROBLEM_TYPE p
 
   GMP_LocalProblem* newProblem = (GMP_LocalProblem*)malloc(sizeof(GMP_LocalProblem));
   *newProblem = (GMP_LocalProblem){0};
-  newProblem->type = problemType;
+  newProblem->type = (int)problemType;
   newProblem->size = size;
 
   problem->globalSize += size;
@@ -175,7 +175,8 @@ void genericMechanicalProblem_display(GenericMechanicalProblem* problem) {
   printf("\nBEGIN Display a GenericMechanicalProblem(Numerics):\n");
 
   while (local) {
-    printf("-->A sub-problem %s.\n", ns_problem_id_to_name(local->type));
+    printf("-->A sub-problem %s.\n",
+           ns_problem_id_to_name((SICONOS_NUMERICS_PROBLEM_TYPE)local->type));
     local = local->next;
   }
   printf("The sparse block matrix is :\n");
@@ -235,7 +236,7 @@ GenericMechanicalProblem* genericMechanical_newFromFile(FILE* file) {
     if (blockIndex) global_offset = m->blocksize0[blockIndex - 1];
     local_size = m->blocksize0[blockIndex] - global_offset;
     check_io(fscanf(file, "%d\n", &prbType));
-    prb = gmp_add(problem, prbType, local_size);
+    prb = gmp_add(problem, (SICONOS_NUMERICS_PROBLEM_TYPE)prbType, local_size);
     if (prbType == SICONOS_NUMERICS_PROBLEM_FC3D) {
       check_io(fscanf(file, "%lf ", ((FrictionContactProblem*)prb)->mu));
     }

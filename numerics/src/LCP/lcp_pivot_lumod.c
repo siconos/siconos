@@ -37,7 +37,7 @@
 
 #define BASIS_OFFSET 1
 
-DEBUG_GLOBAL_VAR_DECL(unsigned* basis_global;);
+DEBUG_GLOBAL_VAR_DECL(unsigned* basis_global;)
 
 inline static double* get_q_tilde(double* mat, unsigned n) { return mat; }
 
@@ -64,7 +64,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
   assert(M);
   assert(problem->q);
 
-  unsigned int dim = problem->size;
+  unsigned int dim = (unsigned int)problem->size;
   assert(dim > 0);
   /* unsigned int dim2; */
   /* size of the LCP */
@@ -85,9 +85,10 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
   unsigned has_sol = 0;
   unsigned nb_iter = 0;
   unsigned leaving = 0;
-  unsigned itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
-  unsigned preAlloc = options->iparam[SICONOS_IPARAM_PREALLOC];
-  unsigned pivot_selection_rule = options->iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE];
+  unsigned itermax = (unsigned int)options->iparam[SICONOS_IPARAM_MAX_ITER];
+  unsigned preAlloc = (unsigned int)options->iparam[SICONOS_IPARAM_PREALLOC];
+  unsigned pivot_selection_rule =
+      (unsigned int)options->iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE];
 
   assert(itermax > 0 &&
          "lcp_pivot_lumod_covering_vector itermax == 0, the algorithm will not run");
@@ -107,10 +108,10 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
    * system H x = driving_col. */
   double* mat = (double*)calloc((dim + 4) * dim, sizeof(double)); /* XXX memory save */
   assert(problem->q);
-  cblas_dcopy(dim, problem->q, 1, get_q_tilde(mat, dim), 1);
+  cblas_dcopy((blasint)dim, problem->q, 1, get_q_tilde(mat, dim), 1);
 
   if (cov_vec) {
-    cblas_dcopy(dim, cov_vec, 1, get_cov_vec(mat, dim), 1);
+    cblas_dcopy((blasint)dim, cov_vec, 1, get_cov_vec(mat, dim), 1);
   } else {
     double* d = get_cov_vec(mat, dim);
     for (unsigned i = 0; i < dim; ++i) d[i] = 1.;
@@ -203,7 +204,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
 
   /* save the position of the auxiliary variable */
   assert(block >= 0);
-  aux_indx = block;
+  aux_indx = (unsigned int)block;
 
   /* Update the basis */
   switch (pivot_selection_rule) {
@@ -264,16 +265,16 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
   {
     double* q = get_q_tilde(mat, dim);
     double theta = -q[block] / pivot;
-    cblas_daxpy(dim, theta, get_cov_vec(mat, dim), 1, q, 1);
+    cblas_daxpy((blasint)dim, theta, get_cov_vec(mat, dim), 1, q, 1);
     q[block] = theta;
 
-    unsigned block_row_indx = block * dim;
+    unsigned block_row_indx = (unsigned int)block * dim;
     for (unsigned i = 0, j = 0; i < dim; ++i, j += dim) {
       if (j == block_row_indx) continue;
-      cblas_daxpy(dim, -get_cov_vec(mat, dim)[i] / pivot, &lexico_mat[block_row_indx], 1,
-                  &lexico_mat[j], 1);
+      cblas_daxpy((blasint)dim, -get_cov_vec(mat, dim)[i] / pivot, &lexico_mat[block_row_indx],
+                  1, &lexico_mat[j], 1);
     }
-    cblas_dscal(dim, -1. / pivot, &lexico_mat[block_row_indx], 1);
+    cblas_dscal((blasint)dim, -1. / pivot, &lexico_mat[block_row_indx], 1);
     DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_SMALL2_STR("lexico_mat", lexico_mat, dim, dim, dim,
                                                get_cov_vec(mat, dim));
   }
@@ -290,7 +291,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
         dim + BASIS_OFFSET) /* the leaving variable is w_i -> the driving variable is z_i */
     {
       drive = leaving + dim + BASIS_OFFSET;
-      cblas_dcopy(dim, &M[dim * (leaving - BASIS_OFFSET)], 1, driving_col, 1);
+      cblas_dcopy((blasint)dim, &M[dim * (leaving - BASIS_OFFSET)], 1, driving_col, 1);
     } else if (leaving > dim + BASIS_OFFSET) /*  the leaving variable is z_i -> the driving
                                                 variable is w_i */
     {
@@ -314,7 +315,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
           dim + BASIS_OFFSET) /* the leaving variable is w_i -> the driving variable is z_i */
       {
         drive = leaving + dim + BASIS_OFFSET;
-        cblas_dcopy(dim, &M[dim * (leaving - BASIS_OFFSET)], 1, driving_col, 1);
+        cblas_dcopy((blasint)dim, &M[dim * (leaving - BASIS_OFFSET)], 1, driving_col, 1);
       } else if (leaving > dim + BASIS_OFFSET) /*  the leaving variable is z_i -> the driving
                                                   variable is w_i */
       {
@@ -389,7 +390,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
                 "Check the class of the M matrix to find out the meaning of this\n");
             __attribute__((fallthrough));
           default:
-            bck_drive = drive < dim + 1 ? drive - 1 : drive - dim - 2;
+            bck_drive = drive < dim + 1 ? (int)(drive - 1) : (int)(drive - dim - 2);
         }
         break;
       }
@@ -417,7 +418,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
       } else {
         DEBUG_PRINT("t variable leaving !\n");
         *info = LCP_PATHSEARCH_LEAVING_T;
-        bck_drive = drive < dim + 1 ? drive - 1 : drive - dim - 2;
+        bck_drive = drive < dim + 1 ? (int)(drive - 1) : (int)(drive - dim - 2);
         options->dparam[2] = mat[t_indx];
         goto exit_lcp_pivot;
       }
@@ -451,8 +452,8 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
       case SICONOS_LCP_PIVOT_PATHSEARCH:
       default:
         do_pivot_lumod(lumod_data, problem->M, get_q_tilde(mat, dim), get_lexico_mat(mat, dim),
-                       get_driving_col(mat, dim), get_col_tilde(mat, dim), basis, block,
-                       drive);
+                       get_driving_col(mat, dim), get_col_tilde(mat, dim), basis,
+                       (unsigned int)block, drive);
     }
     DEBUG_PRINT_VEC(get_q_tilde(mat, dim), dim);
 
@@ -528,7 +529,7 @@ exit_lcp_pivot:
   DEBUG_PRINT("u s\n");
   DEBUG_EXPR_WE(for (unsigned int i = 0; i < dim; ++i){DEBUG_PRINTF("%e %e\n", u[i], s[i])});
 
-  options->iparam[SICONOS_IPARAM_ITER_DONE] = nb_iter;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = (int)nb_iter;
 
   /* update info */
   switch (pivot_selection_rule) {

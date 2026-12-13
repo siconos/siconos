@@ -129,7 +129,7 @@ NumericsMatrix* Reflect_mat(const size_t size, NM_types type) {
   NumericsMatrix* Refl_mat;
   if (type == NM_DENSE) {
     Refl_mat = NM_create_with_data(NM_DENSE, to_int(size), to_int(size),
-                                   calloc(to_size_t(size) * size, sizeof(double)));
+                                   calloc(to_size_t((int)size) * size, sizeof(double)));
   } else {
     Refl_mat = NM_create(type, to_int(size), to_int(size));
     if (type == NM_SPARSE) {
@@ -151,7 +151,7 @@ NumericsMatrix* Quad_repr(const double* const vec, const size_t vecSize,
 
   NumericsMatrix* quad_tmp =
       NM_create_with_data(NM_DENSE, to_int(dimension), to_int(dimension),
-                          calloc(to_size_t(dimension) * dimension, sizeof(double)));
+                          calloc(to_size_t((int)dimension) * dimension, sizeof(double)));
 
   NumericsMatrix* R = Reflect_mat(dimension, NM_DENSE);
 
@@ -499,7 +499,7 @@ void Qx05y(const double* const x, const double* const y, const size_t vecSize,
   size_t j;
   float_type* xb = (float_type*)calloc(dimension - 1, sizeof(float_type));
 
-  for (size_t i = 0; i < dimension - 1; xb[i] = 1 / sqrtl(dimension - 1), i++);
+  for (size_t i = 0; i < dimension - 1; xb[i] = 1 / sqrtl((long double)(dimension - 1)), i++);
 
   for (size_t i = 0; i < varsCount; i++) {
     j = i * dimension;
@@ -538,7 +538,8 @@ void Qx50y(const double* const x, const double* const y, const size_t vecSize,
   size_t j;
   float_type* xb = (float_type*)calloc(dimension - 1, sizeof(float_type));
 
-  for (size_t i = 0; i < dimension - 1; xb[i] = 1 / sqrtl(dimension - 1), i++);  // useful ?
+  for (size_t i = 0; i < dimension - 1;
+       xb[i] = 1 / sqrtl((long double)(dimension - 1)), i++);  // useful ?
 
   for (size_t i = 0; i < varsCount; i++) {
     j = i * dimension;
@@ -831,7 +832,7 @@ NumericsMatrix* QRmat(const double* const vec, const size_t vecSize, const size_
 
   NumericsMatrix* quad_tmp =
       NM_create_with_data(NM_DENSE, to_int(dimension), to_int(dimension),
-                          calloc(to_size_t(dimension) * dimension, sizeof(double)));
+                          calloc(to_size_t((int)dimension) * dimension, sizeof(double)));
 
   float_type nvec, nvecb, dvec;
 
@@ -884,7 +885,7 @@ NumericsMatrix* NTmat(const double* const x, const double* const z, const size_t
 
   NumericsMatrix* G =
       NM_create_with_data(NM_DENSE, to_int(dimension), to_int(dimension),
-                          calloc(to_size_t(dimension) * dimension, sizeof(double)));
+                          calloc(to_size_t((int)dimension) * dimension, sizeof(double)));
 
   float_type gamx, gamz, gamt;
   double* t = (double*)calloc(dimension, sizeof(double));
@@ -932,7 +933,7 @@ NumericsMatrix* NTmatinv(const double* const x, const double* const z, const siz
 
   NumericsMatrix* G =
       NM_create_with_data(NM_DENSE, to_int(dimension), to_int(dimension),
-                          calloc(to_size_t(dimension) * dimension, sizeof(double)));
+                          calloc(to_size_t((int)dimension) * dimension, sizeof(double)));
 
   float_type gamx, gamz, gamt;
   double* t = (double*)calloc(dimension, sizeof(double));
@@ -980,7 +981,7 @@ NumericsMatrix* NTmatsqr(const double* const x, const double* const z, const siz
 
   NumericsMatrix* G =
       NM_create_with_data(NM_DENSE, to_int(dimension), to_int(dimension),
-                          calloc(to_size_t(dimension) * dimension, sizeof(double)));
+                          calloc(to_size_t((int)dimension) * dimension, sizeof(double)));
 
   float_type gamx, gamz, gamt;
   double* t = (double*)calloc(dimension, sizeof(double));

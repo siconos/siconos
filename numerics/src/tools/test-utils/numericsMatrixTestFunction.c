@@ -30,7 +30,7 @@ NumericsMatrix* test_matrix_1() {
   M1->storageType = 0;
   M1->size0 = n;
   M1->size1 = n;
-  M1->dense = (double*)malloc(n * n * sizeof(double));
+  M1->dense = (double*)malloc((size_t)(n * n) * sizeof(double));
 
   for (int i = 0; i < n * n; i++) M1->dense[i] = m0[i];
   return M1;
@@ -47,7 +47,7 @@ NumericsMatrix* test_matrix_3() {
   M3->storageType = 0;
   M3->size0 = n;
   M3->size1 = nn;
-  M3->dense = (double*)malloc(nn * n * sizeof(double));
+  M3->dense = (double*)malloc((size_t)(nn * n) * sizeof(double));
   for (int i = 0; i < nn * n; i++) M3->dense[i] = m00[i];
 
   return M3;
@@ -199,7 +199,7 @@ NumericsMatrix* test_matrix_9() {
   M->storageType = 0;
   M->size0 = n;
   M->size1 = n;
-  M->dense = (double*)malloc(n * n * sizeof(double));
+  M->dense = (double*)malloc((size_t)(n * n) * sizeof(double));
 
   for (int i = 0; i < n * n; i++) M->dense[i] = m0[i];
   return M;
@@ -335,9 +335,10 @@ int SBM_dense_equal(SparseBlockStructuredMatrix* M, double* mat, double tol) {
 
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < m; j++) {
-      if (fabs(mat[i + j * n] - SBM_get_value(M, i, j)) > tol) {
+      if (fabs(mat[i + j * n] - SBM_get_value(M, (size_t)i, (size_t)j)) > tol) {
         printf("Matrices are not equal on element %i %i ", i, j);
-        printf(" with values %e, %e\n", mat[i + j * n], SBM_get_value(M, i, j));
+        printf(" with values %e, %e\n", mat[i + j * n],
+               SBM_get_value(M, (size_t)i, (size_t)j));
         info = 1;
       }
       if (info == 1) break;
@@ -453,9 +454,9 @@ int test_SBM_row_permutation(SparseBlockStructuredMatrix* input) {
   }
   int info = 0;
   for (size_t i = 0; i < nbRow; i++) {
-    int candidate = rand() % nbRow;
-    while (mark[candidate]) candidate = rand() % nbRow;
-    rowBlockIndex[i] = candidate;
+    int candidate = (int)((size_t)rand() % nbRow);
+    while (mark[candidate]) candidate = (int)((size_t)rand() % nbRow);
+    rowBlockIndex[i] = (size_t)candidate;
     mark[candidate] = 1;
   }
   SBM_row_permutation(rowBlockIndex, input, &MRes);
@@ -501,13 +502,13 @@ int test_SBM_column_permutation(SparseBlockStructuredMatrix* M) {
   SparseBlockStructuredMatrix MRes;
   SBM_null(&MRes);
   int nbCol = M->blocknumber1;
-  size_t* colBlockIndex = (size_t*)malloc(nbCol * sizeof(size_t));
-  int* mark = (int*)malloc(nbCol * sizeof(int));
+  size_t* colBlockIndex = (size_t*)malloc((size_t)nbCol * sizeof(size_t));
+  int* mark = (int*)malloc((size_t)nbCol * sizeof(int));
   for (int i = 0; i < nbCol; i++) mark[i] = 0;
   for (int i = 0; i < nbCol; i++) {
     int candidate = rand() % nbCol;
     while (mark[candidate]) candidate = rand() % nbCol;
-    colBlockIndex[i] = candidate;
+    colBlockIndex[i] = (size_t)candidate;
     mark[candidate] = 1;
   }
   SBM_column_permutation(colBlockIndex, M, &MRes);

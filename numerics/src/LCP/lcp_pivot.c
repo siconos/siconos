@@ -45,7 +45,7 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
   assert(M);
   assert(problem->q);
 
-  unsigned int dim = problem->size;
+  unsigned int dim = (unsigned int)problem->size;
   assert(dim > 0);
   unsigned int dim2;
   /* size of the LCP */
@@ -66,9 +66,10 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
   unsigned has_sol = 0;
   unsigned nb_iter = 0;
   unsigned leaving = 0;
-  unsigned itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
-  unsigned preAlloc = options->iparam[SICONOS_IPARAM_PREALLOC];
-  unsigned pivot_selection_rule = options->iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE];
+  unsigned itermax = (unsigned int)options->iparam[SICONOS_IPARAM_MAX_ITER];
+  unsigned preAlloc = (unsigned int)options->iparam[SICONOS_IPARAM_PREALLOC];
+  unsigned pivot_selection_rule =
+      (unsigned int)options->iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE];
 
   double pivot;
   double tmp;
@@ -107,10 +108,11 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
   }
   if (preAlloc) {
     if (!options->iWork) {
-      options->iWork = (int*)malloc(dim * (1 + stack_size) * sizeof(int));
+      options->iWork = (int*)malloc(dim * (unsigned int)(1 + stack_size) * sizeof(int));
     }
     if (!options->dWork)
-      options->dWork = (double*)malloc((stack_size + dim * dim2) * sizeof(double));
+      options->dWork =
+          (double*)malloc(((unsigned int)stack_size + dim * dim2) * sizeof(double));
 
     basis = options->iWork;
     mat = &options->dWork[stack_size];
@@ -120,11 +122,11 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     if (pivot_selection_rule == SICONOS_LCP_PIVOT_PATHSEARCH) {
       stack_size = options->iparam[SICONOS_IPARAM_PATHSEARCH_STACKSIZE];
       assert(stack_size >= 1);
-      basis = (int*)malloc(dim * stack_size * sizeof(int));
+      basis = (int*)malloc(dim * (unsigned int)stack_size * sizeof(int));
     } else {
       basis = (int*)malloc(dim * sizeof(int));
     }
-    mat = (double*)malloc((stack_size + dim * dim2) * sizeof(double));
+    mat = (double*)malloc(((unsigned int)stack_size + dim * dim2) * sizeof(double));
     t_stack = &mat[dim * dim2];
   }
 
@@ -141,7 +143,7 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
       init_M_least_index(mat, M, dim, problem->q);
       break;
     case SICONOS_LCP_PIVOT_PATHSEARCH:
-      init_M_lemke_warm_start(dim, u, mat, M, problem->q, basis, cov_vec);
+      init_M_lemke_warm_start((int)dim, u, mat, M, problem->q, basis, cov_vec);
       basis_init = 1;
       DEBUG_EXPR_WE(
           DEBUG_PRINT("basis after hot start: ") for (unsigned int i = 0; i < dim; ++i){
@@ -165,18 +167,18 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
 
   /* Init basis if necessary */
   if (!basis_init) {
-    for (unsigned int i = 0; i < dim; ++i) basis[i] = i + 1;
+    for (unsigned int i = 0; i < dim; ++i) basis[i] = (int)(i + 1);
   }
 
   /* Looking for pivot */
   switch (pivot_selection_rule) {
     case SICONOS_LCP_PIVOT_BARD:
       block = pivot_selection_bard(mat, dim);
-      drive = block + dim + 1;
+      drive = (unsigned int)block + dim + 1;
       break;
     case SICONOS_LCP_PIVOT_LEAST_INDEX:
       block = pivot_selection_least_index(mat, dim);
-      drive = block + 1;
+      drive = (unsigned int)(block + 1);
       break;
     case SICONOS_LCP_PIVOT_PATHSEARCH:
       block = pivot_init_pathsearch(dim, mat, &t_indx);
@@ -194,8 +196,8 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     } else if (block == PIVOT_PATHSEARCH_SUCCESS) {
       assert(pivot_selection_rule == SICONOS_LCP_PIVOT_PATHSEARCH);
       DEBUG_PRINTF("lcp_pivot :: path search successful ! t_indx = %d\n", t_indx);
-      bck_drive = t_indx; /* XXX correct ? */
-      t_stack[nb_iter % stack_size] = 1.0;
+      bck_drive = (int)t_indx; /* XXX correct ? */
+      t_stack[nb_iter % (unsigned int)stack_size] = 1.0;
       double pivot = 1.0; /* force value of pivot to avoid numerical issues */
       for (unsigned int i = 0; i < dim; ++i) mat[i] -= mat[i + drive * dim] * pivot;
       *info = 0;
@@ -211,12 +213,12 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
 
   /* save the position of the auxiliary variable */
   assert(block >= 0);
-  aux_indx = block;
+  aux_indx = (unsigned int)block;
 
   /* Pivot < mu , drive >  or < drive, drive > */
 
   DEBUG_PRINTF("Pivoting %i and %i\n", block, drive);
-  pivot = mat[block + drive * dim];
+  pivot = mat[(unsigned int)block + drive * dim];
 
   if (fabs(pivot) < DBL_EPSILON) {
     switch (pivot_selection_rule) {
@@ -232,15 +234,15 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
   /* update matrix */
   switch (pivot_selection_rule) {
     case SICONOS_LCP_PIVOT_BARD:
-      do_pivot_driftless(mat, dim, dim2, block, drive);
+      do_pivot_driftless(mat, dim, dim2, (unsigned int)block, drive);
       break;
     case SICONOS_LCP_PIVOT_LEAST_INDEX:
-      do_pivot(mat, dim, dim2, block, drive);
+      do_pivot(mat, dim, dim2, (unsigned int)block, drive);
       break;
     case SICONOS_LCP_PIVOT_LEMKE:
     case SICONOS_LCP_PIVOT_PATHSEARCH:
     default:
-      do_pivot_driftless(mat, dim, dim2, block, drive);
+      do_pivot_driftless(mat, dim, dim2, (unsigned int)block, drive);
   }
 
   /* Update the basis */
@@ -257,8 +259,8 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     case SICONOS_LCP_PIVOT_LEMKE:
     default:
       /** one basic u is leaving and mu enters the basis */
-      leaving = basis[block];
-      basis[block] = drive;
+      leaving = (unsigned int)basis[block];
+      basis[block] = (int)drive;
   }
 
   DEBUG_PRINTF("leaving variable = %d\n", leaving);
@@ -283,11 +285,11 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     switch (pivot_selection_rule) {
       case SICONOS_LCP_PIVOT_BARD:
         block = pivot_selection_bard(mat, dim);
-        drive = block + dim + 1;
+        drive = (unsigned int)block + dim + 1;
         break;
       case SICONOS_LCP_PIVOT_LEAST_INDEX:
         block = pivot_selection_least_index(mat, dim);
-        drive = block + 1;
+        drive = (unsigned int)(block + 1);
         break;
       case SICONOS_LCP_PIVOT_PATHSEARCH:
         if (leaving < dim + 1) {
@@ -328,7 +330,7 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
                 "Check the class of the M matrix to find out the meaning of this\n");
             goto _exit;
           default:
-            bck_drive = drive < dim + 1 ? drive - 1 : drive - dim - 2;
+            bck_drive = drive < dim + 1 ? (int)(drive - 1) : (int)(drive - dim - 2);
         }
         break;
       }
@@ -337,8 +339,8 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
       else if (block == PIVOT_PATHSEARCH_SUCCESS) {
         assert(pivot_selection_rule == SICONOS_LCP_PIVOT_PATHSEARCH);
         DEBUG_PRINTF("lcp_pivot :: path search successful ! t_indx = %d\n", t_indx);
-        basis[t_indx] = drive;
-        t_stack[nb_iter % stack_size] = 1.0;
+        basis[t_indx] = (int)drive;
+        t_stack[nb_iter % (unsigned int)stack_size] = 1.0;
         double pivot = (mat[t_indx] - 1.0) / mat[t_indx + drive * dim];
         for (unsigned int i = 0; i < dim; ++i) mat[i] -= mat[i + drive * dim] * pivot;
         mat[t_indx] = pivot;
@@ -355,7 +357,7 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
         DEBUG_PRINT("t variable leaving !\n");
         DEBUG_PRINTF("t value : %le\n", mat[t_indx]);
         *info = LCP_PATHSEARCH_LEAVING_T;
-        bck_drive = drive < dim + 1 ? drive - 1 : drive - dim - 2;
+        bck_drive = drive < dim + 1 ? (int)(drive - 1) : (int)(drive - dim - 2);
         options->dparam[2] = mat[t_indx];
         goto exit_lcp_pivot;
       }
@@ -364,7 +366,7 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     /* Pivot < block , drive > */
     DEBUG_PRINTF("Pivoting %i and %i\n", block, drive);
 
-    pivot = mat[block + drive * dim];
+    pivot = mat[(unsigned int)block + drive * dim];
     if (fabs(pivot) < DBL_EPSILON) {
       switch (pivot_selection_rule) {
         case SICONOS_LCP_PIVOT_BARD:
@@ -379,15 +381,15 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     /* update matrix */
     switch (pivot_selection_rule) {
       case SICONOS_LCP_PIVOT_BARD:
-        do_pivot_driftless(mat, dim, dim2, block, drive);
+        do_pivot_driftless(mat, dim, dim2, (unsigned int)block, drive);
         break;
       case SICONOS_LCP_PIVOT_LEAST_INDEX:
-        do_pivot(mat, dim, dim2, block, drive);
+        do_pivot(mat, dim, dim2, (unsigned int)block, drive);
         break;
       case SICONOS_LCP_PIVOT_LEMKE:
       case SICONOS_LCP_PIVOT_PATHSEARCH:
       default:
-        do_pivot_driftless(mat, dim, dim2, block, drive);
+        do_pivot_driftless(mat, dim, dim2, (unsigned int)block, drive);
     }
 
     /* determine leaving variable and update basis */
@@ -400,11 +402,11 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
         basis[block] = basis[block] <= (int)dim ? block + (int)dim + 2 : block + 1;
         break;
       case SICONOS_LCP_PIVOT_PATHSEARCH:
-        leaving = basis[block];
+        leaving = (unsigned int)basis[block];
         // memcpy(basis, basis+dim, dim*sizeof(int));
         // basis += dim;
-        basis[block] = drive;
-        t_stack[nb_iter % stack_size] = mat[t_indx];
+        basis[block] = (int)drive;
+        t_stack[nb_iter % (unsigned int)stack_size] = mat[t_indx];
         DEBUG_PRINTF("t value : %2.2e\n", mat[t_indx]);
         DEBUG_PRINTF("t-1.0 value : %2.2e\n", mat[t_indx] - 1.0);
         /* XXX to test */
@@ -420,8 +422,8 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
       case SICONOS_LCP_PIVOT_LEMKE:
       default:
         /** one basic variable is leaving and the driving one enters the basis */
-        leaving = basis[block];
-        basis[block] = drive;
+        leaving = (unsigned int)basis[block];
+        basis[block] = (int)drive;
     }
 
     DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ") for (unsigned int i = 0; i < dim; ++i){
@@ -451,7 +453,7 @@ exit_lcp_pivot:
 
   /* Recover solution */
   for (unsigned int i = 0; i < dim; ++i) {
-    drive = basis[i];
+    drive = (unsigned int)basis[i];
     assert(drive > 0);
     // assert(drive != dim + 1);
     if (drive < dim + 1) {
@@ -472,7 +474,7 @@ exit_lcp_pivot:
   DEBUG_PRINT("u s\n");
   DEBUG_EXPR_WE(for (unsigned int i = 0; i < dim; ++i){DEBUG_PRINTF("%e %e\n", u[i], s[i])});
 
-  options->iparam[SICONOS_IPARAM_ITER_DONE] = nb_iter;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = (int)nb_iter;
 
   /* update info */
   switch (pivot_selection_rule) {

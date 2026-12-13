@@ -13,6 +13,7 @@
  */
 
 #include <stdlib.h>  // for malloc, free
+#include <string.h>  // memcpy
 
 #include "NumericsFwd.h"
 #include "NumericsMatrix.h"
@@ -138,8 +139,8 @@ static PlasticityProblem* plasticity_2d_nsgs_local_problem_new(PlasticityProblem
         if (!localsolver_options->dWork ||
             localsolver_options->dWorkSize < to_size_t(problem->numberOfCones)) {
           localsolver_options->dWork = (double*)realloc(
-              localsolver_options->dWork, problem->numberOfCones * sizeof(double));
-          localsolver_options->dWorkSize = problem->numberOfCones;
+              localsolver_options->dWork, (size_t)problem->numberOfCones * sizeof(double));
+          localsolver_options->dWorkSize = (size_t)problem->numberOfCones;
         }
         for (size_t i = 0; i < (size_t)problem->numberOfCones; i++) {
           localsolver_options->dWork[i] = 1.0;
@@ -239,8 +240,9 @@ static int plasticity_2d_nsgs_update_wrapper(unsigned int block, void* problem,
     return numerics_error("plasticity_2d_nsgs_update_wrapper", "Local problem is NULL");
   }
   PROFILE_START();
-  int info = plasticity_2d_nsgs_update(block, ((PlasticityNSGSGenericData*)problem)->problem,
-                                       (PlasticityProblem*)local_problem, var_z, options);
+  int info =
+      plasticity_2d_nsgs_update((int)block, ((PlasticityNSGSGenericData*)problem)->problem,
+                                (PlasticityProblem*)local_problem, var_z, options);
   PROFILE_END(profile_update_time, profile_update_calls);
   return info;
 }
@@ -253,7 +255,11 @@ static int plasticity_2d_nsgs_solve_local_wrapper(void* local_problem,
                                                   double* localsolver_options_data) {
   (void)localsolver_options_data;
 
-  SolverPtr local_solver = (SolverPtr)localsolver_options->solverData;
+  /* the local solver (a function pointer) is stored in the void* solverData: ISO C has no
+     conversion between function and object pointers, the bytes are copied */
+  SolverPtr local_solver;
+  _Static_assert(sizeof(SolverPtr) == sizeof(void*), "function pointer stored in a void*");
+  memcpy(&local_solver, &localsolver_options->solverData, sizeof local_solver);
   if (local_solver && local_problem) {
     PROFILE_START();
     local_solver((PlasticityProblem*)local_problem, var_z_local, localsolver_options);
@@ -379,19 +385,19 @@ void plasticity_2d_nsgs_generic(PlasticityProblem* problem, double* stress,
 
   /* Store local_solver in internal solver options for the wrapper to access */
   SolverOptions* localsolver_options = options->internalSolvers[0];
-  localsolver_options->solverData = (void*)local_solver;
+  memcpy(&localsolver_options->solverData, &local_solver, sizeof local_solver);
   /* the local solvers compute their residual only if the filter reads it */
   natural_map_error_request_local_residual(
       localsolver_options, options->iparam[PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION] ==
                                PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /* Setup problem data - note: plasticity doesn't use mu/mu_r like friction contact */
-  NSGSProblemData problem_data = {.nb_blocks = problem->numberOfCones,
+  NSGSProblemData problem_data = {.nb_blocks = (unsigned int)problem->numberOfCones,
                                   .q = problem->q,
                                   .M = problem->M,
                                   .mu = NULL, /* Not used for plasticity */
                                   .mu_r = NULL,
-                                  .storage_type = problem->M->storageType,
+                                  .storage_type = (int)problem->M->storageType,
                                   .dimension = 3};
 
   /* Setup generic NSGS toolkit */

@@ -69,7 +69,8 @@ static int gmp_equality_solve_local(GMP_LocalProblem* local, double* diag_block,
                                     double* w, SolverOptions* options) {
   (void)w;
   (void)options;
-  NumericsMatrix* M = NM_create_with_data(NM_DENSE, local->size, local->size, diag_block);
+  NumericsMatrix* M =
+      NM_create_with_data(NM_DENSE, (int)local->size, (int)local->size, diag_block);
 
   for (size_t i = 0; i < local->size; ++i) sol[i] = -local->q_local[i];
 
@@ -107,8 +108,8 @@ static int gmp_lcp_compute_error(GMP_LocalProblem* local, const double* reaction
                                  double* velocity, double tolerance, double* error) {
   (void)tolerance;
   double localError = 0.;
-  lcp_compute_error_only(local->size, reaction, velocity, &localError);
-  localError = localError / (1 + cblas_dnrm2(local->size, local->q_local, 1));
+  lcp_compute_error_only((unsigned int)local->size, reaction, velocity, &localError);
+  localError = localError / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
   if (localError > *error) *error = localError;
   return 0;
 }
@@ -131,7 +132,7 @@ static int gmp_relay_compute_error(GMP_LocalProblem* local, const double* reacti
   double localError = 0.;
   relay_compute_error((RelayProblem*)local->problem, reaction, velocity, tolerance,
                       &localError);
-  localError = localError / (1 + cblas_dnrm2(local->size, local->q_local, 1));
+  localError = localError / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
   if (localError > *error) *error = localError;
   return 0;
 }
@@ -160,7 +161,7 @@ static int gmp_fc3d_compute_error(GMP_LocalProblem* local, const double* reactio
   double worktmp[3];
   fc3d_unitary_compute_and_add_error(reaction, velocity, fcProblem->mu[0], &localError,
                                      worktmp);
-  localError = sqrt(localError) / (1 + cblas_dnrm2(local->size, local->q_local, 1));
+  localError = sqrt(localError) / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
   if (localError > *error) *error = localError;
   return 0;
 }
@@ -189,7 +190,7 @@ static int gmp_fc2d_compute_error(GMP_LocalProblem* local, const double* reactio
   double worktmp[2];
   fc2d_unitary_compute_and_add_error(reaction, velocity, fcProblem->mu[0], &localError,
                                      worktmp);
-  localError = sqrt(localError) / (1 + cblas_dnrm2(local->size, local->q_local, 1));
+  localError = sqrt(localError) / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
   if (localError > *error) *error = localError;
   return 0;
 }
@@ -298,7 +299,7 @@ static GMP_GS_Workspace gmp_gs_workspace_create(GenericMechanicalProblem* proble
     ws.owns_memory = 0;
   } else {
     ws.previous_reaction =
-        (double*)malloc(gmp_get_number_of_doubles(problem, options) * sizeof(double));
+        (double*)malloc((size_t)gmp_get_number_of_doubles(problem, options) * sizeof(double));
     ws.owns_memory = 1;
   }
   ws.buff_velocity = ws.previous_reaction + problem->globalSize;
@@ -348,7 +349,7 @@ int gmp_compute_error(const GenericMechanicalProblem* problem, const double* rea
   while (local) {
     local_size = local->size;
 
-    gmp_build_local_q(problem, blockRowIndex, global_offset, local_size, reaction,
+    gmp_build_local_q(problem, (int)blockRowIndex, global_offset, local_size, reaction,
                       local->q_local);
     DEBUG_PRINT_MAT_STR("q", local->q_local, (unsigned)local_size, 1);
     DEBUG_PRINT_MAT_STR("reaction", reaction, (unsigned)problem->globalSize, 1);
@@ -359,17 +360,19 @@ int gmp_compute_error(const GenericMechanicalProblem* problem, const double* rea
 
     double* diagBlock = 0;
     if (storageType == NM_DENSE) {
-      CHECK_RETURN(NM_extract_diag_block(numMat, blockRowIndex, global_offset, local_size,
+      CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+                                         (int)local_size,
                                          &bufForLocalProblemDense) == NUMERICS_OK);
       diagBlock = bufForLocalProblemDense;
     } else {
-      CHECK_RETURN(NM_extract_diag_block(numMat, blockRowIndex, global_offset, local_size,
-                                         &diagBlock) == NUMERICS_OK);
+      CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+                                         (int)local_size, &diagBlock) == NUMERICS_OK);
     }
     DEBUG_PRINT_MAT_STR("diagBlock", diagBlock, (unsigned)local_size, (unsigned)local_size);
     DEBUG_PRINT_MAT_STR("Rlocal", reaction + global_offset, (unsigned)local_size, 1);
-    cblas_dgemv(CblasColMajor, CblasNoTrans, local_size, local_size, 1.0, diagBlock,
-                local_size, reaction + global_offset, 1, 1.0, velocity + global_offset, 1);
+    cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)local_size, (blasint)local_size, 1.0,
+                diagBlock, (blasint)local_size, reaction + global_offset, 1, 1.0,
+                velocity + global_offset, 1);
     DEBUG_PRINT_MAT_STR("velocity", velocity + global_offset, (unsigned)local_size, 1);
     /* Next block. */
     global_offset += local->size;
@@ -492,19 +495,20 @@ static void gmp_gauss_seidel_internal(GenericMechanicalProblem* problem, double*
       /* Extract the diagonal block for the local solver. */
       double* diagBlock = 0;
       if (storageType == NM_DENSE) {
-        CHECK_RETURN(NM_extract_diag_block(numMat, blockRowIndex, global_offset, local_size,
+        CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+                                           (int)local_size,
                                            &ws->diag_dense_buffer) == NUMERICS_OK);
         diagBlock = ws->diag_dense_buffer;
       } else {
-        CHECK_RETURN(NM_extract_diag_block(numMat, blockRowIndex, global_offset, local_size,
-                                           &diagBlock) == NUMERICS_OK);
+        CHECK_RETURN(NM_extract_diag_block(numMat, (int)blockRowIndex, global_offset,
+                                           (int)local_size, &diagBlock) == NUMERICS_OK);
       }
 
       sol = reaction + global_offset;
       w = velocity + global_offset;
 
       /* Build local q and solve the local problem. */
-      gmp_build_local_q(problem, blockRowIndex, global_offset, local_size, reaction,
+      gmp_build_local_q(problem, (int)blockRowIndex, global_offset, local_size, reaction,
                         local->q_local);
 
       const GMP_ProblemOps* ops = gmp_get_ops(local->type);
@@ -570,7 +574,7 @@ static void gmp_gauss_seidel_internal(GenericMechanicalProblem* problem, double*
       if (local->error && verbose)
         numerics_printf(
             "genericMechanical_GS Numerics : Local solver FAILED row %d of type %s\n",
-            blockRowIndex, ns_problem_id_to_name(local->type));
+            blockRowIndex, ns_problem_id_to_name((SICONOS_NUMERICS_PROBLEM_TYPE)local->type));
       local = local->next;
       blockRowIndex++;
     }
@@ -608,7 +612,7 @@ static void gmp_print_local_problem_summary(GenericMechanicalProblem* problem,
   int block = 0;
   while (local) {
     const GMP_ProblemOps* ops = gmp_get_ops(local->type);
-    const char* type_name = ns_problem_id_to_name(local->type);
+    const char* type_name = ns_problem_id_to_name((SICONOS_NUMERICS_PROBLEM_TYPE)local->type);
     if (ops && ops->solver_options_index >= 0) {
       SolverOptions* local_opts = options->internalSolvers[ops->solver_options_index];
       numerics_printf("  block %d: %s size %zu (%s)", block, type_name, local->size,
@@ -653,12 +657,12 @@ int gmp_working_memory_alloc(GenericMechanicalProblem* problem, SolverOptions* o
   if (options->dWork) return 0;
 
   options->dWork =
-      (double*)malloc(gmp_get_number_of_doubles(problem, options) * sizeof(double));
+      (double*)malloc((size_t)gmp_get_number_of_doubles(problem, options) * sizeof(double));
   return 1;
 }
 
 /** Return the size (number of doubles) needed for options->dWork. */
 int gmp_get_number_of_doubles(GenericMechanicalProblem* problem, SolverOptions* options) {
   (void)options;
-  return 2 * problem->globalSize;
+  return (int)(2 * problem->globalSize);
 }

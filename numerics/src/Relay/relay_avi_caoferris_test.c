@@ -24,7 +24,7 @@ Ferris solves the subsequent AVI.
 #include "siconos_debug.h"  // for DEBUG_EXPR_WE, DEBUG_PRINT
 void relay_avi_caoferris_test(RelayProblem* problem, double* z, double* w, int* info,
                               SolverOptions* options) {
-  unsigned int n = problem->size;
+  unsigned int n = (unsigned int)problem->size;
   assert(n > 0);
   assert(problem->M);
   unsigned int s = 2 * n;
@@ -40,7 +40,7 @@ void relay_avi_caoferris_test(RelayProblem* problem, double* z, double* w, int* 
   poly.id = SICONOS_SET_POLYHEDRON;
   poly.size_ineq = s;
   poly.size_eq = 0;
-  poly.H = NM_create_with_data(NM_DENSE, s, n, calloc(s * n, sizeof(double)));
+  poly.H = NM_create_with_data(NM_DENSE, (int)s, (int)n, calloc(s * n, sizeof(double)));
   double* H = poly.H->dense;
   poly.K = (double*)malloc(s * sizeof(double));
   poly.Heq = NULL;
@@ -49,8 +49,8 @@ void relay_avi_caoferris_test(RelayProblem* problem, double* z, double* w, int* 
   DEBUG_PRINT_VEC(problem->lb, n);
   DEBUG_PRINT_VEC(problem->ub, n);
 
-  int starting_constraint = rand() % s;
-  for (unsigned i = 0, j = starting_constraint; i < s; ++i, j = (j + 1) % s) {
+  int starting_constraint = (int)((unsigned int)rand() % s);
+  for (unsigned i = 0, j = (unsigned int)starting_constraint; i < s; ++i, j = (j + 1) % s) {
     if (j >= n) {
       H[i + s * (j - n)] = 1.0;
       poly.K[i] = problem->lb[j - n];

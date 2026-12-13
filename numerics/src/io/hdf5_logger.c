@@ -29,8 +29,8 @@ bool SN_logh5_check_gzip(void) {
     return false;
   }
 
-  herr_t status = H5Zget_filter_info(H5Z_FILTER_DEFLATE, &filter_info);
-  if (!(filter_info & H5Z_FILTER_CONFIG_ENCODE_ENABLED) ||
+  if (H5Zget_filter_info(H5Z_FILTER_DEFLATE, &filter_info) < 0 ||
+      !(filter_info & H5Z_FILTER_CONFIG_ENCODE_ENABLED) ||
       !(filter_info & H5Z_FILTER_CONFIG_DECODE_ENABLED)) {
     printf("gzip filter not available for encoding and decoding.\n");
     return false;
@@ -40,8 +40,6 @@ bool SN_logh5_check_gzip(void) {
 }
 
 SN_logh5* SN_logh5_init(const char* filename, const unsigned iter_max) {
-  herr_t status;
-
   if (!filename) return NULL;
   assert(iter_max > 0);
 
@@ -272,8 +270,8 @@ bool SN_logh5_csparse(CSparseMatrix* cs, const char* name, hid_t loc_id) {
   result = SN_logh5_scalar_integer(cs->nz, "nz", mat_group);
 
   if (sizeof(CS_INT) == sizeof(int64_t)) {
-    result = SN_logh5_vec_int64(cs->n + 1, (int64_t*)cs->p, "p", mat_group);
-    result = SN_logh5_vec_int64(cs->p[cs->n], (int64_t*)cs->i, "i", mat_group);
+    result = SN_logh5_vec_int64((size_t)(cs->n + 1), (int64_t*)cs->p, "p", mat_group);
+    result = SN_logh5_vec_int64((size_t)cs->p[cs->n], (int64_t*)cs->i, "i", mat_group);
   }
   /*   else if (sizeof(CS_INT) == sizeof(int32_t))
     {
@@ -284,7 +282,7 @@ bool SN_logh5_csparse(CSparseMatrix* cs, const char* name, hid_t loc_id) {
     fprintf(stderr, "SN_logh5_NM :: unknown pointer size %lu\n", sizeof(CS_INT));
     result = false;
   }
-  result = SN_logh5_vec_double(cs->p[cs->n], cs->x, "x", mat_group);
+  result = SN_logh5_vec_double((size_t)cs->p[cs->n], cs->x, "x", mat_group);
 
   if (name) {
     H5Gclose(mat_group);
@@ -295,9 +293,6 @@ bool SN_logh5_csparse(CSparseMatrix* cs, const char* name, hid_t loc_id) {
 bool SN_logh5_NM(NumericsMatrix* mat, const char* name, SN_logh5* logger) {
   CHECK_NULL(mat);
   CHECK_NULL(name);
-
-  bool result = false;
-  herr_t status;
 
   unsigned storageType = mat->storageType;
 
@@ -311,12 +306,13 @@ bool SN_logh5_NM(NumericsMatrix* mat, const char* name, SN_logh5* logger) {
 
   /* Add the storagetype as an attribute  */
   SN_logh5_attr_uinteger(storageType, "storageType", mat_group);
-  SN_logh5_attr_uinteger(mat->size0, "size0", mat_group);
-  SN_logh5_attr_uinteger(mat->size1, "size1", mat_group);
+  SN_logh5_attr_uinteger((size_t)mat->size0, "size0", mat_group);
+  SN_logh5_attr_uinteger((size_t)mat->size1, "size1", mat_group);
 
   switch (storageType) {
     case NM_DENSE: {
-      result = SN_logh5_mat_dense(mat->size0, mat->size1, mat->dense, "values", mat_group);
+      SN_logh5_mat_dense((size_t)mat->size0, (size_t)mat->size1, mat->dense, "values",
+                         mat_group);
       break;
     }
     case NM_SPARSE_BLOCK: {
@@ -337,7 +333,7 @@ bool SN_logh5_NM(NumericsMatrix* mat, const char* name, SN_logh5* logger) {
     }
   }
 
-  status = H5Gclose(mat_group);
+  H5Gclose(mat_group);
   return true;
 }
 

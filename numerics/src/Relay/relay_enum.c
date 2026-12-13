@@ -32,8 +32,8 @@ void relay_enum(RelayProblem* problem, double* z, double* w, int* info,
 
   /* linearComplementarity_display(lcp_problem);  */
 
-  double* zlcp = (double*)malloc(lcp_problem->size * sizeof(double));
-  double* wlcp = (double*)malloc(lcp_problem->size * sizeof(double));
+  double* zlcp = (double*)malloc((size_t)lcp_problem->size * sizeof(double));
+  double* wlcp = (double*)malloc((size_t)lcp_problem->size * sizeof(double));
 
   /*  FILE * fcheck = fopen("lcp_relay.dat","w"); */
   /*  info = linearComplementarity_printInFile(lcp_problem,fcheck); */

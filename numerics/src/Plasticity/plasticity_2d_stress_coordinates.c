@@ -88,11 +88,12 @@ static void transform_block3(const double* A, const double* B, double* X, size_t
   double AX[9]; /* row-major */
   for (int i = 0; i < 3; i++)
     for (int j = 0; j < 3; j++)
-      AX[3 * i + j] = A[3 * i] * X[0 + j * ld] + A[3 * i + 1] * X[1 + j * ld] +
-                      A[3 * i + 2] * X[2 + j * ld];
+      AX[3 * i + j] = A[3 * i] * X[0 + (size_t)j * ld] + A[3 * i + 1] * X[1 + (size_t)j * ld] +
+                      A[3 * i + 2] * X[2 + (size_t)j * ld];
   for (int i = 0; i < 3; i++)
     for (int j = 0; j < 3; j++)
-      X[i + j * ld] = AX[3 * i] * B[j] + AX[3 * i + 1] * B[3 + j] + AX[3 * i + 2] * B[6 + j];
+      X[(size_t)i + (size_t)j * ld] =
+          AX[3 * i] * B[j] + AX[3 * i + 1] * B[3 + j] + AX[3 * i + 2] * B[6 + j];
 }
 
 /* X <- A X B on all the 3x3 sub-blocks of a column-major (rows x cols) matrix. */

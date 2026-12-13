@@ -92,7 +92,7 @@ int fc3d_TrescaFixedPoint(FrictionContactProblem* problem, double* reaction, dou
 
     if (verbose > 0) printf("norm of mu = %10.5e \n", cblas_dnrm2(to_blasint(nc), mu, 1));
 
-    fc3d_set_internalsolver_tolerance(nc, options, internalsolver_options, error);
+    fc3d_set_internalsolver_tolerance((int)nc, options, internalsolver_options, error);
 
     (*internalsolver)(problem, reaction, velocity, info, internalsolver_options);
 
@@ -181,4 +181,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_TFP, "FC3D_TFP",
                 fc3d_tresca_fixed_point_set_default, /* set_default */
                 1000,                                /* default_max_iter */
                 1e-4,                                /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

@@ -47,7 +47,7 @@ double* array_getStepLength(const double* const x, const double* const dx,
     else
       alphaL = DBL_MAX;
 
-    arr_alpha[i] = alphaL;
+    arr_alpha[i] = (double)alphaL;
   }
 
   return arr_alpha;

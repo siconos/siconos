@@ -104,7 +104,7 @@ void fill_nm_data(nm_ref_struct* nm_ref_data, int* restrict iparam) {
   nm_ref_data->M = iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS_M];
   nm_ref_data->m = 0;
   if (nm_ref_data->M > 0)
-    nm_ref_data->previous_thetas = (double*)calloc(nm_ref_data->M, sizeof(double));
+    nm_ref_data->previous_thetas = (double*)calloc((size_t)nm_ref_data->M, sizeof(double));
 }
 
 void zero_nm_data(nm_ref_struct* nm_ref_data) {

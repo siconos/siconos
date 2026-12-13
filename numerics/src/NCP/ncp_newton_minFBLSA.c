@@ -17,16 +17,16 @@
 static void ncp_min(void* data_opaque, double* z, double* F, double* Fmin) {
   NonlinearComplementarityProblem* data = (NonlinearComplementarityProblem*)data_opaque;
 
-  F_min(0, data->n, z, F, Fmin);
+  F_min(0, (int)data->n, z, F, Fmin);
 }
 
 static void min_compute_H_ncp(void* data_opaque, double* z, double* F, double* workV1,
                               double* workV2, NumericsMatrix* H) {
   NonlinearComplementarityProblem* data = (NonlinearComplementarityProblem*)data_opaque;
 
-  data->compute_nabla_F(data->env, data->n, z, data->nabla_F);
+  data->compute_nabla_F(data->env, (int)data->n, z, data->nabla_F);
 
-  Jac_F_min(0, data->n, z, F, data->nabla_F, H);
+  Jac_F_min(0, (int)data->n, z, F, data->nabla_F, H);
 }
 
 void ncp_newton_minFBLSA(NonlinearComplementarityProblem* problem, double* z, double* F,

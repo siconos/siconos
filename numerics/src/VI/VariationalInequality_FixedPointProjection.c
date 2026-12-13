@@ -108,8 +108,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
   double error = 1.; /* Current error */
   int hasNotConverged = 1;
 
-  double* xtmp = (double*)calloc(n, sizeof(double));
-  double* wtmp = (double*)calloc(n, sizeof(double));
+  double* xtmp = (double*)calloc((size_t)n, sizeof(double));
+  double* wtmp = (double*)calloc((size_t)n, sizeof(double));
 
   double rho = 0.0, rho_k = 0.0;
   int isVariable = 0;
@@ -151,8 +151,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
   double* w_k = NULL;
 
   if (isVariable) {
-    x_k = (double*)malloc(n * sizeof(double));
-    w_k = (double*)malloc(n * sizeof(double));
+    x_k = (double*)malloc((size_t)n * sizeof(double));
+    w_k = (double*)malloc((size_t)n * sizeof(double));
   }
 
   // isVariable=0;
@@ -178,7 +178,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
           determine_convergence(error, &tolerance, iter, options, problem, x, w, rho);
 
       if (options->callback) {
-        options->callback->collectStatsIteration(options->callback->env, n, x, w, error, NULL);
+        options->callback->collectStatsIteration(options->callback->env, (size_t)n, x, w,
+                                                 error, NULL);
       }
     }
   } else if (isVariable) {
@@ -271,8 +272,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
             determine_convergence(error, &tolerance, iter, options, problem, x, w, rho);
 
         if (options->callback) {
-          options->callback->collectStatsIteration(options->callback->env, n, x, w, error,
-                                                   NULL);
+          options->callback->collectStatsIteration(options->callback->env, (size_t)n, x, w,
+                                                   error, NULL);
         }
 
         DEBUG_EXPR_WE(if ((error < error_k)) { printf("(error < error_k) is satisfied\n"); };);
@@ -372,8 +373,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
             determine_convergence(error, &tolerance, iter, options, problem, x, w, rho);
 
         if (options->callback) {
-          options->callback->collectStatsIteration(options->callback->env, n, x, w, error,
-                                                   NULL);
+          options->callback->collectStatsIteration(options->callback->env, (size_t)n, x, w,
+                                                   error, NULL);
         }
 
         DEBUG_EXPR_WE(if ((error < error_k)) { printf("(error < error_k) is satisfied\n"); };);
@@ -472,8 +473,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
             determine_convergence(error, &tolerance, iter, options, problem, x, w, rho);
 
         if (options->callback) {
-          options->callback->collectStatsIteration(options->callback->env, n, x, w, error,
-                                                   NULL);
+          options->callback->collectStatsIteration(options->callback->env, (size_t)n, x, w,
+                                                   error, NULL);
         }
 
         DEBUG_EXPR_WE(if ((error < error_k)) { printf("(error < error_k) is satisfied\n"); };);
@@ -551,4 +552,4 @@ REGISTER_SOLVER(SICONOS_VI_FPP, "VI_FPP", "Fixed Point Projection for Variationa
                 variationalInequality_FixedPointProjection_set_default, /* set_default */
                 1000,                                                   /* default_max_iter */
                 1e-4,                                                   /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

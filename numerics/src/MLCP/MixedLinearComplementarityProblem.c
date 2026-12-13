@@ -256,20 +256,20 @@ int mixedLinearComplementarity_newFromFile(MixedLinearComplementarityProblem* pr
   problem->m = m;
 
   if (problem->isStorageType1) {
-    int* blocksRows = (int*)malloc((n + m + 1) * sizeof(int));
+    int* blocksRows = (int*)malloc((size_t)(n + m + 1) * sizeof(int));
     int nbBlocks = 0;
     check_io(fscanf(file, "%d ", &(blocksRows[nbBlocks])));
     while (blocksRows[nbBlocks] < (n + m)) {
       nbBlocks++;
       check_io(fscanf(file, "%d ", &(blocksRows[nbBlocks])));
     }
-    problem->blocksRows = (int*)malloc((nbBlocks + 1) * sizeof(int));
+    problem->blocksRows = (int*)malloc((size_t)(nbBlocks + 1) * sizeof(int));
     // check_io(fscanf(file,"\n"));
     for (i = 0; i <= nbBlocks; i++) {
       problem->blocksRows[i] = blocksRows[i];
     }
     free(blocksRows);
-    problem->blocksIsComp = (int*)malloc((nbBlocks) * sizeof(int));
+    problem->blocksIsComp = (int*)malloc(((size_t)nbBlocks) * sizeof(int));
 
     // fprintf(file,"\n");
     for (i = 0; i < nbBlocks; i++) {
@@ -278,7 +278,7 @@ int mixedLinearComplementarity_newFromFile(MixedLinearComplementarityProblem* pr
 
     // fprintf(file,"\n");
     problem->M = NM_new_from_file(file);
-    problem->q = (double*)malloc(problem->M->size1 * sizeof(double));
+    problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
 
     for (i = 0; i < problem->M->size1; i++) {
       check_io(fscanf(file, "%lf ", &(problem->q[i])));
@@ -292,12 +292,12 @@ int mixedLinearComplementarity_newFromFile(MixedLinearComplementarityProblem* pr
     /* } */
   }
   if (problem->isStorageType2) {
-    problem->A = (double*)malloc(n * n * sizeof(double));
-    problem->B = (double*)malloc(m * m * sizeof(double));
-    problem->C = (double*)malloc(n * m * sizeof(double));
-    problem->D = (double*)malloc(m * n * sizeof(double));
-    problem->a = (double*)malloc(n * sizeof(double));
-    problem->b = (double*)malloc(m * sizeof(double));
+    problem->A = (double*)malloc((size_t)(n * n) * sizeof(double));
+    problem->B = (double*)malloc((size_t)(m * m) * sizeof(double));
+    problem->C = (double*)malloc((size_t)(n * m) * sizeof(double));
+    problem->D = (double*)malloc((size_t)(m * n) * sizeof(double));
+    problem->a = (double*)malloc((size_t)n * sizeof(double));
+    problem->b = (double*)malloc((size_t)m * sizeof(double));
 
     for (i = 0; i < problem->n; i++) {
       for (j = 0; j < problem->n; j++) {
@@ -350,15 +350,15 @@ int mixedLinearComplementarity_newFromFileOld(MixedLinearComplementarityProblem*
 
   m2 = m * m;
 
-  vecM = (double*)malloc((n + m) * (NbLines) * sizeof(double));
+  vecM = (double*)malloc((size_t)((n + m) * (NbLines)) * sizeof(double));
 
-  vecQ = (double*)malloc((NbLines) * sizeof(double));
-  vecA = (double*)malloc(n * (NbLines - m) * sizeof(double));
-  vecB = (double*)malloc(m2 * sizeof(double));
-  vecC = (double*)malloc((NbLines - m) * m * sizeof(double));
-  vecD = (double*)malloc(m * n * sizeof(double));
-  a = (double*)malloc((NbLines - m) * sizeof(double));
-  b = (double*)malloc(m * sizeof(double));
+  vecQ = (double*)malloc(((size_t)NbLines) * sizeof(double));
+  vecA = (double*)malloc((size_t)(n * (NbLines - m)) * sizeof(double));
+  vecB = (double*)malloc((size_t)m2 * sizeof(double));
+  vecC = (double*)malloc((size_t)((NbLines - m) * m) * sizeof(double));
+  vecD = (double*)malloc((size_t)(m * n) * sizeof(double));
+  a = (double*)malloc((size_t)(NbLines - m) * sizeof(double));
+  b = (double*)malloc((size_t)m * sizeof(double));
 
   problem->blocksRows = (int*)malloc(3 * sizeof(int));
   problem->blocksIsComp = (int*)malloc(2 * sizeof(int));

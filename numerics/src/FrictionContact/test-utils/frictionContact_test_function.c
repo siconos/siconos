@@ -92,7 +92,7 @@ int frictionContact_test_function(TestCase* current) {
     long ltime;
     ltime = time(NULL);
     stime = (unsigned)ltime / 2;
-    srand(stime);
+    srand((unsigned int)stime);
     char filename[100];
     snprintf(filename, sizeof(filename), "gfc3d_%d.hdf5", rand());
 
@@ -110,8 +110,8 @@ int frictionContact_test_function(TestCase* current) {
   int dim = problem->dimension;
   // int dim = problem->numberOfContacts;
 
-  double* reaction = (double*)calloc(dim * NC, sizeof(double));
-  double* velocity = (double*)calloc(dim * NC, sizeof(double));
+  double* reaction = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* velocity = (double*)calloc((size_t)(dim * NC), sizeof(double));
 
   long clk_tck = CLOCKS_PER_SEC;
 

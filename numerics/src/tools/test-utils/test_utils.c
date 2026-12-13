@@ -93,7 +93,7 @@ void print_tests_collection_report(TestCase* collection, int n_failed, int* fail
 TestCase* build_test_collection_generic(int n_data, const char** data_collection,
                                         int n_solvers, int* solvers_ids) {
   int number_of_tests = n_data * n_solvers;
-  TestCase* collection = (TestCase*)malloc(number_of_tests * sizeof(TestCase));
+  TestCase* collection = (TestCase*)malloc((size_t)number_of_tests * sizeof(TestCase));
 
   for (int s = 0; s < n_solvers; ++s) {
     int current = s * n_data;
@@ -110,8 +110,8 @@ TestCase* build_test_collection_generic(int n_data, const char** data_collection
 int run_test_collection(TestCase* collection, int number_of_tests,
                         int (*test_function)(TestCase*)) {
   // arrays to save indices of failed and succeeded tests.
-  int* failed_tests = (int*)calloc(number_of_tests, sizeof(int));
-  int* succeeded_tests = (int*)calloc(number_of_tests, sizeof(int));
+  int* failed_tests = (int*)calloc((size_t)number_of_tests, sizeof(int));
+  int* succeeded_tests = (int*)calloc((size_t)number_of_tests, sizeof(int));
   int out = 0;
   int n_failed = 0;
   int n_succeeded = 0;

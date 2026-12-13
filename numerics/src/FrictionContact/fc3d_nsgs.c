@@ -299,11 +299,11 @@ static int solve_local_reaction(UpdatePtr update_localproblem, SolverPtr local_s
                                 FrictionContactProblem* problem,
                                 FrictionContactProblem* localproblem, double* reaction,
                                 SolverOptions* local_opts, double localreaction[3]) {
-  (*update_localproblem)(contact, problem, localproblem, reaction, local_opts);
+  (*update_localproblem)((int)contact, problem, localproblem, reaction, local_opts);
 
-  local_opts->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = contact;
+  local_opts->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = (int)contact;
 
-  copyLocalReaction(&(reaction[contact * problem->dimension]), localreaction);
+  copyLocalReaction(&(reaction[contact * (unsigned int)problem->dimension]), localreaction);
 
   return (*local_solver)(localproblem, localreaction, local_opts);
 }
@@ -367,8 +367,8 @@ static void accept_local_reaction_filtered(FrictionContactProblem* localproblem,
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(local_opts));
   } else
-    memcpy(&reaction[contact * localproblem->dimension], localreaction,
-           sizeof(double) * localproblem->dimension);
+    memcpy(&reaction[contact * (unsigned int)localproblem->dimension], localreaction,
+           sizeof(double) * (size_t)localproblem->dimension);
 }
 
 static double calculate_full_error_adaptive_interval(FrictionContactProblem* problem,
@@ -553,7 +553,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   int itermax = SOLVER_MAX_ITER(options);
 
   /* Tolerance setup with unified tolerance manager */
-  double norm_q = cblas_dnrm2(nc * 3, problem->q, 1);
+  double norm_q = cblas_dnrm2((blasint)(nc * 3), problem->q, 1);
   double omega = options->dparam[SICONOS_FRICTION_3D_NSGS_RELAXATION_VALUE];
 
   double norm_r[] = {1e24};
@@ -601,7 +601,8 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       printf("Warning matrix 1 different from NULL");
     }
 
-    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
+    problem->M->sparse_block =
+        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
   }
 
   /*****  Initialize various solver options *****/
@@ -668,7 +669,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE;
   /* the local solvers compute their residual only if the filter reads it */
   natural_map_error_request_local_residual(options->internalSolvers[0],
-                                           with_filter_local_solution);
+                                           (int)with_filter_local_solution);
 
   unsigned int with_error_evaluation_light =
       options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
@@ -852,7 +853,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       ++iter;
       double light_error_sum = 0.0;
 
-      fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
+      fc3d_set_internalsolver_tolerance((int)nc, options, local_opts, incr_error);
 
       unsigned int number_of_freezed_contact = 0;
       double tmp = (double)nc * (double)nc / 1000.;
@@ -924,7 +925,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
             /* we  freeze the contact for n iterations*/
 
             freeze_contacts[contact] =
-                options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT];
+                (unsigned int)options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT];
 
             DEBUG_EXPR(
                 NV_display(localreaction, 3); NV_display(&reaction[contact * 3], 3);
@@ -1103,4 +1104,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_NSGS, "FC3D_NSGS",
                 fc3d_nsgs_set_default,                           /* set_default */
                 1000,                                            /* default_max_iter */
                 1e-4,                                            /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

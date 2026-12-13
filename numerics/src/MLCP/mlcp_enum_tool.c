@@ -16,7 +16,7 @@
 
 void mlcp_enum_build_M(int* zw, double* M, double* Mref, int n, int m, int NbLines) {
   /*First, copy the n first collums.*/
-  memcpy(M, Mref, n * NbLines * sizeof(double));
+  memcpy(M, Mref, (size_t)(n * NbLines) * sizeof(double));
 
   double* current_col_M = M + n * NbLines;
   double* current_col_MRef = Mref + n * NbLines;
@@ -24,7 +24,7 @@ void mlcp_enum_build_M(int* zw, double* M, double* Mref, int n, int m, int NbLin
   for (int col = 0; col < m; col++) {
     if (zw[col] == 0) {
       /* copy current column of MRef in M */
-      memcpy(current_col_M, current_col_MRef, NbLines * sizeof(double));
+      memcpy(current_col_M, current_col_MRef, (size_t)NbLines * sizeof(double));
     } else {
       for (int i = 0; i < NbLines; i++) current_col_M[i] = 0;
       /*memcpy(current_col_M, sColNul, npm*sizeof(double));*/
@@ -39,7 +39,7 @@ void mlcp_enum_build_M_Block(int* zw, double* M, double* Mref, int n, int m, int
                              int* indexInBlock) {
   int col, i;
   double* current_col_M;
-  memcpy(M, Mref, NbLines * NbLines * sizeof(double));
+  memcpy(M, Mref, (size_t)(NbLines * NbLines) * sizeof(double));
   // current_col_M=M+n*NbLines;
   // current_col_MRef = Mref+n*NbLines;
 

@@ -33,7 +33,7 @@ int Fixe(int n, double* z, int* iparam, double* dparam) {
   //  setFuncEval(F);
 
   /* Memory allocation for phi and its jacobian */
-  double* www = (double*)malloc(sizeof(double) * n);
+  double* www = (double*)malloc(sizeof(double) * (size_t)n);
 
   double terminationCriterion = 1;
 

@@ -130,8 +130,8 @@ int rolling_friction_3d_projectionOnCone_solve(RollingFrictionContactProblem* lo
 void rolling_friction_3d_projectionOnConeWithLocalIteration_initialize(
     RollingFrictionContactProblem* problem, RollingFrictionContactProblem* localproblem,
     SolverOptions* localsolver_options) {
-  size_t nc = problem->numberOfContacts;
-  localsolver_options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS] = nc;
+  size_t nc = (size_t)problem->numberOfContacts;
+  localsolver_options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS] = (int)nc;
   localsolver_options->dWork =
       (double*)realloc(localsolver_options->dWork, nc * sizeof(double));
   localsolver_options->dWorkSize = nc;
@@ -205,9 +205,9 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
 
   // double trivial_error=0.0;
   int trivial = rolling_friction_3d_check_trivial_solution(
-      options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER],
-      options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS], MLocal, qLocal, mu_i, mu_r_i,
-      reaction_k, options);
+      (unsigned int)options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER],
+      (unsigned int)options->iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS], MLocal, qLocal,
+      mu_i, mu_r_i, reaction_k, options);
   if (trivial) {
     /* rolling_friction_3d_unitary_compute_and_add_error(reaction_k , velocity_k, */
     /*                                            mu_i, mu_r_i, */
@@ -313,7 +313,7 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
       /*       rolling_cone_projection_status_display(rolling_cone_projection(&reaction[0],
        * mu_i, mu_r_i)); */
       /* #else */
-      status = rolling_cone_projection(&reaction_local[0], mu_i, mu_r_i);
+      status = (int)rolling_cone_projection(&reaction_local[0], mu_i, mu_r_i);
       /* #endif */
       /* DEBUG_EXPR(NV_display(reaction,5);); */
       /* velocity <- q  */

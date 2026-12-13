@@ -30,8 +30,8 @@ int plasticity_test_function(TestCase* current) {
   int NC = problem->numberOfCones;
   int dim = problem->dimension;
 
-  double* stress = (double*)calloc(dim * NC, sizeof(double));
-  double* plastic_strain_rate = (double*)calloc(dim * NC, sizeof(double));
+  double* stress = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* plastic_strain_rate = (double*)calloc((size_t)(dim * NC), sizeof(double));
 
   long clk_tck = CLOCKS_PER_SEC;
 

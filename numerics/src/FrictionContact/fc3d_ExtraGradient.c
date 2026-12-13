@@ -51,8 +51,8 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
   int contact; /* Number of the current row of blocks in M */
   int nLocal = 3;
 
-  double* velocitytmp = (double*)calloc(n, sizeof(double));
-  double* reactiontmp = (double*)calloc(n, sizeof(double));
+  double* velocitytmp = (double*)calloc((size_t)n, sizeof(double));
+  double* reactiontmp = (double*)calloc((size_t)n, sizeof(double));
 
   double rho = 0.0, rho_k = 0.0;
   int isVariable = 0;
@@ -90,8 +90,8 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
   double* velocity_k = 0;
 
   if (isVariable) {
-    reaction_k = (double*)calloc(n, sizeof(double));
-    velocity_k = (double*)calloc(n, sizeof(double));
+    reaction_k = (double*)calloc((size_t)n, sizeof(double));
+    velocity_k = (double*)calloc((size_t)n, sizeof(double));
   }
 
   if (!isVariable) {
@@ -133,8 +133,8 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
       fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error);
 
       if (options->callback) {
-        options->callback->collectStatsIteration(options->callback->env, nc * 3, reaction,
-                                                 velocity, error, NULL);
+        options->callback->collectStatsIteration(options->callback->env, (size_t)(nc * 3),
+                                                 reaction, velocity, error, NULL);
       }
 
       if (verbose > 0) {
@@ -331,4 +331,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_EG, "FC3D_EG", "Extra Gradient for 3D Fricti
                 fc3d_extra_gradient_set_default, /* set_default */
                 1000,                            /* default_max_iter */
                 1e-4,                            /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

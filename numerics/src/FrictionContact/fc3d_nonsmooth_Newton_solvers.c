@@ -49,7 +49,7 @@ static void nm_dense_to_sparse_diag_t(double* A, NumericsMatrix* B, size_t block
                                       size_t block_col_size) {
   /* TODO  CSC, CSR version*/
   assert(A);
-  if (!B->sparse->triplet) NM_triplet_alloc(B, block_row_size * block_col_size);
+  if (!B->sparse->triplet) NM_triplet_alloc(B, (CS_INT)(block_row_size * block_col_size));
   CSparseMatrix* Btriplet = B->sparse->triplet;
   B->sparse->origin = NSM_TRIPLET;
   double* Alocal = A;
@@ -57,8 +57,8 @@ static void nm_dense_to_sparse_diag_t(double* A, NumericsMatrix* B, size_t block
     {
       for (size_t col_indx = j; col_indx < block_col_size + j; ++col_indx) {
         for (size_t row_indx = i; row_indx < block_row_size + i; ++row_indx, ++Alocal) {
-          CHECK_RETURN(
-              CSparseMatrix_zentry(Btriplet, row_indx, col_indx, *Alocal, DBL_EPSILON));
+          CHECK_RETURN(CSparseMatrix_zentry(Btriplet, (CS_INT)row_indx, (CS_INT)col_indx,
+                                            *Alocal, DBL_EPSILON));
         }
         //        Alocal = ;
       }
@@ -68,7 +68,7 @@ static void nm_dense_to_sparse_diag_t(double* A, NumericsMatrix* B, size_t block
 }
 
 static void compute_dense_awpb(double* A, NumericsMatrix* W, double* B, NumericsMatrix* AWpB) {
-  unsigned problemSize = W->size0;
+  unsigned problemSize = (unsigned int)W->size0;
 
   double* result = AWpB->dense;
   double* Wx = W->dense;
@@ -82,17 +82,17 @@ static void compute_dense_awpb(double* A, NumericsMatrix* W, double* B, Numerics
   for (unsigned int ip3 = 0, ip9 = 0; ip3 < problemSize; ip3 += 3, ip9 += 9) {
     assert(ip9 < 3 * problemSize - 8);
 
-    extract3x3(3, ip9, 0, A, Ai);
-    extract3x3(3, ip9, 0, B, Bi);
+    extract3x3(3, (int)ip9, 0, A, Ai);
+    extract3x3(3, (int)ip9, 0, B, Bi);
 
     for (unsigned int jp3 = 0; jp3 < problemSize; jp3 += 3) {
       assert(jp3 < problemSize - 2);
       assert(ip3 < problemSize - 2);
 
-      extract3x3(problemSize, ip3, jp3, Wx, Wij);
+      extract3x3((int)problemSize, (int)ip3, (int)jp3, Wx, Wij);
       mm3x3(Ai, Wij, tmp);
       if (jp3 == ip3) add3x3(Bi, tmp);
-      insert3x3(problemSize, ip3, jp3, result, tmp);
+      insert3x3((int)problemSize, (int)ip3, (int)jp3, result, tmp);
     }
   }
 }
@@ -125,8 +125,8 @@ static void compute_sparse_block_awpb(double* A, NumericsMatrix* W, double* B,
        ++row, ip9 += 9, i0 += 3) {
     assert(ip9 < 3 * (unsigned)W->size0 - 8);
 
-    extract3x3(3, ip9, 0, A, Ai);
-    extract3x3(3, ip9, 0, B, Bi);
+    extract3x3(3, (int)ip9, 0, A, Ai);
+    extract3x3(3, (int)ip9, 0, B, Bi);
 
     for (unsigned int blockn = (unsigned int)Wb->index1_data[row];
          blockn < Wb->index1_data[row + 1]; ++blockn) {
@@ -144,15 +144,15 @@ static void compute_sparse_block_awpb(double* A, NumericsMatrix* W, double* B,
 
 static void compute_sparse_awpb(double* A, NumericsMatrix* W, double* B,
                                 NumericsMatrix* AWpB) {
-  unsigned problemSize = W->size0;
+  unsigned problemSize = (unsigned int)W->size0;
   assert(problemSize >= 3);
 
   assert(AWpB->sparse);
   assert(W->sparse);
 
   NM_clearSparseStorage(AWpB);
-  NumericsMatrix* Amat = NM_create(NM_SPARSE, problemSize, problemSize);
-  NumericsMatrix* Bmat = NM_create(NM_SPARSE, problemSize, problemSize);
+  NumericsMatrix* Amat = NM_create(NM_SPARSE, (int)problemSize, (int)problemSize);
+  NumericsMatrix* Bmat = NM_create(NM_SPARSE, (int)problemSize, (int)problemSize);
 
   nm_dense_to_sparse_diag_t(A, Amat, 3, 3);
   nm_dense_to_sparse_diag_t(B, Bmat, 3, 3);
@@ -203,7 +203,7 @@ static int fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice_bounded(
     double* rho, double* F, double* A, double* B, NumericsMatrix* W, double* qfree,
     NumericsMatrix* AWpB, double* direction, double* tmp, double alpha[1],
     unsigned int maxiter_ls, double alpha_max_initial) {
-  unsigned problemSize = W->size0;
+  unsigned problemSize = (unsigned int)W->size0;
 
   double inf = 1e10;
   double alphamin = 0.0;
@@ -213,7 +213,7 @@ static int fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice_bounded(
 
   // Computation of q(t) and q'(t) for t =0
 
-  double q0 = 0.5 * cblas_ddot(problemSize, F, 1, F, 1);
+  double q0 = 0.5 * cblas_ddot((blasint)problemSize, F, 1, F, 1);
 
   if (isnan(q0) || isinf(q0)) {
     if (verbose > 0) {
@@ -225,22 +225,22 @@ static int fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice_bounded(
   //  tmp <- AWpB * direction
   NM_gemv(1., AWpB, direction, 0., tmp);
 
-  double dqdt0 = cblas_ddot(problemSize, F, 1, tmp, 1);
+  double dqdt0 = cblas_ddot((blasint)problemSize, F, 1, tmp, 1);
 
   for (unsigned int iter = 0; iter < maxiter_ls; ++iter) {
     // tmp <- alpha*direction+reaction
-    cblas_dcopy(problemSize, reaction, 1, tmp, 1);
-    cblas_daxpy(problemSize, alpha[0], direction, 1, tmp, 1);
+    cblas_dcopy((blasint)problemSize, reaction, 1, tmp, 1);
+    cblas_daxpy((blasint)problemSize, alpha[0], direction, 1, tmp, 1);
 
     // velocity <- W*tmp + qfree
-    cblas_dcopy(problemSize, qfree, 1, velocity, 1);
+    cblas_dcopy((blasint)problemSize, qfree, 1, velocity, 1);
     NM_gemv(1., W, tmp, 1., velocity);
 
     int info_fun =
         equation->function(equation->data, problemSize, tmp, velocity, mu, rho, F, NULL, NULL);
     if (info_fun) return -2;
 
-    double q = 0.5 * cblas_ddot(problemSize, F, 1, F, 1);
+    double q = 0.5 * cblas_ddot((blasint)problemSize, F, 1, F, 1);
 
     if (isnan(q) || isinf(q)) {
       printf("global line search warning. q is not a finite number.\n");
@@ -259,7 +259,7 @@ static int fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice_bounded(
                               "fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice. success. "
                               "ls_iter = %i  alpha = %.10e, q = %.10e\n",
                               iter, alpha[0], q);
-      return iter;
+      return (int)iter;
 
     } else if (!C1) {
       alphamin = alpha[0];
@@ -310,7 +310,7 @@ int fc3d_nonsmooth_Newton_linesearch_FBLSA(fc3d_nonsmooth_Newton_solvers* equati
                                            NumericsMatrix* blockAWpB, double* direction,
                                            double* tmp, double alpha[1],
                                            unsigned int maxiter_ls) {
-  unsigned problemSize = W->size0;
+  unsigned problemSize = (unsigned int)W->size0;
 
   // notes :
   // - F contains FB or grad FB merit
@@ -328,15 +328,15 @@ int fc3d_nonsmooth_Newton_linesearch_FBLSA(fc3d_nonsmooth_Newton_solvers* equati
                                      reaction, velocity, mu, rho, F, NULL, NULL);
   if (info_fb) return -2;
 
-  double thetafb0 = 0.5 * cblas_ddot(problemSize, F, 1, F, 1);
+  double thetafb0 = 0.5 * cblas_ddot((blasint)problemSize, F, 1, F, 1);
 
   // F <- compute gradient of fb merit function (ugly)
   info_fb = fc3d_FischerBurmeisterFunction(problemSize,
                                            fc3d_FischerBurmeisterGradMeritFunctionGenerated,
                                            reaction, velocity, mu, rho, F, NULL, NULL);
   if (info_fb) return -2;
-  double norm_dir_exp_p = pow(cblas_dnrm2(problemSize, direction, 1), p);
-  double gradmeritfb_dir = cblas_ddot(problemSize, F, 1, direction, 1);
+  double norm_dir_exp_p = pow(cblas_dnrm2((blasint)problemSize, direction, 1), p);
+  double gradmeritfb_dir = cblas_ddot((blasint)problemSize, F, 1, direction, 1);
 
   if (!isnan(gradmeritfb_dir) && !isinf(gradmeritfb_dir) &&
       gradmeritfb_dir > (-fblsa_rho * norm_dir_exp_p)) {
@@ -350,19 +350,19 @@ int fc3d_nonsmooth_Newton_linesearch_FBLSA(fc3d_nonsmooth_Newton_solvers* equati
       printf("fc3d FBLSA: set d^k to - grad merit(fb)\n");
     }
 
-    cblas_dcopy(problemSize, F, 1, direction, 1);
-    cblas_dscal(problemSize, -1, direction, 1);
+    cblas_dcopy((blasint)problemSize, F, 1, direction, 1);
+    cblas_dscal((blasint)problemSize, -1, direction, 1);
   }
 
   for (unsigned int iter = 0; iter < maxiter_ls; ++iter) {
     scal /= 2.;
 
     // tmp <- 2^(-ik)*direction+reaction
-    cblas_dcopy(problemSize, reaction, 1, tmp, 1);
-    cblas_daxpy(problemSize, scal, direction, 1, tmp, 1);
+    cblas_dcopy((blasint)problemSize, reaction, 1, tmp, 1);
+    cblas_daxpy((blasint)problemSize, scal, direction, 1, tmp, 1);
 
     // velocity <- W*tmp + qfree
-    cblas_dcopy(problemSize, qfree, 1, velocity, 1);
+    cblas_dcopy((blasint)problemSize, qfree, 1, velocity, 1);
     NM_gemv(1., W, tmp, 1., velocity);
 
     // compute fb
@@ -371,7 +371,7 @@ int fc3d_nonsmooth_Newton_linesearch_FBLSA(fc3d_nonsmooth_Newton_solvers* equati
                                        tmp, velocity, mu, rho, F, NULL, NULL);
     if (info_fb) return -2;
 
-    double thetafb = 0.5 * cblas_ddot(problemSize, F, 1, F, 1);
+    double thetafb = 0.5 * cblas_ddot((blasint)problemSize, F, 1, F, 1);
 
     // compute grad merit fb (ugly)
     info_fb = fc3d_FischerBurmeisterFunction(problemSize,
@@ -380,9 +380,9 @@ int fc3d_nonsmooth_Newton_linesearch_FBLSA(fc3d_nonsmooth_Newton_solvers* equati
     if (info_fb) return -2;
 
     // tmp <- scal*direction
-    cblas_dscal(problemSize, 0., tmp, 1);
-    cblas_daxpy(problemSize, scal, direction, 1, tmp, 1);
-    double grad_meritf_reaction = cblas_ddot(problemSize, F, 1, tmp, 1);
+    cblas_dscal((blasint)problemSize, 0., tmp, 1);
+    cblas_daxpy((blasint)problemSize, scal, direction, 1, tmp, 1);
+    double grad_meritf_reaction = cblas_ddot((blasint)problemSize, F, 1, tmp, 1);
 
     if (!isinf(grad_meritf_reaction) && !isnan(grad_meritf_reaction) &&
         thetafb < thetafb0 + gamma * scal * grad_meritf_reaction) {
@@ -391,9 +391,9 @@ int fc3d_nonsmooth_Newton_linesearch_FBLSA(fc3d_nonsmooth_Newton_solvers* equati
                               "gradmeritf_reaction=%g",
                               iter, thetafb, thetafb0, gamma * scal * grad_meritf_reaction);
       // tmp <- reaction + tmp
-      cblas_daxpy(problemSize, 1, reaction, 1, tmp, 1);
+      cblas_daxpy((blasint)problemSize, 1, reaction, 1, tmp, 1);
       *alpha = scal;
-      return iter;
+      return (int)iter;
     }
   }
 
@@ -429,10 +429,10 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
 
   assert(!options->iparam[4]);  // only host
 
-  unsigned int problemSize = 3 * problem->numberOfContacts;
+  unsigned int problemSize = (unsigned int)(3 * problem->numberOfContacts);
 
   unsigned int iter = 0;
-  unsigned int itermax = SOLVER_MAX_ITER(options);
+  unsigned int itermax = (unsigned int)SOLVER_MAX_ITER(options);
   // unsigned int erritermax =
   //     options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY];
 
@@ -511,7 +511,8 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
       printf("Warning matrix 1 different from NULL");
     }
 
-    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
+    problem->M->sparse_block =
+        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
   }
 
   for (int contact = 0; contact < problem->numberOfContacts; ++contact) {
@@ -558,7 +559,7 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
   frictionContactProblem_free(localproblem);
 
   // velocity <- M*reaction + qfree
-  cblas_dcopy(problemSize, problem->q, 1, velocity, 1);
+  cblas_dcopy((blasint)problemSize, problem->q, 1, velocity, 1);
   NM_gemv(1., problem->M, reaction, 1., velocity);
 
   numerics_printf_verbose(
@@ -585,8 +586,8 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
     // AW + B
     fc3d_nonsmooth_Newton_computeAWpB(Ax, problem->M, Bx, AWpB);
 
-    cblas_dcopy_msan(problemSize, F, 1, direction, 1);
-    cblas_dscal(problemSize, -1., direction, 1);
+    cblas_dcopy_msan((int)problemSize, F, 1, direction, 1);
+    cblas_dscal((blasint)problemSize, -1., direction, 1);
 
     /* Solve: AWpB X = -F */
 
@@ -599,7 +600,7 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
     /* Stalled Newton iteration (residual decreased by less than 1% during the last
      * NONSMOOTH_NEWTON_LM_STALL_ITERATIONS iterations): use the
      * Levenberg--Marquardt direction instead of the Newton direction. */
-    const double residual_norm = cblas_dnrm2(problemSize, F, 1);
+    const double residual_norm = cblas_dnrm2((blasint)problemSize, F, 1);
     const int use_lm = lm_fallback && lm_coef > 0.0 &&
                        nonsmooth_newton_lm_is_stalled(residual_norm, previous_residual_norm,
                                                       &lm_stalled_iterations);
@@ -614,8 +615,8 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
                               "Levenberg--Marquardt direction, info = %d",
                               iter, residual_norm, lsi);
       if (lsi) {  // fall back to the Newton direction
-        cblas_dcopy_msan(problemSize, F, 1, direction, 1);
-        cblas_dscal(problemSize, -1., direction, 1);
+        cblas_dcopy_msan((int)problemSize, F, 1, direction, 1);
+        cblas_dscal((blasint)problemSize, -1., direction, 1);
       }
     }
     if (!use_lm || lsi) lsi = NM_LU_solve(AWpB, direction, 1);
@@ -632,9 +633,9 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
 
     // for verbose, we compute the residual of the linear solver
     if (verbose > 0) {
-      cblas_dcopy_msan(problemSize, F, 1, tmp3, 1);
+      cblas_dcopy_msan((int)problemSize, F, 1, tmp3, 1);
       NM_gemv(1., AWpB, direction, 1., tmp3);
-      linear_solver_residual = cblas_dnrm2(problemSize, tmp3, 1);
+      linear_solver_residual = cblas_dnrm2((blasint)problemSize, tmp3, 1);
       /* fprintf(stderr, "fc3d esolve: linear equation residual = %g\n", */
       /*         cblas_dnrm2(problemSize, tmp3, 1)); */
       /* for the component wise scaled residual: cf mumps &
@@ -644,7 +645,7 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
     double alpha = 1;
     int info_ls = 0;
 
-    cblas_dcopy_msan(problemSize, direction, 1, tmp3, 1);
+    cblas_dcopy_msan((int)problemSize, direction, 1, tmp3, 1);
 
     switch (options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH]) {
       case SICONOS_FRICTION_3D_NSN_LINESEARCH_NO:
@@ -655,13 +656,14 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
         /* Goldstein Price */
         info_ls = fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice_bounded(
             equation, reaction, velocity, problem->mu, rho, F, Ax, Bx, problem->M, problem->q,
-            AWpB, direction, reaction_ls_tmp, &alpha, options->iparam[12], lm_ok ? 1.0 : 1e10);
+            AWpB, direction, reaction_ls_tmp, &alpha, (unsigned int)options->iparam[12],
+            lm_ok ? 1.0 : 1e10);
         break;
       case SICONOS_FRICTION_3D_NSN_LINESEARCH_ARMIJO:
         /* FBLSA */
         info_ls = fc3d_nonsmooth_Newton_linesearch_FBLSA(
             equation, reaction, velocity, problem->mu, rho, F, Ax, Bx, problem->M, problem->q,
-            AWpB, direction, reaction_ls_tmp, &alpha, options->iparam[12]);
+            AWpB, direction, reaction_ls_tmp, &alpha, (unsigned int)options->iparam[12]);
         break;
       default: {
         *info = numerics_error("fc3d_nonsmooth_Newton_solvers_solve",
@@ -680,14 +682,15 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
       // reaction_ls_tmp should contains the reaction iterate of the line search
       // for GP this should be the same as
       // cblas_daxpy(problemSize, alpha, direction, 1, reaction, 1);
-      cblas_dcopy(problemSize, reaction_ls_tmp, 1, reaction, 1);
+      cblas_dcopy((blasint)problemSize, reaction_ls_tmp, 1, reaction, 1);
     } else {
       double alpha_ls_fail = 1.;  // 1e-08;
       // line search failed
-      cblas_daxpy(problemSize, alpha_ls_fail, tmp3, 1., reaction, 1);  // full Newton step
+      cblas_daxpy((blasint)problemSize, alpha_ls_fail, tmp3, 1., reaction,
+                  1);  // full Newton step
     }
     // velocity <- M*reaction + qfree
-    cblas_dcopy(problemSize, problem->q, 1, velocity, 1);
+    cblas_dcopy((blasint)problemSize, problem->q, 1, velocity, 1);
     NM_gemv(1., problem->M, reaction, 1., velocity);
 
     /* SET_SOLVER_RESIDUAL(options, INFINITY); */
@@ -720,8 +723,9 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
         break;
       }
       numerics_printf_verbose(1, "---- FC3D - NSN | %3i | %.1e | %.1e | %8i | %.1e | %.1e |",
-                              iter, SOLVER_RESIDUAL(options), cblas_dnrm2(problemSize, F, 1),
-                              info_ls, alpha, linear_solver_residual);
+                              iter, SOLVER_RESIDUAL(options),
+                              cblas_dnrm2((blasint)problemSize, F, 1), info_ls, alpha,
+                              linear_solver_residual);
       /* printf("   ---- fc3d_nonsmooth_Newton_solvers_solve: iteration %d : , linear solver
        * residual =%g, residual=%g, ||F||=%g\n", iter, linear_solver_residual,
        * options->dparam[SICONOS_DPARAM_RESIDU],cblas_dnrm2(problemSize, F, 1)); */
@@ -761,7 +765,7 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
     }
   }
 
-  SET_SOLVER_ITER_DONE(options, iter);
+  SET_SOLVER_ITER_DONE(options, (int)iter);
 
   if (!options->dWork) {
     assert(buffer);

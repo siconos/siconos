@@ -58,7 +58,7 @@ int fc3d_nonsmooth_Newton_FischerBurmeister_compute_error(FrictionContactProblem
   double* A = NULL;
   double* B = NULL;
 
-  unsigned int problemSize = 3 * problem->numberOfContacts;
+  unsigned int problemSize = (unsigned int)(3 * problem->numberOfContacts);
 
   double* rho = (double*)malloc(problemSize * sizeof(double));
   double* F = (double*)malloc(problemSize * sizeof(double));

@@ -111,7 +111,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
   }
 
   double* reactionold = (double*)malloc(n * sizeof(double));
-  cblas_dcopy(n, reaction, 1, reactionold, 1);
+  cblas_dcopy((blasint)n, reaction, 1, reactionold, 1);
 
   internalSolverPtr internalsolver = 0;
   options->iparam[SICONOS_FRICTION_3D_PROXIMAL_IPARAM_CUMULATIVE_ITER_DONE] = 0;
@@ -167,16 +167,16 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;
 
-      cblas_dcopy(n, reaction, 1, reactionold, 1);
+      cblas_dcopy((blasint)n, reaction, 1, reactionold, 1);
       /* add proximal regularization on q */
-      cblas_daxpy(n, -alpha, reactionold, 1, problem->q, 1);
+      cblas_daxpy((blasint)n, -alpha, reactionold, 1, problem->q, 1);
 
       /* add proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, alpha) == NUMERICS_OK);
 
       numerics_printf_verbose(1, "---- FC3D - PROXIMAL - alpha = %8.4e\n", alpha);
 
-      fc3d_set_internalsolver_tolerance(nc, options, internalsolver_options, error);
+      fc3d_set_internalsolver_tolerance((int)nc, options, internalsolver_options, error);
       DEBUG_PRINTF("internal solver tolerance = %21.8e \n",
                    internalsolver_options->dparam[SICONOS_DPARAM_TOL]);
 
@@ -197,7 +197,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
       /* **** Criterium convergence **** */
 
       /* substract proximal regularization on q */
-      cblas_daxpy(n, alpha, reactionold, 1, problem->q, 1);
+      cblas_daxpy((blasint)n, alpha, reactionold, 1, problem->q, 1);
       /* substract proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, -alpha) == NUMERICS_OK);
 
@@ -289,17 +289,17 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
                               "---- FC3D - PROXIMAL - | %3d | %14.7e | %7.3e | alpha = %8.1e",
                               iter, error, tolerance, alpha);
 
-      cblas_dcopy(n, reaction, 1, reactionold, 1);
+      cblas_dcopy((blasint)n, reaction, 1, reactionold, 1);
       //      errorold = error;
 
       /* add proximal regularization on q */
 
-      cblas_daxpy(n, -alpha, reactionold, 1, problem->q, 1);
+      cblas_daxpy((blasint)n, -alpha, reactionold, 1, problem->q, 1);
 
       /* add proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, alpha) == NUMERICS_OK);
 
-      fc3d_set_internalsolver_tolerance(nc, options, internalsolver_options, error);
+      fc3d_set_internalsolver_tolerance((int)nc, options, internalsolver_options, error);
 
       DEBUG_PRINTF("internal solver tolerance = %21.8e \n",
                    internalsolver_options->dparam[SICONOS_DPARAM_TOL]);
@@ -310,7 +310,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
       /* **** Criterium convergence **** */
 
       /* substract proximal regularization on q */
-      cblas_daxpy(n, alpha, reactionold, 1, problem->q, 1);
+      cblas_daxpy((blasint)n, alpha, reactionold, 1, problem->q, 1);
       /* substract proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, -alpha) == NUMERICS_OK);
       fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error);
@@ -426,4 +426,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_PROX, "FC3D_PROX",
                 fc3d_proximal_set_default, /* set_default */
                 100,                       /* default_max_iter */
                 1e-4,                      /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

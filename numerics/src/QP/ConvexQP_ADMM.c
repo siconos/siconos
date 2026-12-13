@@ -36,8 +36,8 @@ typedef struct {
 } ConvexQP_ADDM_data;
 
 void convexQP_ADMM_init(ConvexQP* problem, SolverOptions* options) {
-  size_t n = problem->size;
-  size_t m = problem->m;
+  size_t n = (size_t)problem->size;
+  size_t m = (size_t)problem->m;
   if (!options->dWork || options->dWorkSize != 2 * m + n) {
     if (options->dWork) free(options->dWork);
     options->dWork = (double*)calloc(2 * m + n, sizeof(double));
@@ -121,10 +121,10 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
   double* b = problem->b;
 
   /* Dimension of the problem */
-  size_t n = problem->size;
+  size_t n = (size_t)problem->size;
   int AisIdentity = 0;
   if (!problem->istheNormConvexQPset) {
-    problem->normConvexQP = cblas_dnrm2(n, problem->q, 1);
+    problem->normConvexQP = cblas_dnrm2((blasint)n, problem->q, 1);
     DEBUG_PRINTF("problem->norm ConvexQP= %12.8e\n", problem->normConvexQP);
     problem->istheNormConvexQPset = 1;
   }
@@ -134,8 +134,8 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
   if (!A) /* A is considered to be the identity and b =0 */
   {
     DEBUG_PRINT("A is not given and then considered as Identity and b =0\n");
-    problem->m = n;
-    problem->A = NM_create(NM_SPARSE, n, n);
+    problem->m = (int)n;
+    problem->A = NM_create(NM_SPARSE, (int)n, (int)n);
     NM_triplet_alloc(problem->A, 0);
     problem->A->sparse->origin = NSM_TRIPLET;
 
@@ -151,8 +151,8 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     b = problem->b;
     AisIdentity = 1;
   }
-  size_t m = problem->m;
-  double norm_b = cblas_dnrm2(m, b, 1);
+  size_t m = (size_t)problem->m;
+  double norm_b = cblas_dnrm2((blasint)m, b, 1);
 
   /* Maximum number of iterations */
   int itermax = iparam[SICONOS_IPARAM_MAX_ITER];
@@ -212,10 +212,10 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
   double* u_hat = data->u_hat;
   double* xi_hat = data->xi_hat;
 
-  cblas_dcopy(m, xi, 1, xi_k, 1);
-  cblas_dcopy(m, u, 1, u_k, 1);
-  cblas_dcopy(m, xi, 1, xi_hat, 1);
-  cblas_dcopy(m, u, 1, u_hat, 1);
+  cblas_dcopy((blasint)m, xi, 1, xi_k, 1);
+  cblas_dcopy((blasint)m, u, 1, u_k, 1);
+  cblas_dcopy((blasint)m, xi, 1, xi_hat, 1);
+  cblas_dcopy((blasint)m, u, 1, u_hat, 1);
 
   double rho_k = 0.0, rho_ratio = 0.0;
   double e_k = INFINITY, e, alpha, r, s, residual, r_scaled, s_scaled;
@@ -249,15 +249,15 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
 
     /* compute the rhs */
     /* q --> z */
-    cblas_dcopy(n, q, 1, z, 1);
-    cblas_dscal(n, -1, z, 1);
+    cblas_dcopy((blasint)n, q, 1, z, 1);
+    cblas_dscal((blasint)n, -1, z, 1);
 
     /*  u -b + xi_k --> u */
-    cblas_dcopy(m, u_hat, 1, tmp, 1);
-    cblas_daxpy(m, -1.0, b, 1, tmp, 1);
-    cblas_daxpy(m, 1.0, xi_hat, 1, tmp, 1);
+    cblas_dcopy((blasint)m, u_hat, 1, tmp, 1);
+    cblas_daxpy((blasint)m, -1.0, b, 1, tmp, 1);
+    cblas_daxpy((blasint)m, 1.0, xi_hat, 1, tmp, 1);
     if (AisIdentity) {
-      cblas_daxpy(m, rho, tmp, 1, z, 1);
+      cblas_daxpy((blasint)m, rho, tmp, 1, z, 1);
     } else {
       NM_gemv(rho, Atrans, tmp, 1.0, z);
     }
@@ -276,10 +276,10 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     /********************/
 
     /* A z_k - xi_k + b */
-    cblas_dcopy(m, b, 1, tmp, 1);
-    cblas_daxpy(m, -1.0, xi_hat, 1, tmp, 1);
+    cblas_dcopy((blasint)m, b, 1, tmp, 1);
+    cblas_daxpy((blasint)m, -1.0, xi_hat, 1, tmp, 1);
     if (AisIdentity) {
-      cblas_daxpy(m, 1.0, z, 1, tmp, 1);
+      cblas_daxpy((blasint)m, 1.0, z, 1, tmp, 1);
     } else {
       NM_gemv(1.0, A, z, 1.0, tmp);
     }
@@ -289,7 +289,7 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     problem->ProjectionOnC(problem, tmp, u);
 
     DEBUG_EXPR(NV_display(u, m));
-    double norm_u = cblas_dnrm2(m, u, 1);
+    double norm_u = cblas_dnrm2((blasint)m, u, 1);
 
     /**********************/
     /*  3 - Compute xi */
@@ -298,14 +298,14 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     /* - A z_k + u_k -b ->  xi (We use xi for storing the residual for a while) */
 
     if (AisIdentity) {
-      cblas_dscal(m, 0.0, xi, 1);
-      cblas_daxpy(m, -1.0, z, 1, xi, 1);
+      cblas_dscal((blasint)m, 0.0, xi, 1);
+      cblas_daxpy((blasint)m, -1.0, z, 1, xi, 1);
     } else {
       NM_gemv(-1.0, A, z, 0.0, xi);
     }
-    double norm_Az = cblas_dnrm2(m, xi, 1);
-    cblas_daxpy(m, -1.0, b, 1, xi, 1);
-    cblas_daxpy(m, 1.0, u, 1, xi, 1);
+    double norm_Az = cblas_dnrm2((blasint)m, xi, 1);
+    cblas_daxpy((blasint)m, -1.0, b, 1, xi, 1);
+    cblas_daxpy((blasint)m, 1.0, u, 1, xi, 1);
 
     /* double norm_Az = 1.0; */
     /* cblas_dcopy(m , u, 1 , xi, 1); */
@@ -319,27 +319,27 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     /*   NM_gemv(-1.0, A, z, 1.0, xi); */
     /*  } */
 
-    r = cblas_dnrm2(m, xi, 1);
+    r = cblas_dnrm2((blasint)m, xi, 1);
 
     /* xi_hat -  A z_k + u_k -b ->  xi */
-    cblas_daxpy(m, 1.0, xi_hat, 1, xi, 1);
+    cblas_daxpy((blasint)m, 1.0, xi_hat, 1, xi, 1);
 
     if (AisIdentity) {
-      cblas_dscal(n, 0.0, tmp, 1);
-      cblas_daxpy(n, 1.0 * rho, xi, 1, tmp, 1);
+      cblas_dscal((blasint)n, 0.0, tmp, 1);
+      cblas_daxpy((blasint)n, 1.0 * rho, xi, 1, tmp, 1);
     } else {
       NM_gemv(1.0 * rho, Atrans, xi, 0.0, tmp);
     }
-    double norm_ATxi = cblas_dnrm2(n, tmp, 1);
+    double norm_ATxi = cblas_dnrm2((blasint)n, tmp, 1);
 
     /*********************************/
     /*  3 - Acceleration and restart */
     /*********************************/
 
     DEBUG_EXPR(NV_display(u_hat, m));
-    cblas_dcopy(m, u_hat, 1, tmp, 1);
-    cblas_daxpy(m, -1.0, u, 1, tmp, 1);
-    s = cblas_dnrm2(m, tmp, 1);
+    cblas_dcopy((blasint)m, u_hat, 1, tmp, 1);
+    cblas_daxpy((blasint)m, -1.0, u, 1, tmp, 1);
+    s = cblas_dnrm2((blasint)m, tmp, 1);
 
     e = r * r + s * s;
 
@@ -356,14 +356,14 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
         tau = 0.5 * (1 + sqrt(1.0 + 4.0 * tau_k * tau_k));
         alpha = (tau_k - 1.0) / tau;
 
-        cblas_dcopy(m, u, 1, u_hat, 1);
-        cblas_dscal(m, 1 + alpha, u_hat, 1);
-        cblas_daxpy(m, -alpha, u_k, 1, u_hat, 1);
+        cblas_dcopy((blasint)m, u, 1, u_hat, 1);
+        cblas_dscal((blasint)m, 1 + alpha, u_hat, 1);
+        cblas_daxpy((blasint)m, -alpha, u_k, 1, u_hat, 1);
         DEBUG_EXPR(NV_display(u_hat, m));
 
-        cblas_dcopy(m, xi, 1, xi_hat, 1);
-        cblas_dscal(m, 1 + alpha, xi_hat, 1);
-        cblas_daxpy(m, -alpha, xi_k, 1, xi_hat, 1);
+        cblas_dcopy((blasint)m, xi, 1, xi_hat, 1);
+        cblas_dscal((blasint)m, 1 + alpha, xi_hat, 1);
+        cblas_daxpy((blasint)m, -alpha, xi_k, 1, xi_hat, 1);
         DEBUG_EXPR(NV_display(xi_hat, m));
         DEBUG_PRINTF("tau  = %e, \t tau_k  = %e \t alpha  = %e   \n", tau, tau_k, alpha);
         numerics_printf_verbose(2, "Accelerate :tau  = %e, \t tau_k  = %e, \t alpha  = %e ",
@@ -376,16 +376,16 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
         DEBUG_PRINTF("tau_k  = %e \t alpha  = %e   \n", tau_k);
         numerics_printf_verbose(2, "Restart tau_k  = %e, e = %e\t, e_k = %e, e/e_k = %e\t",
                                 tau_k, e, e_k, e / e_k);
-        cblas_dcopy(m, xi_k, 1, xi_hat, 1);
-        cblas_dcopy(m, u_k, 1, u_hat, 1);
+        cblas_dcopy((blasint)m, xi_k, 1, xi_hat, 1);
+        cblas_dcopy((blasint)m, u_k, 1, u_hat, 1);
       }
     } else if (options->iparam[SICONOS_CONVEXQP_ADMM_IPARAM_ACCELERATION] ==
                SICONOS_CONVEXQP_ADMM_NO_ACCELERATION) {
       tau_k = 1.0;
       e_k = e_k / eta;
       DEBUG_PRINTF("tau_k  = %e \t alpha  = %e   \n", tau_k);
-      cblas_dcopy(m, xi_k, 1, xi_hat, 1);
-      cblas_dcopy(m, u_k, 1, u_hat, 1);
+      cblas_dcopy((blasint)m, xi_k, 1, xi_hat, 1);
+      cblas_dcopy((blasint)m, u_k, 1, u_hat, 1);
     } else {
       *info = numerics_error(
           "convexqp_admm",
@@ -417,11 +417,11 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     numerics_printf_verbose(2, "convexQP_admm. rho = %5.2e\t, rho_k = %5.2e\t ", rho, rho_k);
     rho_ratio = rho_k / rho;
 
-    cblas_dscal(m, rho_ratio, xi, 1);
-    cblas_dscal(m, rho_ratio, xi_hat, 1);
+    cblas_dscal((blasint)m, rho_ratio, xi, 1);
+    cblas_dscal((blasint)m, rho_ratio, xi_hat, 1);
 
-    cblas_dcopy(m, xi, 1, xi_k, 1);
-    cblas_dcopy(m, u, 1, u_k, 1);
+    cblas_dcopy((blasint)m, xi, 1, xi_k, 1);
+    cblas_dcopy((blasint)m, u, 1, u_k, 1);
 
     /*********************************/
     /*  4 - Stopping criterium       */
@@ -437,9 +437,9 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     /* if (residual < tolerance) */
     /*   stopping_criterion =1; */
 
-    double scaling_error_primal = fmax(norm_u, (fmax(norm_Az, norm_b))) + sqrt(m);
+    double scaling_error_primal = fmax(norm_u, (fmax(norm_Az, norm_b))) + sqrt((double)m);
     double epsilon_primal = tolerance * scaling_error_primal;
-    double scaling_error_dual = norm_ATxi + sqrt(n);
+    double scaling_error_dual = norm_ATxi + sqrt((double)n);
     double epsilon_dual = tolerance * scaling_error_dual;
     if (r < epsilon_primal && s < epsilon_dual) stopping_criterion = 1;
     numerics_printf_verbose(
@@ -501,7 +501,7 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
   *info = hasNotConverged;
 
   if (iter == itermax) {
-    cblas_dscal(m, rho, xi, 1);
+    cblas_dscal((blasint)m, rho, xi, 1);
     convexQP_compute_error(problem, z, xi, w, u, tolerance, rho, options, norm_q, norm_b,
                            &error);
     numerics_printf_verbose(
@@ -510,7 +510,7 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
   }
 
   /* we return the unscaled multiplier */
-  cblas_dscal(m, rho, xi, 1);
+  cblas_dscal((blasint)m, rho, xi, 1);
 
   // verbose=1;
 
@@ -569,7 +569,7 @@ static int convexqp_admm_solve_wrap(void* problem, double* z, double* w,
   int info = NUMERICS_OK;
   /* ADMM requires additional workspace for xi and u */
   ConvexQP* cqp = (ConvexQP*)problem;
-  size_t m = cqp->m;
+  size_t m = (size_t)cqp->m;
   double* xi = (double*)calloc(m, sizeof(double));
   double* u = (double*)calloc(m, sizeof(double));
   convexQP_ADMM(cqp, z, w, xi, u, &info, options);

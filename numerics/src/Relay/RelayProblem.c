@@ -94,17 +94,17 @@ RelayProblem* relay_newFromFile(FILE* file) {
   problem->size = n;
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc(problem->M->size1 * sizeof(double));
+  problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
 
-  problem->lb = (double*)malloc(problem->M->size1 * sizeof(double));
+  problem->lb = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->lb[i])));
   }
 
-  problem->ub = (double*)malloc(problem->M->size1 * sizeof(double));
+  problem->ub = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->ub[i])));
   }

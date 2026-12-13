@@ -148,7 +148,7 @@ void NV_block_norm_2(const double* const vec, int block_size, int n_blocks, doub
   assert(block_size > 0);
   assert(n_blocks >= 0);
   for (int i = 0; i < n_blocks; ++i) {
-    out[i] = cblas_dnrm2(to_blasint(block_size), &vec[i * block_size], 1);
+    out[i] = cblas_dnrm2(to_blasint((size_t)block_size), &vec[i * block_size], 1);
   }
 }
 

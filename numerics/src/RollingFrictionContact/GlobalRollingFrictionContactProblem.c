@@ -159,19 +159,19 @@ GlobalRollingFrictionContactProblem* globalRollingFrictionContact_newFromFile(FI
   problem->M = NM_new_from_file(file);
   problem->H = NM_new_from_file(file);
 
-  problem->q = (double*)malloc(problem->M->size1 * sizeof(double));
+  problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
-  problem->b = (double*)malloc(problem->H->size1 * sizeof(double));
+  problem->b = (double*)malloc((size_t)problem->H->size1 * sizeof(double));
   for (int i = 0; i < problem->H->size1; ++i) {
     check_io(fscanf(file, "%lf ", &(problem->b[i])));
   }
-  problem->mu = (double*)malloc(nc * sizeof(double));
+  problem->mu = (double*)malloc((size_t)nc * sizeof(double));
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->mu[i])));
   }
-  problem->mu_r = (double*)malloc(nc * sizeof(double));
+  problem->mu_r = (double*)malloc((size_t)nc * sizeof(double));
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->mu_r[i])));
   }
@@ -314,7 +314,7 @@ globalRollingFrictionContact_reformulation_RollingFrictionContact(
   localproblem->q = fc3d->q;
   localproblem->mu = fc3d->mu;
 
-  localproblem->mu_r = (double*)malloc(problem->numberOfContacts * sizeof(double));
+  localproblem->mu_r = (double*)malloc((size_t)problem->numberOfContacts * sizeof(double));
   cblas_dcopy(problem->numberOfContacts, problem->mu_r, 1, localproblem->mu_r, 1);
 
   free(gfc3d);

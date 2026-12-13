@@ -88,7 +88,7 @@ static int plasticity_2d_onecone_nonsmooth_newton_initialize(PlasticityProblem* 
   }
 
   /* Compute and store default value of rho value */
-  size_t nc = problem->numberOfCones;
+  size_t nc = (size_t)problem->numberOfCones;
 
   double avg_rho[3] = {0.0, 0.0, 0.0};
 
@@ -121,15 +121,15 @@ static int plasticity_2d_onecone_nonsmooth_newton_initialize(PlasticityProblem* 
 
     if (options->iparam[PLASTICITY_NSN_RHO_STRATEGY] ==
         PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_SPLIT_SPECTRAL_NORM_COND) {
-      plasticity_2d_local_problem_fill_M(problem, localproblem, cone);
+      plasticity_2d_local_problem_fill_M(problem, localproblem, (int)cone);
       plasticity_2d_compute_rho_split_spectral_norm_cond(localproblem, rho);
     } else if (options->iparam[PLASTICITY_NSN_RHO_STRATEGY] ==
                PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_SPLIT_SPECTRAL_NORM) {
-      plasticity_2d_local_problem_fill_M(problem, localproblem, cone);
+      plasticity_2d_local_problem_fill_M(problem, localproblem, (int)cone);
       plasticity_2d_compute_rho_split_spectral_norm(localproblem, rho);
     } else if (options->iparam[PLASTICITY_NSN_RHO_STRATEGY] ==
                PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_SPECTRAL_NORM) {
-      plasticity_2d_local_problem_fill_M(problem, localproblem, cone);
+      plasticity_2d_local_problem_fill_M(problem, localproblem, (int)cone);
       plasticity_2d_compute_rho_spectral_norm(localproblem, rho);
     } else if (options->iparam[PLASTICITY_NSN_RHO_STRATEGY] ==
                PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_CONSTANT) {
@@ -150,7 +150,7 @@ static int plasticity_2d_onecone_nonsmooth_newton_initialize(PlasticityProblem* 
       avg_rho[2] += rho[2];
     }
     if (verbose > 1) {
-      plasticity_2d_local_problem_fill_M(problem, localproblem, cone);
+      plasticity_2d_local_problem_fill_M(problem, localproblem, (int)cone);
 
       double m_row_norm = 0.0, sum;
       for (int i = 0; i < 3; i++) {
@@ -418,7 +418,7 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_direct(
       options->solverId == PLASTICITY_2D_ONECONE_NSN_GP) {
     rho = &options->dWork[3 * iparam[PLASTICITY_CURRENT_CONE_NUMBER]];
   } else {
-    int nc = options->dWorkSize / 4;
+    int nc = (int)(options->dWorkSize / 4);
     rho = &options->dWork[3 * iparam[PLASTICITY_CURRENT_CONE_NUMBER] + nc];
   }
 
@@ -705,7 +705,7 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_damped(
       options->solverId == PLASTICITY_2D_ONECONE_NSN_GP) {
     rho = &options->dWork[3 * iparam[PLASTICITY_CURRENT_CONE_NUMBER]];
   } else {
-    int nc = options->dWorkSize / 4;
+    int nc = (int)(options->dWorkSize / 4);
     rho = &options->dWork[3 * iparam[PLASTICITY_CURRENT_CONE_NUMBER] + nc];
   }
 

@@ -41,7 +41,7 @@ void relay_pgs(RelayProblem* problem, double* z, double* w, int* info,
 
   int i;
   double zi;
-  double* diag = (double*)malloc(n * sizeof(double));
+  double* diag = (double*)malloc((size_t)n * sizeof(double));
 
   for (i = 0; i < n; ++i) {
     if (fabs(M[i * n + i]) < DBL_EPSILON) {

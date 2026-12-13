@@ -81,7 +81,9 @@ int solver_registry_register(const SolverEntry* entry);
                                       .is_local_solver = local_val,                          \
                                       .has_3var = false};                                    \
     return solver_registry_register(&entry);                                                 \
-  }
+  }                                                                                          \
+  /* a declaration, so that the call is written with a ';' (valid ISO C) */                  \
+  extern int _solver_reg_semicolon_##solver_id
 
 /* Solver registration with 3 double* parameters (e.g., GFC3D: reaction, velocity,
  * globalVelocity) */
@@ -105,7 +107,9 @@ int solver_registry_register(const SolverEntry* entry);
                                       .is_local_solver = local_val,                          \
                                       .has_3var = true};                                     \
     return solver_registry_register(&entry);                                                 \
-  }
+  }                                                                                          \
+  /* a declaration, so that the call is written with a ';' (valid ISO C) */                  \
+  extern int _solver_reg_semicolon_##solver_id
 
 /* Registry lookup functions */
 const SolverEntry* solver_registry_lookup(solver_id_t id);

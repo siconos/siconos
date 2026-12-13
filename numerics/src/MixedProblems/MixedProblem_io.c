@@ -113,8 +113,9 @@ MixedProblem* mixedProblem_newFromFile(FILE* file) {
   int version = 0, nb = 0;
   if (fscanf(file, "%31s %d", tag, &version) != 2 || strcmp(tag, "MIXED_PROBLEM") ||
       version != 1 || fscanf(file, "%d", &nb) != 1 || nb < 0) {
-    (void)numerics_error("mixedProblem_newFromFile",
-                         "not a MixedProblem file (MIXED_PROBLEM 1)");
+    int err = numerics_error("mixedProblem_newFromFile",
+                             "not a MixedProblem file (MIXED_PROBLEM 1)");
+    (void)err; /* the message; the caller returns its own failure */
     return NULL;
   }
   int* header = (int*)malloc((size_t)(7 * (nb > 0 ? nb : 1)) * sizeof(int));
@@ -122,7 +123,8 @@ MixedProblem* mixedProblem_newFromFile(FILE* file) {
     for (int k = 0; k < 7; k++)
       if (fscanf(file, "%d", &header[7 * b + k]) != 1) {
         free(header);
-        (void)numerics_error("mixedProblem_newFromFile", "bad block header");
+        int err = numerics_error("mixedProblem_newFromFile", "bad block header");
+        (void)err; /* the message; the caller returns its own failure */
         return NULL;
       }
   NumericsMatrix* M = NM_new_from_file(file);
@@ -190,7 +192,8 @@ MixedProblem* mixedProblem_newFromFile(FILE* file) {
   }
   free(header);
   if (failed) {
-    (void)numerics_error("mixedProblem_newFromFile", "bad parameters");
+    int err = numerics_error("mixedProblem_newFromFile", "bad parameters");
+    (void)err; /* the message; the caller returns its own failure */
     mixedProblem_free(problem);
     return NULL;
   }
@@ -200,7 +203,8 @@ MixedProblem* mixedProblem_newFromFile(FILE* file) {
 MixedProblem* mixedProblem_new_from_filename(const char* filename) {
   FILE* file = fopen(filename, "r");
   if (!file) {
-    (void)numerics_error("mixedProblem_new_from_filename", "cannot open %s", filename);
+    int err = numerics_error("mixedProblem_new_from_filename", "cannot open %s", filename);
+    (void)err; /* the message; the caller returns its own failure */
     return NULL;
   }
   MixedProblem* problem = mixedProblem_newFromFile(file);

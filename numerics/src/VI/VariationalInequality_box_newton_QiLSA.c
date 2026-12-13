@@ -54,7 +54,8 @@ void variationalInequality_box_newton_QiLSA(VariationalInequality* problem, doub
   functions_QiLSA.get_set_from_problem_data = &vi_get_set;
 
   set_lsa_params_data(options, problem->nabla_F);
-  newton_LSA(problem->size, x, F, info, (void*)problem, options, &functions_QiLSA);
+  newton_LSA((unsigned int)problem->size, x, F, info, (void*)problem, options,
+             &functions_QiLSA);
 }
 
 void variationalInequality_BOX_QI_set_default(SolverOptions* options) {
@@ -93,4 +94,4 @@ REGISTER_SOLVER(SICONOS_VI_BOX_QI, "VI_BOX_QI", "Box VI solver based on Qi C-fun
                 variationalInequality_BOX_QI_set_default, /* set_default */
                 1000,                                     /* default_max_iter */
                 1e-4,                                     /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

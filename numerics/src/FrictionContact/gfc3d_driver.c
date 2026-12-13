@@ -37,12 +37,12 @@ static int gfc3d_balancing_check_drift(GlobalFrictionContactProblem* balanced_pr
                                        double* velocity, double* globalVelocity,
                                        SolverOptions* options) {
   if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-    size_t nc = problem->numberOfContacts;
-    size_t n = problem->M->size0;
+    size_t nc = (size_t)problem->numberOfContacts;
+    size_t n = (size_t)problem->M->size0;
     size_t m = 3 * nc;
 
-    double norm_b = cblas_dnrm2(m, balanced_problem->b, 1);
-    double norm_q = cblas_dnrm2(n, balanced_problem->q, 1);
+    double norm_b = cblas_dnrm2((blasint)m, balanced_problem->b, 1);
+    double norm_q = cblas_dnrm2((blasint)n, balanced_problem->q, 1);
     double error_balancing = 1e24;
     double tolerance = options->dparam[SICONOS_DPARAM_TOL];
     gfc3d_compute_error(balanced_problem, reaction, velocity, globalVelocity, tolerance,
@@ -52,8 +52,8 @@ static int gfc3d_balancing_check_drift(GlobalFrictionContactProblem* balanced_pr
     gfc3d_balancing_back_to_original_variables(balanced_problem, options, reaction, velocity,
                                                globalVelocity);
 
-    norm_b = cblas_dnrm2(m, problem->b, 1);
-    norm_q = cblas_dnrm2(n, problem->q, 1);
+    norm_b = cblas_dnrm2((blasint)m, problem->b, 1);
+    norm_q = cblas_dnrm2((blasint)n, problem->q, 1);
     double error = 0.0;
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity, tolerance, options,
                         norm_q, norm_b, &error);

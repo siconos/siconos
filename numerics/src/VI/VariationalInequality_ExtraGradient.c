@@ -120,8 +120,8 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
   double error = 1.; /* Current error */
   int hasNotConverged = 1;
 
-  double* xtmp = (double*)calloc(n, sizeof(double));
-  double* wtmp = (double*)calloc(n, sizeof(double));
+  double* xtmp = (double*)calloc((size_t)n, sizeof(double));
+  double* wtmp = (double*)calloc((size_t)n, sizeof(double));
 
   double rho = 0.0, rho_k = 0.0;
   int isVariable = 0;
@@ -157,8 +157,8 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
   double* w_k = 0;
 
   if (isVariable) {
-    x_k = (double*)malloc(n * sizeof(double));
-    w_k = (double*)malloc(n * sizeof(double));
+    x_k = (double*)malloc((size_t)n * sizeof(double));
+    w_k = (double*)malloc((size_t)n * sizeof(double));
   }
   /* memcpy(x,x_k,n * sizeof(double)); */
   /* memcpy(w,w_k,n * sizeof(double)); */
@@ -211,7 +211,8 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
           determine_convergence(error, &tolerance, iter, options, problem, x, w, rho);
 
       if (options->callback) {
-        options->callback->collectStatsIteration(options->callback->env, n, x, w, error, NULL);
+        options->callback->collectStatsIteration(options->callback->env, (size_t)n, x, w,
+                                                 error, NULL);
       }
     }
   }
@@ -489,4 +490,4 @@ REGISTER_SOLVER(SICONOS_VI_EG, "VI_EG", "Extra Gradient for Variational Inequali
                 variationalInequality_ExtraGradient_set_default, /* set_default */
                 1000,                                            /* default_max_iter */
                 1e-4,                                            /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

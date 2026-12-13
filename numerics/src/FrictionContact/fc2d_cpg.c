@@ -44,18 +44,18 @@ void fc2d_cpg(FrictionContactProblem* problem, double* reaction, double* velocit
   options->iparam[SICONOS_IPARAM_ITER_DONE] = 0;
   options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
 
-  r = (double*)malloc(n * sizeof(double));
-  p = (double*)malloc(n * sizeof(double));
-  v = (double*)malloc(n * sizeof(double));
-  w = (double*)malloc(n * sizeof(double));
-  Ap = (double*)malloc(n * sizeof(double));
-  xi = (double*)malloc(n * sizeof(double));
-  z = (double*)malloc(n * sizeof(double));
-  fric1 = (double*)malloc(n * sizeof(double));
+  r = (double*)malloc((size_t)n * sizeof(double));
+  p = (double*)malloc((size_t)n * sizeof(double));
+  v = (double*)malloc((size_t)n * sizeof(double));
+  w = (double*)malloc((size_t)n * sizeof(double));
+  Ap = (double*)malloc((size_t)n * sizeof(double));
+  xi = (double*)malloc((size_t)n * sizeof(double));
+  z = (double*)malloc((size_t)n * sizeof(double));
+  fric1 = (double*)malloc((size_t)n * sizeof(double));
 
-  fric = (double*)malloc(nc * sizeof(double));
-  stat = (int*)malloc(nc * sizeof(int));
-  statusi = (int*)malloc(nc * sizeof(int));
+  fric = (double*)malloc((size_t)nc * sizeof(double));
+  stat = (int*)malloc((size_t)nc * sizeof(int));
+  statusi = (int*)malloc((size_t)nc * sizeof(int));
 
   for (i = 0; i < n; i++) {
     reaction[i] = 0.0;

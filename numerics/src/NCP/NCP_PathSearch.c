@@ -52,7 +52,7 @@ static void ncp_pathsearch_update_lcp_data(NonlinearComplementarityProblem* prob
                                            unsigned n, double* restrict x_plus,
                                            double* restrict x, double* restrict r) {
   /* compute M = nabla F(x_plus) */
-  problem->compute_nabla_F(problem->env, n, x_plus, problem->nabla_F);
+  problem->compute_nabla_F(problem->env, (int)n, x_plus, problem->nabla_F);
 
   /* r = F_+(x) = F(x_+) + x - x_+ */
   /* the real q = q - r = x_+ - x - M x_plus */
@@ -60,13 +60,13 @@ static void ncp_pathsearch_update_lcp_data(NonlinearComplementarityProblem* prob
   NM_gemv(-1.0, problem->nabla_F, x_plus, 0.0, lcp_subproblem->q);
 
   /* first compute r = x - x_+ */
-  cblas_dcopy(n, x, 1, r, 1);            /* r = x */
-  cblas_daxpy(n, -1.0, x_plus, 1, r, 1); /* r -= x_plus */
+  cblas_dcopy((blasint)n, x, 1, r, 1);            /* r = x */
+  cblas_daxpy((blasint)n, -1.0, x_plus, 1, r, 1); /* r -= x_plus */
   /* we factorized computations */
-  cblas_daxpy(n, -1.0, r, 1, lcp_subproblem->q, 1); /* q -= x - x_plus */
+  cblas_daxpy((blasint)n, -1.0, r, 1, lcp_subproblem->q, 1); /* q -= x - x_plus */
   /* Finish r */
-  problem->compute_F(problem->env, n, x_plus, x); /* compute F(x_plus) */
-  cblas_daxpy(n, 1.0, x, 1, r, 1);                /* r += F(x_plus) */
+  problem->compute_F(problem->env, (int)n, x_plus, x); /* compute F(x_plus) */
+  cblas_daxpy((blasint)n, 1.0, x, 1, r, 1);            /* r += F(x_plus) */
 }
 
 /** Release memory used by SolverOptions members solverData and dWork.
@@ -97,7 +97,7 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
    */
 
   unsigned int n = problem->n;
-  unsigned int preAlloc = options->iparam[SICONOS_IPARAM_PREALLOC];
+  unsigned int preAlloc = (unsigned int)options->iparam[SICONOS_IPARAM_PREALLOC];
   int itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
 
   DEBUG_EXPR(double merit_norm = 1.0;);
@@ -106,7 +106,7 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
 
   /* declare a LinearComplementarityProblem on the stack*/
   LinearComplementarityProblem lcp_subproblem;
-  lcp_subproblem.size = n;
+  lcp_subproblem.size = (int)n;
 
   /* do some allocation if required
    * - nabla_F (used also as M for the LCP subproblem)
@@ -150,10 +150,10 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
     data_NMS->ls_data->compute_F = functions->compute_F;
     data_NMS->ls_data->compute_F_merit = functions->compute_F_merit;
     data_NMS->ls_data->z = NULL; /* XXX to check -- xhub */
-    data_NMS->ls_data->zc = NMS_get_generic_workV(data_NMS->workspace, n);
-    data_NMS->ls_data->F = NMS_get_F(data_NMS->workspace, n);
-    data_NMS->ls_data->F_merit = NMS_get_F_merit(data_NMS->workspace, n);
-    data_NMS->ls_data->desc_dir = NMS_get_dir(data_NMS->workspace, n);
+    data_NMS->ls_data->zc = NMS_get_generic_workV(data_NMS->workspace, (int)n);
+    data_NMS->ls_data->F = NMS_get_F(data_NMS->workspace, (int)n);
+    data_NMS->ls_data->F_merit = NMS_get_F_merit(data_NMS->workspace, (int)n);
+    data_NMS->ls_data->desc_dir = NMS_get_dir(data_NMS->workspace, (int)n);
     /** \todo this value should be settable by the user with a default value*/
     data_NMS->ls_data->alpha_min =
         fmin(data_NMS->alpha_min_watchdog, data_NMS->alpha_min_pgrad);
@@ -172,15 +172,15 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
   }
 
   /* initial value for ref_merit */
-  problem->compute_F(problem->env, n, z, F);
+  problem->compute_F(problem->env, (int)n, z, F);
   functions->compute_F_merit(problem, z, F, data_NMS->ls_data->F_merit);
 
-  data_NMS->ref_merit =
-      .5 * cblas_ddot(n, data_NMS->ls_data->F_merit, 1, data_NMS->ls_data->F_merit, 1);
+  data_NMS->ref_merit = .5 * cblas_ddot((blasint)n, data_NMS->ls_data->F_merit, 1,
+                                        data_NMS->ls_data->F_merit, 1);
   data_NMS->merit_bestpoint = data_NMS->ref_merit;
-  cblas_dcopy_msan(n, z, 1, NMS_checkpoint_0(data_NMS, n), 1);
-  cblas_dcopy_msan(n, z, 1, NMS_checkpoint_T(data_NMS, n), 1);
-  cblas_dcopy_msan(n, z, 1, NMS_bestpoint(data_NMS, n), 1);
+  cblas_dcopy_msan((int)n, z, 1, NMS_checkpoint_0(data_NMS, n), 1);
+  cblas_dcopy_msan((int)n, z, 1, NMS_checkpoint_T(data_NMS, n), 1);
+  cblas_dcopy_msan((int)n, z, 1, NMS_bestpoint(data_NMS, n), 1);
   /* -------------------- end init ---------------------------*/
 
   int nms_failed = 0;
@@ -208,21 +208,21 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
     ncp_pathsearch_update_lcp_data(problem, &lcp_subproblem, n, x_plus, x, r);
 
     if (check_lcp_solution) {
-      lcp_subproblem_check.size = n;
+      lcp_subproblem_check.size = (int)n;
       lcp_subproblem_check.M = problem->nabla_F;
       lcp_subproblem_check.q = lcp_subproblem.q;
       // cblas_dcopy(n, x, 1, lcp_subproblem_check.q , 1);
       // NM_gemv(-1.0, problem->nabla_F, x_plus, 0.0, lcp_subproblem.q);
     }
 
-    double norm_r2 = cblas_ddot(n, r, 1, r, 1);
+    double norm_r2 = cblas_ddot((blasint)n, r, 1, r, 1);
     if (norm_r2 < DBL_EPSILON * DBL_EPSILON) /* ||r|| < 1e-15 */
     {
       DEBUG_PRINTF(
           "ncp_pathsearch :: ||r||  = %e < %e; path search procedure was successful!\n",
           norm_r2, DBL_EPSILON * DBL_EPSILON);
       (*info) = 0;
-      ncp_compute_error(n, z, F, nn_tol,
+      ncp_compute_error((int)n, z, F, nn_tol,
                         &err); /* XXX F should be up-to-date, we should check only CC*/
       break;
     }
@@ -237,7 +237,7 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
         DEBUG_PRINT("ncp_pathsearch :: path search procedure was successful!\n");
         if (check_lcp_solution) {
           double err_lcp = 0.0;
-          cblas_daxpy(n, 1.0, r, 1, lcp_subproblem_check.q, 1);
+          cblas_daxpy((blasint)n, 1.0, r, 1, lcp_subproblem_check.q, 1);
           lcp_compute_error(&lcp_subproblem_check, x_plus, x, 1e-14, &err_lcp);
           double local_tol = fmax(1e-14, DBL_EPSILON * sqrt(norm_r2));
           printf("ncp_pathsearch :: lcp solved with error = %e; local_tol = %e\n", err_lcp,
@@ -263,9 +263,9 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
 
           /* XXX missing recompute x ?*/
           /* recompute the normal norm */
-          problem->compute_F(problem->env, n, x_plus, r);
-          cblas_daxpy(n, -1.0, x, 1, r, 1);
-          normal_norm2_newton_point = cblas_ddot(n, r, 1, r, 1);
+          problem->compute_F(problem->env, (int)n, x_plus, r);
+          cblas_daxpy((blasint)n, -1.0, x, 1, r, 1);
+          normal_norm2_newton_point = cblas_ddot((blasint)n, r, 1, r, 1);
           if (normal_norm2_newton_point > norm_r2) {
             printf(
                 "ncp_pathsearch :: lcp successfully solved, but the norm of the normal map "
@@ -296,9 +296,9 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
         /* try to retry solving the problem */
         /* XXX keep or not ? */
         /* recompute the normal norm */
-        problem->compute_F(problem->env, n, x_plus, r);
-        cblas_daxpy(n, -1.0, x, 1, r, 1);
-        normal_norm2_newton_point = cblas_ddot(n, r, 1, r, 1);
+        problem->compute_F(problem->env, (int)n, x_plus, r);
+        cblas_daxpy((blasint)n, -1.0, x, 1, r, 1);
+        normal_norm2_newton_point = cblas_ddot((blasint)n, r, 1, r, 1);
         if (normal_norm2_newton_point > norm_r2) {
           printf(
               "ncp_pathsearch :: lcp successfully solved, but the norm of the normal map "
@@ -314,7 +314,7 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
         }
         if (options->internalSolvers[0]->dparam[2] > 1e-5) break;
         memset(x_plus, 0, sizeof(double) * n);
-        problem->compute_F(problem->env, n, x_plus, r);
+        problem->compute_F(problem->env, (int)n, x_plus, r);
         ncp_pathsearch_compute_x_from_z(n, x_plus, r, x);
         ncp_pathsearch_update_lcp_data(problem, &lcp_subproblem, n, x_plus, x, r);
         lcp_pivot_covering_vector(&lcp_subproblem, x_plus, x, info,
@@ -322,7 +322,7 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
         if (*info == LCP_PIVOT_SUCCESS) {
           DEBUG_PRINT("ncp_pathsearch :: Lemke start worked !\n");
           double err_lcp = 0.0;
-          cblas_daxpy(n, 1.0, r, 1, lcp_subproblem_check.q, 1);
+          cblas_daxpy((blasint)n, 1.0, r, 1, lcp_subproblem_check.q, 1);
           lcp_compute_error(&lcp_subproblem_check, x_plus, x, 1e-14, &err_lcp);
           double local_tol = fmax(1e-14, DBL_EPSILON * sqrt(norm_r2));
           printf("ncp_pathsearch :: lcp solved with error = %e; local_tol = %e\n", err_lcp,
@@ -350,9 +350,9 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
           printf("x_plus x_minus\n");
           for (unsigned i = 0; i < n; ++i) printf("%e %e\n", x_plus[i], x[i]);
           /* recompute the normal norm */
-          problem->compute_F(problem->env, n, x_plus, r);
-          cblas_daxpy(n, -1.0, x, 1, r, 1);
-          double normal_norm2_newton_point = cblas_ddot(n, r, 1, r, 1);
+          problem->compute_F(problem->env, (int)n, x_plus, r);
+          cblas_daxpy((blasint)n, -1.0, x, 1, r, 1);
+          double normal_norm2_newton_point = cblas_ddot((blasint)n, r, 1, r, 1);
           if (normal_norm2_newton_point > norm_r2) {
             printf(
                 "ncp_pathsearch :: lcp successfully solved, but the norm of the normal map "
@@ -393,13 +393,13 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
     /* at this point z has been updated */
 
     /* recompute the normal norm */
-    problem->compute_F(problem->env, n, z, F);
+    problem->compute_F(problem->env, (int)n, z, F);
     functions->compute_F_merit(problem, z, F, data_NMS->ls_data->F_merit);
 
     /* XXX is this correct ? */
     DEBUG_EXPR(merit_norm = .5 * cblas_ddot(n, data_NMS->ls_data->F_merit, 1,
                                             data_NMS->ls_data->F_merit, 1););
-    ncp_compute_error(n, z, F, nn_tol,
+    ncp_compute_error((int)n, z, F, nn_tol,
                       &err); /* XXX F should be up-to-date, we should check only CC*/
     DEBUG_PRINTF("ncp_pathsearch :: iter = %d, ncp_error = %e; merit_norm^2 = %e\n", nbiter,
                  err, merit_norm);

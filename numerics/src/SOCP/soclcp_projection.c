@@ -97,9 +97,9 @@ void soclcp_projection_update_with_regularization(
   */
 
   /* The part of MGlobal which corresponds to the current block is copied into MLocal */
-  int coneStart = problem->coneIndex[cone];
-  CHECK_RETURN(NM_extract_diag_block(problem->M, cone, coneStart,
-                                     problem->coneIndex[cone + 1] - coneStart,
+  int coneStart = (int)problem->coneIndex[cone];
+  CHECK_RETURN(NM_extract_diag_block(problem->M, cone, (size_t)coneStart,
+                                     (int)problem->coneIndex[cone + 1] - coneStart,
                                      &localproblem->M->dense) == NUMERICS_OK);
 
   /****  Computation of qLocal = qBlock + sum over a row of blocks in MGlobal of the products
@@ -131,10 +131,11 @@ void soclcp_projectionOnConeWithLocalIteration_initialize(
     dim_max = max(dim_max, problem->coneIndex[i + 1] - problem->coneIndex[i]);
   }
   /* printf("soclcp_projectionOnConeWithLocalIteration_initialize. Allocation of dwork\n"); */
-  localsolver_options->dWork = (double*)malloc((3 * dim_max + nc) * sizeof(double));
+  localsolver_options->dWork =
+      (double*)malloc((3 * dim_max + (unsigned int)nc) * sizeof(double));
   localsolver_options->iWork = (int*)malloc(sizeof(int));
-  localsolver_options->iWork[0] = 3 * dim_max;
-  for (unsigned int i = 3 * dim_max; i < nc + 3 * dim_max; i++) {
+  localsolver_options->iWork[0] = (int)(3 * dim_max);
+  for (unsigned int i = 3 * dim_max; i < (unsigned int)nc + 3 * dim_max; i++) {
     localsolver_options->dWork[i] = 1.0;
   }
 }
@@ -311,7 +312,7 @@ int soclcp_projectionOnCylinder_solve(
   double an = 1. / (MLocal[0]);
 
   int incx = 1, incy = 1;
-  double* worktmp = (double*)malloc(nLocal * sizeof(double));
+  double* worktmp = (double*)malloc((size_t)nLocal * sizeof(double));
 
   cblas_dcopy(nLocal, qLocal, incx, worktmp, incy);
 

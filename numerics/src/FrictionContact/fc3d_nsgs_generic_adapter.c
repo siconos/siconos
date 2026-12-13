@@ -12,6 +12,8 @@
  * by providing appropriate callbacks and initialization.
  */
 
+#include <string.h>  // memcpy
+
 #include "FrictionContact_options.h"
 #include "NumericsFwd.h"
 #include "NumericsMatrix.h"
@@ -204,7 +206,7 @@ static int fc3d_nsgs_update_wrapper(unsigned int block, void* problem, void* loc
     return numerics_error("fc3d_nsgs_update_wrapper", "Local problem is NULL");
   }
   PROFILE_START();
-  fc3d_nsgs_update(block, (FrictionContactProblem*)problem,
+  fc3d_nsgs_update((int)block, (FrictionContactProblem*)problem,
                    (FrictionContactProblem*)local_problem, var_z, options);
   PROFILE_END(profile_update_time, profile_update_calls);
   return 0;
@@ -218,7 +220,11 @@ static int fc3d_nsgs_solve_local_wrapper(void* local_problem,
                                          double* localsolver_options_data) {
   (void)localsolver_options_data;
 
-  SolverPtr local_solver = (SolverPtr)localsolver_options->solverData;
+  /* the local solver (a function pointer) is stored in the void* solverData: ISO C has no
+     conversion between function and object pointers, the bytes are copied */
+  SolverPtr local_solver;
+  _Static_assert(sizeof(SolverPtr) == sizeof(void*), "function pointer stored in a void*");
+  memcpy(&local_solver, &localsolver_options->solverData, sizeof local_solver);
   if (local_solver && local_problem) {
     PROFILE_START();
     int info =
@@ -301,19 +307,19 @@ void fc3d_nsgs_generic(FrictionContactProblem* problem, double* reaction, double
 
   /* Store local_solver in internal solver options for the wrapper to access */
   SolverOptions* localsolver_options = options->internalSolvers[0];
-  localsolver_options->solverData = (void*)local_solver;
+  memcpy(&localsolver_options->solverData, &local_solver, sizeof local_solver);
   /* the local solvers compute their residual only if the filter reads it */
   natural_map_error_request_local_residual(
       localsolver_options, options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
                                SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /* Setup problem data */
-  NSGSProblemData problem_data = {.nb_blocks = problem->numberOfContacts,
+  NSGSProblemData problem_data = {.nb_blocks = (unsigned int)problem->numberOfContacts,
                                   .q = problem->q,
                                   .M = problem->M,
                                   .mu = problem->mu,
                                   .mu_r = NULL,
-                                  .storage_type = problem->M->storageType,
+                                  .storage_type = (int)problem->M->storageType,
                                   .dimension = 3};
 
   /* Dimension-specific copy function for 3D */

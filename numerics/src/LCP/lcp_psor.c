@@ -53,8 +53,8 @@ void lcp_psor(LinearComplementarityProblem* problem, double* z, double* w, int* 
 
   /* Allocation */
 
-  ww = (double*)malloc(n * sizeof(double));
-  diag = (double*)malloc(n * sizeof(double));
+  ww = (double*)malloc((size_t)n * sizeof(double));
+  diag = (double*)malloc((size_t)n * sizeof(double));
 
   /* Check for non trivial case */
 
@@ -192,4 +192,4 @@ REGISTER_SOLVER(SICONOS_LCP_PSOR, "LCP_PSOR", "Projected Successive Over-Relaxat
                 lcp_psor_set_default, /* set_default */
                 1000,                 /* default_max_iter */
                 1e-6,                 /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

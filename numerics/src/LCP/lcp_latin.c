@@ -65,27 +65,27 @@ void lcp_latin(LinearComplementarityProblem* problem, double* z, double* w, int*
 
   /* Allocations */
 
-  ww = (double*)malloc(n * sizeof(double));
-  zz = (double*)malloc(n * sizeof(double));
-  wc = (double*)malloc(n * sizeof(double));
-  zc = (double*)malloc(n * sizeof(double));
-  znum1 = (double*)malloc(n * sizeof(double));
-  wnum1 = (double*)malloc(n * sizeof(double));
-  kinvden1 = (double*)malloc(n * sizeof(double));
-  kinvden2 = (double*)malloc(n * sizeof(double));
-  wt = (double*)malloc(n * sizeof(double));
-  maxwt = (double*)malloc(n * sizeof(double));
-  num1 = (double*)malloc(n * sizeof(double));
-  kinvnum1 = (double*)malloc(n * sizeof(double));
-  den1 = (double*)malloc(n * sizeof(double));
-  den2 = (double*)malloc(n * sizeof(double));
-  wden1 = (double*)malloc(n * sizeof(double));
-  zden1 = (double*)malloc(n * sizeof(double));
-  kinvwden1 = (double*)malloc(n * sizeof(double));
-  kzden1 = (double*)malloc(n * sizeof(double));
-  DPO = (double*)malloc(n2 * sizeof(double));
-  k = (double*)malloc(n2 * sizeof(double));
-  kinv = (double*)malloc(n2 * sizeof(double));
+  ww = (double*)malloc((size_t)n * sizeof(double));
+  zz = (double*)malloc((size_t)n * sizeof(double));
+  wc = (double*)malloc((size_t)n * sizeof(double));
+  zc = (double*)malloc((size_t)n * sizeof(double));
+  znum1 = (double*)malloc((size_t)n * sizeof(double));
+  wnum1 = (double*)malloc((size_t)n * sizeof(double));
+  kinvden1 = (double*)malloc((size_t)n * sizeof(double));
+  kinvden2 = (double*)malloc((size_t)n * sizeof(double));
+  wt = (double*)malloc((size_t)n * sizeof(double));
+  maxwt = (double*)malloc((size_t)n * sizeof(double));
+  num1 = (double*)malloc((size_t)n * sizeof(double));
+  kinvnum1 = (double*)malloc((size_t)n * sizeof(double));
+  den1 = (double*)malloc((size_t)n * sizeof(double));
+  den2 = (double*)malloc((size_t)n * sizeof(double));
+  wden1 = (double*)malloc((size_t)n * sizeof(double));
+  zden1 = (double*)malloc((size_t)n * sizeof(double));
+  kinvwden1 = (double*)malloc((size_t)n * sizeof(double));
+  kzden1 = (double*)malloc((size_t)n * sizeof(double));
+  DPO = (double*)malloc((size_t)n2 * sizeof(double));
+  k = (double*)malloc((size_t)n2 * sizeof(double));
+  kinv = (double*)malloc((size_t)n2 * sizeof(double));
 
   /* Initialization */
 
@@ -274,7 +274,7 @@ void lcp_latin(LinearComplementarityProblem* problem, double* z, double* w, int*
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, kinv, n, ww, incx, beta, kinvwden1,
                 incy);
 
-    lcp_compute_error_only(n, z, w, &err1);
+    lcp_compute_error_only((unsigned int)n, z, w, &err1);
 
     it_end = iter1;
     res = err1;
@@ -352,4 +352,4 @@ REGISTER_SOLVER(SICONOS_LCP_LATIN, "LCP_LATIN", "LArge Time INcrements solver fo
                 lcp_latin_set_default, /* set_default */
                 1000,                  /* default_max_iter */
                 1e-6,                  /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

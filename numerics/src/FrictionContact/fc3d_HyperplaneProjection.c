@@ -51,10 +51,10 @@ void fc3d_HyperplaneProjection(FrictionContactProblem* problem, double* reaction
   int hasNotConverged = 1;
   int contact; /* Number of the current row of blocks in M */
   int nLocal = 3;
-  double* velocitytmp = (double*)calloc(n, sizeof(double));
-  double* reactiontmp = (double*)calloc(n, sizeof(double));
-  double* reactiontmp2 = (double*)calloc(n, sizeof(double));
-  double* reactiontmp3 = (double*)calloc(n, sizeof(double));
+  double* velocitytmp = (double*)calloc((size_t)n, sizeof(double));
+  double* reactiontmp = (double*)calloc((size_t)n, sizeof(double));
+  double* reactiontmp2 = (double*)calloc((size_t)n, sizeof(double));
+  double* reactiontmp3 = (double*)calloc((size_t)n, sizeof(double));
 
   /* double tau = 1.0; */
   double sigma = 0.99;
@@ -166,8 +166,8 @@ void fc3d_HyperplaneProjection(FrictionContactProblem* problem, double* reaction
     fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error);
 
     if (options->callback) {
-      options->callback->collectStatsIteration(options->callback->env, nc * 3, reaction,
-                                               velocity, error, NULL);
+      options->callback->collectStatsIteration(options->callback->env, (size_t)(nc * 3),
+                                               reaction, velocity, error, NULL);
     }
 
     if (verbose > 0)
@@ -228,4 +228,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_HP, "FC3D_HP",
                 fc3d_hyperplane_projection_set_default, /* set_default */
                 1000,                                   /* default_max_iter */
                 1e-3, /* default_tol - uses 1e-3 in set_default */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

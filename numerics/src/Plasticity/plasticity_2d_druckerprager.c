@@ -89,7 +89,7 @@ void plasticity_2d_projection_update(int contact, PlasticityProblem* problem,
 void plasticity_2d_projectionOnConeWithLocalIteration_initialize(
     PlasticityProblem* problem, PlasticityProblem* localproblem,
     SolverOptions* localsolver_options) {
-  size_t nc = problem->numberOfCones;
+  size_t nc = (size_t)problem->numberOfCones;
   /* printf("plasticity_2d_projectionOnConeWithLocalIteration_initialize. Allocation of
    * dwork\n"); */
   if (!localsolver_options->dWork || localsolver_options->dWorkSize < nc) {

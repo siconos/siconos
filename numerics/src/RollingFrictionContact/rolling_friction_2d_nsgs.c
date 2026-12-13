@@ -112,7 +112,7 @@ int rolling_friction_2d_nsgs_initialize_local_solver(
 static unsigned int* alloc_shuffled_contacts(RollingFrictionContactProblem* problem,
                                              SolverOptions* options) {
   unsigned int* scontacts = 0;
-  unsigned int nc = problem->numberOfContacts;
+  unsigned int nc = (unsigned int)problem->numberOfContacts;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
           SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE ||
       options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
@@ -135,9 +135,9 @@ static int solve_local_reaction(RollingUpdatePtr update_localproblem,
                                 RollingFrictionContactProblem* problem,
                                 RollingFrictionContactProblem* localproblem, double* reaction,
                                 SolverOptions* localsolver_options, double localreaction[3]) {
-  (*update_localproblem)(contact, problem, localproblem, reaction, localsolver_options);
+  (*update_localproblem)((int)contact, problem, localproblem, reaction, localsolver_options);
 
-  localsolver_options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = contact;
+  localsolver_options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = (int)contact;
 
   localreaction[0] = reaction[contact * 3 + 0];
   localreaction[1] = reaction[contact * 3 + 1];
@@ -189,7 +189,7 @@ static double calculate_light_error(double light_error_sum, unsigned int nc,
                                     double* reaction) {
   DEBUG_BEGIN("calculate_light_error(...)\n");
   double error = sqrt(light_error_sum);
-  double norm_r = cblas_dnrm2(nc * 3, reaction, 1);
+  double norm_r = cblas_dnrm2((blasint)(nc * 3), reaction, 1);
   if (fabs(norm_r) > DBL_EPSILON) error /= norm_r;
   DEBUG_PRINTF("error = %f\n", error);
   DEBUG_END("calculate_light_error(...)\n");
@@ -316,8 +316,8 @@ static void stats_iteration_callback(RollingFrictionContactProblem* problem,
                                      double* velocity, double error) {
   if (options->callback) {
     options->callback->collectStatsIteration(options->callback->env,
-                                             problem->numberOfContacts * 3, reaction, velocity,
-                                             error, NULL);
+                                             (size_t)(problem->numberOfContacts * 3), reaction,
+                                             velocity, error, NULL);
   }
 }
 
@@ -332,7 +332,7 @@ void rolling_friction_2d_nsgs(RollingFrictionContactProblem* problem, double* re
   double* dparam = options->dparam;
 
   /* Number of contacts */
-  unsigned int nc = problem->numberOfContacts;
+  unsigned int nc = (unsigned int)problem->numberOfContacts;
 
   /* Maximum number of iterations */
   int itermax = SOLVER_MAX_ITER(options);
@@ -340,7 +340,7 @@ void rolling_friction_2d_nsgs(RollingFrictionContactProblem* problem, double* re
   /* Tolerance */
   double tolerance = SOLVER_TOL(options);
   double local_tolerance_save = LOCAL_SOLVER_TOL(options->internalSolvers[0]);
-  double norm_q = cblas_dnrm2(nc * 3, problem->q, 1);
+  double norm_q = cblas_dnrm2((blasint)(nc * 3), problem->q, 1);
   double omega = dparam[SICONOS_FRICTION_3D_NSGS_RELAXATION_VALUE];
 
   RollingSolverPtr local_solver = NULL;
@@ -438,8 +438,8 @@ void rolling_friction_2d_nsgs(RollingFrictionContactProblem* problem, double* re
         accumulate_light_error_sum(&light_error_sum, localreaction, &reaction[contact * 3]);
 
         /* #if 0 */
-        accept_local_reaction_filtered(localproblem, localsolver_options, contact, iter,
-                                       reaction, localreaction);
+        accept_local_reaction_filtered(localproblem, localsolver_options, contact,
+                                       (unsigned int)iter, reaction, localreaction);
       }
 
       error = calculate_light_error(light_error_sum, nc, reaction);
@@ -490,8 +490,8 @@ void rolling_friction_2d_nsgs(RollingFrictionContactProblem* problem, double* re
 
         if (iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
             SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE)
-          accept_local_reaction_filtered(localproblem, localsolver_options, contact, iter,
-                                         reaction, localreaction);
+          accept_local_reaction_filtered(localproblem, localsolver_options, contact,
+                                         (unsigned int)iter, reaction, localreaction);
         else
           accept_local_reaction_unconditionally(contact, reaction, localreaction);
       }

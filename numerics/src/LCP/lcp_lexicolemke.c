@@ -97,11 +97,11 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
 
   /* Allocation */
 
-  unsigned* candidate_pivots_indx = (unsigned*)malloc(dim * sizeof(unsigned));
-  basis = (int*)malloc(dim * sizeof(int));
-  A = (double**)malloc(dim * sizeof(double*));
+  unsigned* candidate_pivots_indx = (unsigned*)malloc((size_t)dim * sizeof(unsigned));
+  basis = (int*)malloc((size_t)dim * sizeof(int));
+  A = (double**)malloc((size_t)dim * sizeof(double*));
 
-  for (ic = 0; ic < dim; ++ic) A[ic] = (double*)malloc(dim2 * sizeof(double));
+  for (ic = 0; ic < dim; ++ic) A[ic] = (double*)malloc((size_t)dim2 * sizeof(double));
 
   /* construction of A matrix such that
    * A = [ q | Id | -d | -M ] with d = (1,...1)
@@ -266,7 +266,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
           nb_candidate = 0;
           DEBUG_EXPR_WE(max_pivot_helped = 0;);
         } else {
-          candidate_pivots_indx[nb_candidate++] = ic;
+          candidate_pivots_indx[nb_candidate++] = (unsigned int)ic;
         }
       }
     }
@@ -289,7 +289,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
           {
             if (A[var][jc] < -lexico_tol_elt) {
               /*  delta_lexico > 0 (since pivot are always >0., => new lexicomin  */
-              block = var;
+              block = (int)var;
               DEBUG_EXPR_WE(max_pivot_helped = 0;);
               break;
             } else if (A[var][jc] > lexico_tol_elt)
@@ -304,7 +304,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
           } else if (fabs(A[var][jc]) < lexico_tol_elt) {
             if (A[block][jc] > lexico_tol_elt) {
               /*  delta_lexico > 0 (since pivot are always >0., => new lexicomin  */
-              block = var;
+              block = (int)var;
               DEBUG_EXPR_WE(max_pivot_helped = 0;);
               break;
             } else if (A[block][jc] < -lexico_tol_elt)
@@ -343,7 +343,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
                   basis_to_name(basis[var], dim), basis_to_number(basis[var], dim),
                   basis_to_name(basis[block], dim), basis_to_number(basis[block], dim),
                   delta_lexico, A[var][drive]);
-              block = var;
+              block = (int)var;
               DEBUG_EXPR_WE(max_pivot_helped = 0;);
               break;
             }
@@ -382,16 +382,18 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
     }
 
     numerics_printf_verbose(2, "leaving variable (block) %s%d entering variable (drive) %s%d",
-                            basis_to_name(basis[block], dim),
-                            basis_to_number(basis[block], dim), basis_to_name(drive, dim),
-                            basis_to_number(drive, dim));
+                            basis_to_name((unsigned int)basis[block], (unsigned int)dim),
+                            basis_to_number((unsigned int)basis[block], (unsigned int)dim),
+                            basis_to_name((unsigned int)drive, (unsigned int)dim),
+                            basis_to_number((unsigned int)drive, (unsigned int)dim));
     if (basis[block] == dim + 1) {
       Ifound = 1;
       numerics_printf_verbose(1, "basis[block] == dim + 1 -- sucess");
       numerics_printf_verbose(1, "leaving variable %s%d entering variable %s%d",
-                              basis_to_name(basis[block], dim),
-                              basis_to_number(basis[block], dim), basis_to_name(drive, dim),
-                              basis_to_number(drive, dim));
+                              basis_to_name((unsigned int)basis[block], (unsigned int)dim),
+                              basis_to_number((unsigned int)basis[block], (unsigned int)dim),
+                              basis_to_name((unsigned int)drive, (unsigned int)dim),
+                              basis_to_number((unsigned int)drive, (unsigned int)dim));
     }
     /* Pivot < block , drive > */
 
@@ -524,4 +526,4 @@ REGISTER_SOLVER(SICONOS_LCP_LEMKE, "LCP_LEMKE", "Lexicographic Lemke solver for 
                 lcp_lexicolemke_set_default,     /* set_default */
                 1000,                            /* default_max_iter */
                 1e-6,                            /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

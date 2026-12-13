@@ -70,19 +70,19 @@ void gfc3d_VI_ExtraGradient(GlobalFrictionContactProblem* problem, double* react
 
   DEBUG_EXPR(NV_display(reaction, m););
   DEBUG_EXPR(NV_display(globalVelocity, n););
-  double* z = (double*)malloc((n + m) * sizeof(double));
-  double* Fz = (double*)calloc((n + m), sizeof(double));
+  double* z = (double*)malloc((size_t)(n + m) * sizeof(double));
+  double* Fz = (double*)calloc((size_t)(n + m), sizeof(double));
 
-  memcpy(z, globalVelocity, n * sizeof(double));
-  memcpy(&z[n], reaction, m * sizeof(double));
+  memcpy(z, globalVelocity, (size_t)n * sizeof(double));
+  memcpy(&z[n], reaction, (size_t)m * sizeof(double));
   DEBUG_EXPR(NV_display(z, m + n););
   DEBUG_EXPR(NV_display(Fz, m + n););
 
   variationalInequality_ExtraGradient(vi, z, Fz, info, options);
 
-  memcpy(globalVelocity, z, n * sizeof(double));
-  memcpy(reaction, &z[n], m * sizeof(double));
-  memcpy(velocity, &Fz[m], m * sizeof(double));
+  memcpy(globalVelocity, z, (size_t)n * sizeof(double));
+  memcpy(reaction, &z[n], (size_t)m * sizeof(double));
+  memcpy(velocity, &Fz[m], (size_t)m * sizeof(double));
 
   free(z);
   free(Fz);

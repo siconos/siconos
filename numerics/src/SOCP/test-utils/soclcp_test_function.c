@@ -33,8 +33,8 @@ int soclcp_test_function(FILE* f, SolverOptions* options) {
   /* secondOrderConeLinearComplementarityProblem_display(problem); */
   int n = problem->n;
 
-  double* r = (double*)calloc(n, sizeof(double));
-  double* v = (double*)calloc(n, sizeof(double));
+  double* r = (double*)calloc((size_t)n, sizeof(double));
+  double* v = (double*)calloc((size_t)n, sizeof(double));
 
   info = soclcp_driver(problem, r, v, options);
 

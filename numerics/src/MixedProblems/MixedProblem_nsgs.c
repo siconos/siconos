@@ -79,9 +79,9 @@ static int mixedProblem_local_solver_init(MixedProblem* problem, int block_index
   int local_size = dim * ne;
 
   /* Allocate local vectors */
-  solver_data->local_z = (double*)calloc(local_size, sizeof(double));
-  solver_data->local_w = (double*)calloc(local_size, sizeof(double));
-  solver_data->local_q = (double*)calloc(local_size, sizeof(double));
+  solver_data->local_z = (double*)calloc((size_t)local_size, sizeof(double));
+  solver_data->local_w = (double*)calloc((size_t)local_size, sizeof(double));
+  solver_data->local_q = (double*)calloc((size_t)local_size, sizeof(double));
 
   if (!solver_data->local_z || !solver_data->local_w || !solver_data->local_q) {
     {
@@ -106,8 +106,9 @@ static int mixedProblem_local_solver_init(MixedProblem* problem, int block_index
       rfc2d->mu = block->model.rolling_friction2d->mu;
       rfc2d->mu_r = block->model.rolling_friction2d->mur;
 
-      rfc2d->M = NM_create_with_data(NM_DENSE, local_size, local_size,
-                                     calloc((size_t)local_size * local_size, sizeof(double)));
+      rfc2d->M =
+          NM_create_with_data(NM_DENSE, local_size, local_size,
+                              calloc((size_t)local_size * (size_t)local_size, sizeof(double)));
       if (!rfc2d->M) {
         free(rfc2d);
         return NUMERICS_ERR_MEMORY;
@@ -135,8 +136,9 @@ static int mixedProblem_local_solver_init(MixedProblem* problem, int block_index
       rfc3d->mu = block->model.rolling_friction3d->mu;
       rfc3d->mu_r = block->model.rolling_friction3d->mur;
 
-      rfc3d->M = NM_create_with_data(NM_DENSE, local_size, local_size,
-                                     calloc((size_t)local_size * local_size, sizeof(double)));
+      rfc3d->M =
+          NM_create_with_data(NM_DENSE, local_size, local_size,
+                              calloc((size_t)local_size * (size_t)local_size, sizeof(double)));
       if (!rfc3d->M) {
         free(rfc3d);
         return NUMERICS_ERR_MEMORY;
@@ -414,7 +416,7 @@ static int mixedProblem_solve_element(MixedProblemBlock* block, int e, double* M
 static void mixedProblem_element_q(MixedProblem* problem, int elem, size_t row, int dim,
                                    double* z, double* qe) {
   size_t n = (size_t)problem->total_dimension;
-  for (int i = 0; i < dim; i++) qe[i] = problem->q[row + i];
+  for (int i = 0; i < dim; i++) qe[i] = problem->q[row + (size_t)i];
   switch (dim) {
     case 1:
       NM_row_prod_no_diag1x1(n, elem, row, problem->M, z, qe, false);
@@ -572,7 +574,7 @@ void mixedProblem_NSGS(MixedProblem* problem, double* z, double* w, int* info,
   }
 
   while (iter < max_iter) {
-    memcpy(nsgs_data->z_prev, z, total_dim * sizeof(double));
+    memcpy(nsgs_data->z_prev, z, (size_t)total_dim * sizeof(double));
 
     /* Gauss-Seidel sweep over the blocks */
     int first_elem = 0; /* global number of the first element of the block */
@@ -661,8 +663,8 @@ void mixedProblem_NSGS_init(MixedProblem* problem, SolverOptions* options) {
   }
 
   /* Allocate block solvers */
-  nsgs_data->block_solvers =
-      (MixedProblemLocalSolverData*)calloc(num_blocks, sizeof(MixedProblemLocalSolverData));
+  nsgs_data->block_solvers = (MixedProblemLocalSolverData*)calloc(
+      (size_t)num_blocks, sizeof(MixedProblemLocalSolverData));
   if (!nsgs_data->block_solvers) {
     free(nsgs_data);
     {
@@ -673,7 +675,7 @@ void mixedProblem_NSGS_init(MixedProblem* problem, SolverOptions* options) {
   }
 
   /* Allocate previous solution vector */
-  nsgs_data->z_prev = (double*)calloc(total_dim, sizeof(double));
+  nsgs_data->z_prev = (double*)calloc((size_t)total_dim, sizeof(double));
   if (!nsgs_data->z_prev) {
     free(nsgs_data->block_solvers);
     free(nsgs_data);

@@ -71,7 +71,7 @@ int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem
   int nc = problem->numberOfContacts;
   assert(nc > 0);
   int nd = nc * 5;
-  size_t m = problem->M->size0;
+  size_t m = (size_t)problem->M->size0;
   double* mu = problem->mu;
   double* mur = problem->mu_r;
 
@@ -80,8 +80,8 @@ int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem
 
   double norm_r = cblas_dnrm2(nd, reaction, 1);
   double norm_u = cblas_dnrm2(nd, velocity, 1);
-  double norm_q = cblas_dnrm2(m, problem->q, 1);   // = f
-  double norm_b = cblas_dnrm2(nd, problem->b, 1);  // = w
+  double norm_q = cblas_dnrm2((blasint)m, problem->q, 1);  // = f
+  double norm_b = cblas_dnrm2(nd, problem->b, 1);          // = w
 
   /* --- Relative primal residual = |-Mv + Hr + f|/max{|Mv|, |Hr|, |f|} --- */
   double* tmp_m_1 = NULL;
@@ -109,7 +109,7 @@ int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem
   /* --- Relative dual residual = |H'v + w - u|/max{|H'v|, |w|, |u|} --- */
   double* tmp_nd_1 = NULL;
   double* tmp_nd_2 = NULL;
-  if (error_compute_alloc_pair(nd, nd, &tmp_nd_1, &tmp_nd_2)) {
+  if (error_compute_alloc_pair((size_t)nd, (size_t)nd, &tmp_nd_1, &tmp_nd_2)) {
     free(tmp_m_1);
     free(tmp_m_2);
     return numerics_error("global_rolling_friction_3d_compute_error", "bad alloc");
@@ -117,7 +117,7 @@ int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem
 
   double norm_HTv = 0.0;
   double error_dual = friction_error_toolkit_global_dual_residual(
-      H, problem->b, globalVelocity, velocity, nd, tmp_nd_1, tmp_nd_2, &norm_HTv);
+      H, problem->b, globalVelocity, velocity, (size_t)nd, tmp_nd_1, tmp_nd_2, &norm_HTv);
 
   relative_scaling = fmax(norm_u, fmax(norm_b, norm_HTv));
   if (relative_scaling > MIN_RELATIVE_SCALING)

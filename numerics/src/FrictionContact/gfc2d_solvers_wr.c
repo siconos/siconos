@@ -81,4 +81,4 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_2D_NSGS_WR, "GFC2D_NSGS_WR",
                      fc2d_nsgs_set_default,  /* set_default */
                      1000,                   /* default_max_iter */
                      1e-4,                   /* default_tol */
-                     0 /* is_local_solver */)
+                     0 /* is_local_solver */);

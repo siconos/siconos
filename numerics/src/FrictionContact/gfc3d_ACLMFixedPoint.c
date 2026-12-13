@@ -75,7 +75,7 @@ void gfc3d_ACLMFixedPoint(GlobalFrictionContactProblem* restrict problem,
   cqp->m = m;
   cqp->M = problem->M;
 
-  cqp->q = (double*)malloc(n * sizeof(double));
+  cqp->q = (double*)malloc((size_t)n * sizeof(double));
   for (int i = 0; i < n; i++) {
     cqp->q[i] = -problem->q[i];
   }
@@ -83,11 +83,11 @@ void gfc3d_ACLMFixedPoint(GlobalFrictionContactProblem* restrict problem,
 
   cqp->A = NM_transpose(problem->H);
   DEBUG_EXPR(NM_display(cqp->A));
-  cqp->b = (double*)malloc(m * sizeof(double));
+  cqp->b = (double*)malloc((size_t)m * sizeof(double));
   cqp->ProjectionOnC = &Projection_ConvexQP_GFC3D_DualCone;
   cqp->normConvexQP = norm_q;
   cqp->istheNormConvexQPset = 1;
-  double* w = (double*)malloc(n * sizeof(double));
+  double* w = (double*)malloc((size_t)n * sizeof(double));
 
   GlobalFrictionContactProblem_as_ConvexQP* gfc3d_as_cqp =
       (GlobalFrictionContactProblem_as_ConvexQP*)malloc(

@@ -111,16 +111,16 @@ RollingFrictionContactProblem* rollingFrictionContact_newFromFile(FILE* file) {
   problem->numberOfContacts = nc;
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc(problem->M->size1 * sizeof(double));
+  problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
 
-  problem->mu = (double*)malloc(nc * sizeof(double));
+  problem->mu = (double*)malloc((size_t)nc * sizeof(double));
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->mu[i])));
   }
-  problem->mu_r = (double*)malloc(nc * sizeof(double));
+  problem->mu_r = (double*)malloc((size_t)nc * sizeof(double));
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->mu_r[i])));
   }

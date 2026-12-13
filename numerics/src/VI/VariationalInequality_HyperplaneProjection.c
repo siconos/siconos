@@ -42,10 +42,10 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
   double error = 1.; /* Current error */
   int hasNotConverged = 1;
 
-  double* xtmp = (double*)calloc(n, sizeof(double));
-  double* wtmp = (double*)calloc(n, sizeof(double));
-  double* xtmp2 = (double*)calloc(n, sizeof(double));
-  double* xtmp3 = (double*)calloc(n, sizeof(double));
+  double* xtmp = (double*)calloc((size_t)n, sizeof(double));
+  double* wtmp = (double*)calloc((size_t)n, sizeof(double));
+  double* xtmp2 = (double*)calloc((size_t)n, sizeof(double));
+  double* xtmp3 = (double*)calloc((size_t)n, sizeof(double));
 
   int isVariable = 0;
 
@@ -150,7 +150,8 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
         printf("w[%i]=F[%i]=%6.4e\n", i, i, w[i]);
       });
       if (options->callback) {
-        options->callback->collectStatsIteration(options->callback->env, n, x, w, error, NULL);
+        options->callback->collectStatsIteration(options->callback->env, (size_t)n, x, w,
+                                                 error, NULL);
       }
 
       if (verbose > 0) {
@@ -213,4 +214,4 @@ REGISTER_SOLVER(SICONOS_VI_HP, "VI_HP", "Hyperplane Projection for Variational I
                 variationalInequality_HyperplaneProjection_set_default, /* set_default */
                 1000,                                                   /* default_max_iter */
                 1e-4,                                                   /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

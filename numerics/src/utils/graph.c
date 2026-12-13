@@ -111,9 +111,9 @@ struct Graph* create_graph(int vertices) {
   struct Graph* graph = malloc(sizeof(struct Graph));
   graph->numVertices = vertices;
 
-  graph->adjLists = malloc(vertices * sizeof(struct node*));
+  graph->adjLists = malloc((size_t)vertices * sizeof(struct node*));
 
-  graph->visited = malloc(vertices * sizeof(int));
+  graph->visited = malloc((size_t)vertices * sizeof(int));
 
   int i;
   for (i = 0; i < vertices; i++) {

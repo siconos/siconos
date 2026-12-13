@@ -72,12 +72,13 @@ void mlcp_lcp_lemke(MixedLinearComplementarityProblem* problem, double* z, doubl
 
   /* compute u  = -A^{1}(Cv + a)*/
   double* u = z;
-  memcpy(u, problem->a, problem->n * sizeof(double));
+  memcpy(u, problem->a, (size_t)problem->n * sizeof(double));
   NumericsMatrix* C = NM_create_with_data(NM_DENSE, n, m, problem->C);
   NM_gemv(-1.0, C, z_lcp, -1.0, u);
 
-  double* A_copy = (double*)calloc(n * n, sizeof(double));
-  memcpy(A_copy, problem->A, n * n * sizeof(double)); /* we preserve the original A */
+  double* A_copy = (double*)calloc((size_t)(n * n), sizeof(double));
+  memcpy(A_copy, problem->A,
+         (size_t)(n * n) * sizeof(double)); /* we preserve the original A */
   NumericsMatrix* A = NM_create_with_data(NM_DENSE, n, n, A_copy);
   NM_gesv_expert(A, u, NM_KEEP_FACTORS);
 
@@ -136,4 +137,4 @@ REGISTER_SOLVER(SICONOS_MLCP_LCP_LEMKE, "MLCP_LCP_LEMKE",
                 NULL,                                                      /* error function */
                 mlcp_lcp_lemke_default, 1000, /* default_max_iter */
                 1e-6,                         /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

@@ -79,4 +79,4 @@ REGISTER_SOLVER_3VAR(
     rolling_friction_3d_nsgs_set_default, /* set_default */
     1000,                                 /* default_max_iter */
     1e-4,                                 /* default_tol */
-    0 /* is_local_solver */)
+    0 /* is_local_solver */);

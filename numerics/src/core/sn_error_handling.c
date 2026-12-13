@@ -48,11 +48,11 @@ void sn_fatal_error(SN_ERROR_T code, const char* msg) {
   if (internal_jmp_buf_used) {
     internal_jmp_buf_used = false;
     internal_jmp_buf_err = msg;
-    longjmp(internal_jmp_buf, code);
+    longjmp(internal_jmp_buf, (int)code);
   } else if (external_jmp_buf_used) {
     external_jmp_buf_used = false;
     external_jmp_buf_err = msg;
-    longjmp(external_jmp_buf, code);
+    longjmp(external_jmp_buf, (int)code);
   } else {
     abort();
   }

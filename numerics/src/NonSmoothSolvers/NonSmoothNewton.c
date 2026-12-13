@@ -96,7 +96,7 @@ int nonSmoothNewton(int n, double* z, NewtonFunctionPtr* phi, NewtonFunctionPtr*
   double* phiVector = (double*)malloc((size_t)n * sizeof(double));
 
   NumericsMatrix* H =
-      NM_create_with_data(NM_DENSE, n, n, malloc((size_t)n * n * sizeof(double)));
+      NM_create_with_data(NM_DENSE, n, n, malloc((size_t)n * (size_t)n * sizeof(double)));
   double* jacobianPhiMatrix = H->dense;
 
   /** Memory allocation for the merit function and its gradient */

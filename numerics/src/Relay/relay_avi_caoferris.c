@@ -24,14 +24,15 @@ Ferris solves the subsequent AVI.
 #include "solver_registry.h"
 void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
                          SolverOptions* options) {
-  unsigned int n = problem->size;
+  unsigned int n = (unsigned int)problem->size;
   assert(n > 0);
   unsigned int s = 2 * n;
 
   /* Copy the data from Relay problem */
   LinearComplementarityProblem lcplike_pb;
-  lcplike_pb.size = s;
-  NumericsMatrix* num_mat = NM_create_with_data(NM_DENSE, s, s, calloc(s * s, sizeof(double)));
+  lcplike_pb.size = (int)s;
+  NumericsMatrix* num_mat =
+      NM_create_with_data(NM_DENSE, (int)s, (int)s, calloc(s * s, sizeof(double)));
 
   lcplike_pb.M = num_mat;
 

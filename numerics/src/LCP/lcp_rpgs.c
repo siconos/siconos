@@ -60,7 +60,7 @@ void lcp_rpgs(LinearComplementarityProblem* problem, double* z, double* w, int* 
 
   /*  ww   = ( double* )malloc( n*sizeof( double ) );*/
   /*  zprev = ( double* )malloc( n*sizeof( double ) );*/
-  diag = (double*)malloc(n * sizeof(double));
+  diag = (double*)malloc((size_t)n * sizeof(double));
   /*  diagprev = ( int* )malloc( n*sizeof( int ) );*/
 
   /*  qs = 0.;*/

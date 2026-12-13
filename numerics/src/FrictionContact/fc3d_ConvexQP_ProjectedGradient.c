@@ -119,4 +119,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_CONVEXQP_PG_CYLINDER,
                 "Projection on Cylinder with Local Iteration (local solver)",
                 fc3d_convex_qp_projected_gradient_cylinder_init_wrap,
                 fc3d_convex_qp_projected_gradient_cylinder_solve_wrap, NULL, NULL,
-                fc3d_convex_qp_projected_gradient_cylinder_set_default, 1000, 1e-4, 1)
+                fc3d_convex_qp_projected_gradient_cylinder_set_default, 1000, 1e-4, 1);

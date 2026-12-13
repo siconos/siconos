@@ -41,7 +41,7 @@ int lcp_compute_error(LinearComplementarityProblem* problem, double* z, double* 
 
   /* Computes w = Mz + q */
   int incx = 1, incy = 1;
-  unsigned int n = problem->size;
+  unsigned int n = (unsigned int)problem->size;
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
   (void)incx;
   (void)incy;

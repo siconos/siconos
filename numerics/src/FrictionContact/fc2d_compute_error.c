@@ -41,7 +41,7 @@ void fc2d_compute_modified_local_velocity(int nc, const double* u, const double*
                                           double* u_modified, double* work) {
   int alloc_work = 0;
   if (work == NULL) {
-    work = (double*)malloc(nc * sizeof(double));
+    work = (double*)malloc((size_t)nc * sizeof(double));
     alloc_work = 1;
   }
 
@@ -110,7 +110,7 @@ int fc2d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
 
   double* comp_work = NULL;
   double* comp_tmp = NULL;
-  if (error_compute_alloc_pair(nc, n, &comp_work, &comp_tmp)) {
+  if (error_compute_alloc_pair((size_t)nc, (size_t)n, &comp_work, &comp_tmp)) {
     free(w_ref);
     return numerics_error("fc2d_compute_error", "bad alloc");
   }

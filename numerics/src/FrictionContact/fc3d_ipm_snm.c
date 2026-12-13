@@ -996,4 +996,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_IPM_SNM, "FC3D_IPM_SNM",
                 fc3d_IPM_SNM_set_default, /* set_default */
                 500,                      /* default_max_iter - from set_default */
                 1e-10,                    /* default_tol - from set_default */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

@@ -97,7 +97,7 @@ static void map_vector(MixedProblem* problem, const double* maps, int transpose,
 /* X <- A^T X (rows r..r+2 of a column-major dense m x ncol matrix, leading dimension ld) */
 static void left_apply(const double* T, double* X, int ld, int ncol) {
   for (int j = 0; j < ncol; j++) {
-    double* x = X + (size_t)j * ld;
+    double* x = X + (size_t)j * (size_t)ld;
     double y0 = T[0] * x[0] + T[3] * x[1] + T[6] * x[2];
     double y1 = T[1] * x[0] + T[4] * x[1] + T[7] * x[2];
     double y2 = T[2] * x[0] + T[5] * x[1] + T[8] * x[2];
@@ -147,7 +147,7 @@ static NumericsMatrix* transform_matrix(const MixedTransform* t, NumericsMatrix*
     for (int r = 0; r < n; r++)
       if (t->Te[r]) {
         left_apply(t->Te[r], My->dense + r, n, n);
-        right_apply(t->Te[r], My->dense + (size_t)r * n, n, n);
+        right_apply(t->Te[r], My->dense + (size_t)r * (size_t)n, n, n);
       }
     return My;
   }

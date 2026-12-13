@@ -41,7 +41,7 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
     numerics_error_nonfatal("avi_caoferris", "unsupported set type %d", problem->poly.set->id);
     return -1;
   }
-  unsigned n = problem->size;
+  unsigned n = (unsigned int)problem->size;
   assert(n > 0);
   unsigned nrows = problem->poly.split->size_ineq;
   assert(nrows - n > 0);
@@ -49,9 +49,9 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
 
   /* Create the data  problem */
   LinearComplementarityProblem lcplike_pb;
-  lcplike_pb.size = nrows;
-  NumericsMatrix* num_mat =
-      NM_create_with_data(NM_DENSE, nrows, nrows, calloc(nrows * nrows, sizeof(double)));
+  lcplike_pb.size = (int)nrows;
+  NumericsMatrix* num_mat = NM_create_with_data(NM_DENSE, (int)nrows, (int)nrows,
+                                                calloc(nrows * nrows, sizeof(double)));
 
   lcplike_pb.M = num_mat;
 
@@ -79,12 +79,13 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   unsigned indx_B_I_T = 0;
   for (unsigned i = 1; i <= nrows; ++i) {
     assert((unsigned)abs(basis[i]) > nrows); /* we don't want slack variable here */
-    int indx = abs(basis[i]) - nrows - 1 - n;
+    int indx = (int)((unsigned int)abs(basis[i]) - nrows - 1 - n);
     if (indx >= 0) {
       /* this is an inactive constraint */
       assert(indx_B_I_T < n_I);
       assert((unsigned)indx < nrows);
-      cblas_dcopy(n, &H[indx], nrows, &B_I_T[indx_B_I_T * n], 1); /* form B_I_T */
+      cblas_dcopy((blasint)n, &H[indx], (blasint)nrows, &B_I_T[indx_B_I_T * n],
+                  1);                          /* form B_I_T */
       active_constraints[indx] = 0;            /* desactivate the constraint */
       lcplike_pb.q[n + indx_B_I_T] = -K[indx]; /* partial construction of q[n:nrows] as -K_I */
       indx_B_I_T++;
@@ -97,14 +98,15 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
     if (active_constraints[i] == -1) {
       assert(indx_B_A_T < n);
       A[indx_B_A_T] = i + 1; /* note which constraints is active */
-      cblas_dcopy(n, &H[i], nrows, &B_A_T[indx_B_A_T * n], 1); /* form B_A_T */
-      d_vec[indx_B_A_T] = K[i];                                /* save K_A */
+      cblas_dcopy((blasint)n, &H[i], (blasint)nrows, &B_A_T[indx_B_A_T * n],
+                  1);           /* form B_A_T */
+      d_vec[indx_B_A_T] = K[i]; /* save K_A */
       indx_B_A_T++;
     }
   }
   assert(indx_B_A_T == n && "there were not enough active constraints");
   DEBUG_PRINT_VEC_STR("K_A", d_vec, n);
-  cblas_dcopy(n * n, problem->M->dense, 1, copyA, 1);
+  cblas_dcopy((blasint)(n * n), problem->M->dense, 1, copyA, 1);
 
   DEBUG_PRINT_MAT(B_A_T, n, n);
   DEBUG_PRINT_MAT(B_I_T, n, n_I);
@@ -114,12 +116,13 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   lapack_int infoLAPACK = 0;
 
   /* LU factorisation of B_A_T  */
-  DGETRF(n, n, B_A_T, n, ipiv, &infoLAPACK);
+  DGETRF((lapack_int)n, (lapack_int)n, B_A_T, (lapack_int)n, ipiv, &infoLAPACK);
   assert(infoLAPACK <= 0 &&
          "avi_caoferris :: info from DGETRF > 0, this should not append !\n");
 
   /* compute B_A_T^{-1}B_I_T  */
-  DGETRS(LA_NOTRANS, n, n_I, B_A_T, n, ipiv, B_I_T, n, &infoLAPACK);
+  DGETRS(LA_NOTRANS, (lapack_int)n, (lapack_int)n_I, B_A_T, (lapack_int)n, ipiv, B_I_T,
+         (lapack_int)n, &infoLAPACK);
   assert(infoLAPACK == 0 &&
          "avi_caoferris :: info from DGETRS for solving B_A_T X = B_I_T is not zero!\n");
 
@@ -127,7 +130,8 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   DEBUG_PRINT_MAT(B_I_T, n, n_I);
 
   /* Compute B_A_T^{-1} A */
-  DGETRS(LA_NOTRANS, n, n, B_A_T, n, ipiv, copyA, n, &infoLAPACK);
+  DGETRS(LA_NOTRANS, (lapack_int)n, (lapack_int)n, B_A_T, (lapack_int)n, ipiv, copyA,
+         (lapack_int)n, &infoLAPACK);
   assert(infoLAPACK == 0 &&
          "avi_caoferris :: info from DGETRS for solving B_A_T X = A is not zero!\n");
 
@@ -135,18 +139,21 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   DEBUG_PRINT_MAT(copyA, n, n);
 
   /* do some precomputation for \bar{q}: B_A_T^{-1}q_{AVI} */
-  cblas_dcopy_msan(n, problem->q, 1, a_bar, 1);
-  DGETRS(LA_NOTRANS, n, 1, B_A_T, n, ipiv, a_bar, n, &infoLAPACK);
+  cblas_dcopy_msan((int)n, problem->q, 1, a_bar, 1);
+  DGETRS(LA_NOTRANS, (lapack_int)n, 1, B_A_T, (lapack_int)n, ipiv, a_bar, (lapack_int)n,
+         &infoLAPACK);
   assert(infoLAPACK == 0 &&
          "avi_caoferris :: info from DGETRS for solving B_A_T X = a_bar is not zero!\n");
   DEBUG_PRINT_VEC_STR("B_A_T{-1}q_{AVI}", a_bar, n);
 
   /* Do the transpose of B_A_T^{-1} A */
   double* basepointer = &num_mat->dense[nrows * nrows - n * n];
-  for (unsigned i = 0; i < n; ++i) cblas_dcopy(n, &copyA[i * n], 1, &basepointer[i], n);
+  for (unsigned i = 0; i < n; ++i)
+    cblas_dcopy((blasint)n, &copyA[i * n], 1, &basepointer[i], (blasint)n);
 
   /* Compute B_A_T^{-1}(B_A_T^{-1}M)_T */
-  DGETRS(LA_NOTRANS, n, n, B_A_T, n, ipiv, basepointer, n, &infoLAPACK);
+  DGETRS(LA_NOTRANS, (lapack_int)n, (lapack_int)n, B_A_T, (lapack_int)n, ipiv, basepointer,
+         (lapack_int)n, &infoLAPACK);
   assert(infoLAPACK == 0 &&
          "avi_caoferris :: info from DGETRS for solving B_A_T X = (B_A_T^{-1}M)_T is not "
          "zero!\n");
@@ -154,25 +161,26 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   DEBUG_PRINT("B_A_T^{-1}(B_A_T^{-1}M)_T\n");
   DEBUG_PRINT_MAT(basepointer, n, n);
 
-  for (unsigned i = 0; i < n; ++i) cblas_dcopy(n, &basepointer[n * i], 1, &copyA[i], n);
+  for (unsigned i = 0; i < n; ++i)
+    cblas_dcopy((blasint)n, &basepointer[n * i], 1, &copyA[i], (blasint)n);
 
   DEBUG_PRINT_VEC_STR("b_I =: q[n:nrows]", (&lcplike_pb.q[n]), n_I);
   /* partial construction of q: q[n:nrows] += (B_A_T^{-1}*B_I_T)_T K_A */
-  cblas_dgemv(CblasColMajor, CblasTrans, n_I, n, 1.0, B_I_T, n_I, d_vec, 1, 1.0,
-              &lcplike_pb.q[n], 1);
+  cblas_dgemv(CblasColMajor, CblasTrans, (blasint)n_I, (blasint)n, 1.0, B_I_T, (blasint)n_I,
+              d_vec, 1, 1.0, &lcplike_pb.q[n], 1);
   DEBUG_PRINT_VEC_STR("final q[n:nrows] as b_I + B_I B_A^{-1}b_A", (&lcplike_pb.q[n]), n_I);
 
   /* Compute B_A_T^{-1} M B_A^{-1} K_A
    * We have to set CblasTrans since we still have a transpose */
   /* XXX It looks like we could have 2 here, but not it does not work w/ it. Investigate why --
    * xhub  */
-  cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, basepointer, n, d_vec, 1, 0.0,
-              lcplike_pb.q, 1);
+  cblas_dgemv(CblasColMajor, CblasTrans, (blasint)n, (blasint)n, 1.0, basepointer, (blasint)n,
+              d_vec, 1, 0.0, lcplike_pb.q, 1);
   DEBUG_PRINT_VEC_STR("B_A_T^{-1} M B_A^{-1} K_A =: q[0:n]", lcplike_pb.q, n);
 
   /* q[0:n] = 2 B_A_T^{-1} A B_A^{-1}b_A  + B_A_T{-1} q_{AVI} */
   /*  XXX about the + or -: we do not follow the convention of Cao & Ferris */
-  cblas_daxpy(n, 1.0, a_bar, 1, lcplike_pb.q, 1);
+  cblas_daxpy((blasint)n, 1.0, a_bar, 1, lcplike_pb.q, 1);
   DEBUG_PRINT("final q\n");
   DEBUG_PRINT_VEC(lcplike_pb.q, nrows);
 
@@ -186,13 +194,13 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
 
   /* copy the B_A_T^{-1} B_I_T (twice) and set the lower-left part to 0*/
   for (unsigned i = 0, j = 0, k = 0; i < n_I; ++i, j += n_I, k += nrows) {
-    cblas_dcopy(n, &copyA[n * i], 1, &upper_right_mat[k],
+    cblas_dcopy((blasint)n, &copyA[n * i], 1, &upper_right_mat[k],
                 1); /* copy into the right location B_A_T^{-1} M B_A^{-1} */
-    cblas_dcopy(n_I, &B_I_T[j], 1, &upper_left_mat[k],
+    cblas_dcopy((blasint)n_I, &B_I_T[j], 1, &upper_left_mat[k],
                 1); /* copy B_A_T^{-1}*B_I_T to the upper-right block */
-    cblas_dscal(n, -1.0, &upper_left_mat[k], 1); /* take the opposite of the matrix */
-    cblas_dcopy(n_I, &B_I_T[j], 1, &lower_right_mat[i],
-                nrows); /*  copy B_IB_A^{-1} to the lower-left block */
+    cblas_dscal((blasint)n, -1.0, &upper_left_mat[k], 1); /* take the opposite of the matrix */
+    cblas_dcopy((blasint)n_I, &B_I_T[j], 1, &lower_right_mat[i],
+                (blasint)nrows); /*  copy B_IB_A^{-1} to the lower-left block */
     memset(&lower_left_mat[k], 0, sizeof(double) * (n_I)); /* set the lower-left block to 0 */
   }
 
@@ -202,7 +210,7 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
 
   /* Save K_A */
   double* K_A = a_bar;
-  cblas_dcopy(n, d_vec, 1, K_A, 1);
+  cblas_dcopy((blasint)n, d_vec, 1, K_A, 1);
   DEBUG_PRINT_VEC(K_A, n);
   /* We put -1 because we directly copy it in stage 3 */
   for (unsigned int i = 0; i < n; ++i) d_vec[i] = -1.0;
@@ -220,7 +228,8 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   DEBUG_PRINT_VEC_INT(A, n);
   for (unsigned i = 0; i < n; ++i) z[i] = s_vec[A[i] - 1] + K_A[i];
   DEBUG_PRINT_VEC_STR("s_A + K_A", z, n);
-  DGETRS(LA_TRANS, n, 1, B_A_T, n, ipiv, z, n, &infoLAPACK);
+  DGETRS(LA_TRANS, (lapack_int)n, 1, B_A_T, (lapack_int)n, ipiv, z, (lapack_int)n,
+         &infoLAPACK);
   assert(infoLAPACK == 0 &&
          "avi_caoferris :: info from DGETRS for solving B_A X = s_A + K_A is not zero!\n");
   DEBUG_PRINT_VEC_STR("solution z", z, n);
@@ -271,7 +280,7 @@ REGISTER_SOLVER(SICONOS_AVI_CAOFERRIS, "AVI_CAOFERRIS", "AVI solver from Cao & F
                 avi_caoferris_init_wrap, avi_caoferris_solve_wrap, avi_caoferris_free_wrap,
                 NULL, avi_caoferris_set_default, 1000, /* default_max_iter */
                 1e-4,                                  /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);
 
 int avi_caoferris_stage3(LinearComplementarityProblem* problem, double* restrict u,
                          double* restrict s, double* restrict d, unsigned size_x,
@@ -286,7 +295,7 @@ int avi_caoferris_stage3(LinearComplementarityProblem* problem, double* restrict
   CHECK_NULL(M);
   /* size of the AVI */
 
-  unsigned int dim = problem->size;
+  unsigned int dim = (unsigned int)problem->size;
   assert(dim > 0);
   unsigned int dim2 = 2 * (dim + 1);
 
@@ -296,7 +305,7 @@ int avi_caoferris_stage3(LinearComplementarityProblem* problem, double* restrict
   unsigned int has_sol = 0;
   unsigned int nb_iter = 0;
   unsigned int leaving;
-  unsigned int itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
+  unsigned int itermax = (unsigned int)options->iparam[SICONOS_IPARAM_MAX_ITER];
   unsigned aux_indx = 0;
 
   double pivot, pivot_inv;
@@ -395,23 +404,26 @@ int avi_caoferris_stage3(LinearComplementarityProblem* problem, double* restrict
   /* Pivot < mu , driver > */
 
   DEBUG_PRINTF("Pivoting %i and %i\n", block, drive);
-  pivot = mat[block + drive * dim];
+  pivot = mat[(unsigned int)block + drive * dim];
   pivot_inv = 1.0 / pivot;
 
   /* Update column mat[block, :] */
-  mat[block + drive * dim] = 1;
-  for (unsigned int i = 0; i < drive * dim; i += dim) mat[block + i] *= pivot_inv;
+  mat[(unsigned int)block + drive * dim] = 1;
+  for (unsigned int i = 0; i < drive * dim; i += dim)
+    mat[(unsigned int)block + i] *= pivot_inv;
   for (unsigned int i = dim * (drive + 1); i < dim2 * dim; i += dim)
-    mat[block + i] *= pivot_inv;
+    mat[(unsigned int)block + i] *= pivot_inv;
 
   /* Update other columns*/
   for (int i = 0; i < block; ++i) {
-    tmp = mat[i + drive * dim];
-    for (unsigned int j = 0; j < dim2 * dim; j += dim) mat[i + j] -= tmp * mat[block + j];
+    tmp = mat[(unsigned int)i + drive * dim];
+    for (unsigned int j = 0; j < dim2 * dim; j += dim)
+      mat[(unsigned int)i + j] -= tmp * mat[(unsigned int)block + j];
   }
-  for (unsigned int i = block + 1; i < dim; ++i) {
+  for (unsigned int i = (unsigned int)(block + 1); i < dim; ++i) {
     tmp = mat[i + drive * dim];
-    for (unsigned int j = 0; j < dim2 * dim; j += dim) mat[i + j] -= tmp * mat[block + j];
+    for (unsigned int j = 0; j < dim2 * dim; j += dim)
+      mat[i + j] -= tmp * mat[(unsigned int)block + j];
   }
 
   /** one basic u is leaving and mu enters the basis */
@@ -453,23 +465,26 @@ int avi_caoferris_stage3(LinearComplementarityProblem* problem, double* restrict
     /* Pivot < block , drive > */
     DEBUG_PRINTF("Pivoting %i and %i\n", block, drive);
 
-    pivot = mat[block + drive * dim];
+    pivot = mat[(unsigned int)block + drive * dim];
     pivot_inv = 1.0 / pivot;
 
     /* Update column mat[block, :] */
-    mat[block + drive * dim] = 1;
-    for (unsigned int i = 0; i < drive * dim; i += dim) mat[block + i] *= pivot_inv;
+    mat[(unsigned int)block + drive * dim] = 1;
+    for (unsigned int i = 0; i < drive * dim; i += dim)
+      mat[(unsigned int)block + i] *= pivot_inv;
     for (unsigned int i = dim * (drive + 1); i < dim2 * dim; i += dim)
-      mat[block + i] *= pivot_inv;
+      mat[(unsigned int)block + i] *= pivot_inv;
 
     /* Update other columns*/
     for (int i = 0; i < block; ++i) {
-      tmp = mat[i + drive * dim];
-      for (unsigned int j = 0; j < dim2 * dim; j += dim) mat[i + j] -= tmp * mat[block + j];
+      tmp = mat[(unsigned int)i + drive * dim];
+      for (unsigned int j = 0; j < dim2 * dim; j += dim)
+        mat[(unsigned int)i + j] -= tmp * mat[(unsigned int)block + j];
     }
-    for (unsigned int i = block + 1; i < dim; ++i) {
+    for (unsigned int i = (unsigned int)(block + 1); i < dim; ++i) {
       tmp = mat[i + drive * dim];
-      for (unsigned int j = 0; j < dim2 * dim; j += dim) mat[i + j] -= tmp * mat[block + j];
+      for (unsigned int j = 0; j < dim2 * dim; j += dim)
+        mat[i + j] -= tmp * mat[(unsigned int)block + j];
     }
 
     /** one basic variable is leaving and driver enters the basis */
@@ -518,7 +533,7 @@ exit_caoferris:
   DEBUG_PRINT("u s\n");
   DEBUG_EXPR_WE(for (unsigned int i = 0; i < dim; ++i){DEBUG_PRINTF("%e %e\n", u[i], s[i])});
 
-  options->iparam[SICONOS_IPARAM_ITER_DONE] = nb_iter;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = (int)nb_iter;
 
   if (has_sol)
     info = 0;

@@ -76,7 +76,7 @@ void computeE(unsigned int i, double* e) {
 }
 
 /* Compute and save MGlocker */
-void computeMGlocker() {
+static void computeMGlocker(void) {
   double* MLocal = localFC3D->M->dense;
 
   /* Local function used in update */
@@ -125,7 +125,7 @@ void computeMGlocker() {
   for (i = 0; i < Gsize; ++i) MGlocker[i * Gsize + 4] = 0.0;
 }
 
-void computeGGlocker() {
+static void computeGGlocker(void) {
   /* Local function used in update */
 
   /* Requires: reactionGlocker and mu_i*/
@@ -174,7 +174,7 @@ int NCPGlocker_fillMLocal(FrictionContactProblem* problem,
     MLocal[7] = MM[inc + it];
     MLocal[8] = MM[inc + is];
   } else if (storageType == NM_SPARSE_BLOCK) {
-    int diagPos = SBM_diagonal_block_index(MGlobal->sparse_block, contact);
+    int diagPos = (int)SBM_diagonal_block_index(MGlobal->sparse_block, (size_t)contact);
     localproblem->M->dense = MGlobal->sparse_block->block[diagPos];
     /*     cblas_dcopy(9, MGlobal->sparse_block->block[diagPos], 1,localproblem->M->dense , 1);
      */
@@ -279,7 +279,7 @@ void NCPGlocker_update(int contact, FrictionContactProblem* problem,
   localproblem->mu[0] = problem->mu[contact]; /* required in computeMGlocker */
 }
 
-void computeJacobianGGlocker() {
+static void computeJacobianGGlocker(void) {
   /* At this point, jacobianFGlocker = M */
   /* We compute jacobianFGlocker += jacobian of g */
   /* row 0 = 0 */

@@ -33,11 +33,11 @@ GlobalFrictionContactProblem* fc3d_expand_to_global_problem(FrictionContactProbl
   globalproblem->numberOfContacts = problem->numberOfContacts;
   globalproblem->dimension = problem->dimension;
 
-  globalproblem->mu = (double*)malloc(m * sizeof(double));
+  globalproblem->mu = (double*)malloc((size_t)m * sizeof(double));
   cblas_dcopy(nc, problem->mu, 1, globalproblem->mu, 1);
-  globalproblem->q = (double*)malloc(m * sizeof(double));
+  globalproblem->q = (double*)malloc((size_t)m * sizeof(double));
   cblas_dcopy(m, problem->q, 1, globalproblem->q, 1);
-  globalproblem->b = (double*)calloc(m, sizeof(double));
+  globalproblem->b = (double*)calloc((size_t)m, sizeof(double));
 
   NumericsMatrix* M = problem->M;
 
@@ -47,7 +47,7 @@ GlobalFrictionContactProblem* fc3d_expand_to_global_problem(FrictionContactProbl
   Mglobal->sparse->origin = NSM_TRIPLET;
   globalproblem->M = Mglobal;
 
-  NumericsMatrix* Hglobal = NM_eye(m);
+  NumericsMatrix* Hglobal = NM_eye((size_t)m);
   NM_display(Hglobal);
   globalproblem->H = M = Hglobal;
 

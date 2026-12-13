@@ -39,8 +39,8 @@ void FB_compute_H_mcp(void* data_opaque, double* z, double* Fmcp, double* workV1
 void FB_compute_error_mcp(void* data_opaque, double* z, double* w, double* Jac_F_merit,
                           double tol, double* err) {
   MixedComplementarityProblem* data = (MixedComplementarityProblem*)data_opaque;
-  unsigned int n = data->n1 + data->n2;
-  err[0] = cblas_dnrm2(n, Jac_F_merit, 1);
+  unsigned int n = (unsigned int)(data->n1 + data->n2);
+  err[0] = cblas_dnrm2((blasint)n, Jac_F_merit, 1);
 
   /* If we want to control the convergence of the Newton solver up to the mcp criterion for
      computing error */
@@ -71,7 +71,7 @@ void mcp_newton_FB_FBLSA(MixedComplementarityProblem* problem, double* z, double
   functions_FBLSA_mcp.compute_error = &FB_compute_error_mcp;
 
   set_lsa_params_data(options, problem->nabla_Fmcp);
-  newton_LSA(problem->n1 + problem->n2, z, Fmcp, info, (void*)problem, options,
+  newton_LSA((unsigned int)(problem->n1 + problem->n2), z, Fmcp, info, (void*)problem, options,
              &functions_FBLSA_mcp);
 
   double tolerance = options->dparam[SICONOS_DPARAM_TOL];

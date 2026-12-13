@@ -114,15 +114,15 @@ static int fc3d_ac_initialize(FrictionContactProblem* main_problem, SolverOption
 
     if (options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY] ==
         SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_SPLIT_SPECTRAL_NORM_COND) {
-      fc3d_local_problem_fill_M(main_problem, local_p, contact);
+      fc3d_local_problem_fill_M(main_problem, local_p, (int)contact);
       compute_rho_split_spectral_norm_cond(local_p, rho);
     } else if (options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY] ==
                SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_SPLIT_SPECTRAL_NORM) {
-      fc3d_local_problem_fill_M(main_problem, local_p, contact);
+      fc3d_local_problem_fill_M(main_problem, local_p, (int)contact);
       compute_rho_split_spectral_norm(local_p, rho);
     } else if (options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY] ==
                SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_SPECTRAL_NORM) {
-      fc3d_local_problem_fill_M(main_problem, local_p, contact);
+      fc3d_local_problem_fill_M(main_problem, local_p, (int)contact);
       compute_rho_spectral_norm(local_p, rho);
     } else if (options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY] ==
                SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_CONSTANT) {
@@ -147,7 +147,7 @@ static int fc3d_ac_initialize(FrictionContactProblem* main_problem, SolverOption
                             "contact = %i, rho[0] = %4.2e, rho[1] = %4.2e, rho[2] = %4.2e",
                             contact, rho[0], rho[1], rho[2]);
     if (verbose > 1) {
-      fc3d_local_problem_fill_M(main_problem, local_p, contact);
+      fc3d_local_problem_fill_M(main_problem, local_p, (int)contact);
 
       double m_row_norm = 0.0, sum;
       for (int i = 0; i < 3; i++) {
@@ -432,7 +432,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_direct(FrictionContactProblem
     rho = &options->dWork[3 * iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]];
   } else {
     size_t nc = options->dWorkSize / 4;
-    rho = &options->dWork[3 * iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] + nc];
+    rho =
+        &options->dWork[(size_t)(3 * iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]) + nc];
   }
 
   /* compute the velocity */
@@ -716,7 +717,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
     rho = &options->dWork[3 * iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]];
   } else {
     size_t nc = options->dWorkSize / 4;
-    rho = &options->dWork[3 * iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] + nc];
+    rho =
+        &options->dWork[(size_t)(3 * iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]) + nc];
   }
 
   /* compute the velocity */
@@ -1047,7 +1049,7 @@ static int oc_nsn_solve_wrap(void* problem, double* reaction, double* velocity,
 REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_NSN, "ONECONE_NSN",
                 "One-contact nonsmooth Newton solver", oc_nsn_init_wrap, oc_nsn_solve_wrap,
                 NULL, NULL, fc3d_onecontact_nsn_set_default, /* set_default */
-                100, 1e-14, 1)                               /* is_local_solver=1 */
+                100, 1e-14, 1);                              /* is_local_solver=1 */
 
 /* SICONOS_FRICTION_3D_ONECONTACT_NSN_GP (551) - One-contact NSN with Goldstein-Price
  * linesearch */
@@ -1071,7 +1073,7 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_NSN_GP, "ONECONE_NSN_GP",
                 "One-contact nonsmooth Newton with Goldstein-Price linesearch",
                 oc_nsn_gp_init_wrap, oc_nsn_gp_solve_wrap, NULL, NULL,
                 fc3d_onecontact_nsn_gp_set_default, /* set_default */
-                100, 1e-14, 1)                      /* is_local_solver=1 */
+                100, 1e-14, 1);                     /* is_local_solver=1 */
 
 /* SICONOS_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID (565) - Hybrid PLI-NSN solver */
 static int oc_nsn_gp_hybrid_init_wrap(void* problem, SolverOptions* options) {
@@ -1098,4 +1100,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID, "ONECONE_NSN_GP_HY
                 "Hybrid PLI-NSN one-contact solver", oc_nsn_gp_hybrid_init_wrap,
                 oc_nsn_gp_hybrid_solve_wrap, NULL, NULL,
                 fc3d_onecontact_nsn_gp_set_default, /* set_default */
-                100, 1e-14, 1)                      /* is_local_solver=1 */
+                100, 1e-14, 1);                     /* is_local_solver=1 */

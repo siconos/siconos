@@ -176,3 +176,6 @@ gefunc(int *icntr, double *x, double *func, double *d, msgcb_t msgcb)
 } /* gefunc */
 
 #endif
+
+/* ISO C forbids an empty translation unit (the code above is conditional) */
+typedef int siconos_iso_c_nonempty_translation_unit;

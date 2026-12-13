@@ -761,4 +761,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_2D_NSGS_GRAPH_PERMUT_NOCOPY,
                 fc2d_nsgs_set_default,                         /* set_default */
                 1000,                                          /* default_max_iter */
                 1e-4,                                          /* default_tol */
-                0)                                             /* is_local_solver */
+                0);                                            /* is_local_solver */

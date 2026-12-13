@@ -90,4 +90,4 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_VI_EG, "FC3D_VI_EG",
                 NULL,                                              /* err_fn */
                 fc3d_vi_eg_set_default, 1000,                      /* default_max_iter */
                 1e-4,                                              /* default_tol */
-                0)                                                 /* is_local_solver */
+                0);                                                /* is_local_solver */

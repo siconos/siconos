@@ -153,7 +153,7 @@ void fc3d_projectionWithDiagonalization_update(int contact,
     /* qLocal += rowMB * reaction
        with rowMB the row of blocks of MGlobal which corresponds to the current contact
     */
-    SBM_row_prod(n, 3, contact, MGlobal->sparse_block, reaction, qLocal, 0);
+    SBM_row_prod((size_t)n, 3, (size_t)contact, MGlobal->sparse_block, reaction, qLocal, 0);
     // Substract diagonal term
     qLocal[0] -= MLocal[0] * reaction[in];
     qLocal[1] -= MLocal[4] * reaction[it];
@@ -235,7 +235,7 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithRegularizatio
                 "OC_PROJ_REG", "Projection on Cone (local solver) with regularization",
                 fc3d_proj_cone_with_regularization_init_wrap,
                 fc3d_proj_cone_with_regularization_solve_wrap, NULL, NULL,
-                fc3d_proj_cone_with_regularization_set_default, 100, 1e-4, 1)
+                fc3d_proj_cone_with_regularization_set_default, 100, 1e-4, 1);
 
 void fc3d_projection_update_with_regularization_parallel(int contact,
                                                          FrictionContactProblem* problem,
@@ -318,7 +318,7 @@ int fc3d_projectionWithDiagonalization_solve(FrictionContactProblem* localproble
 
 void fc3d_projectionOnConeWithLocalIteration_initialize(FrictionContactProblem* main_problem,
                                                         SolverOptions* localsolver_options) {
-  size_t nc = main_problem->numberOfContacts;
+  size_t nc = (size_t)main_problem->numberOfContacts;
   /* printf("fc3d_projectionOnConeWithLocalIteration_initialize. Allocation of dwork\n"); */
   if (!localsolver_options->dWork || localsolver_options->dWorkSize < nc) {
     localsolver_options->dWork =
@@ -915,7 +915,7 @@ static int fc3d_proj_diag_solve_wrap(void* problem, double* reaction, double* ve
 REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithDiagonalization,
                 "OC_PROJ_DIAG", "Projection on Cone with Diagonalization (local solver)",
                 fc3d_proj_diag_init_wrap, fc3d_proj_diag_solve_wrap, NULL, NULL,
-                fc3d_proj_diag_set_default, 1000, 1e-14, 1)
+                fc3d_proj_diag_set_default, 1000, 1e-14, 1);
 
 /* Projection on Cone */
 static void fc3d_proj_cone_set_default(SolverOptions* options) { /* No specific defaults */ }
@@ -935,7 +935,7 @@ static int fc3d_proj_cone_solve_wrap(void* problem, double* reaction, double* ve
 REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone, "OC_PROJ",
                 "Projection on Cone (local solver)", fc3d_proj_cone_init_wrap,
                 fc3d_proj_cone_solve_wrap, NULL, NULL, fc3d_proj_cone_set_default, 1000, 1e-14,
-                1)
+                1);
 
 /* Projection on Cone with Local Iteration */
 static void fc3d_proj_li_set_default(SolverOptions* options) { /* No specific defaults */ }
@@ -965,7 +965,7 @@ static int fc3d_proj_li_solve_wrap(void* problem, double* reaction, double* velo
 REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithLocalIteration,
                 "OC_PROJ_LI", "Projection on Cone with Local Iteration (local solver)",
                 fc3d_proj_li_init_wrap, fc3d_proj_li_solve_wrap, NULL, NULL,
-                fc3d_proj_li_set_default, 2, 1e-14, 1)
+                fc3d_proj_li_set_default, 2, 1e-14, 1);
 
 /* Projection on Cylinder */
 static void fc3d_proj_cyl_set_default(SolverOptions* options) { /* No specific defaults */ }
@@ -985,7 +985,7 @@ static int fc3d_proj_cyl_solve_wrap(void* problem, double* reaction, double* vel
 REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCylinder, "OC_CYLINDER",
                 "Projection on Cylinder (local solver)", fc3d_proj_cyl_init_wrap,
                 fc3d_proj_cyl_solve_wrap, NULL, NULL, fc3d_proj_cyl_set_default, 1000, 1e-14,
-                1)
+                1);
 
 /* Projection on Cylinder with Local Iteration */
 static void fc3d_proj_cyl_li_set_default(SolverOptions* options) { /* No specific defaults */ }
@@ -1006,4 +1006,4 @@ static int fc3d_proj_cyl_li_solve_wrap(void* problem, double* reaction, double* 
 REGISTER_SOLVER(SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCylinderWithLocalIteration,
                 "OC_CYLINDER_LI", "Projection on Cylinder with Local Iteration (local solver)",
                 fc3d_proj_cyl_li_init_wrap, fc3d_proj_cyl_li_solve_wrap, NULL, NULL,
-                fc3d_proj_cyl_li_set_default, 1000, 1e-14, 1)
+                fc3d_proj_cyl_li_set_default, 1000, 1e-14, 1);

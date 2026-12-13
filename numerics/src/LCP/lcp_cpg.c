@@ -59,14 +59,14 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
 
   /* Allocations */
 
-  status = (int*)malloc(n * sizeof(int));
+  status = (int*)malloc((size_t)n * sizeof(int));
 
-  ww = (double*)malloc(n * sizeof(double));
-  rr = (double*)malloc(n * sizeof(double));
-  pp = (double*)malloc(n * sizeof(double));
-  zz = (double*)malloc(n * sizeof(double));
+  ww = (double*)malloc((size_t)n * sizeof(double));
+  rr = (double*)malloc((size_t)n * sizeof(double));
+  pp = (double*)malloc((size_t)n * sizeof(double));
+  zz = (double*)malloc((size_t)n * sizeof(double));
 
-  Mp = (double*)malloc(n * sizeof(double));
+  Mp = (double*)malloc((size_t)n * sizeof(double));
 
   incx = 1;
 

@@ -47,7 +47,7 @@ typedef int (*LinearSolverPtr)(NumericsMatrix* M, double* b, size_t nrhs);
 
 void rolling_friction_3d_admm_init(RollingFrictionContactProblem* problem,
                                    SolverOptions* options) {
-  size_t nc = problem->numberOfContacts;
+  size_t nc = (size_t)problem->numberOfContacts;
   /* int n = problem->M->size0; */
   size_t m = 5 * nc;
 

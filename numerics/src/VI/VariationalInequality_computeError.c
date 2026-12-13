@@ -34,7 +34,7 @@ int variationalInequality_computeError(VariationalInequality* problem, double* z
 
   *error = 0.;
   if (!options->dWork) {
-    options->dWork = (double*)calloc(2 * n, sizeof(double));
+    options->dWork = (double*)calloc((size_t)(2 * n), sizeof(double));
   }
   double* ztmp = options->dWork;
   double* wtmp = &(options->dWork[n]);

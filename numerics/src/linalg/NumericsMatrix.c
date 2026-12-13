@@ -219,7 +219,7 @@ NumericsMatrix* NM_new(void) {
 }
 
 NumericsMatrix* NM_eye(size_t size) {
-  NumericsMatrix* M = NM_create(NM_SPARSE, size, size);
+  NumericsMatrix* M = NM_create(NM_SPARSE, (int)size, (int)size);
   /* version incremented in NSM_triplet_eye */
   M->sparse = NSM_free(M->sparse);
   M->sparse = NSM_triplet_eye(size);
@@ -228,7 +228,7 @@ NumericsMatrix* NM_eye(size_t size) {
 }
 
 NumericsMatrix* NM_scalar(size_t size, double s) {
-  NumericsMatrix* M = NM_create(NM_SPARSE, size, size);
+  NumericsMatrix* M = NM_create(NM_SPARSE, (int)size, (int)size);
   M->sparse = NSM_triplet_scalar(size, s);
   return M;
 }
@@ -318,7 +318,7 @@ NumericsMatrix* NM_create_with_data(NM_types storageType, int size0, int size1, 
 }
 
 NumericsMatrix* NM_new_SBM(size_t size0, size_t size1, SparseBlockStructuredMatrix* m1) {
-  return NM_create_with_data(NM_SPARSE_BLOCK, size0, size1, (void*)m1);
+  return NM_create_with_data(NM_SPARSE_BLOCK, (int)size0, (int)size1, (void*)m1);
 }
 NumericsMatrix* NM_duplicate(NumericsMatrix* mat) {
   NumericsMatrix* M = NM_new();
@@ -329,7 +329,7 @@ NumericsMatrix* NM_duplicate(NumericsMatrix* mat) {
 
   switch (mat->storageType) {
     case NM_DENSE:
-      data = malloc((size_t)size0 * size1 * sizeof(double));
+      data = malloc((size_t)size0 * (size_t)size1 * sizeof(double));
       break;
     case NM_SPARSE_BLOCK:
       data = SBM_new();
@@ -357,7 +357,7 @@ NumericsMatrix* NM_transpose(NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_DENSE: {
       Atrans = NM_create_with_data(NM_DENSE, A->size1, A->size0,
-                                   malloc(A->size1 * A->size0 * sizeof(double)));
+                                   malloc((size_t)(A->size1 * A->size0) * sizeof(double)));
       for (int i = 0; i < Atrans->size0; i++) {
         for (int j = 0; j < Atrans->size1; j++) {
           Atrans->dense[i + j * Atrans->size0] = A->dense[j + i * A->size0];
@@ -695,14 +695,15 @@ double* NM_dWork(NumericsMatrix* A, int size) {
     assert(A->internalData);
 
     assert(A->internalData->dWorkSize == 0);
-    A->internalData->dWork = (double*)malloc(size * sizeof(double));
-    A->internalData->dWorkSize = size;
+    A->internalData->dWork = (double*)malloc((size_t)size * sizeof(double));
+    A->internalData->dWorkSize = (size_t)size;
   } else {
     assert(A->internalData);
 
     if ((size_t)size > A->internalData->dWorkSize) {
-      A->internalData->dWork = (double*)realloc(A->internalData->dWork, size * sizeof(double));
-      A->internalData->dWorkSize = size;
+      A->internalData->dWork =
+          (double*)realloc(A->internalData->dWork, (size_t)size * sizeof(double));
+      A->internalData->dWorkSize = (size_t)size;
     }
   }
 
@@ -1144,7 +1145,7 @@ void NM_display(const NumericsMatrix* const m) {
       /*   fprintf(stderr, "display for sparse matrix: no matrix found!\n"); */
       /* } */
       if (m->sparse->diag_indx) {
-        printf("========== m->sparse->diag_indx = %p\n", m->sparse->diag_indx);
+        printf("========== m->sparse->diag_indx = %p\n", (void*)m->sparse->diag_indx);
         for (int i = 0; i < m->size0; ++i)
           printf("diag_indices[%i] = %" PRCS_INT "\t ", i, m->sparse->diag_indx[i]);
       } else {
@@ -1152,7 +1153,7 @@ void NM_display(const NumericsMatrix* const m) {
       }
       if (m->sparse->linearSolverParams) {
         printf("========== m->sparse->linearSolverParams = %p \n",
-               m->sparse->linearSolverParams);
+               (void*)m->sparse->linearSolverParams);
       } else {
         printf("========== m->sparse->linearSolverParams --> NULL\n");
       }
@@ -1171,7 +1172,7 @@ void NM_display(const NumericsMatrix* const m) {
 
     printf("========== internalData->dWorkSize = %lu\n",
            (unsigned long)m->internalData->dWorkSize);
-    printf("========== internalData->dWork = %p\n", m->internalData->dWork);
+    printf("========== internalData->dWork = %p\n", (void*)m->internalData->dWork);
   } else {
     printf("========== internalData = NULL\n");
   }
@@ -1227,7 +1228,7 @@ double NM_get_value(const NumericsMatrix* const M, int i, int j) {
     }
     case NM_SPARSE_BLOCK: {
       assert(M->sparse_block);
-      return SBM_get_value(M->sparse_block, i, j);
+      return SBM_get_value(M->sparse_block, (size_t)i, (size_t)j);
     }
     case NM_SPARSE: {
       assert(M->sparse);
@@ -1310,7 +1311,7 @@ int NM_entry(NumericsMatrix* M, size_t i, size_t j, double val) {
       break;
     }
     case NM_SPARSE_BLOCK: {
-      CHECK_RETURN(SBM_entry(M->sparse_block, i, j, val));
+      CHECK_RETURN(SBM_entry(M->sparse_block, (size_t)i, (size_t)j, val));
       break;
     }
     case NM_SPARSE: {
@@ -1318,17 +1319,18 @@ int NM_entry(NumericsMatrix* M, size_t i, size_t j, double val) {
       switch (M->sparse->origin) {
         case NSM_TRIPLET: {
           assert(M->sparse->triplet);
-          CHECK_RETURN(CSparseMatrix_entry(M->sparse->triplet, i, j, val));
+          CHECK_RETURN(CSparseMatrix_entry(M->sparse->triplet, (CS_INT)i, (CS_INT)j, val));
           break;
         }
         case NSM_HALF_TRIPLET: {
           assert(M->sparse->half_triplet);
-          CHECK_RETURN(CSparseMatrix_symmetric_entry(M->sparse->triplet, i, j, val));
+          CHECK_RETURN(
+              CSparseMatrix_symmetric_entry(M->sparse->triplet, (CS_INT)i, (CS_INT)j, val));
           break;
         }
         case NSM_CSC: {
           assert(M->sparse->csc);
-          CHECK_RETURN(CSparseMatrix_entry(NM_triplet(M), i, j, val));
+          CHECK_RETURN(CSparseMatrix_entry(NM_triplet(M), (CS_INT)i, (CS_INT)j, val));
           M->sparse->origin = NSM_TRIPLET;
           NM_clearCSC(M);
           NM_csc(M);
@@ -1375,7 +1377,7 @@ int NM_zentry(NumericsMatrix* M, int i, int j, double val, double threshold) {
     case NM_SPARSE_BLOCK: {
       if (fabs(val) >= threshold) {
         /* version is incremented in SBM_zentry */
-        CHECK_RETURN(SBM_entry(M->sparse_block, i, j, val));
+        CHECK_RETURN(SBM_entry(M->sparse_block, (size_t)i, (size_t)j, val));
         insertion = 1;
       }
       break;
@@ -1385,20 +1387,21 @@ int NM_zentry(NumericsMatrix* M, int i, int j, double val, double threshold) {
       switch (M->sparse->origin) {
         case NSM_TRIPLET: {
           assert(M->sparse->triplet);
-          insertion = 1 - CSparseMatrix_zentry(M->sparse->triplet, i, j, val, threshold);
+          insertion =
+              (int)(1 - CSparseMatrix_zentry(M->sparse->triplet, i, j, val, threshold));
           NSM_inc_version(M->sparse, NSM_TRIPLET);
           break;
         }
         case NSM_HALF_TRIPLET: {
           assert(M->sparse->half_triplet);
-          insertion =
-              1 - CSparseMatrix_symmetric_zentry(M->sparse->triplet, i, j, val, threshold);
+          insertion = (int)(1 - CSparseMatrix_symmetric_zentry(M->sparse->triplet, i, j, val,
+                                                               threshold));
           NSM_inc_version(M->sparse, NSM_HALF_TRIPLET);
           break;
         }
         case NSM_CSC: {
           assert(M->sparse->csc);
-          insertion = 1 - CSparseMatrix_zentry(NM_triplet(M), i, j, val, threshold);
+          insertion = (int)(1 - CSparseMatrix_zentry(NM_triplet(M), i, j, val, threshold));
           NSM_inc_version(M->sparse, NSM_TRIPLET);
 
           M->sparse->origin = NSM_TRIPLET;
@@ -1436,7 +1439,7 @@ int NM_zentry(NumericsMatrix* M, int i, int j, double val, double threshold) {
 size_t NM_nnz(const NumericsMatrix* M) {
   switch (M->storageType) {
     case NM_DENSE: {
-      return M->size0 * M->size1;
+      return (size_t)(M->size0 * M->size1);
     }
     case NM_SPARSE_BLOCK: {
       return SBM_nnz(M->sparse_block);
@@ -1519,7 +1522,7 @@ int NM_isnan(NumericsMatrix* M) {
   switch (M->storageType) {
     case NM_DENSE:
       assert(M->dense);
-      return NV_isnan(M->dense, M->size0 * M->size1);
+      return NV_isnan(M->dense, (size_t)(M->size0 * M->size1));
     case NM_SPARSE: {
       assert(M->sparse);
       size_t nnz = NSM_nnz(NSM_get_origin(M->sparse));
@@ -1542,7 +1545,7 @@ NumericsMatrix* NM_copy(const NumericsMatrix* A) {
   int sizeA = A->size0 * A->size1;
   switch (A->storageType) {
     case NM_DENSE: {
-      B->dense = (double*)malloc(sizeA * sizeof(double));
+      B->dense = (double*)malloc((size_t)sizeA * sizeof(double));
       cblas_dcopy(sizeA, A->dense, 1, B->dense, 1);
 
       NM_set_version(B, NM_DENSE, NM_version(A, NM_DENSE));
@@ -1662,10 +1665,10 @@ NumericsMatrix* NM_copy_to_sparse(const NumericsMatrix* A, double threshold) {
 
 int NM_to_dense(NumericsMatrix* A, NumericsMatrix* B) {
   if (!B->dense) {
-    B->dense = (double*)calloc(A->size0 * A->size1, sizeof(double));
+    B->dense = (double*)calloc((size_t)(A->size0 * A->size1), sizeof(double));
   } else if (B->size0 != A->size0 || B->size0 != A->size0) {
     free(B->dense);
-    B->dense = (double*)calloc(A->size0 * A->size1, sizeof(double));
+    B->dense = (double*)calloc((size_t)(A->size0 * A->size1), sizeof(double));
   }
 
   assert(B->dense);
@@ -1813,7 +1816,8 @@ CSparseMatrix* NM_triplet(NumericsMatrix* A) {
             }
             for (unsigned j = 0; j < inbc; ++j) {
               for (unsigned i = 0; i < inbr; ++i) {
-                CHECK_RETURN(CSparseMatrix_entry(A->sparse->triplet, i + roffset, j + coffset,
+                CHECK_RETURN(CSparseMatrix_entry(A->sparse->triplet, (CS_INT)(i + roffset),
+                                                 (CS_INT)(j + coffset),
                                                  A->sparse_block->block[bn][i + j * inbr]));
               }
             }
@@ -1918,7 +1922,7 @@ CSparseMatrix* NM_half_triplet(NumericsMatrix* A) {
             for (unsigned j = 0; j < inbc; ++j) {
               for (unsigned i = 0; i < inbr; ++i) {
                 CHECK_RETURN(CSparseMatrix_symmetric_entry(
-                    A->sparse->half_triplet, i + roffset, j + coffset,
+                    A->sparse->half_triplet, (CS_INT)(i + roffset), (CS_INT)(j + coffset),
                     A->sparse_block->block[bn][i + j * inbr]));
               }
             }
@@ -2132,7 +2136,7 @@ NumericsMatrix* NM_add(double alpha, NumericsMatrix* A, double beta, NumericsMat
   NumericsMatrix* C;
   if (A->storageType == NM_DENSE) {
     C = NM_create_with_data(A->storageType, A->size0, A->size1,
-                            calloc((size_t)A->size0 * A->size1, sizeof(double)));
+                            calloc((size_t)A->size0 * (size_t)A->size1, sizeof(double)));
   } else {
     C = NM_create(A->storageType, A->size0, A->size1);
   }
@@ -2233,7 +2237,7 @@ int NM_scal(double alpha, NumericsMatrix* A) {
 }
 
 int NM_add_to_diag3(NumericsMatrix* M, double alpha) {
-  size_t n = M->size0;
+  size_t n = (size_t)M->size0;
   switch (M->storageType) {
     case NM_DENSE: {
       for (size_t indx = 0; indx < n * n; indx += n + 1) M->dense[indx] += alpha;
@@ -2242,7 +2246,7 @@ int NM_add_to_diag3(NumericsMatrix* M, double alpha) {
     }
     case NM_SPARSE_BLOCK: {
       for (size_t ic = 0; ic < n / 3; ++ic) {
-        int diagPos = SBM_diagonal_block_index(M->sparse_block, ic);
+        int diagPos = (int)SBM_diagonal_block_index(M->sparse_block, ic);
         M->sparse_block->block[diagPos][0] += alpha;
         M->sparse_block->block[diagPos][4] += alpha;
         M->sparse_block->block[diagPos][8] += alpha;
@@ -2277,7 +2281,7 @@ int NM_add_to_diag3(NumericsMatrix* M, double alpha) {
   return NUMERICS_OK;
 }
 int NM_add_to_diag5(NumericsMatrix* M, double alpha) {
-  size_t n = M->size0;
+  size_t n = (size_t)M->size0;
   switch (M->storageType) {
     case NM_DENSE: {
       for (size_t indx = 0; indx < n * n; indx += n + 1) M->dense[indx] += alpha;
@@ -2285,7 +2289,7 @@ int NM_add_to_diag5(NumericsMatrix* M, double alpha) {
     }
     case NM_SPARSE_BLOCK: {
       for (size_t ic = 0; ic < n / 5; ++ic) {
-        int diagPos = SBM_diagonal_block_index(M->sparse_block, ic);
+        int diagPos = (int)SBM_diagonal_block_index(M->sparse_block, ic);
         M->sparse_block->block[diagPos][0] += alpha;
         M->sparse_block->block[diagPos][6] += alpha;
         M->sparse_block->block[diagPos][12] += alpha;
@@ -2319,7 +2323,7 @@ int NM_extract_diag_block(NumericsMatrix* M, int block_row_nb, size_t start_row,
   NM_types storageType = M->storageType;
   switch (storageType) {
     case NM_DENSE: {
-      double* Mptr = M->dense + (M->size0 + 1) * start_row;
+      double* Mptr = M->dense + (size_t)(M->size0 + 1) * start_row;
       double* Bmat = *Block;
       /* The part of MM which corresponds to the current block is copied into MLocal */
       for (size_t i = 0; i < (size_t)size; ++i) {
@@ -2330,12 +2334,12 @@ int NM_extract_diag_block(NumericsMatrix* M, int block_row_nb, size_t start_row,
       break;
     }
     case NM_SPARSE_BLOCK: {
-      int diagPos = SBM_diagonal_block_index(M->sparse_block, block_row_nb);
+      int diagPos = (int)SBM_diagonal_block_index(M->sparse_block, (size_t)block_row_nb);
       (*Block) = M->sparse_block->block[diagPos];
       break;
     }
     case NM_SPARSE: {
-      NSM_extract_block(M, *Block, start_row, start_row, size, size);
+      NSM_extract_block(M, *Block, start_row, start_row, (size_t)size, (size_t)size);
       break;
     }
     default: {
@@ -2366,12 +2370,12 @@ int NM_extract_diag_block3(NumericsMatrix* M, int block_row_nb, double** Block) 
       break;
     }
     case NM_SPARSE_BLOCK: {
-      int diagPos = SBM_diagonal_block_index(M->sparse_block, block_row_nb);
+      int diagPos = (int)SBM_diagonal_block_index(M->sparse_block, (size_t)block_row_nb);
       (*Block) = M->sparse_block->block[diagPos];
       break;
     }
     case NM_SPARSE: {
-      size_t start_row = (size_t)block_row_nb + block_row_nb + block_row_nb;
+      size_t start_row = (size_t)block_row_nb + (size_t)block_row_nb + (size_t)block_row_nb;
       NSM_extract_block(M, *Block, start_row, start_row, 3, 3);
       break;
     }
@@ -2397,12 +2401,12 @@ int NM_extract_diag_block2(NumericsMatrix* M, int block_row_nb, double** Block) 
       break;
     }
     case NM_SPARSE_BLOCK: {
-      int diagPos = SBM_diagonal_block_index(M->sparse_block, block_row_nb);
+      int diagPos = (int)SBM_diagonal_block_index(M->sparse_block, (size_t)block_row_nb);
       (*Block) = M->sparse_block->block[diagPos];
       break;
     }
     case NM_SPARSE: {
-      size_t start_row = (size_t)block_row_nb + block_row_nb;
+      size_t start_row = (size_t)block_row_nb + (size_t)block_row_nb;
       NSM_extract_block(M, *Block, start_row, start_row, 2, 2);
       break;
     }
@@ -2455,12 +2459,12 @@ int NM_extract_diag_block5(NumericsMatrix* M, int block_row_nb, double** Block) 
     }
     case NM_SPARSE_BLOCK: {
       assert(0); /* this has to be checked carefully */
-      int diagPos = SBM_diagonal_block_index(M->sparse_block, block_row_nb);
+      int diagPos = (int)SBM_diagonal_block_index(M->sparse_block, (size_t)block_row_nb);
       (*Block) = M->sparse_block->block[diagPos];
       break;
     }
     case NM_SPARSE: {
-      size_t start_row = (size_t)5 * block_row_nb;
+      size_t start_row = (size_t)5 * (size_t)block_row_nb;
       NSM_extract_block(M, *Block, start_row, start_row, 5, 5);
       break;
     }
@@ -2492,7 +2496,7 @@ int NM_copy_diag_block3(NumericsMatrix* M, int block_row_nb, double** Block) {
       break;
     }
     case NM_SPARSE_BLOCK: {
-      size_t diagPos = SBM_diagonal_block_index(M->sparse_block, block_row_nb);
+      size_t diagPos = SBM_diagonal_block_index(M->sparse_block, (size_t)block_row_nb);
       double* Mptr = M->sparse_block->block[diagPos];
       double* Bmat = *Block;
       /* The part of MM which corresponds to the current block is copied into MLocal */
@@ -2508,7 +2512,7 @@ int NM_copy_diag_block3(NumericsMatrix* M, int block_row_nb, double** Block) {
       break;
     }
     case NM_SPARSE: {
-      size_t start_row = (size_t)block_row_nb + block_row_nb + block_row_nb;
+      size_t start_row = (size_t)block_row_nb + (size_t)block_row_nb + (size_t)block_row_nb;
       NSM_extract_block(M, *Block, start_row, start_row, 3, 3);
       break;
     }
@@ -2525,10 +2529,10 @@ SparseBlockStructuredMatrix* NM_extract_diagonal_blocks(NumericsMatrix* M, size_
   NM_types storageType = M->storageType;
 
   if (M->size0 != M->size1) return NULL;
-  if (M->size0 % block_size != 0) return NULL;
+  if ((size_t)M->size0 % block_size != 0) return NULL;
 
   SparseBlockStructuredMatrix* sbm = SBM_new();
-  sbm->nbblocks = M->size0 / block_size;
+  sbm->nbblocks = (size_t)M->size0 / block_size;
 
   switch (storageType) {
     /* case NM_DENSE: { */
@@ -2554,7 +2558,7 @@ NumericsMatrix* NM_remove_diagonal_blocks(NumericsMatrix* M, size_t block_size) 
   NM_types storageType = M->storageType;
 
   if (M->size0 != M->size1) return NULL;
-  if (M->size0 % block_size != 0) return NULL;
+  if ((size_t)M->size0 % block_size != 0) return NULL;
 
   NumericsMatrix* out = NULL;
 
@@ -2679,7 +2683,7 @@ int NM_insert(NumericsMatrix* A, const NumericsMatrix* const B, const size_t sta
       double* Bx = B->sparse->triplet->x;
       // loop over the values of B
       for (int idx = 0; idx < B->sparse->triplet->nz; idx++) {
-        NM_entry(A, Bi[idx] + start_i, Bp[idx] + start_j, Bx[idx]);
+        NM_entry(A, (size_t)Bi[idx] + start_i, (size_t)Bp[idx] + start_j, Bx[idx]);
       }
       break;
     }
@@ -2689,7 +2693,7 @@ int NM_insert(NumericsMatrix* A, const NumericsMatrix* const B, const size_t sta
       double val;
       for (size_t i = start_i; i < end_i; ++i) {
         for (size_t j = start_j; j < end_j; ++j) {
-          val = NM_get_value(B, i - start_i, j - start_j);
+          val = NM_get_value(B, (int)(i - start_i), (int)(j - start_j));
           NM_entry(A, i, j, val);
         }
       }
@@ -2715,8 +2719,8 @@ void NM_update_size(NumericsMatrix* A) {
       assert(A->sparse_block);
       assert(A->sparse_block->blocknumber0 > 0);
       assert(A->sparse_block->blocknumber1 > 0);
-      A->size0 = A->sparse_block->blocksize0[A->sparse_block->blocknumber0 - 1];
-      A->size1 = A->sparse_block->blocksize1[A->sparse_block->blocknumber1 - 1];
+      A->size0 = (int)A->sparse_block->blocksize0[A->sparse_block->blocknumber0 - 1];
+      A->size1 = (int)A->sparse_block->blocksize1[A->sparse_block->blocknumber1 - 1];
       DEBUG_PRINT("NM_update_size :: to be implemented for NM_SPARSE_BLOCK");
       break;
     }
@@ -2777,7 +2781,7 @@ int NM_prod_mv_3x3(int sizeX, int sizeY, NumericsMatrix* A, double* const x, dou
       break;
     /* SparseBlock storage */
     case NM_SPARSE_BLOCK:
-      SBM_gemv_3x3(sizeX, sizeY, A->sparse_block, x, y);
+      SBM_gemv_3x3((size_t)sizeX, (size_t)sizeY, A->sparse_block, x, y);
       break;
     /* coordinate */
     case NM_SPARSE:
@@ -2807,7 +2811,7 @@ void NM_gemv(const double alpha, NumericsMatrix* A, const double* x, const doubl
     }
 
     case NM_SPARSE_BLOCK: {
-      SBM_gemv(A->size1, A->size0, alpha, A->sparse_block, x, beta, y);
+      SBM_gemv((size_t)A->size1, (size_t)A->size0, alpha, A->sparse_block, x, beta, y);
 
       break;
     }
@@ -2874,11 +2878,12 @@ int NM_row_prod(int sizeX, int sizeY, int currentRowNumber, NumericsMatrix* A,
   }
   /* SparseBlock storage */
   else if (storage == NM_SPARSE_BLOCK)
-    SBM_row_prod(sizeX, sizeY, currentRowNumber, A->sparse_block, x, y, init);
+    SBM_row_prod((size_t)sizeX, (size_t)sizeY, (size_t)currentRowNumber, A->sparse_block, x, y,
+                 init);
   /* Sparse storage */
   else if (storage == NM_SPARSE) {
     if (init) {
-      memset(y, 0, sizeY * sizeof(double));
+      memset(y, 0, (size_t)sizeY * sizeof(double));
     }
 
     CSparseMatrix* M;
@@ -2948,7 +2953,7 @@ int NM_row_prod_no_diag(size_t sizeX, size_t sizeY, int block_start, size_t row_
       break;
     }
     case NM_SPARSE_BLOCK: {
-      SBM_row_prod_no_diag(sizeX, sizeY, block_start, A->sparse_block, x, y, init);
+      SBM_row_prod_no_diag(sizeX, sizeY, (size_t)block_start, A->sparse_block, x, y, init);
       break;
     }
     case NM_SPARSE: {
@@ -3019,7 +3024,7 @@ int NM_row_prod_no_diag3(size_t sizeX, int block_start, size_t row_start, Numeri
       }
       double* M = A->dense;
       assert(M);
-      int incx = sizeX, incy = 1;
+      int incx = (int)sizeX, incy = 1;
       size_t in = row_start, it = row_start + 1, is = row_start + 2;
       double rin = x[in];
       double rit = x[it];
@@ -3027,9 +3032,9 @@ int NM_row_prod_no_diag3(size_t sizeX, int block_start, size_t row_start, Numeri
       x[in] = 0.;
       x[it] = 0.;
       x[is] = 0.;
-      y[0] += cblas_ddot(sizeX, &M[in], incx, x, incy);
-      y[1] += cblas_ddot(sizeX, &M[it], incx, x, incy);
-      y[2] += cblas_ddot(sizeX, &M[is], incx, x, incy);
+      y[0] += cblas_ddot((blasint)sizeX, &M[in], incx, x, incy);
+      y[1] += cblas_ddot((blasint)sizeX, &M[it], incx, x, incy);
+      y[2] += cblas_ddot((blasint)sizeX, &M[is], incx, x, incy);
       x[in] = rin;
       x[it] = rit;
       x[is] = ris;
@@ -3040,7 +3045,7 @@ int NM_row_prod_no_diag3(size_t sizeX, int block_start, size_t row_start, Numeri
        * with rowMB the row of blocks of MGlobal which corresponds
        * to the current contact
        */
-      SBM_row_prod_no_diag_3x3(sizeX, 3, block_start, A->sparse_block, x, y);
+      SBM_row_prod_no_diag_3x3(sizeX, 3, (size_t)block_start, A->sparse_block, x, y);
       break;
     }
     case NM_SPARSE: {
@@ -3151,20 +3156,20 @@ int NM_row_prod_no_diag3_parallel(size_t sizeX, int block_start, size_t row_star
       }
       double* M = A->dense;
       assert(M);
-      int incx = sizeX, incy = 1;
+      int incx = (int)sizeX, incy = 1;
       size_t in = row_start, it = row_start + 1, is = row_start + 2;
       /* Before diagonal */
       // Maybe i can use cblas_dgemv() here
-      y[0] += cblas_ddot(row_start, &M[in], incx, x, incy);
-      y[1] += cblas_ddot(row_start, &M[it], incx, x, incy);
-      y[2] += cblas_ddot(row_start, &M[is], incx, x, incy);
+      y[0] += cblas_ddot((blasint)row_start, &M[in], incx, x, incy);
+      y[1] += cblas_ddot((blasint)row_start, &M[it], incx, x, incy);
+      y[2] += cblas_ddot((blasint)row_start, &M[is], incx, x, incy);
       /* After diagonal */
-      y[0] += cblas_ddot(sizeX - row_start - 3, &M[in + (row_start + 3) * sizeX], incx,
-                         &x[row_start + 3], incy);
-      y[1] += cblas_ddot(sizeX - row_start - 3, &M[it + (row_start + 3) * sizeX], incx,
-                         &x[row_start + 3], incy);
-      y[2] += cblas_ddot(sizeX - row_start - 3, &M[is + (row_start + 3) * sizeX], incx,
-                         &x[row_start + 3], incy);
+      y[0] += cblas_ddot((blasint)(sizeX - row_start - 3), &M[in + (row_start + 3) * sizeX],
+                         incx, &x[row_start + 3], incy);
+      y[1] += cblas_ddot((blasint)(sizeX - row_start - 3), &M[it + (row_start + 3) * sizeX],
+                         incx, &x[row_start + 3], incy);
+      y[2] += cblas_ddot((blasint)(sizeX - row_start - 3), &M[is + (row_start + 3) * sizeX],
+                         incx, &x[row_start + 3], incy);
       break;
     }
     case NM_SPARSE_BLOCK: {
@@ -3172,7 +3177,7 @@ int NM_row_prod_no_diag3_parallel(size_t sizeX, int block_start, size_t row_star
        * with rowMB the row of blocks of MGlobal which corresponds
        * to the current contact
        */
-      SBM_row_prod_no_diag_3x3(sizeX, 3, block_start, A->sparse_block, x, y);
+      SBM_row_prod_no_diag_3x3(sizeX, 3, (size_t)block_start, A->sparse_block, x, y);
       break;
     }
     case NM_SPARSE: {
@@ -3227,14 +3232,14 @@ int NM_row_prod_no_diag2(size_t sizeX, int block_start, size_t row_start, Numeri
       }
       double* M = A->dense;
       assert(M);
-      int incx = sizeX, incy = 1;
+      int incx = (int)sizeX, incy = 1;
       size_t in = row_start, it = row_start + 1;
       double rin = x[in];
       double rit = x[it];
       x[in] = 0.;
       x[it] = 0.;
-      y[0] += cblas_ddot(sizeX, &M[in], incx, x, incy);
-      y[1] += cblas_ddot(sizeX, &M[it], incx, x, incy);
+      y[0] += cblas_ddot((blasint)sizeX, &M[in], incx, x, incy);
+      y[1] += cblas_ddot((blasint)sizeX, &M[it], incx, x, incy);
       x[in] = rin;
       x[it] = rit;
       break;
@@ -3244,7 +3249,7 @@ int NM_row_prod_no_diag2(size_t sizeX, int block_start, size_t row_start, Numeri
        * with rowMB the row of blocks of MGlobal which corresponds
        * to the current contact
        */
-      SBM_row_prod_no_diag_2x2(sizeX, 2, block_start, A->sparse_block, x, y);
+      SBM_row_prod_no_diag_2x2(sizeX, 2, (size_t)block_start, A->sparse_block, x, y);
       break;
     }
     case NM_SPARSE: {
@@ -3306,17 +3311,17 @@ int NM_row_prod_no_diag2_parallel(size_t sizeX, int block_start, size_t row_star
       }
       double* M = A->dense;
       assert(M);
-      int incx = sizeX, incy = 1;
+      int incx = (int)sizeX, incy = 1;
       size_t in = row_start, it = row_start + 1;
       /* Before diagonal */
       // Maybe i can use cblas_dgemv() here
-      y[0] += cblas_ddot(row_start, &M[in], incx, x, incy);
-      y[1] += cblas_ddot(row_start, &M[it], incx, x, incy);
+      y[0] += cblas_ddot((blasint)row_start, &M[in], incx, x, incy);
+      y[1] += cblas_ddot((blasint)row_start, &M[it], incx, x, incy);
       /* After diagonal */
-      y[0] += cblas_ddot(sizeX - row_start - 2, &M[in + (row_start + 2) * sizeX], incx,
-                         &x[row_start + 2], incy);
-      y[1] += cblas_ddot(sizeX - row_start - 2, &M[it + (row_start + 2) * sizeX], incx,
-                         &x[row_start + 2], incy);
+      y[0] += cblas_ddot((blasint)(sizeX - row_start - 2), &M[in + (row_start + 2) * sizeX],
+                         incx, &x[row_start + 2], incy);
+      y[1] += cblas_ddot((blasint)(sizeX - row_start - 2), &M[it + (row_start + 2) * sizeX],
+                         incx, &x[row_start + 2], incy);
       break;
     }
     case NM_SPARSE_BLOCK: {
@@ -3324,7 +3329,7 @@ int NM_row_prod_no_diag2_parallel(size_t sizeX, int block_start, size_t row_star
        * with rowMB the row of blocks of MGlobal which corresponds
        * to the current contact
        */
-      SBM_row_prod_no_diag_2x2(sizeX, 2, block_start, A->sparse_block, x, y);
+      SBM_row_prod_no_diag_2x2(sizeX, 2, (size_t)block_start, A->sparse_block, x, y);
       break;
     }
     case NM_SPARSE: {
@@ -3376,11 +3381,11 @@ int NM_row_prod_no_diag1x1(size_t sizeX, int block_start, size_t row_start, Nume
       }
       double* M = A->dense;
       assert(M);
-      int incx = sizeX, incy = 1;
+      int incx = (int)sizeX, incy = 1;
       double xin = x[row_start];
 
       x[row_start] = 0.;
-      y[0] += cblas_ddot(sizeX, &M[row_start], incx, x, incy);
+      y[0] += cblas_ddot((blasint)sizeX, &M[row_start], incx, x, incy);
       x[row_start] = xin;
       break;
     }
@@ -3389,7 +3394,7 @@ int NM_row_prod_no_diag1x1(size_t sizeX, int block_start, size_t row_start, Nume
        * with rowMB the row of blocks of MGlobal which corresponds
        * to the current contact
        */
-      SBM_row_prod_no_diag_1x1(sizeX, 1, block_start, A->sparse_block, x, y);
+      SBM_row_prod_no_diag_1x1(sizeX, 1, (size_t)block_start, A->sparse_block, x, y);
       break;
     }
     case NM_SPARSE: {
@@ -3578,16 +3583,16 @@ int NM_row_prod_graph(size_t sizeX, int block, size_t row, size_t size_left,
       }
       double* M = A->dense;
       assert(M);
-      int incx = sizeX;
+      int incx = (int)sizeX;
 
       size_t col;
 
       for (size_t j = 0; j < sizeX; j++) {
         col = permutation[j];
         if (col < size_left)
-          left[0] += M[row + incx * j] * x[j];
+          left[0] += M[row + (size_t)incx * j] * x[j];
         else if (col >= col_start_right)
-          right[0] += M[row + incx * j] * x[j];
+          right[0] += M[row + (size_t)incx * j] * x[j];
       }
 
       break;
@@ -3816,7 +3821,7 @@ NumericsMatrix* NM_multiply(NumericsMatrix* A, NumericsMatrix* B) {
       C->size1 = B->size1;
 
       assert(!C->dense);
-      C->dense = (double*)malloc(C->size0 * C->size1 * sizeof(double));
+      C->dense = (double*)malloc((size_t)(C->size0 * C->size1) * sizeof(double));
       assert(C->dense);
 
       cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, A->size0, B->size1, B->size0, 1.0,
@@ -4067,7 +4072,7 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
 
         numerics_printf_verbose(2, "NM_LU_factorize, using LAPACK (DGETRF)");
 
-        lapack_int* ipiv = (lapack_int*)NM_iWork(A, A->size0, sizeof(lapack_int));
+        lapack_int* ipiv = (lapack_int*)NM_iWork(A, (size_t)A->size0, sizeof(lapack_int));
         DEBUG_PRINTF("iwork are initialized with size %i and %i\n", A->size0 * A->size1,
                      A->size0);
 
@@ -4084,7 +4089,7 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
                   info);
         } else if (info < 0) {
           printf("info = %d\n", info);
-          printf("A->dense = %p\n", A->dense);
+          printf("A->dense = %p\n", (void*)A->dense);
           printf("A->size0 = %d\n", A->size0);
           printf("A->size1 = %d\n", A->size1);
           printf("A->storageType = %d\n", A->storageType);
@@ -4323,9 +4328,10 @@ int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
         DEBUG_PRINT("Start to call DGETRS for NM_DENSE storage\n");
 
         numerics_printf_verbose(2, "NM_LU_solve, we solve with given factors");
-        lapack_int* ipiv = (lapack_int*)NM_iWork(A, A->size0, sizeof(lapack_int));
+        lapack_int* ipiv = (lapack_int*)NM_iWork(A, (size_t)A->size0, sizeof(lapack_int));
 
-        DGETRS(LA_NOTRANS, A->size0, nrhs, A->dense, A->size0, ipiv, b, A->size0, &info);
+        DGETRS(LA_NOTRANS, A->size0, (lapack_int)nrhs, A->dense, A->size0, ipiv, b, A->size0,
+               &info);
 
         DEBUG_PRINT("End of call DGETRS for NM_DENSE storage\n");
 
@@ -4345,7 +4351,7 @@ int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
           case NSM_CSPARSE: {
             if (!p->dWork) {
               assert(!NSM_workspace(p));
-              p->dWork = (double*)malloc(A->size1 * sizeof(double));
+              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
               p->dWorkSize = A->size1;
             };
 
@@ -4353,7 +4359,7 @@ int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
             numerics_printf_verbose(2, "NM_LU_solve, we solve with given factors");
             for (size_t j = 0; j < nrhs; j++) {
               info = !CSparseMatrix_solve((CSparseMatrix_factors*)NSM_linear_solver_data(p),
-                                          NSM_workspace(p), &b[j * A->size1]);
+                                          NSM_workspace(p), &b[j * (size_t)A->size1]);
             }
             if (info < 0) {
               numerics_printf_verbose(
@@ -4463,7 +4469,7 @@ int NM_LU_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
 
     if (B->storageType == NM_DENSE) {
       assert(B->dense);
-      info = NM_LU_solve(A, B->dense, B->size1);
+      info = NM_LU_solve(A, B->dense, (size_t)B->size1);
     } else if ((B->storageType == NM_SPARSE) || (B->storageType == NM_SPARSE_BLOCK)) {
       switch (A->storageType) {
         case NM_DENSE: {
@@ -4484,7 +4490,7 @@ int NM_LU_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
 
               if (!p->dWork) {
                 assert(!NSM_workspace(p));
-                p->dWork = (double*)malloc(A->size1 * sizeof(double));
+                p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
                 p->dWorkSize = A->size1;
               };
 
@@ -4639,16 +4645,16 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
 
             /* case NSM_UNKNOWN: */
           default: {
-            double* b = (double*)calloc(vecsize, sizeof(double));
-            double* dx = (double*)calloc(vecsize, sizeof(double));
+            double* b = (double*)calloc((size_t)vecsize, sizeof(double));
+            double* dx = (double*)calloc((size_t)vecsize, sizeof(double));
             // double *x_origin = (double*)calloc(vecsize, sizeof(double));
 
             cblas_dcopy(vecsize, x, 1, b, 1);   // b  = rhs
             cblas_dcopy(vecsize, x, 1, dx, 1);  // dx = rhs
             iteration = 1;
 
-            NM_LU_solve(A, x, 1);      // solve Ax = b
-            if (NV_isnan(x, vecsize))  // return -1 if solution contains NaNs
+            NM_LU_solve(A, x, 1);              // solve Ax = b
+            if (NV_isnan(x, (size_t)vecsize))  // return -1 if solution contains NaNs
             {
               free(b);
               b = NULL;
@@ -4668,8 +4674,8 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
                 iteration, *residu);
             while (*residu > tol && iteration < max_iter) {
               iteration++;
-              NM_LU_solve(A, dx, 1);      // solve A(dx) = b - Ax
-              if (NV_isnan(dx, vecsize))  // return -1 if solution contains NaNs
+              NM_LU_solve(A, dx, 1);              // solve A(dx) = b - Ax
+              if (NV_isnan(dx, (size_t)vecsize))  // return -1 if solution contains NaNs
               {
                 // cblas_dcopy(vecsize, x_origin, 1, x, 1);  // get solution back
                 free(b);
@@ -4680,7 +4686,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
                 return -2;
               }
 
-              NV_add(x, dx, vecsize, x);  // Update sol x+ = x + dx
+              NV_add(x, dx, (size_t)vecsize, x);  // Update sol x+ = x + dx
               cblas_dcopy(vecsize, b, 1, dx, 1);
               NM_gemv(-1.0, A, x, 1.0, dx);  // dx   = b - Ax
               *residu = cblas_dnrm2(vecsize, dx, 1);
@@ -4719,7 +4725,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
 NumericsMatrix* NM_LU_inv(NumericsMatrix* A) {
   DEBUG_BEGIN("NM_LU_inv(NumericsMatrix* A, double *b, unsigned keep)\n");
   assert(A->size0 == A->size1);
-  double* b = (double*)malloc(A->size0 * sizeof(double));
+  double* b = (double*)malloc((size_t)A->size0 * sizeof(double));
   for (int i = 0; i < A->size0; ++i) {
     b[i] = 0.0;
   }
@@ -4735,7 +4741,7 @@ NumericsMatrix* NM_LU_inv(NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_DENSE: {
       Ainv->storageType = NM_DENSE;
-      Ainv->dense = (double*)malloc(A->size0 * A->size1 * sizeof(double));
+      Ainv->dense = (double*)malloc((size_t)(A->size0 * A->size1) * sizeof(double));
       for (int col_rhs = 0; col_rhs < A->size1; col_rhs++) {
         for (int i = 0; i < A->size0; ++i) {
           b[i] = 0.0;
@@ -4798,7 +4804,7 @@ int NM_gesv_expert(NumericsMatrix* A, double* b, unsigned keep) {
       if (keep == NM_KEEP_FACTORS) {
         numerics_printf_verbose(2, "NM_gesv_expert, using LAPACK");
         // double* wkspace = NM_dWork(A, A->size0*A->size1);
-        lapack_int* ipiv = (lapack_int*)NM_iWork(A, A->size0, sizeof(lapack_int));
+        lapack_int* ipiv = (lapack_int*)NM_iWork(A, (size_t)A->size0, sizeof(lapack_int));
         DEBUG_PRINTF("iwork and dwork are initialized with size %i and %i\n",
                      A->size0 * A->size1, A->size0);
 
@@ -4852,7 +4858,8 @@ int NM_gesv_expert(NumericsMatrix* A, double* b, unsigned keep) {
           mat = A->dense;
         }
         DGESV(A->size0, 1, mat, A->size0,
-              (lapack_int*)NM_iWork(A, A->size0, sizeof(lapack_int)), b, A->size0, &info);
+              (lapack_int*)NM_iWork(A, (size_t)A->size0, sizeof(lapack_int)), b, A->size0,
+              &info);
       }
       break;
     }
@@ -4871,7 +4878,7 @@ int NM_gesv_expert(NumericsMatrix* A, double* b, unsigned keep) {
               assert(!p->solver_free_hook);
 
               p->solver_free_hook = &NSM_clear_p;
-              p->dWork = (double*)malloc(A->size1 * sizeof(double));
+              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
               p->dWorkSize = A->size1;
               CSparseMatrix_factors* cs_lu_A =
                   (CSparseMatrix_factors*)malloc(sizeof(CSparseMatrix_factors));
@@ -5202,7 +5209,7 @@ int NM_posv_expert(NumericsMatrix* A, double* b, unsigned keep) {
               assert(!p->solver_free_hook);
 
               p->solver_free_hook = &NSM_clear_p;
-              p->dWork = (double*)malloc(A->size1 * sizeof(double));
+              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
               p->dWorkSize = A->size1;
 
               CSparseMatrix_factors* cs_chol_A =
@@ -5297,7 +5304,7 @@ int NM_gesv_expert_multiple_rhs(NumericsMatrix* A, double* b, size_t n_rhs, unsi
   assert(A->size0 == A->size1);
   int info = 0;
   for (size_t i = 0; i < n_rhs; ++i) {
-    info = NM_gesv_expert(A, &b[A->size0 * i], keep);
+    info = NM_gesv_expert(A, &b[(size_t)A->size0 * i], keep);
     if (info) break;
   }
   NM_version_sync(A);
@@ -5308,7 +5315,7 @@ NumericsMatrix* NM_gesv_inv(NumericsMatrix* A) {
   DEBUG_BEGIN("NM_inv(NumericsMatrix* A, double *b, unsigned keep)\n");
 
   assert(A->size0 == A->size1);
-  double* b = (double*)malloc(A->size0 * sizeof(double));
+  double* b = (double*)malloc((size_t)A->size0 * sizeof(double));
   for (int i = 0; i < A->size0; ++i) {
     b[i] = 0.0;
   }
@@ -5324,7 +5331,7 @@ NumericsMatrix* NM_gesv_inv(NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_DENSE: {
       Ainv->storageType = NM_DENSE;
-      Ainv->dense = (double*)malloc(A->size0 * A->size1 * sizeof(double));
+      Ainv->dense = (double*)malloc((size_t)(A->size0 * A->size1) * sizeof(double));
       for (int col_rhs = 0; col_rhs < A->size1; col_rhs++) {
         for (int i = 0; i < A->size0; ++i) {
           b[i] = 0.0;
@@ -5456,7 +5463,7 @@ int NM_Cholesky_factorize(NumericsMatrix* Ao) {
                 p->solver_free_hook = &NSM_clear_p;
               }
               if (!p->dWork) {
-                p->dWork = (double*)malloc(A->size1 * sizeof(double));
+                p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
                 p->dWorkSize = A->size1;
               }
             };
@@ -5582,7 +5589,7 @@ int NM_Cholesky_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
         numerics_printf_verbose(2, "NM_Cholesky_solve, we solve with given factors");
         DEBUG_PRINT("Start to call DPOTRS for NM_DENSE storage\n");
         DEBUG_EXPR(NV_display(b, A->size0));
-        DPOTRS(LA_UP, A->size0, nrhs, A->dense, A->size0, b, A->size0, &info);
+        DPOTRS(LA_UP, A->size0, (lapack_int)nrhs, A->dense, A->size0, b, A->size0, &info);
         DEBUG_EXPR(NV_display(b, A->size0));
         DEBUG_PRINT("End of call DPOTRS for NM_DENSE storage\n");
 
@@ -5609,7 +5616,7 @@ int NM_Cholesky_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
             for (size_t j = 0; j < nrhs; j++) {
               info =
                   !CSparseMatrix_chol_solve((CSparseMatrix_factors*)NSM_linear_solver_data(p),
-                                            NSM_workspace(p), &b[j * A->size1]);
+                                            NSM_workspace(p), &b[j * (size_t)A->size1]);
             }
             break;
           }
@@ -5682,7 +5689,7 @@ int NM_Cholesky_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
 
     if (B->storageType == NM_DENSE) {
       assert(B->dense);
-      info = NM_Cholesky_solve(A, B->dense, B->size1);
+      info = NM_Cholesky_solve(A, B->dense, (size_t)B->size1);
     } else if ((B->storageType == NM_SPARSE) || (B->storageType == NM_SPARSE_BLOCK)) {
       switch (A->storageType) {
         case NM_DENSE: {
@@ -5706,7 +5713,7 @@ int NM_Cholesky_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
 
               if (!p->dWork) {
                 assert(!NSM_workspace(p));
-                p->dWork = (double*)malloc(A->size1 * sizeof(double));
+                p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
                 p->dWorkSize = A->size1;
               };
 
@@ -5815,7 +5822,7 @@ int NM_LDLT_factorize(NumericsMatrix* Ao) {
         assert(A->dense);
 
         numerics_printf_verbose(2, "NM_LDLT_factorize, using LAPACK (SYTRF)");
-        lapack_int* ipiv = (lapack_int*)NM_iWork(A, A->size0, sizeof(lapack_int));
+        lapack_int* ipiv = (lapack_int*)NM_iWork(A, (size_t)A->size0, sizeof(lapack_int));
         DEBUG_PRINTF("iwork are initialized with size %i and %i\n", A->size0 * A->size1,
                      A->size0);
 
@@ -5855,7 +5862,7 @@ int NM_LDLT_factorize(NumericsMatrix* Ao) {
               assert(!p->solver_free_hook);
 
               p->solver_free_hook = &NSM_clear_p;
-              p->dWork = (double*)malloc(A->size1 * sizeof(double));
+              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
               p->dWorkSize = A->size1;
             };
 
@@ -6010,11 +6017,12 @@ int NM_LDLT_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
         DEBUG_PRINT("Start to call DSYTRS for NM_DENSE storage\n");
 
         numerics_printf_verbose(2, "NM_LDLT_solve, we solve with given factors");
-        lapack_int* ipiv = (lapack_int*)NM_iWork(A, A->size0, sizeof(lapack_int));
+        lapack_int* ipiv = (lapack_int*)NM_iWork(A, (size_t)A->size0, sizeof(lapack_int));
 
         DEBUG_PRINT("Start to call DSYTRS for NM_DENSE storage\n");
         DEBUG_EXPR(NV_display(b, A->size0));
-        DSYTRS(LA_UP, A->size0, nrhs, A->dense, A->size0, ipiv, b, A->size0, &info);
+        DSYTRS(LA_UP, A->size0, (lapack_int)nrhs, A->dense, A->size0, ipiv, b, A->size0,
+               &info);
         DEBUG_EXPR(NV_display(b, A->size0));
         DEBUG_PRINT("End of call DSYTRS for NM_DENSE storage\n");
 
@@ -6038,7 +6046,7 @@ int NM_LDLT_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
             for (size_t j = 0; j < nrhs; j++) {
               info =
                   !CSparseMatrix_ldlt_solve((CSparseMatrix_factors*)NSM_linear_solver_data(p),
-                                            NSM_workspace(p), &b[j * A->size1]);
+                                            NSM_workspace(p), &b[j * (size_t)A->size1]);
             }
             break;
           }
@@ -6216,7 +6224,7 @@ int NM_inverse_diagonal_block_matrix_in_place(NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_SPARSE_BLOCK: {
       // get internal data (allocation of needed)
-      lapack_int* ipiv = (lapack_int*)NM_iWork(A, A->size0, sizeof(lapack_int));
+      lapack_int* ipiv = (lapack_int*)NM_iWork(A, (size_t)A->size0, sizeof(lapack_int));
       assert(A->sparse_block);
       info = SBM_inverse_diagonal_block_matrix_in_place(A->sparse_block, ipiv);
       NM_internalData(A)->isInversed = true;
@@ -6291,7 +6299,8 @@ NumericsMatrix* NM_inverse_diagonal_block_matrix(NumericsMatrix* A, size_t block
 
           double** block_adress = &block_NM->dense;
 
-          CHECK_RETURN(NM_extract_diag_block(A, b, start_row, 3, block_adress) == NUMERICS_OK);
+          CHECK_RETURN(NM_extract_diag_block(A, (int)b, start_row, 3, block_adress) ==
+                       NUMERICS_OK);
 
           inv_3x3_gepp(*block_adress);
 
@@ -6309,13 +6318,13 @@ NumericsMatrix* NM_inverse_diagonal_block_matrix(NumericsMatrix* A, size_t block
         for (size_t b = 0; b < block_number; b++) {
           const int block_size = to_int(blocksizes[b]);
 
-          NumericsMatrix* block_NM =
-              NM_create_with_data(NM_DENSE, block_size, block_size,
-                                  calloc((size_t)block_size * block_size, sizeof(double)));
+          NumericsMatrix* block_NM = NM_create_with_data(
+              NM_DENSE, block_size, block_size,
+              calloc((size_t)block_size * (size_t)block_size, sizeof(double)));
 
           double** block_adress = &block_NM->dense;
 
-          CHECK_RETURN(NM_extract_diag_block(A, b, start_row, block_size, block_adress) ==
+          CHECK_RETURN(NM_extract_diag_block(A, (int)b, start_row, block_size, block_adress) ==
                        NUMERICS_OK);
 
           NumericsMatrix* block_NM_inv = NM_LU_inv(block_NM);
@@ -6529,15 +6538,15 @@ double NM_iterated_power_method(NumericsMatrix* A, double tol, int itermax) {
 
   double eig = 0.0, eig_old = 2 * tol;
 
-  double* q = (double*)malloc(n * sizeof(double));
-  double* z = (double*)malloc(n * sizeof(double));
+  double* q = (double*)malloc((size_t)n * sizeof(double));
+  double* z = (double*)malloc((size_t)n * sizeof(double));
 
-  double* x1 = (double*)malloc(n * sizeof(double));
-  double* z2 = (double*)malloc(n * sizeof(double));
+  double* x1 = (double*)malloc((size_t)n * sizeof(double));
+  double* z2 = (double*)malloc((size_t)n * sizeof(double));
 
-  double* q2 = (double*)malloc(n * sizeof(double));
+  double* q2 = (double*)malloc((size_t)n * sizeof(double));
 
-  srand(time(NULL));
+  srand((unsigned int)time(NULL));
   for (int i = 0; i < n; i++) {
     q[i] = (rand() / (double)RAND_MAX);
     DEBUG_PRINTF("q[%i] = %e \t", i, q[i]);
@@ -6649,8 +6658,8 @@ BalancingMatrices* NM_BalancingMatrices_new(NumericsMatrix* A) {
   BalancingMatrices* B = (BalancingMatrices*)malloc(sizeof(BalancingMatrices));
   B->size0 = A->size0;
   B->size1 = A->size1;
-  B->D1 = NM_eye(B->size0);
-  B->D2 = NM_eye(B->size1);
+  B->D1 = NM_eye((size_t)B->size0);
+  B->D2 = NM_eye((size_t)B->size1);
   B->A = NM_copy(A);
   return B;
 }
@@ -6671,8 +6680,8 @@ int NM_compute_balancing_matrices(NumericsMatrix* A, double tol, int itermax,
   double* D1_k_x = D1_k->sparse->triplet->x;
   double* D2_k_x = D2_k->sparse->triplet->x;
 
-  size_t size0 = B->size0;
-  size_t size1 = B->size1;
+  size_t size0 = (size_t)B->size0;
+  size_t size1 = (size_t)B->size1;
 
   NumericsMatrix* D_R = NM_eye(size0);
   NumericsMatrix* D_C = NM_eye(size1);
@@ -6837,7 +6846,7 @@ NumericsMatrix* NM_clear_zero(NumericsMatrix* A, const double tol) {
   /* Currently, this routine is only useful for type NM_SPARSE */
   NumericsMatrix* B = NM_create(NM_SPARSE, A->size0, A->size1);
   size_t B_nzmax = NM_nnz(A);
-  NM_triplet_alloc(B, B_nzmax);
+  NM_triplet_alloc(B, (CS_INT)B_nzmax);
   B->sparse->origin = NSM_TRIPLET;
 
   switch (B->storageType) {
@@ -6892,7 +6901,7 @@ void NM_clear_cone_matrix_H(NumericsMatrix* H, size_t n_cones_to_clear, int* con
 
       if (H->sparse->origin == NSM_TRIPLET) {
         CSparseMatrix* H_triplet = H->sparse->triplet;
-        int first = 0, last = H_triplet->nz - 1, stop = 0;
+        int first = 0, last = (int)(H_triplet->nz - 1), stop = 0;
         cs_long_t *rows = H_triplet->i, *cols = H_triplet->p, target = -1;
         double* val = H_triplet->x;
         for (size_t i = 0; i < n_cones_to_clear; i++) {
@@ -6933,16 +6942,16 @@ void NM_clear_cone_matrix_H(NumericsMatrix* H, size_t n_cones_to_clear, int* con
         H_triplet->nz = last + 1;
 
         // Reduce size of H
-        H_triplet->m -= 3 * n_cones_to_clear;
+        H_triplet->m -= (CS_INT)(3 * n_cones_to_clear);
 
         // Sort row_index
-        struct Triplet* triplets = malloc(H_triplet->nz * sizeof(struct Triplet));
+        struct Triplet* triplets = malloc((size_t)H_triplet->nz * sizeof(struct Triplet));
         for (int k = 0; k < H_triplet->nz; k++) {
-          triplets[k].row_index = rows[k];
-          triplets[k].col_index = cols[k];
+          triplets[k].row_index = (int)rows[k];
+          triplets[k].col_index = (int)cols[k];
           triplets[k].value = val[k];
         }
-        sortTriplets(triplets, H_triplet->nz);
+        sortTriplets(triplets, (size_t)H_triplet->nz);
 
         for (int k = 0; k < H_triplet->nz; k++) {
           rows[k] = triplets[k].row_index;
@@ -6951,7 +6960,7 @@ void NM_clear_cone_matrix_H(NumericsMatrix* H, size_t n_cones_to_clear, int* con
         }
 
         for (size_t i = 0; i < n_cones_to_clear; i++) {
-          target = ((cs_long_t)cones_to_clear[i] - i) * 3;
+          target = (CS_INT)(((size_t)((cs_long_t)cones_to_clear[i]) - i) * 3);
           if (target > H_triplet->m) continue;
 
           for (int j = 0; j <= last; j++) {
@@ -6963,7 +6972,7 @@ void NM_clear_cone_matrix_H(NumericsMatrix* H, size_t n_cones_to_clear, int* con
 
         NM_csc(H);
         H->sparse->origin = NSM_CSC;
-        H->size0 -= 3 * n_cones_to_clear;
+        H->size0 -= (int)(3 * n_cones_to_clear);
       } else
         assert(0 &&
                "NM_clear_cone_matrix_H supports only NSM_TRIPLET and NSM_CSC, or unknown "
@@ -6981,7 +6990,7 @@ void NM_clear_cone_matrix_H(NumericsMatrix* H, size_t n_cones_to_clear, int* con
 struct HashSet* createHashSet(int capacity) {
   struct HashSet* set = (struct HashSet*)malloc(sizeof(struct HashSet));
   set->capacity = capacity;
-  set->allElements = (int*)malloc(capacity * sizeof(int));
+  set->allElements = (int*)malloc((size_t)capacity * sizeof(int));
   for (int i = 0; i < capacity; i++) set->allElements[i] = -1;
   return set;
 }
@@ -7012,8 +7021,8 @@ NumericsMatrix* NM_extract(NumericsMatrix* A, int n_rows, int* target_rows, int 
       A->sparse->origin = NSM_TRIPLET;
 
       // Create HashSet for target
-      struct HashSet* target_rows_HS = createHashSet(A->sparse->triplet->m);
-      struct HashSet* target_cols_HS = createHashSet(A->sparse->triplet->n);
+      struct HashSet* target_rows_HS = createHashSet((int)A->sparse->triplet->m);
+      struct HashSet* target_cols_HS = createHashSet((int)A->sparse->triplet->n);
       for (int i = 0; i < n_rows; i++) addToHashSet(target_rows_HS, target_rows[i], i);
       for (int i = 0; i < n_cols; i++) addToHashSet(target_cols_HS, target_cols[i], i);
 
@@ -7032,7 +7041,8 @@ NumericsMatrix* NM_extract(NumericsMatrix* A, int n_rows, int* target_rows, int 
       int index = 0;
       cs_long_t min_row = 100000, min_col = 100000;
       for (int i = 0; i < A_nz; i++) {
-        if (isInHashSet(target_rows_HS, A_rows[i]) && isInHashSet(target_cols_HS, A_cols[i])) {
+        if (isInHashSet(target_rows_HS, (int)A_rows[i]) &&
+            isInHashSet(target_cols_HS, (int)A_cols[i])) {
           Ac_rows[index] = target_rows_HS->allElements[A_rows[i]];
           Ac_cols[index] = target_cols_HS->allElements[A_cols[i]];
           Ac_vals[index++] = A_vals[i];
@@ -7129,11 +7139,11 @@ struct Graph* NM_create_adjacency_graph(NumericsMatrix* A) {
       CS_INT* Ti = T->i;
       CS_INT* Tp = T->p;
 
-      int n_vertices = max(nb_row, nb_col);
+      int n_vertices = (int)max(nb_row, nb_col);
       graph = create_graph(n_vertices);
 
       for (CS_INT indx = 0; indx < T->nz; ++indx) {
-        add_edge(graph, Ti[indx], Tp[indx]);
+        add_edge(graph, (int)Ti[indx], (int)Tp[indx]);
       }
       /* printGraph(graph); */
       break;
@@ -7186,7 +7196,7 @@ int NM_is_diagonal_block_matrix(NumericsMatrix* A, size_t* block_number, size_t*
     struct node* temp1 = connectedcomponent;
     int i = 0;
     while (temp1 != NULL) {
-      indices[i] = temp1->vertex;
+      indices[i] = (size_t)temp1->vertex;
 
       temp1 = temp1->next;
       i++;

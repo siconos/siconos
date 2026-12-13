@@ -7,6 +7,8 @@
 
 #include "plasticity_2d_local_problem_tools.h"
 
+#include <inttypes.h>  // PRIxPTR (address of a function pointer)
+
 #include "NM_types.h"
 #ifndef __cplusplus
 #include <stdbool.h>  // for false
@@ -28,11 +30,12 @@ struct LocalPLASTICITY_2DProblemFunctionToolkit* localPLASTICITY_2DProblemFuncti
 
 void localPLASTICITY_2DProblemFunctionToolkit_display(
     struct LocalPLASTICITY_2DProblemFunctionToolkit* lpft) {
-  printf("local_solver %p\n ", lpft->local_solver);
-  printf("update_local_problem %p\n ", lpft->update_local_problem);
-  printf("post_processed_local_result %p\n ", lpft->post_processed_local_result);
-  printf("free_local_solver %p\n ", lpft->free_local_solver);
-};
+  printf("local_solver %#" PRIxPTR "\n ", (uintptr_t)lpft->local_solver);
+  printf("update_local_problem %#" PRIxPTR "\n ", (uintptr_t)lpft->update_local_problem);
+  printf("post_processed_local_result %#" PRIxPTR "\n ",
+         (uintptr_t)lpft->post_processed_local_result);
+  printf("free_local_solver %#" PRIxPTR "\n ", (uintptr_t)lpft->free_local_solver);
+}
 void plasticity_2d_local_problem_compute_q(PlasticityProblem* problem,
                                            PlasticityProblem* localproblem, double* reaction,
                                            int contact) {
@@ -47,8 +50,8 @@ void plasticity_2d_local_problem_compute_q(PlasticityProblem* problem,
   qLocal[1] = problem->q[it];
   qLocal[2] = problem->q[is];
 
-  CHECK_RETURN(NM_row_prod_no_diag3(n, contact, 3 * contact, problem->M, reaction, qLocal,
-                                    false) == NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag3((size_t)n, contact, (size_t)(3 * contact), problem->M,
+                                    reaction, qLocal, false) == NUMERICS_OK);
 }
 
 void plasticity_2d_local_problem_fill_M(PlasticityProblem* problem,

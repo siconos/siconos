@@ -1193,7 +1193,7 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_GAMS_PATH, "FC3D_GAMS_PATH",
                 NULL,                             /* err_fn */
                 fc3d_gams_path_set_default, 1000, /* default_max_iter */
                 1e-6,                             /* default_tol */
-                0)                                /* is_local_solver */
+                0);                               /* is_local_solver */
 
 static int fc3d_gams_pathvi_solve_wrap(void* problem, double* reaction, double* velocity,
                                        SolverOptions* options) {
@@ -1209,7 +1209,7 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_GAMS_PATHVI, "FC3D_GAMS_PATHVI",
                 NULL,                               /* err_fn */
                 fc3d_gams_pathvi_set_default, 1000, /* default_max_iter */
                 1e-6,                               /* default_tol */
-                0)                                  /* is_local_solver */
+                0);                                 /* is_local_solver */
 
 #else
 
@@ -1231,7 +1231,7 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_GAMS_PATH, "FC3D_GAMS_PATH",
                 NULL,                             /* err_fn */
                 fc3d_gams_path_set_default, 1000, /* default_max_iter */
                 1e-6,                             /* default_tol */
-                0)                                /* is_local_solver */
+                0);                               /* is_local_solver */
 
 static int fc3d_gams_pathvi_solve_wrap(void* problem, double* reaction, double* velocity,
                                        SolverOptions* options) {
@@ -1250,6 +1250,6 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_GAMS_PATHVI, "FC3D_GAMS_PATHVI",
                 NULL,                               /* err_fn */
                 fc3d_gams_pathvi_set_default, 1000, /* default_max_iter */
                 1e-6,                               /* default_tol */
-                0)                                  /* is_local_solver */
+                0);                                 /* is_local_solver */
 
 #endif /* HAVE_GAMS_C_API */

@@ -682,4 +682,4 @@ REGISTER_SOLVER(SICONOS_ROLLING_FRICTION_3D_NSGS, "RFC3D_NSGS",
                 rolling_friction_3d_nsgs_free_wrap, NULL,   /* error function */
                 rolling_friction_3d_nsgs_set_default, 1000, /* default_max_iter */
                 1e-4,                                       /* default_tol */
-                0 /* is_local_solver */)
+                0 /* is_local_solver */);

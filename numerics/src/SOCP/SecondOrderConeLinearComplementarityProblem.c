@@ -117,13 +117,13 @@ int secondOrderConeLinearComplementarityProblem_newFromFile(
   problem->nc = nc;
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc(problem->M->size1 * sizeof(double));
+  problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
-  problem->coneIndex = (unsigned int*)malloc((nc + 1) * sizeof(unsigned int));
+  problem->coneIndex = (unsigned int*)malloc((size_t)(nc + 1) * sizeof(unsigned int));
   for (i = 0; i < nc + 1; i++) {
-    check_io(fscanf(file, "%d ", &(problem->coneIndex[i])));
+    check_io(fscanf(file, "%u ", &(problem->coneIndex[i])));
   }
 
   problem->tau = (double*)malloc(to_size_t(nc) * sizeof(double));

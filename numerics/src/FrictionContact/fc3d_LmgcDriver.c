@@ -140,15 +140,15 @@ int fc3d_LmgcDriver(double* reaction, double* velocity, double* q, double* mu, d
       FILE* foutput = fopen(fname, "w");
       int n = 100;
 
-      char* title = (char*)malloc(n * sizeof(char));
+      char* title = (char*)malloc((size_t)n * sizeof(char));
 
       strcpy(title, "LMGC dump in hdf5");
 
-      char* description = (char*)malloc(n * sizeof(char));
+      char* description = (char*)malloc((size_t)n * sizeof(char));
       strcpy(description, "Rewriting in hdf5 through siconos of  ");
       strcat(description, fname);
       strcat(description, " in FCLIB format");
-      char* mathInfo = (char*)malloc(n * sizeof(char));
+      char* mathInfo = (char*)malloc((size_t)n * sizeof(char));
       strcpy(mathInfo, "unknown");
 
       frictionContact_fclib_write(FC, title, description, mathInfo, fname, ndof);

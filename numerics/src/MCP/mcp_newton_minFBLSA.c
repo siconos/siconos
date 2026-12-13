@@ -43,7 +43,7 @@ void mcp_newton_min_FBLSA(MixedComplementarityProblem* problem, double* z, doubl
   functions_minFBLSA_mcp.compute_H_desc = &min_compute_H_mcp;
 
   set_lsa_params_data(options, problem->nabla_Fmcp);
-  newton_LSA(problem->n1 + problem->n2, z, Fmcp, info, (void*)problem, options,
+  newton_LSA((unsigned int)(problem->n1 + problem->n2), z, Fmcp, info, (void*)problem, options,
              &functions_minFBLSA_mcp);
   double tolerance = options->dparam[SICONOS_DPARAM_TOL];
   double error = 0.0;

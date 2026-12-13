@@ -41,7 +41,7 @@ void mcp_old_FischerBurmeister_init(MixedComplementarityProblem_old* problem,
   int fullSize = localProblem->sizeEqualities + localProblem->sizeInequalities;
   // Memory allocation for working vectors
   int lwork = (problem->sizeEqualities + problem->sizeInequalities) + fullSize * fullSize;
-  options->dWork = (double*)malloc(lwork * sizeof(double));
+  options->dWork = (double*)malloc((size_t)lwork * sizeof(double));
   localProblem->nablaFmcp = &(options->dWork[fullSize]);
   localProblem->Fmcp = options->dWork;
 }

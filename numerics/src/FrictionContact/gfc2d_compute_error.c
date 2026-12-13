@@ -44,7 +44,7 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   CHECK_MATRIX(problem->H);
   CHECK_NULL(problem->q);
 
-  const size_t n = problem->M->size0;
+  const size_t n = (size_t)problem->M->size0;
   const int nc = problem->numberOfContacts;
   const int dim = problem->dimension;
   const int m = nc * dim;
@@ -96,7 +96,7 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
     /* natural-map error on the 2D friction cones (absolute if the norm is NO) */
     double* comp_work = NULL;
     double* comp_tmp = NULL;
-    if (error_compute_alloc_pair(nc, m, &comp_work, &comp_tmp)) {
+    if (error_compute_alloc_pair((size_t)nc, (size_t)m, &comp_work, &comp_tmp)) {
       free(velocity_ref);
       return numerics_error("gfc2d_compute_error", "bad alloc");
     }

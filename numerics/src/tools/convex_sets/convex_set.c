@@ -13,7 +13,8 @@ double convex_set_natural_map_block(const ConvexSet* K, int i, const double* r,
                                     const double* v, double* F) {
   const int dim = K->dim;
   double buffer[CONVEX_SET_STACK_DIM];
-  double* P = (dim <= CONVEX_SET_STACK_DIM) ? buffer : (double*)malloc(dim * sizeof(double));
+  double* P =
+      (dim <= CONVEX_SET_STACK_DIM) ? buffer : (double*)malloc((size_t)dim * sizeof(double));
   for (int k = 0; k < dim; k++) P[k] = r[k] - v[k];
   convex_set_project_block(K, i, P);
   double F2 = 0.0;
@@ -71,7 +72,8 @@ int convex_set_projection_jacobian_block(const ConvexSet* K, int i, double* J,
   }
   /* diagonal Jacobians */
   double buffer[CONVEX_SET_STACK_DIM];
-  double* d = (dim <= CONVEX_SET_STACK_DIM) ? buffer : (double*)malloc(dim * sizeof(double));
+  double* d =
+      (dim <= CONVEX_SET_STACK_DIM) ? buffer : (double*)malloc((size_t)dim * sizeof(double));
   int info = 0;
   switch (K->type) {
     case CONVEX_SET_FREE:
@@ -85,7 +87,7 @@ int convex_set_projection_jacobian_block(const ConvexSet* K, int i, double* J,
       break;
     case CONVEX_SET_POSITIVE_CYLINDER: {
       /* product R+ x B: diag(1_{x_N > 0}, Jacobian of the ball projection) */
-      double* JT = (double*)malloc((dim - 1) * (dim - 1) * sizeof(double));
+      double* JT = (double*)malloc((size_t)((dim - 1) * (dim - 1)) * sizeof(double));
       ball_projection_jacobian(JT, x + 1, dim - 1, K->p1[i]);
       for (int k = 0; k < dim * dim; k++) J[k] = 0.0;
       J[0] = (x[0] > 0.0) ? 1.0 : 0.0;

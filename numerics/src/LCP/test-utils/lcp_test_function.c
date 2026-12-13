@@ -51,8 +51,8 @@ int lcp_test_function(TestCase* current) {
   }
 #endif
 
-  double* z = (double*)calloc(problem->size, sizeof(double));
-  double* w = (double*)calloc(problem->size, sizeof(double));
+  double* z = (double*)calloc((size_t)problem->size, sizeof(double));
+  double* w = (double*)calloc((size_t)problem->size, sizeof(double));
 
   info = linearComplementarity_driver(problem, z, w, current->options);
 

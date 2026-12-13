@@ -234,7 +234,7 @@ int* read_fricprob_block(const char* path, int type, int blk_index) {
         num_elements = H5Sget_simple_extent_npoints(
             dataspace_id);  // Get the number of elements of contact vector
 
-        out = (int*)calloc(num_elements + 1, sizeof(int));
+        out = (int*)calloc((size_t)(num_elements + 1), sizeof(int));
         out[0] = (int)num_elements;  // 1st element of returned vector is the number of data
                                      // elements that the vector contains
         H5LTread_dataset_int(file_id, dest_path, out + 1);  // Get data
@@ -246,7 +246,7 @@ int* read_fricprob_block(const char* path, int type, int blk_index) {
         dataspace_id = H5Dget_space(dataset_id);
         num_elements = H5Sget_simple_extent_npoints(dataspace_id);
 
-        out = (int*)calloc(num_elements + 1, sizeof(int));
+        out = (int*)calloc((size_t)(num_elements + 1), sizeof(int));
         out[0] = (int)num_elements;
         H5LTread_dataset_int(file_id, dest_path, out + 1);
       }
@@ -364,12 +364,13 @@ static void gfc3d_ipm_snm_prepare_problem(GlobalFrictionContactProblem* problem,
     *H_tilde_out = NM_transpose(problem->H);
   }
 
-  numerics_printf_verbose(1, "nnz M = %8zu density = %9.4f, \t size = (%i, %i)",
-                          NM_nnz(problem->M),
-                          NM_nnz(problem->M) / 1.0 / problem->M->size0 / problem->M->size1,
-                          problem->M->size0, problem->M->size1);
+  numerics_printf_verbose(
+      1, "nnz M = %8zu density = %9.4f, \t size = (%i, %i)", NM_nnz(problem->M),
+      (double)NM_nnz(problem->M) / 1.0 / problem->M->size0 / problem->M->size1,
+      problem->M->size0, problem->M->size1);
   numerics_printf_verbose(1, "nnz H = %8zu density = %9.4f, \t mu = %.2e", NM_nnz(problem->H),
-                          NM_nnz(problem->H) / 1.0 / nd / m, problem->mu[0]);
+                          (double)NM_nnz(problem->H) / 1.0 / (double)nd / (double)m,
+                          problem->mu[0]);
 }
 
 /* Apply the friction-coefficient scaling (P_mu) to H_tilde and w, then build the derived
@@ -426,7 +427,7 @@ static void gfc3d_ipm_snm_compute_starting_point(size_t m, size_t nd, size_t d, 
     else
       reaction[i] = 0.1;
 
-  cblas_dcopy(m, f, 1, globalVelocity, 1);
+  cblas_dcopy((blasint)m, f, 1, globalVelocity, 1);
   NM_tgemv(1.0, H, reaction, 1.0, globalVelocity);
   int info_cholesky = 1;
   if (!data->cholesky_failed) {
@@ -467,7 +468,7 @@ static void gfc3d_ipm_snm_compute_starting_point(size_t m, size_t nd, size_t d, 
       // Traverse the problem names in data file for a match
       for (int i = 0; i < 1091; i++) {
         if (fgets(read_prob_name, sizeof(read_prob_name), sol_file) != NULL) {
-          len_prob_name = strlen(read_prob_name);
+          len_prob_name = (int)strlen(read_prob_name);
           if (len_prob_name > 0 && read_prob_name[len_prob_name - 1] == '\n') {
             read_prob_name[len_prob_name - 1] =
                 '\0';  // Replace the newline character with null terminator
@@ -599,10 +600,10 @@ typedef struct {
 static void gfc3d_ipm_snm_cleanup(gfc3d_IPM_SNM_cleanup_data* cd, int* info) {
   /* ----- return to original variables ------ */
   NM_gemv(1.0, cd->data->P_mu->inv_mat, cd->velocity, 0.0, cd->data->tmp_point->t_velocity);
-  cblas_dcopy(cd->nd, cd->data->tmp_point->t_velocity, 1, cd->velocity, 1);
+  cblas_dcopy((blasint)cd->nd, cd->data->tmp_point->t_velocity, 1, cd->velocity, 1);
 
   NM_gemv(1.0, cd->data->P_mu->mat, cd->reaction, 0.0, cd->data->tmp_point->t_reaction);
-  cblas_dcopy(cd->nd, cd->data->tmp_point->t_reaction, 1, cd->reaction, 1);
+  cblas_dcopy((blasint)cd->nd, cd->data->tmp_point->t_reaction, 1, cd->reaction, 1);
 
   cd->options->dparam[SICONOS_DPARAM_RESIDU] = cd->totalresidual;
 
@@ -842,7 +843,7 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
       udotr = xdoty_type(n, nd, velocity, reaction, NORM_2_INF);
       // complem = complemResidualNorm(velocity, reaction, nd, n);
       complem = complemResidualNorm_type(velocity, reaction, nd, n, NORM_2_INF);
-      barr_param = cblas_ddot(nd, reaction, 1, velocity, 1) / n;
+      barr_param = cblas_ddot((blasint)nd, reaction, 1, velocity, 1) / (double)n;
 
       diff_fixp = 0.;
       for (size_t i = 0; i < n; i++) {
@@ -854,7 +855,7 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
 
       // Stopping test using norm type
       if (type == NORM_2)
-        diff_fixp = cblas_dnrm2(n, diff_fixp_vec, 1);
+        diff_fixp = cblas_dnrm2((blasint)n, diff_fixp_vec, 1);
       else if (type == NORM_INF) {
         diff_fixp = fabs(diff_fixp_vec[0]);
         for (size_t i = 1; i < n; i++) {
@@ -916,7 +917,7 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
       if (iteration == 0) {
         // First linear linear system
         // Create Jac
-        J = NM_create(NM_SPARSE, m + 2 * nd + n, m + 2 * nd + n);
+        J = NM_create(NM_SPARSE, (int)(m + 2 * nd + n), (int)(m + 2 * nd + n));
         NM_triplet_alloc(J, J_nzmax);
         J->sparse->origin = NSM_TRIPLET;
 
@@ -940,8 +941,8 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
         arrow_r = Arrow_repr(reaction, nd, n);  // Allocation is done in Arrow_repr
         arrow_u = Arrow_repr(velocity, nd, n);
 
-        subdiff_u = NM_create(NM_SPARSE, n, nd);  // Allocation of subdiff_u
-        NM_triplet_alloc(subdiff_u, subdiff_u_nzmax);
+        subdiff_u = NM_create(NM_SPARSE, (int)n, (int)nd);  // Allocation of subdiff_u
+        NM_triplet_alloc(subdiff_u, (CS_INT)subdiff_u_nzmax);
 
         for (size_t i = 0; i < n; ++i) {
           pos = i * d;
@@ -1002,8 +1003,8 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
 
           for (size_t j = 1; j < d; j++) {
             J_cs->x[J_cs->nz] = -1. * scale_sub_diff * velocity[pos + j] / nub;
-            J_cs->i[J_cs->nz] = mp2nd + i;
-            J_cs->p[J_cs->nz++] = m + pos + j;
+            J_cs->i[J_cs->nz] = (CS_INT)(mp2nd + i);
+            J_cs->p[J_cs->nz++] = (CS_INT)(m + pos + j);
           }
 
           // fixpConstraint[i] = s[i] - nub;  // fixpConstraint = s - |u_bar|
@@ -1018,21 +1019,22 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
       }
 
       // Compute rhs
-      cblas_dcopy(m, dualConstraint, 1, rhs, 1);
+      cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
       JA_prod(velocity, reaction, nd, n, complemConstraint);
-      cblas_dcopy(nd, complemConstraint, 1, rhs + m, 1);
-      cblas_dcopy(nd, primalConstraint, 1, rhs + m + nd, 1);
-      cblas_dcopy(n, fixpConstraint, 1, rhs + m + 2 * nd, 1);
+      cblas_dcopy((blasint)nd, complemConstraint, 1, rhs + m, 1);
+      cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m + nd, 1);
+      cblas_dcopy((blasint)n, fixpConstraint, 1, rhs + m + 2 * nd, 1);
 
-      cblas_dscal(m + 2 * nd + n, -1.0, rhs, 1);
-      cblas_dcopy(m + 2 * nd + n, rhs, 1, rhs_2,
+      cblas_dscal((blasint)(m + 2 * nd + n), -1.0, rhs, 1);
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs, 1, rhs_2,
                   1);  // rhs_2 = old rhs (already had minus sign)
 
-      if (cblas_dnrm2(n, fixpConstraint, 1) > complemResidualNorm(velocity, reaction, nd, n)) {
+      if (cblas_dnrm2((blasint)n, fixpConstraint, 1) >
+          complemResidualNorm(velocity, reaction, nd, n)) {
         sigma = 0.499;
       } else {
         // Solve
-        cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+        cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
         for (size_t k = 0; k < m + 2 * nd + n; sol[k] = 0., k++);  // reset sol
 
         max_refine = 1;
@@ -1042,12 +1044,12 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
 
         for (int itr = 0; itr < max_refine; itr++) {
           NM_LU_solve(J, rhs_tmp, 1);
-          cblas_daxpy(m + 2 * nd + n, 1.0, rhs_tmp, 1, sol, 1);
-          cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+          cblas_daxpy((blasint)(m + 2 * nd + n), 1.0, rhs_tmp, 1, sol, 1);
+          cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
           NM_gemv(-1.0, J, sol, 1.0, rhs_tmp);
           // printf("refinement iterations = %i %8.2e\n",itr, cblas_dnrm2(m+2*nd, rhs_tmp,
           // 1));
-          if (cblas_dnrm2(m + 2 * nd + n, rhs_tmp, 1) <= 1e-14) {
+          if (cblas_dnrm2((blasint)(m + 2 * nd + n), rhs_tmp, 1) <= 1e-14) {
             // printf("\nrefinement iterations = %d %8.2e\n",itr+1, cblas_dnrm2(m+2*nd+n,
             // rhs_tmp, 1));
             //              free(rhs_tmp);
@@ -1056,10 +1058,10 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
         }
 
         // Compute direction
-        cblas_dcopy(m, sol, 1, d_globalVelocity, 1);
-        cblas_dcopy(nd, sol + m, 1, d_velocity, 1);
-        cblas_dcopy(nd, sol + m + nd, 1, d_reaction, 1);
-        cblas_dcopy(n, sol + m + 2 * nd, 1, d_s, 1);
+        cblas_dcopy((blasint)m, sol, 1, d_globalVelocity, 1);
+        cblas_dcopy((blasint)nd, sol + m, 1, d_velocity, 1);
+        cblas_dcopy((blasint)nd, sol + m + nd, 1, d_reaction, 1);
+        cblas_dcopy((blasint)n, sol + m + 2 * nd, 1, d_s, 1);
 
         // Compute step-length
         alpha_primal = getStepLength(velocity, d_velocity, nd, n, 0.999);
@@ -1069,32 +1071,32 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
         // gmm = gmmp1 + gmmp2 * alpha_primal;
 
         /* ----- Corrector step of Mehrotra ----- */
-        cblas_dcopy(nd, velocity, 1, u_plus_du, 1);
-        cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-        cblas_daxpy(nd, alpha_primal, d_velocity, 1, u_plus_du, 1);
-        cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+        cblas_dcopy((blasint)nd, velocity, 1, u_plus_du, 1);
+        cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+        cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, u_plus_du, 1);
+        cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
-        barr_param_a = cblas_ddot(nd, u_plus_du, 1, r_plus_dr, 1) / n;
+        barr_param_a = cblas_ddot((blasint)nd, u_plus_du, 1, r_plus_dr, 1) / (double)n;
         e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * pow(alpha_primal, 2)) : sgmp3;
         // sigma = 0.49*fmin(1.0, pow(barr_param_a / barr_param, e));
         sigma = 0.499 * fmin(1., pow(barr_param_a / barr_param, e));
 
         // Compute rhs for 2nd linear system
-        cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs, 1);  // Get back value for rhs
+        cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs, 1);  // Get back value for rhs
 
         if (sigma < 0.25) {
           JA_prod(d_velocity, d_reaction, nd, n, dudr_jprod);
-          cblas_daxpy(nd, -1., dudr_jprod, 1, rhs + m, 1);
+          cblas_daxpy((blasint)nd, -1., dudr_jprod, 1, rhs + m, 1);
         }
       }
 
       for (size_t k = 0; k < nd; rhs[m + k] += 2 * sigma * barr_param, k += d);
-      cblas_dcopy(m + 2 * nd + n, rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
 
       // SOLVE
       // NM_LU_solve(J, rhs, 1);
 
-      cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
       for (size_t k = 0; k < m + 2 * nd + n; sol[k] = 0., k++);  // reset sol
 
       max_refine = 1;
@@ -1104,11 +1106,11 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
 
       for (int itr = 0; itr < max_refine; itr++) {
         NM_LU_solve(J, rhs_tmp, 1);
-        cblas_daxpy(m + 2 * nd + n, 1.0, rhs_tmp, 1, sol, 1);
-        cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+        cblas_daxpy((blasint)(m + 2 * nd + n), 1.0, rhs_tmp, 1, sol, 1);
+        cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
         NM_gemv(-1.0, J, sol, 1.0, rhs_tmp);
         // printf("refinement iterations = %i %8.2e\n",itr, cblas_dnrm2(m+2*nd, rhs_tmp, 1));
-        if (cblas_dnrm2(m + 2 * nd + n, rhs_tmp, 1) <= 1e-14) {
+        if (cblas_dnrm2((blasint)(m + 2 * nd + n), rhs_tmp, 1) <= 1e-14) {
           // printf("\nrefinement iterations = %d %8.2e\n",itr+1, cblas_dnrm2(m+2*nd+n,
           // rhs_tmp, 1)); free(rhs_tmp);
           break;
@@ -1117,15 +1119,15 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
 
       NM_gemv(1.0, J, sol, -1.0, rhs_2);
 
-      LS_norm_d = cblas_dnrm2(m, rhs_2, 1);
-      LS_norm_c = cblas_dnrm2(nd, rhs_2 + m, 1);
-      LS_norm_p = cblas_dnrm2(nd, rhs_2 + m + nd, 1);
-      LS_norm_f = cblas_dnrm2(n, rhs_2 + m + 2 * nd, 1);
+      LS_norm_d = cblas_dnrm2((blasint)m, rhs_2, 1);
+      LS_norm_c = cblas_dnrm2((blasint)nd, rhs_2 + m, 1);
+      LS_norm_p = cblas_dnrm2((blasint)nd, rhs_2 + m + nd, 1);
+      LS_norm_f = cblas_dnrm2((blasint)n, rhs_2 + m + 2 * nd, 1);
 
-      cblas_dcopy(m, sol, 1, d_globalVelocity, 1);
-      cblas_dcopy(nd, sol + m, 1, d_velocity, 1);
-      cblas_dcopy(nd, sol + m + nd, 1, d_reaction, 1);
-      cblas_dcopy(n, sol + m + 2 * nd, 1, d_s, 1);
+      cblas_dcopy((blasint)m, sol, 1, d_globalVelocity, 1);
+      cblas_dcopy((blasint)nd, sol + m, 1, d_velocity, 1);
+      cblas_dcopy((blasint)nd, sol + m + nd, 1, d_reaction, 1);
+      cblas_dcopy((blasint)n, sol + m + 2 * nd, 1, d_s, 1);
 
       /* computing the step-length */
       alpha_primal = getStepLength(velocity, d_velocity, nd, n, gmm);
@@ -1133,10 +1135,10 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
       alpha_primal = alpha_dual = fmin(alpha_primal, alpha_dual);
       gmm = gmmp1 + gmmp2 * alpha_primal;
 
-      cblas_daxpy(m, alpha_primal, d_globalVelocity, 1, globalVelocity, 1);
-      cblas_daxpy(nd, alpha_primal, d_velocity, 1, velocity, 1);
-      cblas_daxpy(nd, alpha_primal, d_reaction, 1, reaction, 1);
-      cblas_daxpy(n, alpha_primal, d_s, 1, s, 1);
+      cblas_daxpy((blasint)m, alpha_primal, d_globalVelocity, 1, globalVelocity, 1);
+      cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, velocity, 1);
+      cblas_daxpy((blasint)nd, alpha_primal, d_reaction, 1, reaction, 1);
+      cblas_daxpy((blasint)n, alpha_primal, d_s, 1, s, 1);
 
       // total_time += (double)(t2 - t1) / (double)clk_tck;
 
@@ -1325,7 +1327,7 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       // udotr = xdoty_type(n, nd, velocity, reaction, type);
       udotr = xdoty_type(n, nd, velocity, reaction, NORM_2_INF);
       complem = complemResidualNorm(velocity, reaction, nd, n);
-      barr_param = cblas_ddot(nd, reaction, 1, velocity, 1) / n;
+      barr_param = cblas_ddot((blasint)nd, reaction, 1, velocity, 1) / (double)n;
 
       diff_fixp = 0.;
       for (size_t i = 0; i < nd; i += d) {
@@ -1335,9 +1337,9 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
 
       // Stopping test using norm type
       if (type == NORM_2)
-        diff_fixp = cblas_dnrm2(n, diff_fixp_vec, 1);
+        diff_fixp = cblas_dnrm2((blasint)n, diff_fixp_vec, 1);
       else if (type == NORM_INF) {
-        int maxIndex = cblas_idamax(n, diff_fixp_vec, 1);
+        int maxIndex = (int)cblas_idamax((blasint)n, diff_fixp_vec, 1);
         diff_fixp = fabs(diff_fixp_vec[maxIndex]);
       } else {
         assert(0);
@@ -1363,10 +1365,11 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
                   "%d %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e "
                   "%.10e %.10e %.10e %.10e %.10e;\n",
                   iteration, pinfeas, dinfeas, diff_fixp, uor_mu, udotr, projerr, barr_param,
-                  alpha_primal, fabs(d_globalVelocity[cblas_idamax(m, d_globalVelocity, 1)]),
-                  fabs(d_velocity[cblas_idamax(nd, d_velocity, 1)]),
-                  fabs(d_reaction[cblas_idamax(nd, d_reaction, 1)]),
-                  fabs(d_s[cblas_idamax(n, d_s, 1)]), LS_norm_p, LS_norm_d, LS_norm_c,
+                  alpha_primal,
+                  fabs(d_globalVelocity[cblas_idamax((blasint)m, d_globalVelocity, 1)]),
+                  fabs(d_velocity[cblas_idamax((blasint)nd, d_velocity, 1)]),
+                  fabs(d_reaction[cblas_idamax((blasint)nd, d_reaction, 1)]),
+                  fabs(d_s[cblas_idamax((blasint)n, d_s, 1)]), LS_norm_p, LS_norm_d, LS_norm_c,
                   LS_norm_f);
         }
 
@@ -1381,8 +1384,8 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       // First linear linear system
       // (J is rebuilt at each iteration: free the one of the previous iteration)
       if (J) J = NM_free(J);
-      J = NM_create(NM_SPARSE, m + 2 * nd + n, m + 2 * nd + n);
-      J_nzmax = M_nzmax + H_nzmax + 2 * (d * 3 - 2) * n + H_nzmax + nd + n + 2 * n + n;
+      J = NM_create(NM_SPARSE, (int)(m + 2 * nd + n), (int)(m + 2 * nd + n));
+      J_nzmax = (long)(M_nzmax + H_nzmax + 2 * (d * 3 - 2) * n + H_nzmax + nd + n + 2 * n + n);
       NM_triplet_alloc(J, J_nzmax);
       J->sparse->origin = NSM_TRIPLET;
 
@@ -1390,9 +1393,9 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       // arrow_u = Arrow_repr(velocity, nd, n) ;
 
       // Create subdiff_u
-      subdiff_u = NM_create(NM_SPARSE, n, nd);
+      subdiff_u = NM_create(NM_SPARSE, (int)n, (int)nd);
       size_t subdiff_u_nzmax = 2 * n;
-      NM_triplet_alloc(subdiff_u, subdiff_u_nzmax);
+      NM_triplet_alloc(subdiff_u, (CS_INT)subdiff_u_nzmax);
 
       /* Matrix filling */
       scale_sub_diff = fmax(0.9, alpha_primal);
@@ -1441,17 +1444,17 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       }
 
       // Compute rhs
-      cblas_dcopy(m, dualConstraint, 1, rhs, 1);
-      cblas_dcopy(nd, reaction, 1, rhs + m, 1);
-      cblas_dcopy(nd, primalConstraint, 1, rhs + m + nd, 1);
-      cblas_dcopy(n, fixpConstraint, 1, rhs + m + 2 * nd, 1);
+      cblas_dcopy((blasint)m, dualConstraint, 1, rhs, 1);
+      cblas_dcopy((blasint)nd, reaction, 1, rhs + m, 1);
+      cblas_dcopy((blasint)nd, primalConstraint, 1, rhs + m + nd, 1);
+      cblas_dcopy((blasint)n, fixpConstraint, 1, rhs + m + 2 * nd, 1);
 
-      cblas_dscal(m + 2 * nd + n, -1.0, rhs, 1);
-      cblas_dcopy(m + 2 * nd + n, rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
+      cblas_dscal((blasint)(m + 2 * nd + n), -1.0, rhs, 1);
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
 
       // Solve
       // rhs_tmp = (double*)calloc(m + 2 * nd + n, sizeof(double));
-      cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
       for (size_t k = 0; k < m + 2 * nd + n; sol[k] = 0., k++);  // reset sol
 
       max_refine = 1;
@@ -1461,11 +1464,11 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
 
       for (int itr = 0; itr < max_refine; itr++) {
         NM_LU_solve(J, rhs_tmp, 1);
-        cblas_daxpy(m + 2 * nd + n, 1.0, rhs_tmp, 1, sol, 1);
-        cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+        cblas_daxpy((blasint)(m + 2 * nd + n), 1.0, rhs_tmp, 1, sol, 1);
+        cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
         NM_gemv(-1.0, J, sol, 1.0, rhs_tmp);
         // printf("refinement iterations = %i %8.2e\n",itr, cblas_dnrm2(m+2*nd, rhs_tmp, 1));
-        if (cblas_dnrm2(m + 2 * nd + n, rhs_tmp, 1) <= 1e-14) {
+        if (cblas_dnrm2((blasint)(m + 2 * nd + n), rhs_tmp, 1) <= 1e-14) {
           // printf("\nrefinement iterations = %d %8.2e\n",itr+1, cblas_dnrm2(m+2*nd+n,
           // rhs_tmp, 1));
           break;
@@ -1473,10 +1476,10 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       }
 
       // Compute direction
-      cblas_dcopy(m, sol, 1, d_globalVelocity, 1);
-      cblas_dcopy(nd, sol + m, 1, d_velocity, 1);
-      cblas_dcopy(nd, sol + m + nd, 1, d_reaction, 1);
-      cblas_dcopy(n, sol + m + 2 * nd, 1, d_s, 1);
+      cblas_dcopy((blasint)m, sol, 1, d_globalVelocity, 1);
+      cblas_dcopy((blasint)nd, sol + m, 1, d_velocity, 1);
+      cblas_dcopy((blasint)nd, sol + m + nd, 1, d_reaction, 1);
+      cblas_dcopy((blasint)n, sol + m + 2 * nd, 1, d_s, 1);
 
       // Compute step-length
       alpha_primal = getStepLength(velocity, d_velocity, nd, n, 0.999);
@@ -1486,22 +1489,22 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       gmm = gmmp1 + gmmp2 * alpha_primal;
 
       /* ----- Corrector step of Mehrotra ----- */
-      cblas_dcopy(nd, velocity, 1, u_plus_du, 1);
-      cblas_dcopy(nd, reaction, 1, r_plus_dr, 1);
-      cblas_daxpy(nd, alpha_primal, d_velocity, 1, u_plus_du, 1);
-      cblas_daxpy(nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+      cblas_dcopy((blasint)nd, velocity, 1, u_plus_du, 1);
+      cblas_dcopy((blasint)nd, reaction, 1, r_plus_dr, 1);
+      cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, u_plus_du, 1);
+      cblas_daxpy((blasint)nd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
 
-      barr_param_a = cblas_ddot(nd, u_plus_du, 1, r_plus_dr, 1) / n;
+      barr_param_a = cblas_ddot((blasint)nd, u_plus_du, 1, r_plus_dr, 1) / (double)n;
       e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * pow(alpha_primal, 2)) : sgmp3;
       sigma = 0.5 * fmin(1.0, pow(barr_param_a / barr_param, e));
 
       // if (diff_fixp > 10.*udotr)
-      if (cblas_dnrm2(n, diff_fixp_vec, 1) > 1. * complem) {
+      if (cblas_dnrm2((blasint)n, diff_fixp_vec, 1) > 1. * complem) {
         sigma = 0.5;
       }
 
       // Compute rhs for 2nd linear system
-      cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs,
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs,
                   1);  // Get back value for rhs (already had minus sign inside)
 
       QNTpz(velocity, reaction, d_velocity, nd, n, Qp_du);  // Qp_du = du_affine_hat
@@ -1514,18 +1517,18 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
             Qp_ududr);  // Qp_ududr = Qp * [ u_hat_inv o (Qp_du o Qpinv_dr) ]
 
       JA_inv(velocity, nd, n, velocity_inv);  // velocity_inv = u^-1
-      cblas_dscal(nd, 2. * sigma * barr_param, velocity_inv,
+      cblas_dscal((blasint)nd, 2. * sigma * barr_param, velocity_inv,
                   1);  // velocity_inv = 2 * sigma * mu * u^-1
 
-      cblas_daxpy(nd, -1.0, Qp_ududr, 1, rhs + m, 1);
-      cblas_daxpy(nd, 1.0, velocity_inv, 1, rhs + m, 1);
+      cblas_daxpy((blasint)nd, -1.0, Qp_ududr, 1, rhs + m, 1);
+      cblas_daxpy((blasint)nd, 1.0, velocity_inv, 1, rhs + m, 1);
 
-      cblas_dcopy(m + 2 * nd + n, rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
 
       // SOLVE
       // NM_LU_solve(J, rhs, 1);
 
-      cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+      cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
       for (size_t k = 0; k < m + 2 * nd + n; sol[k] = 0., k++);  // reset sol
 
       max_refine = 1;
@@ -1535,11 +1538,11 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
 
       for (int itr = 0; itr < max_refine; itr++) {
         NM_LU_solve(J, rhs_tmp, 1);
-        cblas_daxpy(m + 2 * nd + n, 1.0, rhs_tmp, 1, sol, 1);
-        cblas_dcopy(m + 2 * nd + n, rhs_2, 1, rhs_tmp, 1);
+        cblas_daxpy((blasint)(m + 2 * nd + n), 1.0, rhs_tmp, 1, sol, 1);
+        cblas_dcopy((blasint)(m + 2 * nd + n), rhs_2, 1, rhs_tmp, 1);
         NM_gemv(-1.0, J, sol, 1.0, rhs_tmp);
         // printf("refinement iterations = %i %8.2e\n",itr, cblas_dnrm2(m+2*nd, rhs_tmp, 1));
-        if (cblas_dnrm2(m + 2 * nd + n, rhs_tmp, 1) <= 1e-14) {
+        if (cblas_dnrm2((blasint)(m + 2 * nd + n), rhs_tmp, 1) <= 1e-14) {
           // printf("\nrefinement iterations = %d %8.2e\n",itr+1, cblas_dnrm2(m+2*nd+n,
           // rhs_tmp, 1));
           break;
@@ -1548,25 +1551,25 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
 
       NM_gemv(1.0, J, sol, -1.0, rhs_2);
 
-      LS_norm_d = cblas_dnrm2(m, rhs_2, 1);
-      LS_norm_c = cblas_dnrm2(nd, rhs_2 + m, 1);
-      LS_norm_p = cblas_dnrm2(nd, rhs_2 + m + nd, 1);
-      LS_norm_f = cblas_dnrm2(n, rhs_2 + m + 2 * nd, 1);
+      LS_norm_d = cblas_dnrm2((blasint)m, rhs_2, 1);
+      LS_norm_c = cblas_dnrm2((blasint)nd, rhs_2 + m, 1);
+      LS_norm_p = cblas_dnrm2((blasint)nd, rhs_2 + m + nd, 1);
+      LS_norm_f = cblas_dnrm2((blasint)n, rhs_2 + m + 2 * nd, 1);
 
-      cblas_dcopy(m, sol, 1, d_globalVelocity, 1);
-      cblas_dcopy(nd, sol + m, 1, d_velocity, 1);
-      cblas_dcopy(nd, sol + m + nd, 1, d_reaction, 1);
-      cblas_dcopy(n, sol + m + 2 * nd, 1, d_s, 1);
+      cblas_dcopy((blasint)m, sol, 1, d_globalVelocity, 1);
+      cblas_dcopy((blasint)nd, sol + m, 1, d_velocity, 1);
+      cblas_dcopy((blasint)nd, sol + m + nd, 1, d_reaction, 1);
+      cblas_dcopy((blasint)n, sol + m + 2 * nd, 1, d_s, 1);
 
       /* computing the step-length */
       alpha_primal = getStepLength(velocity, d_velocity, nd, n, gmm);
       alpha_dual = getStepLength(reaction, d_reaction, nd, n, gmm);
       alpha_primal = alpha_dual = fmin(alpha_primal, alpha_dual);
 
-      cblas_daxpy(m, alpha_primal, d_globalVelocity, 1, globalVelocity, 1);
-      cblas_daxpy(nd, alpha_primal, d_velocity, 1, velocity, 1);
-      cblas_daxpy(nd, alpha_primal, d_reaction, 1, reaction, 1);
-      cblas_daxpy(n, alpha_primal, d_s, 1, s, 1);
+      cblas_daxpy((blasint)m, alpha_primal, d_globalVelocity, 1, globalVelocity, 1);
+      cblas_daxpy((blasint)nd, alpha_primal, d_velocity, 1, velocity, 1);
+      cblas_daxpy((blasint)nd, alpha_primal, d_reaction, 1, reaction, 1);
+      cblas_daxpy((blasint)n, alpha_primal, d_s, 1, s, 1);
 
       if (NV_isnan(globalVelocity, m) | NV_isnan(velocity, nd) | NV_isnan(reaction, nd) |
           NV_isnan(s, n)) {
@@ -1629,10 +1632,10 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   char* blk_num_name = NULL;
 
   // the size of the problem detection
-  size_t m = problem->M->size0;
-  size_t nd = problem->H->size1;
-  size_t d = problem->dimension;
-  size_t n = problem->numberOfContacts;
+  size_t m = (size_t)problem->M->size0;
+  size_t nd = (size_t)problem->H->size1;
+  size_t d = (size_t)problem->dimension;
+  size_t n = (size_t)problem->numberOfContacts;
 
   size_t mp2nd = m + 2 * nd;
   size_t no_m = 0, no_nd = 0;
@@ -1722,12 +1725,12 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   double* complemConstraint = data->tmp_vault_nd[no_nd++];
   // double* complemConstraint_mu = data->tmp_vault_nd[no_nd++];
   double* fixpConstraint = (double*)calloc(n, sizeof(double));
-  double* arr_norm_theta = (double*)calloc(max_iter, sizeof(double));
+  double* arr_norm_theta = (double*)calloc((size_t)max_iter, sizeof(double));
   //  double norm_theta = 1e300;
 
   double gmm = gmmp1 + gmmp2;
-  double norm_f = cblas_dnrm2(m, f, 1);
-  double norm_w = cblas_dnrm2(nd, w, 1);
+  double norm_f = cblas_dnrm2((blasint)m, f, 1);
+  double norm_w = cblas_dnrm2((blasint)nd, w, 1);
 
   double* velocity_inv = (double*)calloc(nd, sizeof(double));
   double* d_globalVelocity = (double*)calloc(m, sizeof(double));
@@ -1805,7 +1808,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
           -1, "Global friction contact problem - LS solution: 4x4 no scaling\n");
       // arrow_nzmax = (d * 3 - 2) * n;
       subdiff_u_nzmax = 2 * n;
-      J_nzmax = M_nzmax + H_nzmax + 2 * (d * 3 - 2) * n + H_nzmax + nd + n + 2 * n + n;
+      J_nzmax = (long)(M_nzmax + H_nzmax + 2 * (d * 3 - 2) * n + H_nzmax + nd + n + 2 * n + n);
       break;
     }
     case SICONOS_FRICTION_3D_IPM_IPARAM_LS_4X4_QP2: {
@@ -1836,9 +1839,9 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   NumericsMatrix* subdiff_u = NULL;
 
   NumericsMatrix* minus_e = NULL;
-  minus_e = NM_create(NM_SPARSE, nd, n);
+  minus_e = NM_create(NM_SPARSE, (int)nd, (int)n);
   size_t minus_e_nzmax = n;
-  NM_triplet_alloc(minus_e, minus_e_nzmax);
+  NM_triplet_alloc(minus_e, (CS_INT)minus_e_nzmax);
   for (size_t i = 0; i < n; ++i) {
     NM_entry(minus_e, i * d, i, -1.);
   }
@@ -1872,7 +1875,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   /* writing data in a Matlab file */
   if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_MATLAB_FILE]) {
     iterates = fopen(matlab_name, "w");
-    print_data_prob_matlab_file(M, f, H, w, d, n, m, problem->mu, iterates);
+    print_data_prob_matlab_file(M, f, H, w, (int)d, (int)n, (int)m, problem->mu, iterates);
   }
 
   /* check the full criterion */
@@ -1988,7 +1991,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   ws.LS_norm_c = LS_norm_c;
   ws.LS_norm_f = LS_norm_f;
   ws.J_nzmax = J_nzmax;
-  ws.J_nz_captured = J_nz_captured;
+  ws.J_nz_captured = (long)J_nz_captured;
   ws.subdiff_u_nzmax = subdiff_u_nzmax;
   ws.H_nzmax = H_nzmax;
   ws.M_nzmax = M_nzmax;
@@ -2096,7 +2099,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
     LS_norm_c = ws.LS_norm_c;
     LS_norm_f = ws.LS_norm_f;
     J_nzmax = ws.J_nzmax;
-    J_nz_captured = ws.J_nz_captured;
+    J_nz_captured = (size_t)ws.J_nz_captured;
 
     if (jacobian_is_nan) {
       hasNotConverged = 2;
@@ -2119,10 +2122,12 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
         "| %3i%c| %.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e || %.1e | %.1e | %.1e "
         "| %.1e | %.1e | %.1e | %.1e | %.1e | %.1e |",
         iteration, fws, pinfeas, dinfeas, diff_fixp, udotr, complem, projerr, barr_param,
-        sigma, alpha_primal, fabs(d_globalVelocity[cblas_idamax(m, d_globalVelocity, 1)]),
-        fabs(d_velocity[cblas_idamax(nd, d_velocity, 1)]),
-        fabs(d_reaction[cblas_idamax(nd, d_reaction, 1)]), fabs(d_s[cblas_idamax(n, d_s, 1)]),
-        LS_norm_p, LS_norm_d, LS_norm_c, LS_norm_f);
+        sigma, alpha_primal,
+        fabs(d_globalVelocity[cblas_idamax((blasint)m, d_globalVelocity, 1)]),
+        fabs(d_velocity[cblas_idamax((blasint)nd, d_velocity, 1)]),
+        fabs(d_reaction[cblas_idamax((blasint)nd, d_reaction, 1)]),
+        fabs(d_s[cblas_idamax((blasint)n, d_s, 1)]), LS_norm_p, LS_norm_d, LS_norm_c,
+        LS_norm_f);
 
     classify_BNRT(velocity, reaction, nd, n, &nB, &nN, &nR, &nT);
     // printf("B/N/R/T = %d %d %d %d\n", nB, nN, nR, nT);
@@ -2139,7 +2144,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   classify_BNRT(velocity, reaction, nd, n, &nB, &nN, &nR, &nT);
   if (nT > 0)
     printf("Ratio of Strict complementarity solutions: %4zu / %4zu = %4.2f \t %4i %4i %4i\n",
-           n - nT, n, (double)(n - nT) / (double)n, nB, nN, nR);
+           n - (size_t)nT, n, (double)(n - (size_t)nT) / (double)n, nB, nN, nR);
   else
     printf("Strict complementarity satisfied: %4i %4i %4i\n", nB, nN, nR);
 
@@ -2278,4 +2283,4 @@ REGISTER_SOLVER_3VAR(
     gfc3d_IPM_SNM_set_default, /* set_default */
     500,                       /* default_max_iter - from set_default */
     1e-10,                     /* default_tol - from set_default */
-    0 /* is_local_solver */)
+    0 /* is_local_solver */);

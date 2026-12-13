@@ -37,7 +37,7 @@ int convexQP_compute_error_reduced(ConvexQP* problem, double* z, double* w, doub
 
   *error = 0.;
   if (!options->dWork) {
-    options->dWork = (double*)calloc(2 * n, sizeof(double));
+    options->dWork = (double*)calloc((size_t)(2 * n), sizeof(double));
   }
   double* ztmp = options->dWork;
   double* wtmp = &(options->dWork[n]);
@@ -81,16 +81,16 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
   CHECK_NULL(error);
 
   int incx = 1;
-  size_t n = problem->size;
-  size_t m = problem->m;
+  size_t n = (size_t)problem->size;
+  size_t m = (size_t)problem->m;
 
   DEBUG_PRINTF("scaling= %12.8e\n", scaling);
   DEBUG_PRINTF("norm_b = %12.8e\n", norm_b);
   DEBUG_PRINTF("norm_q = %12.8e\n", norm_q);
 
-  double norm_xi = cblas_dnrm2(m, xi, 1);
+  double norm_xi = cblas_dnrm2((blasint)m, xi, 1);
   DEBUG_PRINTF("norm of xi %e\n", norm_xi);
-  double norm_u = cblas_dnrm2(m, u, 1);
+  double norm_u = cblas_dnrm2((blasint)m, u, 1);
   DEBUG_PRINTF("norm of u %e\n", norm_u);
   DEBUG_PRINTF("norm of z  %e\n", cblas_dnrm2(n, z, 1));
 
@@ -114,25 +114,25 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
   /****************************************/
 
   /* q --> w */
-  cblas_dcopy(n, problem->q, 1, w, 1);
+  cblas_dcopy((blasint)n, problem->q, 1, w, 1);
 
   /* M z + q --> w */
   NM_gemv(1.0, problem->M, z, 0.0, w);
-  double norm_Mz = cblas_dnrm2(n, w, 1);
+  double norm_Mz = cblas_dnrm2((blasint)n, w, 1);
   DEBUG_PRINTF("norm of Mz %e\n", norm_Mz);
-  cblas_daxpy(n, 1.0, problem->q, 1, w, 1);
+  cblas_daxpy((blasint)n, 1.0, problem->q, 1, w, 1);
 
   /* Check that w= A^T xi */
   if (!problem->A) {
-    cblas_daxpy(n, scaling, xi, 1, tmp_n, 1);
+    cblas_daxpy((blasint)n, scaling, xi, 1, tmp_n, 1);
   } else {
     NM_tgemv(scaling, problem->A, xi, 0.0, tmp_n);
   }
-  double norm_rhoATxi = cblas_dnrm2(n, tmp_n, 1);
+  double norm_rhoATxi = cblas_dnrm2((blasint)n, tmp_n, 1);
   DEBUG_PRINTF("norm of rhoATxi %e, ATxi = %e \n", norm_rhoATxi, norm_rhoATxi / scaling);
 
-  cblas_daxpy(n, -1.0, w, 1, tmp_n, 1);
-  *error = cblas_dnrm2(n, tmp_n, incx);
+  cblas_daxpy((blasint)n, -1.0, w, 1, tmp_n, 1);
+  *error = cblas_dnrm2((blasint)n, tmp_n, incx);
   DEBUG_PRINTF("absolute error of Mz + q - rho A^T xi  = %e\n", *error);
 
   double relative_scaling = fmax(norm_q, fmax(norm_Mz, norm_rhoATxi));
@@ -144,17 +144,17 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
   /****************************************/
 
   if (!problem->A) {
-    cblas_dcopy(n, z, 1, tmp_m, 1);
+    cblas_dcopy((blasint)n, z, 1, tmp_m, 1);
   } else {
     /* A z + b --> u */
     NM_gemv(1.0, problem->A, z, 0.0, tmp_m);
   }
-  double norm_Az = cblas_dnrm2(m, tmp_m, 1);
+  double norm_Az = cblas_dnrm2((blasint)m, tmp_m, 1);
   /* b --> u */
-  cblas_daxpy(m, 1.0, problem->b, 1, tmp_m, 1);
+  cblas_daxpy((blasint)m, 1.0, problem->b, 1, tmp_m, 1);
 
-  cblas_daxpy(m, -1.0, u, 1, tmp_m, 1);
-  tmp = cblas_dnrm2(m, tmp_m, incx);
+  cblas_daxpy((blasint)m, -1.0, u, 1, tmp_m, 1);
+  tmp = cblas_dnrm2((blasint)m, tmp_m, incx);
   DEBUG_PRINTF("absolute error of u = A z + b  %e\n", tmp);
 
   relative_scaling = fmax(norm_b, norm_Az);
@@ -168,14 +168,14 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
   /****************************************/
 
   /* Check that - xi \in \partial \Psi_C(u) */
-  cblas_dcopy(m, u, 1, tmp_m, 1);
-  cblas_daxpy(m, -1.0, xi, 1, tmp_m, 1);
+  cblas_dcopy((blasint)m, u, 1, tmp_m, 1);
+  cblas_daxpy((blasint)m, -1.0, xi, 1, tmp_m, 1);
 
   problem->ProjectionOnC(problem, tmp_m, tmp_m1);
 
-  cblas_daxpy(m, -1.0, u, 1, tmp_m1, 1);
+  cblas_daxpy((blasint)m, -1.0, u, 1, tmp_m1, 1);
 
-  tmp = cblas_dnrm2(m, tmp_m1, incx);
+  tmp = cblas_dnrm2((blasint)m, tmp_m1, incx);
   DEBUG_PRINTF("absolute error in complementarity= %e\n", tmp);
 
   relative_scaling = fmax(norm_u, norm_xi);

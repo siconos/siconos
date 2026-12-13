@@ -29,7 +29,7 @@ int nonsmooth_newton_lm_direction(NumericsMatrix* jacobian, const double* residu
 
   NumericsMatrix* jacobian_t = NM_transpose(J);
   NumericsMatrix* jtj = NM_multiply(jacobian_t, J);
-  NumericsMatrix* eye = NM_eye(J->size1);
+  NumericsMatrix* eye = NM_eye((size_t)J->size1);
   NumericsMatrix* lm_matrix = NM_add(lambda, eye, 1.0, jtj);
 
   NM_gemv(-1.0, jacobian_t, residual, 0.0, direction);  // -J^T Psi
