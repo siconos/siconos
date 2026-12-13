@@ -14,6 +14,7 @@
 #include <stdlib.h>  // for free, calloc, malloc
 #include <string.h>  // for strcmp
 
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "natural_map_error.h"  // for natural_map_error_cache_free
 
 /* Solver registration system (NEW) */
@@ -42,7 +43,7 @@ static SolverOptions* solver_options_initialize(int solver_id, int iter_max, dou
   options->iSize = OPTIONS_PARAM_SIZE;
   options->dSize = OPTIONS_PARAM_SIZE;
   options->iparam = (int*)calloc(options->iSize, sizeof(int));
-  options->dparam = (double*)calloc(options->dSize, sizeof(double));
+  options->dparam = NV_calloc(options->dSize);
 
   // The content of iparam and dparam for indices in SICONOS_IPARAM and SICONOS_DPARAM enums
   // enum must be set in this function with a default value.
@@ -223,7 +224,7 @@ SolverOptions* solver_options_copy(SolverOptions* source) {
   }
 
   if (source->dWork) {
-    options->dWork = calloc(source->dWorkSize, sizeof(double));
+    options->dWork = NV_calloc(source->dWorkSize);
     options->dWorkSize = source->dWorkSize;
     for (size_t i = 0; i < options->dWorkSize; ++i) options->dWork[i] = source->dWork[i];
   }

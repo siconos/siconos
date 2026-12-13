@@ -14,6 +14,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
 #include "NumericsMatrix.h"                // for NM_gemv
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dnrm2
 #include "convex_set.h"                    // for ConvexSet
 #include "natural_map_error.h"             // for natural_map_error
@@ -45,7 +46,7 @@ int lcp_compute_error(LinearComplementarityProblem* problem, double* z, double* 
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
   (void)incx;
   (void)incy;
-  double* w_ref = (double*)calloc((size_t)(2 * n + 1), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(2 * n + 1); /* + rho */
   if (!w_ref) return numerics_error("lcp_compute_error", "bad alloc");
   NM_gemv(1.0, problem->M, z, 1.0, w_ref);
   natural_map_error_affine_terms((int)n, w_ref, problem->q, w);

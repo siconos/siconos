@@ -30,8 +30,11 @@ thanks to  lcp solvers.
 #include <string.h>
 #include <time.h>
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+
 #ifndef MEXFLAG
 #include "NonSmoothDrivers.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #endif
 /* int lcp_solver_pred(double *vec, double *q , int *n , method_lcp *pt , double *z , double *w
@@ -222,7 +225,7 @@ int extractLCP(NumericsMatrix* MGlobal, double* z, int* indic, int* indicop, dou
   int sizelcp = MGlobal->size0;
   if (M == NULL) numerics_error("extractLCP", "Null input matrix M");
 
-  /*  workspace = (double*)malloc(sizelcp * sizeof(double)); */
+  /*  workspace = NV_alloc(sizelcp); */
   /*    printf("recalcul_submat\n");*/
 
   /* indic = set of indices for which z[i] is positive */

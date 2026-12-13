@@ -31,6 +31,7 @@
 #include "MixedProblems_options.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"
 #include "global_plasticity_condensation.h"
 #include "numerics_verbose.h"
@@ -112,8 +113,8 @@ static void build_mixed_schur(GlobalMixedProblem* problem, GlobalPlasticityConde
   for (CS_INT j = 0; j < cond->B2->n; j++)
     for (CS_INT p = cond->B2->p[j]; p < cond->B2->p[j + 1]; p++)
       NM_zentry(s->B2, mk + (int)cond->B2->i[p], (int)j, cond->B2->x[p], 0.0);
-  s->C = (double*)calloc((size_t)(9 * (nk + nc > 0 ? nk + nc : 1)), sizeof(double));
-  memcpy(s->C + 9 * nk, cond->C, (size_t)(9 * nc) * sizeof(double));
+  s->C = NV_calloc(9 * (nk + nc > 0 ? nk + nc : 1));
+  NV_memcpy(s->C + 9 * nk, cond->C, 9 * nc);
 }
 
 /* the MixedProblem in [r; y_p] (see the top of the file); NULL on failure */
@@ -123,11 +124,11 @@ static GlobalMixedContactPart* build_mixed(GlobalMixedProblem* problem,
   int nk = problem->numberOfContacts, mk = nk * problem->contactDimension;
   int n_s = cond->n_s, size = mk + n_s;
   GlobalMixedContactPart* cp = (GlobalMixedContactPart*)calloc(1, sizeof(*cp));
-  cp->q_mixed = (double*)calloc((size_t)(size > 0 ? size : 1), sizeof(double));
-  cp->zm = (double*)calloc((size_t)(size > 0 ? size : 1), sizeof(double));
-  cp->wm = (double*)calloc((size_t)(size > 0 ? size : 1), sizeof(double));
-  cp->dxv = (double*)calloc((size_t)(cond->n_v > 0 ? cond->n_v : 1), sizeof(double));
-  memcpy(cp->q_mixed + mk, cond->qp, (size_t)n_s * sizeof(double));
+  cp->q_mixed = NV_calloc(size > 0 ? size : 1);
+  cp->zm = NV_calloc(size > 0 ? size : 1);
+  cp->wm = NV_calloc(size > 0 ? size : 1);
+  cp->dxv = NV_calloc(cond->n_v > 0 ? cond->n_v : 1);
+  NV_memcpy(cp->q_mixed + mk, cond->qp, n_s);
   NumericsMatrix* M = cond->Mp;
   if (mk > 0) {
     NumericsMatrix* tmpH;
@@ -262,21 +263,21 @@ int globalMixedProblem_driver(GlobalMixedProblem* problem, double* z, double* y,
   GlobalMixedContactPart* cp = problem->contact_part;
   if (!cp) return 1;
   /* warm start: contact reactions z_k, stresses y_p */
-  memcpy(cp->zm, z, (size_t)mk * sizeof(double));
-  memcpy(cp->zm + mk, y + mk, (size_t)n_s * sizeof(double));
+  NV_memcpy(cp->zm, z, mk);
+  NV_memcpy(cp->zm + mk, y + mk, n_s);
   double t1 = globalPlasticity_clock();
   cond->t_step += t1 - t0;
   int info = mixedProblem_driver(cp->mixed, cp->zm, cp->wm, options);
   double t2 = globalPlasticity_clock();
   cond->t_solve += t2 - t1;
   /* z = [r; z_p], y = [u; y_p] */
-  memcpy(z, cp->zm, (size_t)mk * sizeof(double));
-  memcpy(y + mk, cp->zm + mk, (size_t)n_s * sizeof(double));
-  memcpy(y, cp->wm, (size_t)mk * sizeof(double));
-  memcpy(z + mk, cp->wm + mk, (size_t)n_s * sizeof(double));
+  NV_memcpy(z, cp->zm, mk);
+  NV_memcpy(y + mk, cp->zm + mk, n_s);
+  NV_memcpy(y, cp->wm, mk);
+  NV_memcpy(z + mk, cp->wm + mk, n_s);
   /* x_v += X_k r */
   if (mk > 0) {
-    memset(cp->dxv, 0, (size_t)cond->n_v * sizeof(double));
+    NV_memzero(cp->dxv, cond->n_v);
     CSparseMatrix_aaxpby(1.0, cp->Xk, z, 1.0, cp->dxv);
   }
   globalPlasticity_back_substitution(plasticity, cond, y + mk, mk > 0 ? cp->dxv : NULL, x);

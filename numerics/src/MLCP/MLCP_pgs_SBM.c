@@ -17,6 +17,7 @@
 #include "MixedLinearComplementarityProblem.h"  // for MixedLinearComplement...
 #include "NumericsFwd.h"                        // for SolverOptions, Linear...
 #include "NumericsMatrix.h"                     // for NumericsMatrix
+#include "NumericsVector.h"                     // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                        // for cblas_dcopy
 #include "SolverOptions.h"                      // for SolverOptions, solver...
 #include "SparseBlockMatrix.h"                  // for SparseBlockStructured...
@@ -120,7 +121,7 @@ void mlcp_pgs_SBM(MixedLinearComplementarityProblem* problem, double* z, double*
     k = (int)(blmat->blocksize0[i] - blmat->blocksize0[i - 1]);
     if (k > blsizemax) blsizemax = k;
   }
-  local_problem->q = (double*)malloc((size_t)blsizemax * sizeof(double));
+  local_problem->q = NV_alloc(blsizemax);
 
   /* Current row (of blocks) number */
   unsigned int rowNumber;

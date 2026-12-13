@@ -17,6 +17,7 @@
 #include "FrictionContactProblem.h"
 #include "NumericsMatrix.h"            // for NumericsMatrix, NM_display, NM_clear
 #include "NumericsSparseMatrix.h"      // for NumericsMatrix, NM_display, NM_clear
+#include "NumericsVector.h"            // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"               // for cblas_dscal, cblas_dcopy
 #include "SparseBlockMatrix.h"         // for SBM_gemv, SBM_free
 #include "fc3d_compute_rho.h"          // for compute_rho_split_spectral_norm
@@ -97,16 +98,16 @@ GlobalFrictionContactProblem* globalFrictionContact_newFromFile(FILE* file) {
 
   problem->H = NM_new_from_file(file);
 
-  problem->q = (double*)malloc(to_size_t(problem->M->size1) * sizeof(double));
+  problem->q = NV_alloc(to_size_t(problem->M->size1));
   for (int i = 0; i < problem->M->size1; ++i) {
     info = check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
-  problem->b = (double*)malloc(to_size_t(problem->H->size1) * sizeof(double));
+  problem->b = NV_alloc(to_size_t(problem->H->size1));
   for (int i = 0; i < problem->H->size1; ++i) {
     info = check_io(fscanf(file, "%lf ", &(problem->b[i])));
   }
 
-  problem->mu = (double*)malloc(nc * sizeof(double));
+  problem->mu = NV_alloc(nc);
   for (size_t i = 0; i < nc; ++i) {
     info = check_io(fscanf(file, "%lf ", &(problem->mu[i])));
   }
@@ -254,12 +255,12 @@ GlobalFrictionContactProblem* globalFrictionContact_copy(
   new->numberOfContacts = problem->numberOfContacts;
   new->M = NM_copy(problem->M);
   new->H = NM_copy(problem->H);
-  new->q = (double*)malloc(n * sizeof(double));
-  memcpy(new->q, problem->q, n * sizeof(double));
-  new->b = (double*)malloc(m * sizeof(double));
-  memcpy(new->b, problem->b, m * sizeof(double));
-  new->mu = (double*)malloc(nc * sizeof(double));
-  memcpy(new->mu, problem->mu, nc * sizeof(double));
+  new->q = NV_alloc(n);
+  NV_memcpy(new->q, problem->q, n);
+  new->b = NV_alloc(m);
+  NV_memcpy(new->b, problem->b, m);
+  new->mu = NV_alloc(nc);
+  NV_memcpy(new->mu, problem->mu, nc);
   if (problem->M_inverse) {
     new->M_inverse = NM_copy(problem->M_inverse);
   }
@@ -290,7 +291,7 @@ int globalFrictionContact_computeGlobalVelocity(GlobalFrictionContactProblem* pr
   if (problem->M_inverse) {
     double alpha = 1.0;
     double beta2 = 0.0;
-    double* vtmp = (double*)calloc(n, sizeof(double));
+    double* vtmp = NV_calloc(n);
     cblas_dcopy_msan(to_blasint(n), globalVelocity, 1, vtmp, 1);
     NM_gemv(alpha, problem->M_inverse, vtmp, beta2, globalVelocity);
     free(vtmp);
@@ -386,8 +387,8 @@ const double* globalFrictionContact_compute_error_rho(GlobalFrictionContactProbl
   if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nc <= 0) return NULL;
   const size_t n = to_size_t(problem->M->size0);
 
-  double* Dinv = (double*)calloc(n, sizeof(double));
-  double* x = (double*)calloc(n, sizeof(double));
+  double* Dinv = NV_calloc(n);
+  double* x = NV_calloc(n);
   NumericsMatrix* H_copy = NULL;
   NumericsMatrix* H_work = problem->H;
   if (!Dinv || !x || globalFrictionContact_extract_diagonal_inverse(problem->M, Dinv)) {
@@ -476,7 +477,7 @@ int globalFrictionContact_compute_rho_from_diagonal_approximation(
   }
 
   /* Diagonal inverse of the global mass matrix. */
-  double* Dinv = (double*)calloc(n, sizeof(double));
+  double* Dinv = NV_calloc(n);
   int info = globalFrictionContact_extract_diagonal_inverse(problem->M, Dinv);
   if (info != NUMERICS_OK) {
     free(Dinv);
@@ -607,7 +608,7 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
 
   localproblem->numberOfContacts = problem->numberOfContacts;
   localproblem->dimension = problem->dimension;
-  localproblem->mu = (double*)calloc(to_size_t(problem->numberOfContacts), sizeof(double));
+  localproblem->mu = NV_calloc(to_size_t(problem->numberOfContacts));
   cblas_dcopy_msan(problem->numberOfContacts, problem->mu, 1, localproblem->mu, 1);
 #ifdef OUTPUT_DEBUG
   FILE* fileout;
@@ -615,7 +616,7 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
   if (M->storageType == NM_DENSE) {
     const size_t nm = n * m;
 
-    double* Htmp = (double*)calloc(nm, sizeof(double));
+    double* Htmp = NV_calloc(nm);
     // compute W = H^T M^-1 H
     // Copy Htmp <- H
     cblas_dcopy_msan(to_blasint(nm), H->dense, 1, Htmp, 1);
@@ -642,7 +643,7 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
     Wnum->storageType = 0;
     Wnum->size0 = to_int(m);
     Wnum->size1 = to_int(m);
-    Wnum->dense = (double*)calloc(m * m, sizeof(double));
+    Wnum->dense = NV_calloc(m * m);
     Wnum->sparse_block = NULL;
     Wnum->sparse = NULL;
     Wnum->internalData = NULL;
@@ -669,10 +670,10 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
     // compute localq = H^T M^(-1) q +b
 
     // Copy localq <- b
-    localproblem->q = (double*)calloc(m, sizeof(double));
+    localproblem->q = NV_calloc(m);
     cblas_dcopy_msan(m_blas, problem->b, 1, localproblem->q, 1);
 
-    double* qtmp = (double*)calloc(n, sizeof(double));
+    double* qtmp = NV_calloc(n);
     cblas_dcopy_msan(n_blas, problem->q, 1, qtmp, 1);
 
     // compute H^T M^(-1) q + b
@@ -724,13 +725,13 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
     NM_write_in_file_scilab(localproblem->M, fileout);
     fclose(fileout);
 #endif
-    localproblem->q = (double*)calloc(m, sizeof(double));
+    localproblem->q = NV_calloc(m);
 
     // Copy localq<- b
     cblas_dcopy_msan(m_blas, problem->b, 1, localproblem->q, 1);
 
     // compute H^T M^-1 q+ b
-    double* qtmp = (double*)calloc(n, sizeof(double));
+    double* qtmp = NV_calloc(n);
     double alpha = 1.0, beta = 1.0;
     double beta2 = 0.0;
     NM_gemv(alpha, M, problem->q, beta2, qtmp); /* Warning M contains Minv */
@@ -813,9 +814,9 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
     /* compute localq <- H^T M^(-1) q + b */
     numerics_printf_verbose(1, "Compute localq = H^T M^(-1) q +b  ...");
 
-    double* qtmp = (double*)calloc(n, sizeof(double));
+    double* qtmp = NV_calloc(n);
     NM_gemv(1.0, Minv, problem->q, 0.0, qtmp); /* qtmp <- M^(-1) q  */
-    localproblem->q = (double*)calloc(m, sizeof(double));
+    localproblem->q = NV_calloc(m);
     cblas_dcopy_msan(m_blas, problem->b, 1, localproblem->q, 1); /*Copy localq <- b */
     NM_gemv(1.0, Htrans, qtmp, 1.0, localproblem->q); /* localq <- H^T qtmp + localq   */
 

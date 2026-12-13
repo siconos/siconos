@@ -14,6 +14,7 @@
 #include <sys/errno.h>  // for errno
 
 #include "NumericsMatrix.h"  // for NumericsMatrix, NM_create, RawNumeric...
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"     // for cblas_dscal
 #include "io_tools.h"
 #include "numerics_errors.h"
@@ -97,7 +98,7 @@ int plasticity_DruckerPrager_cohesion_shift(const PlasticityProblem* problem, do
     }
   }
   if (!has_cohesion) return 0;
-  *shift = (double*)calloc(3 * (size_t)nc, sizeof(double));
+  *shift = NV_calloc(3 * (size_t)nc);
   for (int c = 0; c < nc; c++)
     if (model->cohesion[c] != 0.0) (*shift)[3 * c] = model->cohesion[c] / model->eta[c];
   return 0;
@@ -314,7 +315,7 @@ PlasticityProblem* plasticity_newFromFile(FILE* file) {
 
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc(to_size_t(problem->M->size1) * sizeof(double));
+  problem->q = NV_alloc(to_size_t(problem->M->size1));
   for (int i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
@@ -336,11 +337,11 @@ int plasticity_model_newFromFile(PlasticityProblem* problem, FILE* file) {
     case PLASTICITY_MODEL_DRUCKER_PRAGER: {
       Plasticity_DruckerPrager_model* model =
           (Plasticity_DruckerPrager_model*)calloc(1, sizeof(Plasticity_DruckerPrager_model));
-      model->eta = (double*)malloc(nc * sizeof(double));
+      model->eta = NV_alloc(nc);
       for (size_t i = 0; i < nc; i++) {
         check_io(fscanf(file, "%lf ", &(model->eta[i])));
       }
-      model->theta = (double*)malloc(nc * sizeof(double));
+      model->theta = NV_alloc(nc);
       for (size_t i = 0; i < nc; i++) {
         check_io(fscanf(file, "%lf ", &(model->theta[i])));
       }
@@ -350,7 +351,7 @@ int plasticity_model_newFromFile(PlasticityProblem* problem, FILE* file) {
     case PLASTICITY_MODEL_VON_MISES: {
       Plasticity_VonMises_model* model =
           (Plasticity_VonMises_model*)calloc(1, sizeof(Plasticity_VonMises_model));
-      model->sigma_y = (double*)malloc(nc * sizeof(double));
+      model->sigma_y = NV_alloc(nc);
       for (size_t i = 0; i < nc; i++) {
         check_io(fscanf(file, "%lf ", &(model->sigma_y[i])));
       }
@@ -391,7 +392,7 @@ int plasticity_model_newFromFile(PlasticityProblem* problem, FILE* file) {
                            "cohesion given for a non Drucker-Prager problem");
         break;
       }
-      double* cohesion = (double*)malloc(nc * sizeof(double));
+      double* cohesion = NV_alloc(nc);
       for (size_t i = 0; i < nc; i++) check_io(fscanf(file, "%lf", &cohesion[i]));
       free(problem->model.drucker_prager->cohesion);
       problem->model.drucker_prager->cohesion = cohesion;
@@ -536,8 +537,8 @@ PlasticityProblem* plasticity_copy(PlasticityProblem* problem) {
   new_problem->stress_coordinates = problem->stress_coordinates;
   new_problem->schur = NULL; /* owned by the caller of the source problem */
   new_problem->M = NM_copy(problem->M);
-  new_problem->q = (double*)malloc(n * sizeof(double));
-  memcpy(new_problem->q, problem->q, n * sizeof(double));
+  new_problem->q = NV_alloc(n);
+  NV_memcpy(new_problem->q, problem->q, n);
 
   /* Copy model-specific data based on model_type */
   switch (problem->model_type) {
@@ -546,14 +547,13 @@ PlasticityProblem* plasticity_copy(PlasticityProblem* problem) {
       if (model) {
         new_problem->model.drucker_prager =
             (Plasticity_DruckerPrager_model*)calloc(1, sizeof(Plasticity_DruckerPrager_model));
-        new_problem->model.drucker_prager->eta = (double*)malloc(nc * sizeof(double));
-        memcpy(new_problem->model.drucker_prager->eta, model->eta, nc * sizeof(double));
-        new_problem->model.drucker_prager->theta = (double*)malloc(nc * sizeof(double));
-        memcpy(new_problem->model.drucker_prager->theta, model->theta, nc * sizeof(double));
+        new_problem->model.drucker_prager->eta = NV_alloc(nc);
+        NV_memcpy(new_problem->model.drucker_prager->eta, model->eta, nc);
+        new_problem->model.drucker_prager->theta = NV_alloc(nc);
+        NV_memcpy(new_problem->model.drucker_prager->theta, model->theta, nc);
         if (model->cohesion) {
-          new_problem->model.drucker_prager->cohesion = (double*)malloc(nc * sizeof(double));
-          memcpy(new_problem->model.drucker_prager->cohesion, model->cohesion,
-                 nc * sizeof(double));
+          new_problem->model.drucker_prager->cohesion = NV_alloc(nc);
+          NV_memcpy(new_problem->model.drucker_prager->cohesion, model->cohesion, nc);
         }
       } else {
         new_problem->model.drucker_prager = NULL;
@@ -565,8 +565,8 @@ PlasticityProblem* plasticity_copy(PlasticityProblem* problem) {
       if (model) {
         new_problem->model.von_mises =
             (Plasticity_VonMises_model*)calloc(1, sizeof(Plasticity_VonMises_model));
-        new_problem->model.von_mises->sigma_y = (double*)malloc(nc * sizeof(double));
-        memcpy(new_problem->model.von_mises->sigma_y, model->sigma_y, nc * sizeof(double));
+        new_problem->model.von_mises->sigma_y = NV_alloc(nc);
+        NV_memcpy(new_problem->model.von_mises->sigma_y, model->sigma_y, nc);
         new_problem->model.von_mises->hypothesis = model->hypothesis;
       } else {
         new_problem->model.von_mises = NULL;

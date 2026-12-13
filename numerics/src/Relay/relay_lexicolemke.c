@@ -11,6 +11,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NonSmoothDrivers.h"              // for linearComplementarity_driver
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "Relay_Solvers.h"                 // for relay_to_lcp, relay_lexico...
 #include "Relay_options.h"
 #include "Relay_options.h"  // for SICONOS_LCP_LEMKE
@@ -32,8 +33,8 @@ void relay_lexicolemke(RelayProblem* problem, double* z, double* w, int* info,
 
   /* linearComplementarity_display(lcp_problem); */
 
-  double* zlcp = (double*)calloc((size_t)lcp_problem->size, sizeof(double));
-  double* wlcp = (double*)calloc((size_t)lcp_problem->size, sizeof(double));
+  double* zlcp = NV_calloc(lcp_problem->size);
+  double* wlcp = NV_calloc(lcp_problem->size);
 
   /*  FILE * fcheck = fopen("lcp_relay.dat","w"); */
   /*  info = linearComplementarity_printInFile(lcp_problem,fcheck); */

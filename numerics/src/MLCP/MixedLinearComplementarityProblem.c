@@ -15,6 +15,7 @@
 #include <stdlib.h>  // for malloc, atof, free, exit, EXIT_FAILURE
 
 #include "NumericsMatrix.h"  // for NM_dense_display, NumericsMatrix, NM_c...
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for check_io
 
@@ -278,7 +279,7 @@ int mixedLinearComplementarity_newFromFile(MixedLinearComplementarityProblem* pr
 
     // fprintf(file,"\n");
     problem->M = NM_new_from_file(file);
-    problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
+    problem->q = NV_alloc(problem->M->size1);
 
     for (i = 0; i < problem->M->size1; i++) {
       check_io(fscanf(file, "%lf ", &(problem->q[i])));
@@ -292,12 +293,12 @@ int mixedLinearComplementarity_newFromFile(MixedLinearComplementarityProblem* pr
     /* } */
   }
   if (problem->isStorageType2) {
-    problem->A = (double*)malloc((size_t)(n * n) * sizeof(double));
-    problem->B = (double*)malloc((size_t)(m * m) * sizeof(double));
-    problem->C = (double*)malloc((size_t)(n * m) * sizeof(double));
-    problem->D = (double*)malloc((size_t)(m * n) * sizeof(double));
-    problem->a = (double*)malloc((size_t)n * sizeof(double));
-    problem->b = (double*)malloc((size_t)m * sizeof(double));
+    problem->A = NV_alloc(n * n);
+    problem->B = NV_alloc(m * m);
+    problem->C = NV_alloc(n * m);
+    problem->D = NV_alloc(m * n);
+    problem->a = NV_alloc(n);
+    problem->b = NV_alloc(m);
 
     for (i = 0; i < problem->n; i++) {
       for (j = 0; j < problem->n; j++) {
@@ -350,15 +351,15 @@ int mixedLinearComplementarity_newFromFileOld(MixedLinearComplementarityProblem*
 
   m2 = m * m;
 
-  vecM = (double*)malloc((size_t)((n + m) * (NbLines)) * sizeof(double));
+  vecM = NV_alloc((n + m) * (NbLines));
 
-  vecQ = (double*)malloc(((size_t)NbLines) * sizeof(double));
-  vecA = (double*)malloc((size_t)(n * (NbLines - m)) * sizeof(double));
-  vecB = (double*)malloc((size_t)m2 * sizeof(double));
-  vecC = (double*)malloc((size_t)((NbLines - m) * m) * sizeof(double));
-  vecD = (double*)malloc((size_t)(m * n) * sizeof(double));
-  a = (double*)malloc((size_t)(NbLines - m) * sizeof(double));
-  b = (double*)malloc((size_t)m * sizeof(double));
+  vecQ = NV_alloc((size_t)NbLines);
+  vecA = NV_alloc(n * (NbLines - m));
+  vecB = NV_alloc(m2);
+  vecC = NV_alloc((NbLines - m) * m);
+  vecD = NV_alloc(m * n);
+  a = NV_alloc(NbLines - m);
+  b = NV_alloc(m);
 
   problem->blocksRows = (int*)malloc(3 * sizeof(int));
   problem->blocksIsComp = (int*)malloc(2 * sizeof(int));
@@ -469,40 +470,40 @@ MixedLinearComplementarityProblem* mixedLinearComplementarity_fromMtoABCD(
   size_t m = (size_t)problem->m;
   size_t n = (size_t)problem->n;
 
-  mlcp->A = (double*)calloc(n * n, sizeof(double));
+  mlcp->A = NV_calloc(n * n);
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < n; j++) {
       mlcp->A[i + j * n] = problem->M->dense[i + j * (m + n)];
     }
   }
 
-  mlcp->B = (double*)calloc(m * m, sizeof(double));
+  mlcp->B = NV_calloc(m * m);
   for (size_t i = 0; i < m; i++) {
     for (size_t j = 0; j < m; j++) {
       mlcp->B[i + j * m] = problem->M->dense[i + n + (j + n) * (m + n)];
     }
   }
 
-  mlcp->C = (double*)calloc(n * m, sizeof(double));
+  mlcp->C = NV_calloc(n * m);
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < m; j++) {
       mlcp->C[i + j * m] = problem->M->dense[i + (j + n) * (m + n)];
     }
   }
 
-  mlcp->D = (double*)calloc(m * n, sizeof(double));
+  mlcp->D = NV_calloc(m * n);
   for (size_t i = 0; i < m; i++) {
     for (size_t j = 0; j < n; j++) {
       mlcp->D[i + j * n] = problem->M->dense[i + n + j * (m + n)];
     }
   }
 
-  mlcp->a = (double*)calloc(n, sizeof(double));
+  mlcp->a = NV_calloc(n);
   for (size_t i = 0; i < n; i++) {
     mlcp->a[i] = problem->q[i];
   }
 
-  mlcp->b = (double*)calloc(m, sizeof(double));
+  mlcp->b = NV_calloc(m);
   for (size_t i = 0; i < m; i++) {
     mlcp->b[i] = problem->q[i + n];
   }

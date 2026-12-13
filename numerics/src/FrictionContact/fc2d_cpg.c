@@ -12,6 +12,7 @@
 
 #include "NumericsFwd.h"     // for SolverOptions, FrictionContactPr...
 #include "NumericsMatrix.h"  // for NumericsMatrix, RawNumericsMatrix
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"     // for cblas_dcopy, cblas_ddot, cblas_d...
 #include "SolverOptions.h"   // for SolverOptions, SICONOS_DPARAM_RE...
 #include "fc2d_Solvers.h"    // for fc2d_projf, fc2d_projc, fc2d_cpg
@@ -44,16 +45,16 @@ void fc2d_cpg(FrictionContactProblem* problem, double* reaction, double* velocit
   options->iparam[SICONOS_IPARAM_ITER_DONE] = 0;
   options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
 
-  r = (double*)malloc((size_t)n * sizeof(double));
-  p = (double*)malloc((size_t)n * sizeof(double));
-  v = (double*)malloc((size_t)n * sizeof(double));
-  w = (double*)malloc((size_t)n * sizeof(double));
-  Ap = (double*)malloc((size_t)n * sizeof(double));
-  xi = (double*)malloc((size_t)n * sizeof(double));
-  z = (double*)malloc((size_t)n * sizeof(double));
-  fric1 = (double*)malloc((size_t)n * sizeof(double));
+  r = NV_alloc(n);
+  p = NV_alloc(n);
+  v = NV_alloc(n);
+  w = NV_alloc(n);
+  Ap = NV_alloc(n);
+  xi = NV_alloc(n);
+  z = NV_alloc(n);
+  fric1 = NV_alloc(n);
 
-  fric = (double*)malloc((size_t)nc * sizeof(double));
+  fric = NV_alloc(nc);
   stat = (int*)malloc((size_t)nc * sizeof(int));
   statusi = (int*)malloc((size_t)nc * sizeof(int));
 

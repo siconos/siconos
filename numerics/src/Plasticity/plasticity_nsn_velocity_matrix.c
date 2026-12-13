@@ -18,6 +18,7 @@
 #include "CSparseMatrix.h"         // for CSparseMatrix, cs_*, CSparseMatrix_factors
 #include "NumericsMatrix.h"        // for NM_csc, NM_LU_refactorize, NM_LU_solve
 #include "NumericsSparseMatrix.h"  // for NSM_linearSolverParams, NSM_CSPARSE
+#include "NumericsVector.h"        // for NV_alloc, NV_memcpy...
 
 struct PlasticityVelocityMatrix {
   const NumericsMatrix *A, *B1, *B2; /* the structure it was built for */
@@ -145,13 +146,13 @@ static PlasticityVelocityMatrix* velocity_matrix_new(const PlasticitySchurStruct
   }
   int* rows = (int*)malloc((m->off_r[ne] + 1) * sizeof(int));
   int* cols = (int*)malloc((m->off_c[ne] + 1) * sizeof(int));
-  m->B1e = (double*)calloc(3 * m->off_b1[ne] + 1, sizeof(double));
-  m->B2e = (double*)calloc(3 * m->off_b2[ne] + 1, sizeof(double));
-  m->T = (double*)malloc(3 * max_i * sizeof(double));
-  m->work = (double*)malloc((size_t)(size > 0 ? size : 1) * sizeof(double));
+  m->B1e = NV_calloc(3 * m->off_b1[ne] + 1);
+  m->B2e = NV_calloc(3 * m->off_b2[ne] + 1);
+  m->T = NV_alloc(3 * max_i);
+  m->work = NV_alloc(size > 0 ? size : 1);
   if (size > n_v) {
-    m->rs = (double*)malloc((size_t)size * sizeof(double));
-    m->cs = (double*)malloc((size_t)size * sizeof(double));
+    m->rs = NV_alloc(size);
+    m->cs = NV_alloc(size);
   }
   /* row list of the block: I_e (with B_1e), then the kept rows; column list: J_e (with
      B_2e), then the kept columns */
@@ -339,7 +340,7 @@ void plasticity_velocity_matrix_fill(PlasticityVelocityMatrix* m, const double* 
   CSparseMatrix* K = NM_csc(m->K);
   CSparseMatrix* A = NM_csc((NumericsMatrix*)m->A);
   double* x = K->x;
-  memset(x, 0, (size_t)K->p[K->n] * sizeof(double));
+  NV_memzero(x, K->p[K->n]);
   for (CS_INT p = 0; p < m->nnz_A; p++) x[m->pos_A[p]] += A->x[p];
   for (int e = 0; e < m->ne; e++) {
     int ni = m->ni[e], nj = m->nj[e], d = m->dim[e], nr = block_rows(m, e);

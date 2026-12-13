@@ -15,6 +15,7 @@
 #include "FrictionContactProblem.h"   // IWYU pragma: keep - for FrictionContactProblem
 #include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_ONECONTACT_Q...
 #include "NumericsMatrix.h"           // for NumericsMatrix, RawNumericsMatrix
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"            // for SolverOptions, solver_options_nu...
 #include "numerics_verbose.h"
 #include "op3x3.h"           // for SET3, print3, print3x3, SET3X3
@@ -152,7 +153,7 @@ void fc3d_unitary_enumerative_free(FrictionContactProblem* localproblem,
   localproblem->M->dense = NULL;
 }
 void fc3d_unitary_enumerative_initialize(FrictionContactProblem* localproblem) {
-  if (!localproblem->M->dense) localproblem->M->dense = (double*)malloc(9 * sizeof(double));
+  if (!localproblem->M->dense) localproblem->M->dense = NV_alloc(9);
 }
 
 int fc3d_unitary_enumerative_test_non_sliding(FrictionContactProblem* problem,

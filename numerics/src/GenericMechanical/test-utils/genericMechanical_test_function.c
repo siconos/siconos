@@ -11,14 +11,15 @@
 #include "GenericMechanicalProblem.h"      // for GenericMechanicalProblem
 #include "GenericMechanical_Solvers.h"     // for gmp_compute_error, gmp_driver
 #include "NumericsFwd.h"                   // for SolverOptions, GenericMech...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_IPA...
 #include "genericMechanical_test_utils.h"  // for gmp_test_function
 #include "test_utils.h"                    // for TestCase
 int gmp_test_function(TestCase* current) {
   int k, info = -1;
   GenericMechanicalProblem* problem = genericMechanical_new_from_filename(current->filename);
-  double* reaction = (double*)calloc(problem->globalSize, sizeof(double));
-  double* velocity = (double*)calloc(problem->globalSize, sizeof(double));
+  double* reaction = NV_calloc(problem->globalSize);
+  double* velocity = NV_calloc(problem->globalSize);
 
   /* printf(" iparam: \n"); */
   /* for(size_t i=0;i<20;++i) */

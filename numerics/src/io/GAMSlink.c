@@ -37,6 +37,7 @@ static inline char* strdup(const char* src) {
 #include "FrictionContactProblem.h"
 #include "GAMSlink.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"
 #include "sanitizer.h"
 
@@ -297,7 +298,7 @@ int SN_gams_solve(unsigned iter, optHandle_t Optr, char* sysdir, char* model,
     double* data = vec_from_gdx->vec;
     unsigned size = vec_from_gdx->size;
     /* GAMS does not set a value to 0 ... --xhub */
-    memset(data, 0, size * sizeof(double));
+    NV_memzero(data, size);
     if ((status = GDX_to_NV(Xptr, vec_from_gdx->name, data, size))) {
       fprintf(stderr, "Model data %s could not be read\n", vec_from_gdx->name);
       infos[1] = (double)-ETERMINATE;

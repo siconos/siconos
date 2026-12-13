@@ -16,6 +16,7 @@
 #include "NumericsFwd.h"              // for SolverOptions, FrictionContactPr...
 #include "NumericsMatrix.h"           // for NM_gemv, NM_clear, NM_copy, NM_new
 #include "NumericsSparseMatrix.h"     // for NSM_diag_indices
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "RollingFrictionContact_options.h"
 #include "SiconosBlas.h"    // for cblas_dcopy, cblas_daxpy, cblas_...
 #include "SolverOptions.h"  // for SolverOptions, SICONOS_DPARAM_TOL
@@ -67,21 +68,21 @@ void rolling_friction_3d_admm_init(RollingFrictionContactProblem* problem,
           SICONOS_FRICTION_3D_ADMM_ACCELERATION_AND_RESTART ||
       options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_ACCELERATION] ==
           SICONOS_FRICTION_3D_ADMM_NO_ACCELERATION) {
-    data->xi_hat = (double*)calloc(nb_constraints, sizeof(double));
-    data->xi = (double*)calloc(nb_constraints, sizeof(double));
-    data->xi_k = (double*)calloc(nb_constraints, sizeof(double));
+    data->xi_hat = NV_calloc(nb_constraints);
+    data->xi = NV_calloc(nb_constraints);
+    data->xi_k = NV_calloc(nb_constraints);
 
-    data->z_hat = (double*)calloc(nb_constraints, sizeof(double));
-    data->z = (double*)calloc(nb_constraints, sizeof(double));
-    data->z_k = (double*)calloc(nb_constraints, sizeof(double));
-    data->q = (double*)calloc(m, sizeof(double));
+    data->z_hat = NV_calloc(nb_constraints);
+    data->z = NV_calloc(nb_constraints);
+    data->z_k = NV_calloc(nb_constraints);
+    data->q = NV_calloc(m);
   }
 
   if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_SYMMETRY] ==
           SICONOS_FRICTION_3D_ADMM_FORCED_ASYMMETRY ||
       options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_SYMMETRY] ==
           SICONOS_FRICTION_3D_ADMM_CHECK_SYMMETRY) {
-    data->b = (double*)calloc(nb_constraints, sizeof(double));
+    data->b = NV_calloc(nb_constraints);
     if (!options->dWork || options->dWorkSize < 2 * m) {
       double* p = (double*)realloc(options->dWork, 2 * m * sizeof(double));
       if (!p) {

@@ -5,8 +5,9 @@
 // Siconos is a program dedicated to modeling, simulation and control
 // of non smooth dynamical systems.
 
-#include "NumericsFwd.h"    // for SolverOptions, RelayProblem
-#include "Relay_Solvers.h"  // for relay_path, relay_path_setDefaultSolverOp...
+#include "NumericsFwd.h"     // for SolverOptions, RelayProblem
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+#include "Relay_Solvers.h"   // for relay_path, relay_path_setDefaultSolverOp...
 #include "Relay_options.h"
 #include "naming_conventions.h"
 #include "numerics_errors.h"
@@ -47,9 +48,9 @@ void relay_path(RelayProblem* problem, double* z, double* w, int* info,
   nnz = nbNonNulElems(n, M, 1.0e-18);
   int* m_i = (int*)calloc(nnz + 1, sizeof(int));
   int* m_j = (int*)calloc(nnz + 1, sizeof(int));
-  double* m_ij = (double*)calloc(nnz + 1, sizeof(double));
-  double* lb = (double*)calloc(n + 1, sizeof(double));
-  double* ub = (double*)calloc(n + 1, sizeof(double));
+  double* m_ij = NV_calloc(nnz + 1);
+  double* lb = NV_calloc(n + 1);
+  double* ub = NV_calloc(n + 1);
   double err = 1e24, val;
 
   FortranToPathSparse(n, M, 1.0e-18, m_i, m_j, m_ij);

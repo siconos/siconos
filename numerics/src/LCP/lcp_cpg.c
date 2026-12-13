@@ -14,6 +14,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_ddot
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "lcp_cst.h"                       // for SICONOS_LCP_CPG
@@ -61,12 +62,12 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
 
   status = (int*)malloc((size_t)n * sizeof(int));
 
-  ww = (double*)malloc((size_t)n * sizeof(double));
-  rr = (double*)malloc((size_t)n * sizeof(double));
-  pp = (double*)malloc((size_t)n * sizeof(double));
-  zz = (double*)malloc((size_t)n * sizeof(double));
+  ww = NV_alloc(n);
+  rr = NV_alloc(n);
+  pp = NV_alloc(n);
+  zz = NV_alloc(n);
 
-  Mp = (double*)malloc((size_t)n * sizeof(double));
+  Mp = NV_alloc(n);
 
   incx = 1;
 

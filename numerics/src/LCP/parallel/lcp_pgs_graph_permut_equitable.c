@@ -18,6 +18,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NM_get_value, NM_row_prod_...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "graph_tools.h"
@@ -49,7 +50,7 @@ void lcp_pgs_graph_permut_equitable(LinearComplementarityProblem* problem, doubl
   options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
 
   /* Precompute all 1 / M_{i,i} */
-  double* diag = (double*)malloc((size_t)n * sizeof(double));
+  double* diag = NV_alloc(n);
   NM_get_invdiag(n, info, M, diag);
 
   /* Check if diagonal has a zero */
@@ -140,7 +141,7 @@ void lcp_pgs_graph_permut_equitable(LinearComplementarityProblem* problem, doubl
   double zi;
   double right = 0.;
   size_t i, row;
-  double* lefts = (double*)malloc((size_t)n * sizeof(double));
+  double* lefts = NV_alloc(n);
   int is_last = 0;
 
   /* Start solving */

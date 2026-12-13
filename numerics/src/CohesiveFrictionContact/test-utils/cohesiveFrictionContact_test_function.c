@@ -11,6 +11,7 @@
 #include <time.h>    // for clock
 
 #include "CohesiveFrictionContactProblem.h"      // for cohesiveFrictionContact_newFromFilename
+#include "NumericsVector.h"                      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                         // for cblas_dnrm2
 #include "SolverOptions.h"                       // for SolverOptions, SICONOS_DPARAM_RESIDU
 #include "cohesiveFrictionContact_test_utils.h"  // for cohesiveFrictionContact_test_function
@@ -30,8 +31,8 @@ int cohesiveFrictionContact_test_function(TestCase* current) {
   int ncoh = problem->numberOfCohesivePoints;
   int n = dim * (nc + ncoh);
 
-  double* reaction = (double*)calloc((size_t)n, sizeof(double));
-  double* velocity = (double*)calloc((size_t)n, sizeof(double));
+  double* reaction = NV_calloc(n);
+  double* velocity = NV_calloc(n);
 
   solver_options_print(current->options);
 

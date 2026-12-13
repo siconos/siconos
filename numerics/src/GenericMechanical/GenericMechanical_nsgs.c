@@ -26,6 +26,7 @@
 #include "NonSmoothDrivers.h"           // for fc3d_driver, linearComplem...
 #include "NumericsFwd.h"                // for SolverOptions
 #include "NumericsMatrix.h"             // for NM_row_prod_no_diag, NM_ex...
+#include "NumericsVector.h"             // for NV_alloc, NV_memcpy...
 #include "Relay_Solvers.h"              // for relay_compute_error
 #include "SiconosBlas.h"                // for cblas_dnrm2, cblas_dgemv
 #include "SolverOptions.h"              // for SolverOptions, solver_opti...
@@ -258,7 +259,7 @@ static void gmp_build_local_q(const GenericMechanicalProblem* problem, int block
   assert(reaction);
   assert(q_local);
 
-  memcpy(q_local, &(problem->q[row_start]), block_size * sizeof(double));
+  NV_memcpy(q_local, &(problem->q[row_start]), block_size);
   /* Add the off-diagonal block row product.  NM_row_prod_no_diag temporarily
    * zeros the diagonal block in the x vector and restores it; the cast below
    * reflects that the function is not const-correct, but the input vector is
@@ -298,15 +299,13 @@ static GMP_GS_Workspace gmp_gs_workspace_create(GenericMechanicalProblem* proble
     ws.previous_reaction = options->dWork;
     ws.owns_memory = 0;
   } else {
-    ws.previous_reaction =
-        (double*)malloc((size_t)gmp_get_number_of_doubles(problem, options) * sizeof(double));
+    ws.previous_reaction = NV_alloc((size_t)gmp_get_number_of_doubles(problem, options));
     ws.owns_memory = 1;
   }
   ws.buff_velocity = ws.previous_reaction + problem->globalSize;
 
   if (storageType == NM_DENSE) {
-    ws.diag_dense_buffer =
-        (double*)malloc(problem->maxLocalSize * problem->maxLocalSize * sizeof(double));
+    ws.diag_dense_buffer = NV_alloc(problem->maxLocalSize * problem->maxLocalSize);
   }
   return ws;
 }
@@ -339,9 +338,8 @@ int gmp_compute_error(const GenericMechanicalProblem* problem, const double* rea
   size_t local_size = 0;
   *error = 0.0;
   double* bufForLocalProblemDense =
-      (storageType == NM_DENSE)
-          ? (double*)malloc(problem->maxLocalSize * problem->maxLocalSize * sizeof(double))
-          : NULL;
+      (storageType == NM_DENSE) ? NV_alloc(problem->maxLocalSize * problem->maxLocalSize)
+                                : NULL;
 
   DEBUG_PRINT("GenericMechanical compute_error BEGIN\n");
   /* Update each local problem->q and compute V = M*R + Q of the GMP. */
@@ -355,7 +353,7 @@ int gmp_compute_error(const GenericMechanicalProblem* problem, const double* rea
     DEBUG_PRINT_MAT_STR("reaction", reaction, (unsigned)problem->globalSize, 1);
     DEBUG_PRINT_MAT_STR("qnodiag", local->q_local, (unsigned)local_size, 1);
     /* Computation of the velocity of the GMP. */
-    memcpy(velocity + global_offset, local->q_local, local_size * sizeof(double));
+    NV_memcpy(velocity + global_offset, local->q_local, local_size);
     /* Add the missing diagonal product to the velocity. */
 
     double* diagBlock = 0;
@@ -444,12 +442,12 @@ static int gmp_gauss_seidel_relaxation(GenericMechanicalProblem* problem, double
   if (*relaxationError < *error) {
     if ((*relaxationCoefficient) < 10.0)
       (*relaxationCoefficient) = 1.0 + (*relaxationCoefficient);
-    memcpy(reaction, ws->previous_reaction, problem->globalSize * sizeof(double));
+    NV_memcpy(reaction, ws->previous_reaction, problem->globalSize);
     *error = *relaxationError;
     return relaxationToleranceViolation;
   }
   *relaxationCoefficient = 1.0;
-  memcpy(velocity, ws->buff_velocity, problem->globalSize * sizeof(double));
+  NV_memcpy(velocity, ws->buff_velocity, problem->globalSize);
   return toleranceViolation;
 }
 
@@ -476,7 +474,7 @@ static void gmp_gauss_seidel_internal(GenericMechanicalProblem* problem, double*
   double* relaxationCoefficient = &(options->dparam[SICONOS_DPARAM_GMP_RELAXATION_COEFF]);
 
   while (iteration < maxIterations && toleranceViolation) {
-    memcpy(ws->previous_reaction, reaction, problem->globalSize * sizeof(double));
+    NV_memcpy(ws->previous_reaction, reaction, problem->globalSize);
     blockRowIndex = 0;
     local = problem->firstLocal;
     size_t global_offset = 0;
@@ -656,8 +654,7 @@ void gmp_gauss_seidel(GenericMechanicalProblem* problem, double* reaction, doubl
 int gmp_working_memory_alloc(GenericMechanicalProblem* problem, SolverOptions* options) {
   if (options->dWork) return 0;
 
-  options->dWork =
-      (double*)malloc((size_t)gmp_get_number_of_doubles(problem, options) * sizeof(double));
+  options->dWork = NV_alloc((size_t)gmp_get_number_of_doubles(problem, options));
   return 1;
 }
 

@@ -13,6 +13,7 @@
 #include "FrictionContactProblem.h"        // IWYU pragma: keep
 #include "LinearComplementarityProblem.h"  // IWYU pragma: keep
 #include "NumericsMatrix.h"                // for NumericsMatrix, NM_new
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "RelayProblem.h"                  // IWYU pragma: keep
 #include "SparseBlockMatrix.h"             // IWYU pragma: keep
 #include "numerics_errors.h"
@@ -103,7 +104,7 @@ void* gmp_add(GenericMechanicalProblem* problem, SICONOS_NUMERICS_PROBLEM_TYPE p
       newProblem->problem = (void*)malloc(sizeof(LinearComplementarityProblem));
       LinearComplementarityProblem* pLCP = (LinearComplementarityProblem*)newProblem->problem;
       pLCP->M = NM_new();
-      newProblem->q_local = (double*)malloc(size * sizeof(double));
+      newProblem->q_local = NV_alloc(size);
       pLCP->q = newProblem->q_local;
       pLCP->M->storageType = NM_DENSE; /* local problem is dense */
       pLCP->M->size0 = to_int(size);
@@ -115,19 +116,19 @@ void* gmp_add(GenericMechanicalProblem* problem, SICONOS_NUMERICS_PROBLEM_TYPE p
       newProblem->problem = (void*)malloc(sizeof(RelayProblem));
       RelayProblem* pRelay = (RelayProblem*)newProblem->problem;
       pRelay->M = NM_new();
-      newProblem->q_local = (double*)malloc(size * sizeof(double));
+      newProblem->q_local = NV_alloc(size);
       pRelay->q = newProblem->q_local;
       pRelay->M->storageType = NM_DENSE; /* local problem is dense */
       pRelay->M->size0 = to_int(size);
       pRelay->M->size1 = to_int(size);
       pRelay->size = to_int(size);
-      pRelay->lb = (double*)malloc(size * sizeof(double));
-      pRelay->ub = (double*)malloc(size * sizeof(double));
+      pRelay->lb = NV_alloc(size);
+      pRelay->ub = NV_alloc(size);
       break;
     }
     case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
       newProblem->problem = NULL;
-      newProblem->q_local = (double*)malloc(size * sizeof(double));
+      newProblem->q_local = NV_alloc(size);
       return newProblem->q_local;
     }
     case SICONOS_NUMERICS_PROBLEM_FC3D: {
@@ -139,7 +140,7 @@ void* gmp_add(GenericMechanicalProblem* problem, SICONOS_NUMERICS_PROBLEM_TYPE p
       pFC3D->M->size0 = to_int(size);
       pFC3D->M->size1 = to_int(size);
       pFC3D->numberOfContacts = 1;
-      newProblem->q_local = (double*)malloc(size * sizeof(double));
+      newProblem->q_local = NV_alloc(size);
       pFC3D->q = newProblem->q_local;
       pFC3D->dimension = 3;
       break;
@@ -153,7 +154,7 @@ void* gmp_add(GenericMechanicalProblem* problem, SICONOS_NUMERICS_PROBLEM_TYPE p
       pFC2D->M->size0 = to_int(size);
       pFC2D->M->size1 = to_int(size);
       pFC2D->numberOfContacts = 1;
-      newProblem->q_local = (double*)malloc(size * sizeof(double));
+      newProblem->q_local = NV_alloc(size);
       pFC2D->q = newProblem->q_local;
       pFC2D->dimension = 2;
       break;
@@ -226,7 +227,7 @@ GenericMechanicalProblem* genericMechanical_newFromFile(FILE* file) {
   }
   SparseBlockStructuredMatrix* m = problem->M->sparse_block;
 
-  problem->q = (double*)malloc(to_size_t(problem->M->size1) * sizeof(double));
+  problem->q = NV_alloc(to_size_t(problem->M->size1));
   for (size_t i = 0; i < to_size_t(problem->M->size1); i++) {
     check_io(fscanf(file, "%lf ", problem->q + i));
   }

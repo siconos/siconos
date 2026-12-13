@@ -18,6 +18,7 @@
 #include "NonSmoothDrivers.h"              // for gfc3d_driver
 #include "NumericsFwd.h"                   // for GlobalFrictionContactProblem
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "frictionContact_test_utils.h"    // for globalFrictionContact_test...
@@ -83,9 +84,9 @@ int globalFrictionContact_test_function(TestCase* current) {
   int dim = problem->dimension;
   int n = problem->M->size1;
 
-  double* reaction = calloc((size_t)(dim * NC), sizeof(double));
-  double* velocity = calloc((size_t)(dim * NC), sizeof(double));
-  double* globalvelocity = calloc((size_t)n, sizeof(double));
+  double* reaction = NV_calloc(dim * NC);
+  double* velocity = NV_calloc(dim * NC);
+  double* globalvelocity = NV_calloc(n);
 
   long clk_tck = CLOCKS_PER_SEC;
 

@@ -14,6 +14,7 @@
 
 #include "CohesiveFrictionContact_options.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "convex_set.h"          // for ConvexSet
@@ -74,7 +75,7 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
   (void)incx;
   (void)incy;
-  double* w_ref = (double*)calloc((size_t)(n + nc + ncoh), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(n + nc + ncoh); /* + rho */
   if (!w_ref) return numerics_error("cohesive_friction_3d_compute_error", "bad alloc");
   NM_prod_mv_3x3(n, n, problem->M, reaction, w_ref);  // w_ref = Mz
   natural_map_error_affine_terms(n, w_ref, problem->q, velocity);
@@ -106,7 +107,7 @@ int cohesive_friction_3d_compute_error(CohesiveFrictionContactProblem* problem,
       NATURAL_MAP_ERROR_REDUCTION_MIXED, 1.0,
       NATURAL_MAP_ERROR_RHO_BLOCK,       0.0};
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
-  double* buffer = (double*)malloc((size_t)(3 * nc + 6 * ncoh + 1) * sizeof(double));
+  double* buffer = NV_alloc(3 * nc + 6 * ncoh + 1);
   if (!buffer) {
     free(w_ref);
     return numerics_error("cohesive_friction_3d_compute_error", "bad alloc");

@@ -9,9 +9,10 @@
 
 #include <stdlib.h>  // for free, malloc
 
-#include "NSSTools.h"       // for min
-#include "SiconosBlas.h"    // for cblas_dgemm, CblasColMajor, CblasNoTrans
-#include "SiconosLapack.h"  // for DGESVD, lapack_int
+#include "NSSTools.h"        // for min
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+#include "SiconosBlas.h"     // for cblas_dgemm, CblasColMajor, CblasNoTrans
+#include "SiconosLapack.h"   // for DGESVD, lapack_int
 #include "numerics_errors.h"
 
 /**
@@ -24,13 +25,13 @@
  */
 double pinv(double* A, int n, int m, double tolerance) {
   int dimS = min(n, m);
-  double* S = (double*)malloc((size_t)dimS * sizeof(double));
+  double* S = NV_alloc(dimS);
   int LDU = n;
-  double* U = (double*)malloc((size_t)(LDU * n) * sizeof(double));
+  double* U = NV_alloc(LDU * n);
   int LDVT = m;
-  double* VT = (double*)malloc((size_t)(LDVT * m) * sizeof(double));
+  double* VT = NV_alloc(LDVT * m);
   lapack_int InfoDGSVD = -1;
-  double* superb = (double*)malloc((size_t)(min(m, n) - 1) * sizeof(double));
+  double* superb = NV_alloc(min(m, n) - 1);
   char JOBU = 'A', JOBVT = 'A';
   DGESVD(JOBU, JOBVT, n, m, A, n, S, U, LDU, VT, LDVT, superb, &InfoDGSVD);
 
@@ -45,7 +46,7 @@ double pinv(double* A, int n, int m, double tolerance) {
 
   /*Compute the pseudo inverse */
   /* Costly version with full DGEMM*/
-  double* Utranstmp = (double*)malloc((size_t)(n * m) * sizeof(double));
+  double* Utranstmp = NV_alloc(n * m);
   for (int i = 0; i < dimS; i++) {
     for (int j = 0; j < n; j++) {
       Utranstmp[i + j * m] = S[i] * U[j + i * n];

@@ -13,6 +13,7 @@
 #include "FrictionContact_options.h"
 #include "NumericsFwd.h"     // for SolverOptions, FrictionContactPr...
 #include "NumericsMatrix.h"  // for NM_gemv
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"   // for SolverOptions, solver_options_nu...
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
@@ -50,7 +51,7 @@ void fc3d_fixedPointProjection(FrictionContactProblem* problem, double* reaction
   int hasNotConverged = 1;
   int contact; /* Number of the current row of blocks in M */
   int nLocal = 3;
-  double* velocitytmp = (double*)malloc((size_t)n * sizeof(double));
+  double* velocitytmp = NV_alloc(n);
 
   double rho = 0.0, rho_k = 0.0;
   int isVariable = 0;
@@ -85,9 +86,9 @@ void fc3d_fixedPointProjection(FrictionContactProblem* problem, double* reaction
   double* velocity_k = 0;
   double* reactiontmp = 0;
   if (isVariable) {
-    reaction_k = (double*)calloc((size_t)n, sizeof(double));
-    velocity_k = (double*)calloc((size_t)n, sizeof(double));
-    reactiontmp = (double*)calloc((size_t)n, sizeof(double));
+    reaction_k = NV_calloc(n);
+    velocity_k = NV_calloc(n);
+    reactiontmp = NV_calloc(n);
   }
 
   // Compute new rho if variable

@@ -15,6 +15,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_IPA...
 
 /* #define MAX_PIVOT */
@@ -101,7 +102,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
   basis = (int*)malloc((size_t)dim * sizeof(int));
   A = (double**)malloc((size_t)dim * sizeof(double*));
 
-  for (ic = 0; ic < dim; ++ic) A[ic] = (double*)malloc((size_t)dim2 * sizeof(double));
+  for (ic = 0; ic < dim; ++ic) A[ic] = NV_alloc(dim2);
 
   /* construction of A matrix such that
    * A = [ q | Id | -d | -M ] with d = (1,...1)

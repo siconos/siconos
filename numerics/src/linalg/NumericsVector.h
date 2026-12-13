@@ -14,9 +14,27 @@
 #ifndef __cplusplus
 #include <stdbool.h>  // for bool
 #endif
-#include <stdio.h>  // for FILE
+#include <stdio.h>   // for FILE
+#include <stdlib.h>  // for malloc, calloc
+#include <string.h>  // for memcpy, memset
 
 #include "NumericsMatrix.h"  // IWYU pragma: keep
+
+/** \name Arrays of n doubles
+    n may have any integer type (int, size_t, CS_INT…) and must be non-negative: the
+    conversion of the count to a size in bytes is done once here, so that the callers need no
+    cast. Macros and not functions: a size_t parameter would make every int argument an
+    implicit sign conversion again.
+    @{ */
+/** malloc of n doubles (not initialized) */
+#define NV_alloc(n) ((double*)malloc((size_t)(n) * sizeof(double)))
+/** calloc of n doubles (set to 0) */
+#define NV_calloc(n) ((double*)calloc((size_t)(n), sizeof(double)))
+/** copy of n doubles from src to dst (memcpy: no overlap) */
+#define NV_memcpy(dst, src, n) memcpy((dst), (src), (size_t)(n) * sizeof(double))
+/** n doubles of x set to 0 */
+#define NV_memzero(x, n) memset((x), 0, (size_t)(n) * sizeof(double))
+/** @} */
 #if defined(__cplusplus)
 extern "C" {
 #endif

@@ -12,6 +12,7 @@
 #include <math.h>    // for isnan, isinf, pow
 
 #include "FischerBurmeisterGenerated.h"
+#include "NumericsVector.h"                        // for NV_alloc, NV_memcpy...
 #include "nonsmooth_newton_levenberg_marquardt.h"  // for nonsmooth_newton_lm_direction
 #ifndef __cplusplus
 #include <stdbool.h>  // for true
@@ -448,7 +449,7 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
   void* buffer;
 
   if (!options->dWork) {
-    buffer = calloc((11 * problemSize), sizeof(double));  // F(1),
+    buffer = NV_calloc(11 * problemSize);  // F(1),
     // tmp1(1),
     // tmp2(1),
     // tmp3(1),

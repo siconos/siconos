@@ -16,6 +16,7 @@
 #include "AffineVariationalInequalities.h"  // for AffineVariationalInequali...
 #include "LinearComplementarityProblem.h"   // for LinearComplementarityProblem
 #include "NumericsMatrix.h"                 // for NumericsMatrix, NM_create_with_data
+#include "NumericsVector.h"                 // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                    // for cblas_dcopy, cblas_dgemv
 #include "SiconosLapack.h"  // for DGETRS, lapack_int, DGETRF, LA_NOTRANS, LA_TRANS
 #include "SiconosSets.h"    // for polyhedron_set, polyhedron
@@ -50,18 +51,18 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   /* Create the data  problem */
   LinearComplementarityProblem lcplike_pb;
   lcplike_pb.size = (int)nrows;
-  NumericsMatrix* num_mat = NM_create_with_data(NM_DENSE, (int)nrows, (int)nrows,
-                                                calloc(nrows * nrows, sizeof(double)));
+  NumericsMatrix* num_mat =
+      NM_create_with_data(NM_DENSE, (int)nrows, (int)nrows, NV_calloc(nrows * nrows));
 
   lcplike_pb.M = num_mat;
 
-  lcplike_pb.q = (double*)calloc(nrows, sizeof(double));
-  double* a_bar = (double*)malloc(nrows * sizeof(double));
+  lcplike_pb.q = NV_calloc(nrows);
+  double* a_bar = NV_alloc(nrows);
 
-  double* B_A_T = (double*)malloc(n * n * sizeof(double));
-  double* copyA = (double*)malloc(n * n * sizeof(double));
-  double* B_I_T = (double*)malloc(n * (n_I) * sizeof(double));
-  double* d_vec = (double*)malloc(nrows * sizeof(double));
+  double* B_A_T = NV_alloc(n * n);
+  double* copyA = NV_alloc(n * n);
+  double* B_I_T = NV_alloc(n * (n_I));
+  double* d_vec = NV_alloc(nrows);
   lapack_int* basis = (lapack_int*)malloc((2 * nrows + 1) * sizeof(lapack_int));
 
   siconos_find_vertex(problem->poly.split, n, basis);
@@ -200,8 +201,8 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
                 1); /* copy B_A_T^{-1}*B_I_T to the upper-right block */
     cblas_dscal((blasint)n, -1.0, &upper_left_mat[k], 1); /* take the opposite of the matrix */
     cblas_dcopy((blasint)n_I, &B_I_T[j], 1, &lower_right_mat[i],
-                (blasint)nrows); /*  copy B_IB_A^{-1} to the lower-left block */
-    memset(&lower_left_mat[k], 0, sizeof(double) * (n_I)); /* set the lower-left block to 0 */
+                (blasint)nrows);           /*  copy B_IB_A^{-1} to the lower-left block */
+    NV_memzero(&lower_left_mat[k], (n_I)); /* set the lower-left block to 0 */
   }
 
   DEBUG_PRINT_MAT(num_mat->dense, nrows, nrows);
@@ -214,11 +215,11 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   DEBUG_PRINT_VEC(K_A, n);
   /* We put -1 because we directly copy it in stage 3 */
   for (unsigned int i = 0; i < n; ++i) d_vec[i] = -1.0;
-  memset(&d_vec[n], 0, n_I * sizeof(double));
+  NV_memzero(&d_vec[n], n_I);
 
   DEBUG_PRINT_VEC_INT_STR("Active set", A, n);
-  double* u_vec = (double*)calloc(nrows, sizeof(double));
-  double* s_vec = (double*)calloc(nrows, sizeof(double));
+  double* u_vec = NV_calloc(nrows);
+  double* s_vec = NV_calloc(nrows);
   /* Call directly the 3rd stage
    * Here w is used as u and z as s in the AVI */
   int info = avi_caoferris_stage3(&lcplike_pb, u_vec, s_vec, d_vec, n, A, options);
@@ -321,7 +322,7 @@ int avi_caoferris_stage3(LinearComplementarityProblem* problem, double* restrict
 
   /* Allocation */
   basis = (unsigned int*)malloc(dim * sizeof(unsigned int));
-  mat = (double*)malloc(dim * dim2 * sizeof(double));
+  mat = NV_alloc(dim * dim2);
 
   u_indx = (unsigned int*)malloc(dim * sizeof(unsigned int));
   s_indx = (unsigned int*)malloc(dim * sizeof(unsigned int));

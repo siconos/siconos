@@ -13,6 +13,7 @@
 
 #include "NSSTools.h"                                     // for max
 #include "NumericsMatrix.h"                               // for NumericsMatrix
+#include "NumericsVector.h"                               // for NV_alloc, NV_memcpy...
 #include "SOCLCP_Solvers.h"                               // for soclcp_nsgs...
 #include "SOCLCP_cst.h"                                   // for SICONOS_SOC...
 #include "SecondOrderConeLinearComplementarityProblem.h"  // for SecondOrder...
@@ -40,7 +41,7 @@ void soclcp_projection_initialize(SecondOrderConeLinearComplementarityProblem* p
     dim_max = max(dim_max, problem->coneIndex[i + 1] - problem->coneIndex[i]);
   }
   /* printf("soclcp_projectionOnCone_initialize. Allocation of dwork\n"); */
-  localsolver_options->dWork = (double*)malloc(dim_max * sizeof(double));
+  localsolver_options->dWork = NV_alloc(dim_max);
 }
 
 int soclcp_projectionOnCone_solve(SecondOrderConeLinearComplementarityProblem* localproblem,
@@ -80,7 +81,7 @@ void soclcp_projection_free(SecondOrderConeLinearComplementarityProblem* problem
 void soclcp_projection_initialize_with_regularization(
     SecondOrderConeLinearComplementarityProblem* problem,
     SecondOrderConeLinearComplementarityProblem* localproblem) {
-  if (!localproblem->M->dense) localproblem->M->dense = (double*)malloc(9 * sizeof(double));
+  if (!localproblem->M->dense) localproblem->M->dense = NV_alloc(9);
 }
 
 void soclcp_projection_update_with_regularization(
@@ -131,8 +132,7 @@ void soclcp_projectionOnConeWithLocalIteration_initialize(
     dim_max = max(dim_max, problem->coneIndex[i + 1] - problem->coneIndex[i]);
   }
   /* printf("soclcp_projectionOnConeWithLocalIteration_initialize. Allocation of dwork\n"); */
-  localsolver_options->dWork =
-      (double*)malloc((3 * dim_max + (unsigned int)nc) * sizeof(double));
+  localsolver_options->dWork = NV_alloc(3 * dim_max + (unsigned int)nc);
   localsolver_options->iWork = (int*)malloc(sizeof(int));
   localsolver_options->iWork[0] = (int)(3 * dim_max);
   for (unsigned int i = 3 * dim_max; i < (unsigned int)nc + 3 * dim_max; i++) {
@@ -312,7 +312,7 @@ int soclcp_projectionOnCylinder_solve(
   double an = 1. / (MLocal[0]);
 
   int incx = 1, incy = 1;
-  double* worktmp = (double*)malloc((size_t)nLocal * sizeof(double));
+  double* worktmp = NV_alloc(nLocal);
 
   cblas_dcopy(nLocal, qLocal, incx, worktmp, incy);
 

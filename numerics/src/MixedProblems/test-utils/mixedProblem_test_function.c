@@ -11,6 +11,7 @@
 #include <time.h>    // for clock
 
 #include "MixedProblem.h"             // for mixedProblem_new_from_filename, ...
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"              // for cblas_dnrm2
 #include "SolverOptions.h"            // for SolverOptions, solver_options_id_to_name
 #include "mixedProblem_test_utils.h"  // for mixedProblem_test_function
@@ -23,8 +24,8 @@ int mixedProblem_test_function(TestCase* current) {
     return 1;
   }
   int n = problem->total_dimension;
-  double* z = (double*)calloc((size_t)n, sizeof(double));
-  double* w = (double*)calloc((size_t)n, sizeof(double));
+  double* z = NV_calloc(n);
+  double* w = NV_calloc(n);
 
   solver_options_print(current->options);
   clock_t t1 = clock();

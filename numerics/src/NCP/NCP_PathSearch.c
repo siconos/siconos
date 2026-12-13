@@ -24,6 +24,7 @@
 #include "Newton_methods.h"  // for functions_LSA, init_lsa...
 #include "NumericsFwd.h"     // for SolverOptions, Nonlinea...
 #include "NumericsMatrix.h"  // for NM_display, NM_clear
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "PathSearch.h"      // for pathsearch_data
 #include "SiconosBlas.h"     // for cblas_daxpy, cblas_ddot
 #include "SiconosSets.h"     // for set_set_id, SICONOS_SET...
@@ -119,7 +120,7 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
   lcp_subproblem.M = problem->nabla_F;
 
   if (!preAlloc || (preAlloc && !options->dWork)) {
-    options->dWork = (double*)malloc(4 * n * sizeof(double));
+    options->dWork = NV_alloc(4 * n);
   }
   lcp_subproblem.q = options->dWork;
   double* x = &options->dWork[n];
@@ -313,7 +314,7 @@ void ncp_pathsearch(NonlinearComplementarityProblem* problem, double* z, double*
           check_ratio = 5.0 * norm_r2 / normal_norm2_newton_point;
         }
         if (options->internalSolvers[0]->dparam[2] > 1e-5) break;
-        memset(x_plus, 0, sizeof(double) * n);
+        NV_memzero(x_plus, n);
         problem->compute_F(problem->env, (int)n, x_plus, r);
         ncp_pathsearch_compute_x_from_z(n, x_plus, r, x);
         ncp_pathsearch_update_lcp_data(problem, &lcp_subproblem, n, x_plus, x, r);

@@ -9,7 +9,8 @@
 
 #include <stdlib.h>  // for free, malloc
 
-#include "SiconosBlas.h"  // for cblas_dnrm2
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+#include "SiconosBlas.h"     // for cblas_dnrm2
 #include "SolverOptions.h"
 #include "fc3d_2NCP_Glocker.h"  // for compute_Z_Glocker_fixed_point
 #include "numerics_errors.h"
@@ -33,7 +34,7 @@ int Fixe(int n, double* z, int* iparam, double* dparam) {
   //  setFuncEval(F);
 
   /* Memory allocation for phi and its jacobian */
-  double* www = (double*)malloc(sizeof(double) * (size_t)n);
+  double* www = NV_alloc(n);
 
   double terminationCriterion = 1;
 

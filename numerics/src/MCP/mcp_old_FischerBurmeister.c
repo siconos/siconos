@@ -14,6 +14,7 @@
 #include "MixedComplementarityProblem.h"  // for MixedComplementarityProblem...
 #include "NonSmoothNewton.h"              // for nonSmoothNewton, nonSmoothN...
 #include "NumericsFwd.h"                  // for MixedComplementarityProblem...
+#include "NumericsVector.h"               // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                // for SolverOptions, solver_optio...
 #include "naming_conventions.h"
 #include "numerics_errors.h"
@@ -41,7 +42,7 @@ void mcp_old_FischerBurmeister_init(MixedComplementarityProblem_old* problem,
   int fullSize = localProblem->sizeEqualities + localProblem->sizeInequalities;
   // Memory allocation for working vectors
   int lwork = (problem->sizeEqualities + problem->sizeInequalities) + fullSize * fullSize;
-  options->dWork = (double*)malloc((size_t)lwork * sizeof(double));
+  options->dWork = NV_alloc(lwork);
   localProblem->nablaFmcp = &(options->dWork[fullSize]);
   localProblem->Fmcp = options->dWork;
 }

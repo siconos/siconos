@@ -14,6 +14,7 @@
 #include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_IP...
 #include "NumericsArrays.h"           // for uint_shuffle
 #include "NumericsFwd.h"              // for SolverOptions, Rolling...
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "RollingFrictionContact_options.h"
 #include "SiconosBlas.h"    // for cblas_dnrm2
 #include "SolverOptions.h"  // for SolverOptions, SICONOS...
@@ -177,12 +178,12 @@ static void accept_local_reaction_filtered(RollingFrictionContactProblem* localp
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(localsolver_options));
   } else
-    memcpy(&reaction[contact * 3], localreaction, sizeof(double) * 3);
+    NV_memcpy(&reaction[contact * 3], localreaction, 3);
 }
 
 static void accept_local_reaction_unconditionally(unsigned int contact, double* reaction,
                                                   double localreaction[3]) {
-  memcpy(&reaction[contact * 3], localreaction, sizeof(double) * 3);
+  NV_memcpy(&reaction[contact * 3], localreaction, 3);
 }
 
 static double calculate_light_error(double light_error_sum, unsigned int nc,

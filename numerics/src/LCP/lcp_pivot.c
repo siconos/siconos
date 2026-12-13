@@ -17,6 +17,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_IPA...
 // #define DEBUG_STDOUT
 // #define DEBUG_MESSAGES
@@ -110,9 +111,7 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     if (!options->iWork) {
       options->iWork = (int*)malloc(dim * (unsigned int)(1 + stack_size) * sizeof(int));
     }
-    if (!options->dWork)
-      options->dWork =
-          (double*)malloc(((unsigned int)stack_size + dim * dim2) * sizeof(double));
+    if (!options->dWork) options->dWork = NV_alloc((unsigned int)stack_size + dim * dim2);
 
     basis = options->iWork;
     mat = &options->dWork[stack_size];
@@ -126,7 +125,7 @@ void lcp_pivot_covering_vector(LinearComplementarityProblem* problem, double* re
     } else {
       basis = (int*)malloc(dim * sizeof(int));
     }
-    mat = (double*)malloc(((unsigned int)stack_size + dim * dim2) * sizeof(double));
+    mat = NV_alloc((unsigned int)stack_size + dim * dim2);
     t_stack = &mat[dim * dim2];
   }
 

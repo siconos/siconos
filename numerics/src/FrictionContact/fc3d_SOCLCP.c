@@ -12,6 +12,7 @@
 
 #include "FrictionContactProblem.h"                       // for FrictionCon...
 #include "NumericsFwd.h"                                  // for SecondOrder...
+#include "NumericsVector.h"                               // for NV_alloc, NV_memcpy...
 #include "SOCLCP_Solvers.h"                               // for soclcp_nsgs
 #include "SOCLCP_cst.h"                                   // for SICONOS_SOC...
 #include "SecondOrderConeLinearComplementarityProblem.h"  // for SecondOrder...
@@ -50,11 +51,11 @@ void fc3d_SOCLCP(FrictionContactProblem* problem, double* reaction, double* velo
   soclcp->n = problem->numberOfContacts * problem->dimension;
   soclcp->nc = problem->numberOfContacts;
   soclcp->M = problem->M;
-  soclcp->q = (double*)malloc((size_t)soclcp->n * sizeof(double));
+  soclcp->q = NV_alloc(soclcp->n);
   soclcp->tau = problem->mu;
   soclcp->coneIndex = (unsigned int*)malloc((size_t)(soclcp->nc + 1) * sizeof(unsigned int));
 
-  memcpy(soclcp->q, problem->q, (size_t)(soclcp->n) * sizeof(double));
+  NV_memcpy(soclcp->q, problem->q, soclcp->n);
 
   for (int i = 0; i <= soclcp->nc; ++i) {
     soclcp->coneIndex[i] = (unsigned int)(3 * i);

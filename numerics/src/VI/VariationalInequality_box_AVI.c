@@ -11,6 +11,7 @@
 #include "Newton_methods.h"  // for functions_LSA, init_lsa_f...
 #include "NumericsFwd.h"     // for RelayProblem, SolverOptions
 #include "NumericsMatrix.h"  // for NM_assert, NM_create_from...
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "RelayProblem.h"    // for RelayProblem, freeRelay_p...
 #include "Relay_Solvers.h"   // for relay_avi_caoferris
 #include "Relay_options.h"   // for SICONOS_RELAY_AVI_CAOFERRIS
@@ -83,9 +84,9 @@ void vi_box_AVI_LSA(VariationalInequality* problem, double* z, double* F, int* i
   if (!options->solverData) {
     RelayProblem* relay_pb = (RelayProblem*)malloc(sizeof(RelayProblem));
     relay_pb->size = n;
-    relay_pb->M = NM_create_with_data(NM_DENSE, n, n, calloc((size_t)(n * n), sizeof(double)));
+    relay_pb->M = NM_create_with_data(NM_DENSE, n, n, NV_calloc(n * n));
 
-    relay_pb->q = (double*)malloc((size_t)n * sizeof(double));
+    relay_pb->q = NV_alloc(n);
 
     box_constraints* box = (box_constraints*)problem->set;
     relay_pb->lb = box->lb;

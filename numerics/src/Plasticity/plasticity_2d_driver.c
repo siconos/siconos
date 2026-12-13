@@ -15,6 +15,7 @@
 #include <stdlib.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "PlasticityProblem.h"
 #include "SiconosBlas.h"
 #include "naming_conventions.h"
@@ -160,7 +161,7 @@ PlasticitySchurStructure* plasticity_2d_schur_change_of_variables(
   t->B2 = NM_multiply(Tbt, s->B2);
   NM_free(Tb);
   NM_free(Tbt);
-  t->C = (double*)malloc((size_t)(9 * nc) * sizeof(double));
+  t->C = NV_alloc(9 * nc);
   for (int e = 0; e < nc; e++) {
     const double* C = &s->C[9 * e]; /* column-major */
     for (int i = 0; i < 3; i++)
@@ -202,7 +203,7 @@ static int plasticity_2d_driver_change_of_variables(PlasticityProblem* problem, 
     solved.model.von_mises = &von_mises;
   }
   solved.M = plasticity_2d_matrix_change_of_variables(T, problem->M);
-  solved.q = (double*)malloc((size_t)(3 * nc) * sizeof(double));
+  solved.q = NV_alloc(3 * nc);
   plasticity_2d_block_map(T, 1, nc, problem->q, solved.q);
   plasticity_2d_block_map(Tinv, 0, nc, stress, stress);
   if (problem->schur)
@@ -240,7 +241,7 @@ int plasticity_2d_driver(PlasticityProblem* problem, double* stress, double* str
   int n = 3 * problem->numberOfCones;
   double* q = problem->q;
   double* cohesion = problem->model.drucker_prager->cohesion;
-  double* q_shifted = (double*)malloc((size_t)n * sizeof(double));
+  double* q_shifted = NV_alloc(n);
   /* q~ = q - M a, sigma~ = sigma + a */
   cblas_dcopy(n, q, 1, q_shifted, 1);
   NM_gemv(-1.0, problem->M, shift, 1.0, q_shifted);

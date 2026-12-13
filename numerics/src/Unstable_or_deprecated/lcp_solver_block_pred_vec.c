@@ -22,8 +22,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #ifndef MEXFLAG
 #include "NonSmoothDrivers.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #endif
 
@@ -104,8 +107,8 @@ int lcp_solver_block_pred_vec(SparseBlockStructuredMatrix* blmat,
     return 0;
   }
 
-  /*  ww   = ( double* )malloc(         n * sizeof( double ) );*/
-  rhs = (double*)malloc(blsizemax * sizeof(double));
+  /*  ww   = NV_alloc(n);*/
+  rhs = NV_alloc(blsizemax);
 
   incx = 1;
   qs = cblas_dnrm2(n, q, incx);

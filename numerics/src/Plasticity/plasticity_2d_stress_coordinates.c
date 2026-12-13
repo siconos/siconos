@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SparseBlockMatrix.h"
 
 #define H_ M_SQRT1_2
@@ -47,7 +48,7 @@ static const double* get_map(PlasticityStressCoordinates coordinates, int which)
 
 static void apply_map(const double* A, int nc, const double* x, double* y) {
   if (!A) {
-    if (x != y) memcpy(y, x, (size_t)(3 * nc) * sizeof(double));
+    if (x != y) NV_memcpy(y, x, 3 * nc);
     return;
   }
   for (int e = 0; e < nc; e++) {

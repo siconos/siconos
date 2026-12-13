@@ -14,6 +14,7 @@
 #include "Friction_tools.h"  // for ComputeErrorPtr, FreeSolverPtr
 #include "NumericsFwd.h"     // for SolverOptions
 #include "NumericsMatrix.h"  // for NM_add_to_diag3
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"     // for cblas_daxpy
 #include "SolverOptions.h"   // for SolverOptions
 #include "fc3d_Solvers.h"
@@ -110,7 +111,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
     return;
   }
 
-  double* reactionold = (double*)malloc(n * sizeof(double));
+  double* reactionold = NV_alloc(n);
   cblas_dcopy((blasint)n, reaction, 1, reactionold, 1);
 
   internalSolverPtr internalsolver = 0;

@@ -15,6 +15,7 @@
 #include "MLCP_Solvers.h"                       // for mlcp_compute_error
 #include "MixedLinearComplementarityProblem.h"  // for MixedLinearComplement...
 #include "NumericsFwd.h"                        // for SolverOptions, MixedL...
+#include "NumericsVector.h"                     // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                        // for cblas_ddot
 #include "SolverOptions.h"                      // for SolverOptions, SICONO...
 #include "mlcp_cst.h"                           // for SICONOS_DPARAM_MLCP_RHO
@@ -65,8 +66,8 @@ void mlcp_rpgs(MixedLinearComplementarityProblem* problem, double* z, double* w,
 
   /* Allocation */
 
-  diagA = (double*)malloc((size_t)n * sizeof(double));
-  diagB = (double*)malloc((size_t)m * sizeof(double));
+  diagA = NV_alloc(n);
+  diagB = NV_alloc(m);
 
   incy = 1;
 

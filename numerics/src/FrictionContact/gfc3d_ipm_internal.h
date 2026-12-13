@@ -17,8 +17,8 @@ extern "C" {
 /* Returns an array of step-lengths to the boundary reduced by a factor gamma. Uses long
  * double.
  */
-double* array_getStepLength(const double* const x, const double* const dx,
-                            const size_t vecSize, const size_t varsCount, const double gamma);
+double* array_getStepLength(const double* const x, const double* const dx, const int vecSize,
+                            const int varsCount, const double gamma);
 
 /* Returns the primal constraint vector with smoothing variable s for global fricprob:
  * out = velocity - H x globalVelocity - w - phi(s)

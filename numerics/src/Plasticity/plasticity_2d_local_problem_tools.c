@@ -10,6 +10,7 @@
 #include <inttypes.h>  // PRIxPTR (address of a function pointer)
 
 #include "NM_types.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #ifndef __cplusplus
 #include <stdbool.h>  // for false
 #endif
@@ -68,7 +69,7 @@ PlasticityProblem* plasticity_2d_local_problem_allocate(PlasticityProblem* probl
   PlasticityProblem* localproblem = (PlasticityProblem*)malloc(sizeof(PlasticityProblem));
   localproblem->numberOfCones = 1;
   localproblem->dimension = 3;
-  localproblem->q = (double*)calloc(3, sizeof(double));
+  localproblem->q = NV_calloc(3);
 
   /* Copy model type from parent problem */
   localproblem->model_type = problem->model_type;
@@ -96,7 +97,7 @@ PlasticityProblem* plasticity_2d_local_problem_allocate(PlasticityProblem* probl
   }
 
   if (problem->M->storageType == NM_DENSE) {
-    localproblem->M = NM_create_with_data(NM_DENSE, 3, 3, calloc(9, sizeof(double)));
+    localproblem->M = NM_create_with_data(NM_DENSE, 3, 3, NV_calloc(9));
   } else /* NM_SPARSE_BLOCK or NM_SPARSE*/
   {
     localproblem->M = NM_create(NM_DENSE, 3, 3);

@@ -13,6 +13,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_ddot, cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "lcp_cst.h"                       // for SICONOS_LCP_IPARAM_RHO
@@ -45,7 +46,7 @@ void lcp_rpgs(LinearComplementarityProblem* problem, double* z, double* w, int* 
 
   int itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
 
-  /*  buffer_errors = malloc( itermax*sizeof( double ) );*/
+  /*  buffer_errors = NV_alloc(itermax);*/
 
   double tol = options->dparam[SICONOS_DPARAM_TOL];
   double rho = options->dparam[SICONOS_LCP_DPARAM_RHO];
@@ -58,9 +59,9 @@ void lcp_rpgs(LinearComplementarityProblem* problem, double* z, double* w, int* 
 
   /* Allocation */
 
-  /*  ww   = ( double* )malloc( n*sizeof( double ) );*/
-  /*  zprev = ( double* )malloc( n*sizeof( double ) );*/
-  diag = (double*)malloc((size_t)n * sizeof(double));
+  /*  ww   = NV_alloc(n);*/
+  /*  zprev = NV_alloc(n);*/
+  diag = NV_alloc(n);
   /*  diagprev = ( int* )malloc( n*sizeof( int ) );*/
 
   /*  qs = 0.;*/

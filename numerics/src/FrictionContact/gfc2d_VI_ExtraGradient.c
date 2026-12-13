@@ -16,6 +16,7 @@
 #include "GlobalFrictionContactProblem_as_VI.h"  // for GlobalFrictionContac...
 #include "NumericsFwd.h"                         // for VariationalInequality
 #include "NumericsMatrix.h"                      // for NumericsMatrix
+#include "NumericsVector.h"                      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                         // for cblas_dnrm2
 #include "SolverOptions.h"                       // for SolverOptions, SICON...
 #include "VariationalInequality.h"               // for VariationalInequality
@@ -68,19 +69,19 @@ void gfc2d_VI_ExtraGradient(GlobalFrictionContactProblem* problem, double* react
 
   DEBUG_EXPR(NV_display(reaction, m););
   DEBUG_EXPR(NV_display(globalVelocity, n););
-  double* z = (double*)malloc((size_t)(n + m) * sizeof(double));
-  double* Fz = (double*)calloc((size_t)(n + m), sizeof(double));
+  double* z = NV_alloc(n + m);
+  double* Fz = NV_calloc(n + m);
 
-  memcpy(z, globalVelocity, (size_t)n * sizeof(double));
-  memcpy(&z[n], reaction, (size_t)m * sizeof(double));
+  NV_memcpy(z, globalVelocity, n);
+  NV_memcpy(&z[n], reaction, m);
   DEBUG_EXPR(NV_display(z, m + n););
   DEBUG_EXPR(NV_display(Fz, m + n););
 
   variationalInequality_ExtraGradient(vi, z, Fz, info, options);
 
-  memcpy(globalVelocity, z, (size_t)n * sizeof(double));
-  memcpy(reaction, &z[n], (size_t)m * sizeof(double));
-  memcpy(velocity, &Fz[n], (size_t)m * sizeof(double));
+  NV_memcpy(globalVelocity, z, n);
+  NV_memcpy(reaction, &z[n], m);
+  NV_memcpy(velocity, &Fz[n], m);
 
   free(z);
   free(Fz);

@@ -24,8 +24,9 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for exit, EXIT_FAILURE
 
-#include "NumericsFwd.h"   // for FrictionContactProblem, SolverOptions
-#include "fc3d_Solvers.h"  // for fc3d_lcp_gams_path, fc3d_lcp_gams_pathvi
+#include "NumericsFwd.h"     // for FrictionContactProblem, SolverOptions
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+#include "fc3d_Solvers.h"    // for fc3d_lcp_gams_path, fc3d_lcp_gams_pathvi
 
 #if 0
 //#ifdef HAVE_GAMS_C_API
@@ -401,7 +402,7 @@ static int fc3d_gams_inner_loop_condensed(unsigned iter, idxHandle_t Xptr, gamsx
     idxerrorR(status, "idxOpenRead");
 
   /* GAMS does not set a value to 0 ... --xhub */
-  memset(slack_r, 0, size*sizeof(double));
+  NV_memzero(slack_r, size);
   if((status=GDX_to_NV(Xptr, "sr", slack_r, size)))
   {
     printf("Model data not read\n");
@@ -409,7 +410,7 @@ static int fc3d_gams_inner_loop_condensed(unsigned iter, idxHandle_t Xptr, gamsx
     goto fail;
   }
 
-  memset(slack_y, 0, size*sizeof(double));
+  NV_memzero(slack_y, size);
   if((status=GDX_to_NV(Xptr, "sy", slack_y, size)))
   {
     printf("Model data not read\n");
@@ -886,28 +887,28 @@ static int fc3d_lcp_gams_base(FrictionContactProblem* problem, double *reaction,
   NM_null(&tildeWt);
   tildeWt.storageType = NM_SPARSE;
 
-  double* tilde_omega = (double*) malloc(3*problem->numberOfContacts*sizeof(double));
-  double* tilde_omegat = (double*) malloc(3*problem->numberOfContacts*sizeof(double));
+  double* tilde_omega = NV_alloc(3*problem->numberOfContacts);
+  double* tilde_omegat = NV_alloc(3*problem->numberOfContacts);
   /* Fills Akmat and Ab.x  */
   fc3d_gams_generate_first_constraints(&Akmat, &Emat, problem->mu, problem->q, tilde_omega, tilde_omegat, NM_csc(&Ab)->x);
 
   NumericsMatrix* tmpWmat = NM_create(NM_SPARSE, 3*problem->numberOfContacts, 3*problem->numberOfContacts);
 
-  double* tmpq = (double*)malloc(size * sizeof(double));
-  double* lambda_r = (double*)calloc(size_l, sizeof(double));
-  double* lambda_y = (double*)calloc(size_l, sizeof(double));
-  double* reaction_old = (double*)calloc(size, sizeof(double));
-  double* velocity_old = (double*)calloc(size, sizeof(double));
+  double* tmpq = NV_alloc(size);
+  double* lambda_r = NV_calloc(size_l);
+  double* lambda_y = NV_calloc(size_l);
+  double* reaction_old = NV_calloc(size);
+  double* velocity_old = NV_calloc(size);
 
-  double* slack_r = (double*)calloc(size, sizeof(double));
-  double* slack_y = (double*)calloc(size, sizeof(double));
+  double* slack_r = NV_calloc(size);
+  double* slack_y = NV_calloc(size);
 
-  double* coeffs = (double*)calloc(size, sizeof(double));
+  double* coeffs = NV_calloc(size);
 
-  double* predicted_angles = (double*)calloc(problem->numberOfContacts, sizeof(double));
-  double* delta_angles = (double*)calloc(problem->numberOfContacts, sizeof(double));
-  double* real_angles = (double*)calloc(problem->numberOfContacts, sizeof(double));
-  double* residual_contact = (double*)calloc(problem->numberOfContacts, sizeof(double));
+  double* predicted_angles = NV_calloc(problem->numberOfContacts);
+  double* delta_angles = NV_calloc(problem->numberOfContacts);
+  double* real_angles = NV_calloc(problem->numberOfContacts);
+  double* residual_contact = NV_calloc(problem->numberOfContacts);
 
   /* save what is the current solution:
    * - 0 => r = 0
@@ -1050,10 +1051,10 @@ static int fc3d_lcp_gams_base(FrictionContactProblem* problem, double *reaction,
 //      DEBUG_PRINTF("contact %d, after projection:  theta_r = %.*e\n", i, DECIMAL_DIG, rad2deg(atan2(reaction[i3+2], reaction[i3+1])));
     }
 
-    memset(lambda_r, 0, size_l * sizeof(double));
-    memset(lambda_y, 0, size_l * sizeof(double));
-    memset(tilde_omega, 0, 3*problem->numberOfContacts*sizeof(double));
-    memset(tilde_omegat, 0, 3*problem->numberOfContacts*sizeof(double));
+    NV_memzero(lambda_r, size_l);
+    NV_memzero(lambda_y, size_l);
+    NV_memzero(tilde_omega, 3*problem->numberOfContacts);
+    NV_memzero(tilde_omegat, 3*problem->numberOfContacts);
 
     /************************************************
      * (Re)compute the local velocities
@@ -1065,9 +1066,9 @@ static int fc3d_lcp_gams_base(FrictionContactProblem* problem, double *reaction,
     SN_logh5_vec_double(size, velocity, "velocity_proj", logger_s->group);
 
     /*  BEGIN CLEANUP */
-    memset(predicted_angles, 0, problem->numberOfContacts * sizeof(double));
-    memset(delta_angles, 0, problem->numberOfContacts * sizeof(double));
-    memset(real_angles, 0, problem->numberOfContacts * sizeof(double));
+    NV_memzero(predicted_angles, problem->numberOfContacts);
+    NV_memzero(delta_angles, problem->numberOfContacts);
+    NV_memzero(real_angles, problem->numberOfContacts);
     /* TODO we should zero out the storage and the content, but not deallocate the matrix ! */
     NM_clearSparseStorage(&Akmat);
     NM_clearSparseStorage(&Emat);
@@ -1080,7 +1081,7 @@ static int fc3d_lcp_gams_base(FrictionContactProblem* problem, double *reaction,
      * Compute the error on each contact point +
      ************************************************/
     unsigned offset_row = 0;
-    double* xtmp = (double*)calloc(size, sizeof(double));
+    double* xtmp = NV_calloc(size);
     for(unsigned i3 = 0, i = 0, indxMat = 0; i3 < size; ++i, i3 += 3, indxMat += 9)
     {
       double res = 0.;
@@ -1177,7 +1178,7 @@ static int fc3d_lcp_gams_base(FrictionContactProblem* problem, double *reaction,
         DEBUG_PRINTF("contact %d, slice_angle = %g\n", i, rad2deg(slice_angle));
 
         /* Generate the supporting hyperplanes  */
-        double* angles = malloc((p+2) * sizeof(double));
+        double* angles = NV_alloc(p+2);
         angles[0] = minus_r_angle;
         unsigned offset_row_bck = offset_row;
         for(unsigned j = 1; j < p; ++j)

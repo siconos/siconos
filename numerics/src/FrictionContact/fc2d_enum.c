@@ -12,6 +12,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NonSmoothDrivers.h"              // for linearComplementarity_driver
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "fc2d_Solvers.h"                  // for fc2d_tolcp, fc2d_enum
@@ -33,8 +34,8 @@ void fc2d_enum(FrictionContactProblem* problem, double* reaction, double* veloci
   /* frictionContactProblem_display(problem); */
   /* linearComplementarity_display(lcp_problem); */
 
-  double* zlcp = (double*)calloc((size_t)lcp_problem->size, sizeof(double));
-  double* wlcp = (double*)calloc((size_t)lcp_problem->size, sizeof(double));
+  double* zlcp = NV_calloc(lcp_problem->size);
+  double* wlcp = NV_calloc(lcp_problem->size);
 
   // Call the lcp_solver
   options->solverId = SICONOS_LCP_ENUM;

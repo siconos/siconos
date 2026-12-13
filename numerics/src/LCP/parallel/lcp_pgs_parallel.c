@@ -20,6 +20,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NM_get_value, NM_row_prod_...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "lcp_cst.h"
@@ -54,7 +55,7 @@ void lcp_pgs_parallel(LinearComplementarityProblem* problem, double* z, double* 
   options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
 
   /* Preparation of the diagonal of the inverse matrix */
-  double* diag = (double*)malloc((size_t)n * sizeof(double));
+  double* diag = NV_alloc(n);
   NM_get_invdiag(n, info, M, diag);
   /* double diag_i = 0.0;
   for (int i = 0; i < n; ++i) {
@@ -128,11 +129,11 @@ void lcp_pgs_parallel(LinearComplementarityProblem* problem, double* z, double* 
   int flag = 1;
 
   /* DEBUGGING */
-  // double *old_z = (double *)malloc(n * sizeof(double));
+  // double *old_z = NV_alloc(n);
 
   // double time = omp_get_wtime();
 
-  double* thread_errors = (double*)calloc((size_t)g, sizeof(double));
+  double* thread_errors = NV_calloc(g);
 
   /* Start solving */
 #pragma omp parallel default(none) shared(stderr)                                          \
@@ -152,10 +153,10 @@ void lcp_pgs_parallel(LinearComplementarityProblem* problem, double* z, double* 
 
     /* Array to store sums, for blocks above the diagonal */
     double* t_right = NULL;
-    t_right = (double*)malloc((size_t)size_i * sizeof(double));
+    t_right = NV_alloc(size_i);
     /* Array to store sums, for blocks below the diagonal */
     double* t_left = NULL;
-    t_left = (double*)malloc((size_t)size_i * sizeof(double));
+    t_left = NV_alloc(size_i);
 
     /* Initialize left sums to 0 */
     for (int i = 0; i < size_i; i++) {

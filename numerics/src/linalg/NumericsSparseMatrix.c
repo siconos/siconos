@@ -11,6 +11,7 @@
 
 #include "CSparseMatrix.h"  // for CSparseMatrix, CS_INT, cs_dl_spfree
 #include "NumericsDataVersion.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "safe_casts.h"
 #ifndef __cplusplus
 #include <stdbool.h>  // for bool, false, true
@@ -564,7 +565,7 @@ void NSM_fix_csc(CSparseMatrix* A) {
       size_t len = csint_to_size_t(Ap[j + 1] - ps);
       s = (sort_indices_struct*)realloc(s, len * sizeof(sort_indices_struct));
       xbck = (double*)realloc(xbck, len * sizeof(double));
-      memcpy(xbck, &Ax[ps], len * sizeof(double));
+      NV_memcpy(xbck, &Ax[ps], len);
       for (size_t i = 0, pp = csint_to_size_t(ps); i < len; ++i, ++pp) {
         s[i].i = Ai[pp];
         s[i].indx = i;
@@ -824,13 +825,13 @@ CS_INT* NSM_diag_indices(NumericsMatrix* M) {
       if (Ai[0] == 0) {
         memcpy(Ni, Ai, (size_t)end * sizeof(CS_INT));
         Np[1] = Ap[1];
-        memcpy(Nx, Ax, (size_t)end * sizeof(double));
+        NV_memcpy(Nx, Ax, end);
       } else {
         Ni[0] = 0;
         Np[1] = Ap[1] + 1;
         Nx[0] = 0.;
         memcpy(&Ni[1], Ai, (size_t)end * sizeof(CS_INT));
-        memcpy(&Nx[1], Ax, (size_t)end * sizeof(double));
+        NV_memcpy(&Nx[1], Ax, end);
         ++inc;
       }
 
@@ -855,7 +856,7 @@ CS_INT* NSM_diag_indices(NumericsMatrix* M) {
           }
           end = Ap[j + 1] - rem;
           memcpy(&Ni[rem + inc], &Ai[rem], (size_t)end * sizeof(CS_INT));
-          memcpy(&Nx[rem + inc], &Ax[rem], (size_t)end * sizeof(double));
+          NV_memcpy(&Nx[rem + inc], &Ax[rem], end);
           assert(inc <= M->size0);
         }
       }
@@ -889,7 +890,7 @@ void NSM_extract_block(NumericsMatrix* M, double* blockM, size_t pos_row, size_t
   assert(M->sparse);
 
   /* Clear memory */
-  memset(blockM, 0, block_row_size * block_col_size * sizeof(double));
+  NV_memzero(blockM, block_row_size * block_col_size);
 
   switch (M->sparse->origin) {
     case NSM_TRIPLET:
@@ -1003,7 +1004,7 @@ double** NSM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size) {
   diag_blocks = (double**)malloc(number_of_diagonal_blocks * sizeof(double*));
 
   for (size_t b = 0; b < number_of_diagonal_blocks; b++) {
-    diag_blocks[b] = (double*)malloc(block_size * block_size * sizeof(double));
+    diag_blocks[b] = NV_alloc(block_size * block_size);
 
     size_t pos_row = b * block_size;
     size_t pos_col = b * block_size;

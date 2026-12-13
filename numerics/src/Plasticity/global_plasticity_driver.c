@@ -38,6 +38,7 @@
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
 #include "NumericsSparseMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "Plasticity_options.h"
 #include "SolverOptions.h"
 #include "global_plasticity_condensation.h"
@@ -110,18 +111,18 @@ static CSparseMatrix* csc_copy(const CSparseMatrix* A) {
   CSparseMatrix* C = cs_spalloc(A->m, A->n, A->p[A->n] > 0 ? A->p[A->n] : 1, 1, 0);
   memcpy(C->p, A->p, (size_t)(A->n + 1) * sizeof(CS_INT));
   memcpy(C->i, A->i, (size_t)A->p[A->n] * sizeof(CS_INT));
-  memcpy(C->x, A->x, (size_t)A->p[A->n] * sizeof(double));
+  NV_memcpy(C->x, A->x, A->p[A->n]);
   return C;
 }
 
 /* A^-1 B for B sparse, A a factorized NumericsMatrix (NM_LU_factorize), column by column */
 static CSparseMatrix* lu_solve_columns(NumericsMatrix* A, const CSparseMatrix* B) {
   CS_INT n = B->m;
-  double* w = (double*)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+  double* w = NV_alloc(n > 0 ? n : 1);
   CSparseMatrix* T = cs_spalloc(n, B->n, B->p[B->n] > 0 ? B->p[B->n] : 1, 1, 1);
   for (CS_INT j = 0; j < B->n; j++) {
     if (B->p[j] == B->p[j + 1]) continue;
-    memset(w, 0, (size_t)n * sizeof(double));
+    NV_memzero(w, n);
     for (CS_INT p = B->p[j]; p < B->p[j + 1]; p++) w[B->i[p]] = B->x[p];
     if (NM_LU_solve(A, w, 1)) {
       cs_spfree(T);
@@ -375,7 +376,7 @@ static GlobalPlasticityCondensation* build_condensation(GlobalPlasticityProblem*
 
   /* W_vv: diagonal or factorized once */
   int diagonal = 1;
-  double* d = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
+  double* d = NV_calloc(n_v > 0 ? n_v : 1);
   for (CS_INT j = 0; diagonal && j < n_v; j++)
     for (CS_INT p = Wvv->p[j]; p < Wvv->p[j + 1]; p++) {
       if (Wvv->i[p] == j)
@@ -432,7 +433,7 @@ static GlobalPlasticityCondensation* build_condensation(GlobalPlasticityProblem*
   cs_spfree(Wss);
   cond->B2 = csc_clean(cs_multiply(cond->Hs_inv, cond->Wsv));
   int block_diagonal = 1;
-  double* C = (double*)calloc((size_t)(3 * n_s > 0 ? 3 * n_s : 1), sizeof(double));
+  double* C = NV_calloc(3 * n_s > 0 ? 3 * n_s : 1);
   for (CS_INT j = 0; block_diagonal && j < Cs->n; j++)
     for (CS_INT p = Cs->p[j]; p < Cs->p[j + 1]; p++) {
       CS_INT i = Cs->i[p];
@@ -456,12 +457,12 @@ static GlobalPlasticityCondensation* build_condensation(GlobalPlasticityProblem*
   cs_spfree(Wvs);
 
   /* the condensed plasticity problem (model of the global problem, not owned) */
-  cond->qp = (double*)calloc((size_t)(n_s > 0 ? n_s : 1), sizeof(double));
-  cond->qs = (double*)calloc((size_t)(n_s > 0 ? n_s : 1), sizeof(double));
-  cond->work_s = (double*)calloc((size_t)(n_s > 0 ? n_s : 1), sizeof(double));
-  cond->qv = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
-  cond->wqv = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
-  cond->work_v = (double*)calloc((size_t)(n_v > 0 ? n_v : 1), sizeof(double));
+  cond->qp = NV_calloc(n_s > 0 ? n_s : 1);
+  cond->qs = NV_calloc(n_s > 0 ? n_s : 1);
+  cond->work_s = NV_calloc(n_s > 0 ? n_s : 1);
+  cond->qv = NV_calloc(n_v > 0 ? n_v : 1);
+  cond->wqv = NV_calloc(n_v > 0 ? n_v : 1);
+  cond->work_v = NV_calloc(n_v > 0 ? n_v : 1);
   PlasticityProblem* local = &cond->local;
   local->dimension = 3;
   local->numberOfCones = nc;
@@ -500,13 +501,13 @@ int globalPlasticity_condensed_rhs(GlobalPlasticityProblem* problem,
     else
       cond->qv[cond->map_v[i]] = problem->q[i];
   }
-  memcpy(cond->wqv, cond->qv, (size_t)n_v * sizeof(double));
+  NV_memcpy(cond->wqv, cond->qv, n_v);
   if (Wvv_solve_vector(cond, cond->wqv)) return 1;
   /* q~ = q_s - W_sv W_vv^-1 q_v */
-  memcpy(cond->work_s, cond->qs, (size_t)n_s * sizeof(double));
+  NV_memcpy(cond->work_s, cond->qs, n_s);
   csc_gemv(cond->Wsv, cond->wqv, -1.0, cond->work_s);
   /* q_p = -M_p b_p - H_s^-1 q~ */
-  memset(cond->qp, 0, (size_t)n_s * sizeof(double));
+  NV_memzero(cond->qp, n_s);
   NM_gemv(-1.0, cond->Mp, problem->b, 0.0, cond->qp);
   csc_gemv(cond->Hs_inv, cond->work_s, -1.0, cond->qp);
   return 0;
@@ -519,10 +520,10 @@ void globalPlasticity_back_substitution(GlobalPlasticityProblem* problem,
   /* x_s = H_s^-T (y_p - b_p) */
   for (int i = 0; i < n_s; i++) cond->work_s[i] = yp[i] - problem->b[i];
   double* xs = cond->qs; /* reused as work vector (q_s is rebuilt at each call) */
-  memset(xs, 0, (size_t)n_s * sizeof(double));
+  NV_memzero(xs, n_s);
   csc_gemv(cond->Hs_inv_t, cond->work_s, 1.0, xs);
   /* x_v = W_vv^-1 q_v - X x_s + dx_v */
-  memcpy(cond->work_v, cond->wqv, (size_t)n_v * sizeof(double));
+  NV_memcpy(cond->work_v, cond->wqv, n_v);
   csc_gemv(cond->X, xs, -1.0, cond->work_v);
   if (dxv)
     for (int i = 0; i < n_v; i++) cond->work_v[i] += dxv[i];
@@ -577,7 +578,7 @@ static PlasticityProblem* solved_problem(GlobalPlasticityCondensation* cond) {
   }
   cond->My = plasticity_2d_matrix_change_of_variables(cond->T, local->M);
   cond->solved.M = cond->My;
-  cond->qy = (double*)calloc((size_t)(3 * nc > 0 ? 3 * nc : 1), sizeof(double));
+  cond->qy = NV_calloc(3 * nc > 0 ? 3 * nc : 1);
   cond->solved.q = cond->qy;
   cond->schur_y =
       local->schur ? plasticity_2d_schur_change_of_variables(local->schur, cond->T, nc) : NULL;

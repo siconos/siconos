@@ -12,6 +12,7 @@
 #include <string.h>  // for NULL, memcpy, strcpy
 
 #include "NonSmoothNewton.h"  // for NewtonFunctionPtr
+#include "NumericsVector.h"   // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"      // for cblas_dnrm2, cblas_dcopy, cblas_daxpy
 #include "SiconosLapack.h"    // for DGESV, lapack_int
 #include "SolverOptions.h"
@@ -55,8 +56,8 @@ static int linesearch2_Armijo(int n, double* z, double psi_k, double descentCond
 /************************************************************************/
 /*useful for debug*/
 void NSNN_thisIsTheSolution(int n, double* z) {
-  sZsol = (double*)malloc((size_t)n * sizeof(double));
-  memcpy(sZsol, z, (size_t)n * sizeof(double));
+  sZsol = NV_alloc(n);
+  NV_memcpy(sZsol, z, n);
 }
 void NSNN_reset() {
   if (sZsol) free(sZsol);
@@ -432,7 +433,7 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
   int resls = 1;
   /*   char c; */
   /*  double * oldz; */
-  /*  oldz=(double*)malloc(n*sizeof(double));*/
+  /*  oldz=NV_alloc(n);*/
 
   NbLookingForANewZ = 0;
 
@@ -654,7 +655,7 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
     printf("end\n");
      gets(&c);
     }*/
-    /*      memcpy(oldz,z,n*sizeof(double));*/
+    /*      NV_memcpy(oldz, z, n);*/
 
     resls = linesearch2_Armijo(n, z, psi_z, descentCondition);
     if (!resls && niter > 1) {

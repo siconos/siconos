@@ -15,6 +15,7 @@
 #include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_NS...
 #include "NumericsFwd.h"              // for SolverOptions, Rolling...
 #include "NumericsMatrix.h"           // IWYU pragma: keep
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "RollingFrictionContact_options.h"
 #include "SolverOptions.h"  // for SolverOptions, solver_...
 #include "naming_conventions.h"
@@ -215,7 +216,7 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
     /* assert(trivial_error < 1e-14); */
     /* printf( "found trivial solution = %i\t error = %e\n", trivial, trivial_error );  */
     SET_SOLVER_RESIDUAL(options, 0.0);
-    memcpy(reaction_local, reaction_k, 5 * sizeof(double));
+    NV_memcpy(reaction_local, reaction_k, 5);
     /* NV_display(reaction,5); */
     /* NV_display(velocity_k,5); */
     numerics_printf_verbose(2, "found trivial solution = %i\t error = %e", trivial,
@@ -262,7 +263,7 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
 
     /* store the reaction at the beginning of the iteration */
     /* cblas_dcopy(nLocal , reaction , 1 , reaction_k, 1); */
-    memcpy(reaction_k, reaction_local, 5 * sizeof(double));
+    NV_memcpy(reaction_k, reaction_local, 5);
     /* reaction_k[0]=reaction[0]; */
     /* reaction_k[1]=reaction[1]; */
     /* reaction_k[2]=reaction[2]; */
@@ -282,7 +283,7 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
           MLocal[i + 1 * 5] * reaction_local[1] + MLocal[i + 2 * 5] * reaction_local[2] +
           MLocal[i + 3 * 5] * reaction_local[3] + MLocal[i + 4 * 5] * reaction_local[4];
 
-    /* memcpy(velocity_k, qLocal , 5*sizeof(double)); */
+    /* NV_memcpy(velocity_k, qLocal, 5); */
     /* mvp5x5(MLocal, reaction, velocity_k); */
     /* DEBUG_EXPR(NV_display(velocity_k,5);); */
 

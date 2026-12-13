@@ -11,6 +11,7 @@
 #include <stdlib.h>  // for calloc, free, malloc
 
 #include "NumericsFwd.h"                         // for SolverOptions, Varia...
+#include "NumericsVector.h"                      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                         // for cblas_daxpy, cblas_d...
 #include "SolverOptions.h"                       // for SolverOptions, SICON...
 #include "VI_cst.h"                              // for SICONOS_VI_IPARAM_ER...
@@ -120,8 +121,8 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
   double error = 1.; /* Current error */
   int hasNotConverged = 1;
 
-  double* xtmp = (double*)calloc((size_t)n, sizeof(double));
-  double* wtmp = (double*)calloc((size_t)n, sizeof(double));
+  double* xtmp = NV_calloc(n);
+  double* wtmp = NV_calloc(n);
 
   double rho = 0.0, rho_k = 0.0;
   int isVariable = 0;
@@ -157,11 +158,11 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
   double* w_k = 0;
 
   if (isVariable) {
-    x_k = (double*)malloc((size_t)n * sizeof(double));
-    w_k = (double*)malloc((size_t)n * sizeof(double));
+    x_k = NV_alloc(n);
+    w_k = NV_alloc(n);
   }
-  /* memcpy(x,x_k,n * sizeof(double)); */
-  /* memcpy(w,w_k,n * sizeof(double)); */
+  /* NV_memcpy(x, x_k, n); */
+  /* NV_memcpy(w, w_k, n); */
   // isVariable=0;
   if (!isVariable) {
     if (verbose > 0) {

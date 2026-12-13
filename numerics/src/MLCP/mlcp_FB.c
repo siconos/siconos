@@ -10,6 +10,8 @@
 #include <stdio.h>   // for printf, fprintf, stderr
 #include <stdlib.h>  // for exit
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+
 /* Solver registration system */
 #include "FischerBurmeister.h"         // for jacobianPhi_Mixed_FB
 #include "MLCP_Solvers.h"              // for mixedLinearComplement...
@@ -99,8 +101,8 @@ void mlcp_FB(MixedLinearComplementarityProblem* problem, double* z, double* w, i
   double tol = options->dparam[SICONOS_DPARAM_TOL];
   int i;
   /*only for debug
-  double * zz = (double *)malloc((sN+sM)*sizeof(double));
-  memcpy(zz,z,(sN+sM)*sizeof(double));*/
+  double * zz = NV_alloc(sN+sM);
+  NV_memcpy(zz, z, sN+sM);*/
 
   *info = nonSmoothNewtonNeigh(sN + sM, z, &F, &jacobianF, options->iparam, options->dparam);
   if (*info > 0) {

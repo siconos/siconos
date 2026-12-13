@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_verbose.h"
 
 int nonsmooth_newton_continuation(int n, NumericsMatrix* M, double* q, double* z, double* w,
@@ -23,7 +24,7 @@ int nonsmooth_newton_continuation(int n, NumericsMatrix* M, double* q, double* z
   if (!(min_increment > 0.0)) min_increment = NONSMOOTH_NEWTON_CONTINUATION_MIN_INCREMENT;
   size_t size = (size_t)(n > 0 ? n : 1) * sizeof(double);
   double* z_warm = (double*)malloc(size);
-  memcpy(z_warm, z, (size_t)n * sizeof(double));
+  NV_memcpy(z_warm, z, n);
 
   /* 1. first solve */
   int iterations = 0;
@@ -41,12 +42,12 @@ int nonsmooth_newton_continuation(int n, NumericsMatrix* M, double* q, double* z
   double first_error = *error;
   double* z_first = (double*)malloc(size);
   double* w_first = (double*)malloc(size);
-  memcpy(z_first, z, (size_t)n * sizeof(double));
-  memcpy(w_first, w, (size_t)n * sizeof(double));
+  NV_memcpy(z_first, z, n);
+  NV_memcpy(w_first, w, n);
   double* z_t = (double*)malloc(size); /* solution for q(t) */
-  double* q0 = (double*)calloc((size_t)(n > 0 ? n : 1), sizeof(double));
+  double* q0 = NV_calloc(n > 0 ? n : 1);
   double* q_t = (double*)malloc(size);
-  memcpy(z_t, z_warm, (size_t)n * sizeof(double));
+  NV_memcpy(z_t, z_warm, n);
   project(data, z_t);
   NM_gemv(-1.0, M, z_t, 0.0, q0);
   double t = 0.0, dt = 0.5;
@@ -58,7 +59,7 @@ int nonsmooth_newton_continuation(int n, NumericsMatrix* M, double* q, double* z
       for (int i = 0; i < n; i++) q_t[i] = q0[i] + t1 * (q[i] - q0[i]);
       q_solve = q_t;
     }
-    memcpy(z, z_t, (size_t)n * sizeof(double));
+    NV_memcpy(z, z_t, n);
     /* the solve of the given problem (t = 1) gets max_iter iterations: a problem that needs
        more than first_max_iter iterations is solved here, not by the last solve */
     info =
@@ -71,7 +72,7 @@ int nonsmooth_newton_continuation(int n, NumericsMatrix* M, double* q, double* z
                             t, t1, info, iterations, *error);
     if (info == 0) {
       t = t1;
-      memcpy(z_t, z, (size_t)n * sizeof(double));
+      NV_memcpy(z_t, z, n);
       dt *= 2.0;
     } else {
       st.failed++;
@@ -83,12 +84,12 @@ int nonsmooth_newton_continuation(int n, NumericsMatrix* M, double* q, double* z
   /* 3. the continuation failed: last solve from the warm start (behaviour without it) */
   if (t < 1.0) {
     if (first_max_iter < max_iter) {
-      memcpy(z, z_warm, (size_t)n * sizeof(double));
+      NV_memcpy(z, z_warm, n);
       info = solve(data, q, z, w, max_iter, &iterations, error);
       st.iterations += iterations;
     } else { /* the first solve had max_iter iterations: its result */
-      memcpy(z, z_first, (size_t)n * sizeof(double));
-      memcpy(w, w_first, (size_t)n * sizeof(double));
+      NV_memcpy(z, z_first, n);
+      NV_memcpy(w, w_first, n);
       *error = first_error;
       info = first_info;
     }

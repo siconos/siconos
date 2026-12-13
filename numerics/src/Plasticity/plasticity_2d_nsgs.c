@@ -15,6 +15,7 @@
 #include "NumericsArrays.h"  // for uint_shuffle
 #include "NumericsFwd.h"     // for SolverOptions
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"      // for NV_alloc, NV_memcpy...
 #include "PlasticityProblem.h"   // for PlasticityProblem
 #include "Plasticity_options.h"  // for SICONOS_FRICTI...
 #include "SiconosBlas.h"         // for cblas_dnrm2
@@ -81,7 +82,7 @@ static double calculate_light_error(double light_error_sum, size_t nc, double* s
 
 static void accept_local_reaction_unconditionally(size_t cone, double* stress,
                                                   double localstress[3]) {
-  memcpy(&stress[cone * 3], localstress, sizeof(double) * 3);
+  NV_memcpy(&stress[cone * 3], localstress, 3);
 }
 
 static void stats_iteration_callback(PlasticityProblem* problem, SolverOptions* options,
@@ -352,8 +353,8 @@ static void accept_local_reaction_filtered(PlasticityProblem* localproblem,
         "with local_error = %e",
         cone, iter, SOLVER_RESIDUAL(localsolver_options));
   } else
-    memcpy(&stress[cone * (size_t)localproblem->dimension], localstress,
-           sizeof(double) * (size_t)localproblem->dimension);
+    NV_memcpy(&stress[cone * (size_t)localproblem->dimension], localstress,
+              localproblem->dimension);
 }
 
 static double calculate_full_error_adaptive_interval(PlasticityProblem* problem,
@@ -592,7 +593,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
   /* per-element rho of the error (depends on M only): computed once for the solve */
   double* rho_error = NULL;
   if (iparam[PLASTICITY_SCALING_RHO] != PLASTICITY_SCALING_RHO_ONE) {
-    rho_error = (double*)malloc((size_t)problem->numberOfCones * sizeof(double));
+    rho_error = NV_alloc(problem->numberOfCones);
     plasticity_2d_compute_error_rho(problem, rho_error);
   }
 
@@ -640,7 +641,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
    * variations to have dedicated loops, but add more if there are
    * common cases to avoid checking booleans on every iteration. **/
   else {
-    double* light_error_2 = calloc(nc, sizeof(double));
+    double* light_error_2 = NV_calloc(nc);
 
     /* verbose=1; */
     while ((iter < itermax) && (hasNotConverged > 0)) {

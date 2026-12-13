@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 
@@ -266,35 +267,35 @@ CohesiveFrictionContactProblem* cohesiveFrictionContact_newFromFile(FILE* file) 
   if (!problem->M) goto fail;
 
   int m = dim * (nc + n_coh);
-  problem->q = (double*)malloc((size_t)m * sizeof(double));
+  problem->q = NV_alloc(m);
   for (int i = 0; i < m; i++) {
     if (fscanf(file, "%lf", &problem->q[i]) != 1) goto fail;
   }
 
-  problem->mu = (double*)malloc((size_t)nc * sizeof(double));
+  problem->mu = NV_alloc(nc);
   for (int i = 0; i < nc; i++) {
     if (fscanf(file, "%lf", &problem->mu[i]) != 1) goto fail;
   }
 
   // Read cohesion intensities
-  problem->c_n = (double*)malloc((size_t)n_coh * sizeof(double));
+  problem->c_n = NV_alloc(n_coh);
   for (int i = 0; i < n_coh; i++) {
     if (fscanf(file, "%lf", &problem->c_n[i]) != 1) goto fail;
   }
 
-  problem->c_t = (double*)malloc((size_t)n_coh * sizeof(double));
+  problem->c_t = NV_alloc(n_coh);
   for (int i = 0; i < n_coh; i++) {
     if (fscanf(file, "%lf", &problem->c_t[i]) != 1) goto fail;
   }
 
   // Read q_u
-  problem->q_u = (double*)malloc((size_t)(dim * n_coh) * sizeof(double));
+  problem->q_u = NV_alloc(dim * n_coh);
   for (int i = 0; i < dim * n_coh; i++) {
     if (fscanf(file, "%lf", &problem->q_u[i]) != 1) goto fail;
   }
 
   // Read q_v
-  problem->q_v = (double*)malloc((size_t)(dim * nc) * sizeof(double));
+  problem->q_v = NV_alloc(dim * nc);
   for (int i = 0; i < dim * nc; i++) {
     if (fscanf(file, "%lf", &problem->q_v[i]) != 1) goto fail;
   }
@@ -341,7 +342,7 @@ void cohesiveFrictionContactProblem_compute_effective_q(
   int m = problem->dimension * problem->numberOfContacts;
 
   // Start with q
-  memcpy(q_eff, problem->q, (size_t)m * sizeof(double));
+  NV_memcpy(q_eff, problem->q, m);
 
   // Add cohesive contribution using V matrix and cohesion intensities
   // Note: The actual computation depends on how c_n and c_t are mapped
@@ -425,8 +426,7 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
       problem->M = NM_create(NM_SPARSE, M_size, M_size);
       NM_triplet_alloc(problem->M, M_size);
     } else {
-      problem->M = NM_create_with_data(NM_DENSE, M_size, M_size,
-                                       calloc((size_t)(M_size * M_size), sizeof(double)));
+      problem->M = NM_create_with_data(NM_DENSE, M_size, M_size, NV_calloc(M_size * M_size));
     }
   }
 
@@ -456,11 +456,11 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
   if (problem->q) {
     free(problem->q);
   }
-  problem->q = (double*)malloc((size_t)M_size * sizeof(double));
+  problem->q = NV_alloc(M_size);
 
   // Build q = [q_v, q_u] by concatenation
-  memcpy(problem->q, problem->q_v, (size_t)m * sizeof(double));
-  memcpy(problem->q + m, problem->q_u, (size_t)n * sizeof(double));
+  NV_memcpy(problem->q, problem->q_v, m);
+  NV_memcpy(problem->q + m, problem->q_u, n);
 
   if (verbose > 0) {
     printf(

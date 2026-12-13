@@ -12,6 +12,7 @@
 #include <stdlib.h>  // for calloc, free, malloc
 
 #include "NumericsFwd.h"                         // for SolverOptions, Varia...
+#include "NumericsVector.h"                      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                         // for cblas_daxpy, cblas_d...
 #include "SolverOptions.h"                       // for SolverOptions, SICON...
 #include "VI_cst.h"                              // for SICONOS_VI_DPARAM...
@@ -108,8 +109,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
   double error = 1.; /* Current error */
   int hasNotConverged = 1;
 
-  double* xtmp = (double*)calloc((size_t)n, sizeof(double));
-  double* wtmp = (double*)calloc((size_t)n, sizeof(double));
+  double* xtmp = NV_calloc(n);
+  double* wtmp = NV_calloc(n);
 
   double rho = 0.0, rho_k = 0.0;
   int isVariable = 0;
@@ -151,8 +152,8 @@ void variationalInequality_FixedPointProjection(VariationalInequality* problem, 
   double* w_k = NULL;
 
   if (isVariable) {
-    x_k = (double*)malloc((size_t)n * sizeof(double));
-    w_k = (double*)malloc((size_t)n * sizeof(double));
+    x_k = NV_alloc(n);
+    w_k = NV_alloc(n);
   }
 
   // isVariable=0;

@@ -841,18 +841,18 @@ static void keep_or_discard_solution(PlasticityProblem* localproblem, double* lo
     DEBUG_PRINTF("Discard the new local solution with error = %e\n", error);
     DEBUG_PRINTF("Get back to the local backup solution = %e\n", *current_error);
     cpy3(local_reaction_backup, local_reaction);
-    // memcpy(local_reaction, local_reaction_backup, sizeof(double)*3);
+    // NV_memcpy(local_reaction, local_reaction_backup, 3);
   } else {
     if (error <= SOLVER_TOL(options) || error <= *current_error) {
       DEBUG_PRINTF("Keep the new local solution with error = %e\n", error);
       *current_error = error;
       cpy3(local_reaction, local_reaction_backup);
-      // memcpy(local_reaction_backup, local_reaction, sizeof(double)*3);
+      // NV_memcpy(local_reaction_backup, local_reaction, 3);
     } else {
       DEBUG_PRINTF("Discard the new local solution with error = %e\n", error);
       DEBUG_PRINTF("Get back to the local backup solution = %e\n", *current_error);
       cpy3(local_reaction_backup, local_reaction);
-      // memcpy(local_reaction, local_reaction_backup, sizeof(double)*3);
+      // NV_memcpy(local_reaction, local_reaction_backup, 3);
     }
   }
 }

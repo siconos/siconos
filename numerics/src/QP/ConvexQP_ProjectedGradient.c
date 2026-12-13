@@ -14,6 +14,7 @@
 #include "ConvexQP_cst.h"           // for SICONOS_CONVEXQP_PGOC_RHO, SICONO...
 #include "NumericsFwd.h"            // for SolverOptions, ConvexQP, Numerics...
 #include "NumericsMatrix.h"         // for NM_gemv
+#include "NumericsVector.h"         // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"            // for cblas_dcopy, cblas_daxpy, cblas_ddot
 #include "SolverOptions.h"          // for SolverOptions, solver_options_nul...
 #include "numerics_verbose.h"
@@ -81,14 +82,14 @@ void convexQP_ProjectedGradient(ConvexQP* problem, double* z, double* w, int* in
   }
 
   double rho_k = rho;
-  double* z_tmp = (double*)malloc((size_t)n * sizeof(double));
+  double* z_tmp = NV_alloc(n);
   double* z_k;
   double* direction;
   double* w_k;
   if (isVariable) {
-    z_k = (double*)malloc((size_t)n * sizeof(double));
-    direction = (double*)malloc((size_t)n * sizeof(double));
-    w_k = (double*)malloc((size_t)n * sizeof(double));
+    z_k = NV_alloc(n);
+    direction = NV_alloc(n);
+    w_k = NV_alloc(n);
   }
   double alpha = 1.0;
   double beta = 1.0;

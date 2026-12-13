@@ -5,9 +5,10 @@
 // Siconos is a program dedicated to modeling, simulation and control
 // of non smooth dynamical systems.
 
-#include "AVI_Solvers.h"  // for avi_pathavi
-#include "AVI_cst.h"      // for SICONOS_AVI_PATHAVI
-#include "NumericsFwd.h"  // for AffineVariationalInequalities, SolverO...
+#include "AVI_Solvers.h"     // for avi_pathavi
+#include "AVI_cst.h"         // for SICONOS_AVI_PATHAVI
+#include "NumericsFwd.h"     // for AffineVariationalInequalities, SolverO...
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "solver_registry.h"
@@ -32,7 +33,7 @@ static void pathvi_csc_transfert(struct csc_matrix* primjac, CSparseMatrix* M) {
   size_t nnz = primjac->nnz;
 
   /*  Easy copy */
-  memcpy(primjac->x, M->x, nnz * sizeof(double));
+  NV_memcpy(primjac->x, M->x, nnz);
 
   /*  we may have to change the behavior based on the type used for integers */
   if (sizeof(primjac->i) != sizeof(CS_INT)) {
@@ -53,7 +54,7 @@ static int pathvi_evaluate_function(struct vi_desc* desc, double* primvar, doubl
   SN_generic_pathvi_env* env = (SN_generic_pathvi_env*)vi_desc_get_controller(desc);
   AffineVariationalInequalities* AVI = (AffineVariationalInequalities*)env->problem;
 
-  memcpy(primfunc, AVI->q, AVI->size * sizeof(double));
+  NV_memcpy(primfunc, AVI->q, AVI->size);
   NM_gemv(1.0, AVI->M, primvar, 1., primfunc);
 
   return 0;
@@ -143,7 +144,7 @@ int avi_pathavi(AffineVariationalInequalities* problem, double* z, double* w,
   if (problem->poly.set->id == SICONOS_SET_POLYHEDRON_UNIFIED) {
     nb_cstr = problem->poly.unif->A->size0;
     nnz_H = NM_nnz(problem->poly.unif->A);
-    lambda = (double*)calloc(nb_cstr, sizeof(double));
+    lambda = NV_calloc(nb_cstr);
   } else {
     numerics_error_nonfatal("avi_pathavi", "unsupported set type %d", problem->poly.set->id);
     return -1;
@@ -175,13 +176,13 @@ int avi_pathavi(AffineVariationalInequalities* problem, double* z, double* w,
   pathvi_obj->nlflag = 0;
 
   if (problem->lb) {
-    memcpy(pathvi_obj->primlower, problem->lb, env.n * sizeof(double));
+    NV_memcpy(pathvi_obj->primlower, problem->lb, env.n);
   } else {
     for (size_t i = 0; i < env.n; ++i) pathvi_obj->primlower[i] = -INF;
   }
 
   if (problem->ub) {
-    memcpy(pathvi_obj->primupper, problem->ub, env.n * sizeof(double));
+    NV_memcpy(pathvi_obj->primupper, problem->ub, env.n);
   } else {
     for (size_t i = 0; i < env.n; ++i) pathvi_obj->primupper[i] = INF;
   }
@@ -191,7 +192,7 @@ int avi_pathavi(AffineVariationalInequalities* problem, double* z, double* w,
       polyhedron_unified* p = problem->poly.unif;
       pathvi_csc_transfert(pathvi_obj->A, NM_csc(p->A));
 
-      memcpy(pathvi_obj->b, p->b, env.m * sizeof(double));
+      NV_memcpy(pathvi_obj->b, p->b, env.m);
 
       for (size_t i = 0; i < env.m; ++i) {
         switch (p->type[i]) {

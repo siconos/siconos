@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "Standalone_Path.h"
 #include "numerics_errors.h"
 
@@ -20,11 +21,11 @@ static int fill_structure; /* Do we need to fill in the structure of    */
 int NCP_Path(int n, double* z, FuncEvalPtr F, JacEvalPtr jacobianF, int* iparam,
              double* dparam) {
   /* Lower bounds on the variables = 0 for NCP */
-  double* lb = (double*)malloc(sizeof(double) * n);
+  double* lb = NV_alloc(n);
   /* Upper bounds on the variables = +inf for NCP */
-  double* ub = (double*)malloc(sizeof(double) * n);
+  double* ub = NV_alloc(n);
   /* Function evaluation */
-  double* f = (double*)malloc(sizeof(double) * n);
+  double* f = NV_alloc(n);
   ;
   /* Number of nonzeros */
   int nnz = n * n;

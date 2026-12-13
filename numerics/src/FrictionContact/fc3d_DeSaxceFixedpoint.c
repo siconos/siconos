@@ -13,6 +13,7 @@
 #include "FrictionContact_options.h"
 #include "NumericsFwd.h"         // for SolverOptions, FrictionContactPr...
 #include "NumericsMatrix.h"      // for NM_gemv
+#include "NumericsVector.h"      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"         // for cblas_dcopy, cblas_dnrm2
 #include "SolverOptions.h"       // for SolverOptions, solver_options_nu...
 #include "fc3d_Solvers.h"        // for fc3d_DeSaxceFixedPoint, fc3d_DeS...
@@ -47,7 +48,7 @@ void fc3d_DeSaxceFixedPoint(FrictionContactProblem* problem, double* reaction,
   int hasNotConverged = 1;
   int contact; /* Number of the current row of blocks in M */
   int nLocal = 3;
-  double* velocitytmp = (double*)calloc((size_t)n, sizeof(double));
+  double* velocitytmp = NV_calloc(n);
 
   double rho = 0.0;
 

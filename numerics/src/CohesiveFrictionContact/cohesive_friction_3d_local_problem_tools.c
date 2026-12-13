@@ -8,6 +8,8 @@
 #include "cohesive_friction_3d_local_problem_tools.h"
 
 #include <inttypes.h>  // PRIxPTR (address of a function pointer)
+
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #ifndef __cplusplus
 #include <stdbool.h>  // for false
 #endif
@@ -42,14 +44,14 @@ CohesiveFrictionContactProblem* cohesive_friction_3d_local_problem_allocate(
 
   localproblem->numberOfContacts = 0;
   localproblem->dimension = 3;
-  localproblem->q = (double*)malloc(3 * sizeof(double));
+  localproblem->q = NV_alloc(3);
   localproblem->mu = (double*)malloc(sizeof(double));
   localproblem->c_n = (double*)malloc(sizeof(double));
   localproblem->c_t = (double*)malloc(sizeof(double));
 
   if (storageType != NM_SPARSE_BLOCK && storageType != NM_SPARSE) {
     /* NM_DENSE: the diagonal block is copied into this buffer by fill_M */
-    localproblem->M = NM_create_with_data(NM_DENSE, 3, 3, malloc(9 * sizeof(double)));
+    localproblem->M = NM_create_with_data(NM_DENSE, 3, 3, NV_alloc(9));
   } else {
     /* NM_SPARSE_BLOCK, and NM_SPARSE through the block matrix of the diagonal blocks built
      * once by the solver: fill_M points to the diagonal block, no buffer (a buffer

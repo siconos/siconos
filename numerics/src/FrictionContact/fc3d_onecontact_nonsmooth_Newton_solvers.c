@@ -861,18 +861,18 @@ static void keep_or_discard_solution(FrictionContactProblem* localproblem, doubl
     DEBUG_PRINTF("Discard the new local solution with error = %e\n", error);
     DEBUG_PRINTF("Get back to the local backup solution = %e\n", *current_error);
     cpy3(r_local_backup, r_local);
-    // memcpy(r_local, r_local_backup, sizeof(double)*3);
+    // NV_memcpy(r_local, r_local_backup, 3);
   } else {
     if (error <= SOLVER_TOL(options) || error <= *current_error) {
       DEBUG_PRINTF("Keep the new local solution with error = %e\n", error);
       *current_error = error;
       cpy3(r_local, r_local_backup);
-      // memcpy(r_local_backup, r_local, sizeof(double)*3);
+      // NV_memcpy(r_local_backup, r_local, 3);
     } else {
       DEBUG_PRINTF("Discard the new local solution with error = %e\n", error);
       DEBUG_PRINTF("Get back to the local backup solution = %e\n", *current_error);
       cpy3(r_local_backup, r_local);
-      // memcpy(r_local, r_local_backup, sizeof(double)*3);
+      // NV_memcpy(r_local, r_local_backup, 3);
     }
   }
 }

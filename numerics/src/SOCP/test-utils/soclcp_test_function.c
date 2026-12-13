@@ -12,6 +12,7 @@
 #include <stdlib.h>  // for calloc, free
 
 #include "NonSmoothDrivers.h"                             // for soclcp_driver
+#include "NumericsVector.h"                               // for NV_alloc, NV_memcpy...
 #include "SecondOrderConeLinearComplementarityProblem.h"  // for freeSecondO...
 #include "assert.h"                                       // for assert
 
@@ -33,8 +34,8 @@ int soclcp_test_function(FILE* f, SolverOptions* options) {
   /* secondOrderConeLinearComplementarityProblem_display(problem); */
   int n = problem->n;
 
-  double* r = (double*)calloc((size_t)n, sizeof(double));
-  double* v = (double*)calloc((size_t)n, sizeof(double));
+  double* r = NV_calloc(n);
+  double* v = NV_calloc(n);
 
   info = soclcp_driver(problem, r, v, options);
 

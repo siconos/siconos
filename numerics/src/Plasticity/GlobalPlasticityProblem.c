@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"    // for NV_alloc, NV_memcpy...
 #include "numerics_verbose.h"  // for check_io, numerics_error_log
 
 GlobalPlasticityProblem* globalPlasticityProblem_new(void) {
@@ -95,8 +96,8 @@ GlobalPlasticityProblem* globalPlasticity_newFromFile(FILE* file) {
     return NULL;
   }
   int n = problem->W->size0, m = problem->H->size1;
-  problem->q = (double*)malloc((size_t)n * sizeof(double));
-  problem->b = (double*)malloc((size_t)m * sizeof(double));
+  problem->q = NV_alloc(n);
+  problem->b = NV_alloc(m);
   for (int i = 0; i < n; i++) check_io(fscanf(file, "%lf", &problem->q[i]));
   for (int i = 0; i < m; i++) check_io(fscanf(file, "%lf", &problem->b[i]));
   PlasticityProblem view = model_view(problem);

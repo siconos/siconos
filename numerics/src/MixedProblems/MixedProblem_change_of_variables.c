@@ -24,6 +24,7 @@
 
 #include "MixedProblem.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SparseBlockMatrix.h"
 #include "plasticity_2d_stress_coordinates.h"
 
@@ -65,7 +66,7 @@ static int transform_build(MixedProblem* problem, MixedTransform* t, double* Tin
   int n = problem->total_dimension, nb = problem->num_blocks, any = 0;
   t->n = n;
   t->Te = (const double**)calloc((size_t)n, sizeof(double*));
-  t->storage = (double*)malloc((size_t)(9 * (nb > 0 ? nb : 1)) * sizeof(double));
+  t->storage = NV_alloc(9 * (nb > 0 ? nb : 1));
   for (int b = 0; b < nb; b++) {
     MixedProblemBlock* block = &problem->blocks[b];
     double* T = t->storage + 9 * b;
@@ -81,7 +82,7 @@ static int transform_build(MixedProblem* problem, MixedTransform* t, double* Tin
 static void map_vector(MixedProblem* problem, const double* maps, int transpose,
                        const double* x, double* y) {
   int n = problem->total_dimension;
-  if (x != y) memcpy(y, x, (size_t)n * sizeof(double));
+  if (x != y) NV_memcpy(y, x, n);
   for (int b = 0; b < problem->num_blocks; b++) {
     MixedProblemBlock* block = &problem->blocks[b];
     double T[9], Tinv[9];
@@ -212,8 +213,8 @@ static PlasticitySchurStructure* schur_change_of_variables(const MixedProblem* p
   NM_free(Tt);
   int ne = 0;
   for (int b = 0; b < problem->num_blocks; b++) ne += problem->blocks[b].num_elements;
-  y->C = (double*)malloc((size_t)(9 * (ne > 0 ? ne : 1)) * sizeof(double));
-  memcpy(y->C, s->C, (size_t)(9 * ne) * sizeof(double));
+  y->C = NV_alloc(9 * (ne > 0 ? ne : 1));
+  NV_memcpy(y->C, s->C, 9 * ne);
   int k = 0;
   for (int b = 0; b < problem->num_blocks; b++) {
     const MixedProblemBlock* block = &problem->blocks[b];
@@ -252,7 +253,7 @@ int mixedProblem_driver_change_of_variables(MixedProblem* problem, double* z, do
                                             SolverOptions* options) {
   int nb = problem->num_blocks;
   MixedTransform t;
-  double* Tinv_blocks = (double*)malloc((size_t)(9 * (nb > 0 ? nb : 1)) * sizeof(double));
+  double* Tinv_blocks = NV_alloc(9 * (nb > 0 ? nb : 1));
   transform_build(problem, &t, Tinv_blocks);
 
   /* problem in the variables y: blocks in cone coordinates, plane stress -> ball */
@@ -275,7 +276,7 @@ int mixedProblem_driver_change_of_variables(MixedProblem* problem, double* z, do
   }
   solved.M = transform_matrix(&t, problem->M);
   if (problem->schur) solved.schur = schur_change_of_variables(problem, &t);
-  solved.q = (double*)malloc((size_t)problem->total_dimension * sizeof(double));
+  solved.q = NV_alloc(problem->total_dimension);
   map_vector(problem, t.storage, 1, problem->q, solved.q); /* q_y = T^T q */
   map_vector(problem, Tinv_blocks, 0, z, z);               /* y = T^{-1} s (warm start) */
 

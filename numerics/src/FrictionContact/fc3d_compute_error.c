@@ -16,6 +16,7 @@
 #include "FrictionContactProblem.h"  // IWYU pragma: keep - For FrictionContactProblem
 #include "FrictionContact_options.h"
 #include "NumericsMatrix.h"     // for NM_prod_mv_3x3, NM_gemv
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"      // IWYU pragma: keep - for SolverOptions
 #include "error_computation.h"  // for error_compute_alloc_pair
 /* #define DEBUG_NOCOLOR */
@@ -46,7 +47,7 @@ void fc3d_compute_modified_local_velocity(int nc, const double* u, const double*
                                           double* u_modified, double* work) {
   int alloc_work = 0;
   if (work == NULL) {
-    work = (double*)malloc((size_t)nc * sizeof(double));
+    work = NV_alloc(nc);
     alloc_work = 1;
   }
 
@@ -109,7 +110,7 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
   double* mu = problem->mu;
 
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
-  double* w_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(n + nc); /* + rho */
   if (!w_ref) return numerics_error("fc3d_compute_error", "bad alloc");
   NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
   natural_map_error_affine_terms(n, w_ref, problem->q, w);
@@ -250,7 +251,7 @@ int fc3d_Tresca_compute_error(FrictionContactProblem* problem, double* z, double
   /* Computes w = Mz + q */
   int nc = problem->numberOfContacts;
   int n = nc * 3;
-  double* w_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(n + nc); /* + rho */
   if (!w_ref) return numerics_error("fc3d_Tresca_compute_error", "bad alloc");
   NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
   natural_map_error_affine_terms(n, w_ref, problem->q, w);

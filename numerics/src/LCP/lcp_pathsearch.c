@@ -15,6 +15,7 @@
 #include "NSSTools.h"                      // for pos_part
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
 #include "NumericsMatrix.h"                // for NM_gemv
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_IPA...
 // #define DEBUG_STDOUT
 // #define DEBUG_MESSAGES
@@ -35,9 +36,9 @@ void lcp_pathsearch(LinearComplementarityProblem* problem, double* z, double* w,
   unsigned n = (unsigned int)problem->size;
 
   /* we allocate each time here since this function is onyl for testing */
-  double* x = (double*)malloc(n * sizeof(double));
-  double* x_plus = (double*)malloc(n * sizeof(double));
-  double* r = (double*)malloc(n * sizeof(double));
+  double* x = NV_alloc(n);
+  double* x_plus = NV_alloc(n);
+  double* r = NV_alloc(n);
 
   /* w = F(z) = M z + q */
   cblas_dcopy((blasint)n, problem->q, 1, w, 1);

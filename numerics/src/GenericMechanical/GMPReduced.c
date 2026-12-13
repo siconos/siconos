@@ -13,6 +13,7 @@
 
 #include <assert.h>  // for assert
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "safe_casts.h"
 #ifndef __cplusplus
 #include <stdbool.h>  // for true
@@ -91,15 +92,15 @@ void gmp_reduced_convert_solution(GenericMechanicalProblem* problem, double* rea
     local_size = to_size_t((int)local->size);
     switch (local->type) {
       case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
-        memcpy(reaction, Re, local_size * sizeof(double));
+        NV_memcpy(reaction, Re, local_size);
         for (size_t i = 0; i < local_size; i++) velocity[i] = 0.0;
         Re += local_size;
         break;
       }
       case SICONOS_NUMERICS_PROBLEM_LCP:
       case SICONOS_NUMERICS_PROBLEM_FC3D: {
-        memcpy(reaction, Rreduced, local_size * sizeof(double));
-        memcpy(velocity, Vreduced, local_size * sizeof(double));
+        NV_memcpy(reaction, Rreduced, local_size);
+        NV_memcpy(velocity, Vreduced, local_size);
         Rreduced += local_size;
         Vreduced += local_size;
         break;
@@ -306,13 +307,13 @@ static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double
     switch (local->type) {
       case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
         /** copy the current line block in Me*/
-        memcpy(curQe, curQ, local_size * sizeof(double));
+        NV_memcpy(curQe, curQ, local_size);
         curQe += local_size;
         break;
       }
       case SICONOS_NUMERICS_PROBLEM_LCP:
       case SICONOS_NUMERICS_PROBLEM_FC3D: {
-        memcpy(curQi, curQ, local_size * sizeof(double));
+        NV_memcpy(curQi, curQ, local_size);
         curQi += local_size;
         break;
       }
@@ -357,16 +358,14 @@ static int _GMPReducedEquality(GenericMechanicalProblem* problem, double* reduce
 
   _GMPReducedGetSizes(problem, Me_size, Mi_size);
   if (*Me_size == 0) {
-    memcpy(Qreduced, problem->q, (*Mi_size) * sizeof(double));
+    NV_memcpy(Qreduced, problem->q, *Mi_size);
     SBM_to_dense(m, reducedProb);
     return 0;
   }
 
-  double* Me =
-      (*Me_size) ? (double*)malloc((*Me_size) * numberOfColumns * sizeof(double)) : NULL;
-  double* Mi =
-      (*Mi_size) ? (double*)malloc((*Mi_size) * numberOfColumns * sizeof(double)) : NULL;
-  double* Qi = (double*)malloc(numberOfRows * sizeof(double));
+  double* Me = (*Me_size) ? NV_alloc((*Me_size) * numberOfColumns) : NULL;
+  double* Mi = (*Mi_size) ? NV_alloc((*Mi_size) * numberOfColumns) : NULL;
+  double* Qi = NV_alloc(numberOfRows);
   if ((*Me_size && !Me) || (*Mi_size && !Mi) || !Qi) {
     numerics_error_log("_GMPReducedEquality", "memory allocation failed");
     free(Me);
@@ -400,13 +399,13 @@ static int _GMPReducedEquality(GenericMechanicalProblem* problem, double* reduce
   });
   for (size_t columnIndex = 0; columnIndex < numberOfColumns; columnIndex++) {
     if (*Me_size)
-      memcpy(reducedProb + columnIndex * numberOfRows, Me + columnIndex * (*Me_size),
-             (*Me_size) * sizeof(double));
+      NV_memcpy(reducedProb + columnIndex * numberOfRows, Me + columnIndex * (*Me_size),
+                *Me_size);
     if (*Mi_size)
-      memcpy(reducedProb + columnIndex * numberOfRows + (*Me_size),
-             Mi + columnIndex * (*Mi_size), (*Mi_size) * sizeof(double));
+      NV_memcpy(reducedProb + columnIndex * numberOfRows + (*Me_size),
+                Mi + columnIndex * (*Mi_size), *Mi_size);
   }
-  if (*Mi_size) memcpy(Qreduced + (*Me_size), Qi, (*Mi_size) * sizeof(double));
+  if (*Mi_size) NV_memcpy(Qreduced + (*Me_size), Qi, *Mi_size);
   free(Me);
   free(Mi);
   free(Qi);
@@ -438,10 +437,10 @@ void gmp_reduced_equality_solve(GenericMechanicalProblem* problem, double* react
   double* Vreduced = NULL;
   GenericMechanicalProblem* _pnumerics_GMP = NULL;
 
-  reducedProb = (double*)malloc(numberOfRows * numberOfColumns * sizeof(double));
-  Qreduced = (double*)malloc(numberOfRows * sizeof(double));
-  Rreduced = (double*)calloc(numberOfColumns, sizeof(double));
-  Vreduced = (double*)calloc(numberOfRows, sizeof(double));
+  reducedProb = NV_alloc(numberOfRows * numberOfColumns);
+  Qreduced = NV_alloc(numberOfRows);
+  Rreduced = NV_calloc(numberOfColumns);
+  Vreduced = NV_calloc(numberOfRows);
   if (!reducedProb || !Qreduced || !Rreduced || !Vreduced) {
     *info = 1;
     numerics_error_log("gmp_reduced_equality_solve", "memory allocation failed");
@@ -474,20 +473,16 @@ void gmp_reduced_equality_solve(GenericMechanicalProblem* problem, double* react
     size_t local_size = to_size_t((int)local->size);
     switch (local->type) {
       case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
-        memcpy(Vreduced + equalityPosition, velocity + currentPosition,
-               local_size * sizeof(double));
-        memcpy(Rreduced + equalityPosition, reaction + currentPosition,
-               local_size * sizeof(double));
+        NV_memcpy(Vreduced + equalityPosition, velocity + currentPosition, local_size);
+        NV_memcpy(Rreduced + equalityPosition, reaction + currentPosition, local_size);
         equalityPosition += local_size;
         currentPosition += local_size;
         break;
       }
       case SICONOS_NUMERICS_PROBLEM_LCP:
       case SICONOS_NUMERICS_PROBLEM_FC3D: {
-        memcpy(Vreduced + inequalityPosition, velocity + currentPosition,
-               local_size * sizeof(double));
-        memcpy(Rreduced + inequalityPosition, reaction + currentPosition,
-               local_size * sizeof(double));
+        NV_memcpy(Vreduced + inequalityPosition, velocity + currentPosition, local_size);
+        NV_memcpy(Rreduced + inequalityPosition, reaction + currentPosition, local_size);
         inequalityPosition += local_size;
         currentPosition += local_size;
         break;
@@ -565,10 +560,10 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
   double* Rbuf = NULL;
   GenericMechanicalProblem* _pnumerics_GMP = NULL;
 
-  Me = (double*)malloc(numberOfRows * numberOfColumns * sizeof(double));
-  Qe = (double*)malloc(numberOfRows * sizeof(double));
-  Mi = (double*)malloc(numberOfRows * numberOfColumns * sizeof(double));
-  Qi = (double*)malloc(numberOfRows * sizeof(double));
+  Me = NV_alloc(numberOfRows * numberOfColumns);
+  Qe = NV_alloc(numberOfRows);
+  Mi = NV_alloc(numberOfRows * numberOfColumns);
+  Qi = NV_alloc(numberOfRows);
   if (!Me || !Qe || !Mi || !Qi) {
     *info = 1;
     numerics_error_log("gmp_reduced_solve", "memory allocation failed");
@@ -588,11 +583,11 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
   const size_t Me_size = Mesize;
   const size_t Mi_size = Misize;
 
-  pseudoInvMe1 = (double*)malloc(Me_size * Me_size * sizeof(double));
-  reducedProb = (double*)malloc(Mi_size * Mi_size * sizeof(double));
-  Mi1pseudoInvMe1 = (double*)malloc(Mi_size * Me_size * sizeof(double));
-  Rreduced = (double*)malloc(Mi_size * sizeof(double));
-  Vreduced = (double*)malloc(Mi_size * sizeof(double));
+  pseudoInvMe1 = NV_alloc(Me_size * Me_size);
+  reducedProb = NV_alloc(Mi_size * Mi_size);
+  Mi1pseudoInvMe1 = NV_alloc(Mi_size * Me_size);
+  Rreduced = NV_alloc(Mi_size);
+  Vreduced = NV_alloc(Mi_size);
   if (!pseudoInvMe1 || !reducedProb || !Mi1pseudoInvMe1 || !Rreduced || !Vreduced) {
     *info = 1;
     numerics_error_log("gmp_reduced_solve", "memory allocation failed");
@@ -603,9 +598,9 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
   double* Mi1 = Mi;
   double* Me2 = Me + Me_size * Me_size;
 
-  memcpy(pseudoInvMe1, Me, Me_size * Me_size * sizeof(double));
+  NV_memcpy(pseudoInvMe1, Me, Me_size * Me_size);
   pinv(pseudoInvMe1, to_int(Me_size), to_int(Me_size), 1e-16);
-  memcpy(reducedProb, Mi2, Mi_size * Mi_size * sizeof(double));
+  NV_memcpy(reducedProb, Mi2, Mi_size * Mi_size);
 
   DEBUG_EXPR_WE({
     FILE* file = fopen("buildReducedGMP_output.txt", "w");
@@ -687,14 +682,14 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
     }
   });
   if (!*info) {
-    Re = (double*)malloc(Me_size * sizeof(double));
-    Rbuf = (double*)malloc(Me_size * sizeof(double));
+    Re = NV_alloc(Me_size);
+    Rbuf = NV_alloc(Me_size);
     if (!Re || !Rbuf) {
       *info = 1;
       numerics_error_log("gmp_reduced_solve", "memory allocation failed");
       goto cleanup;
     }
-    memcpy(Rbuf, Qe, Me_size * sizeof(double));
+    NV_memcpy(Rbuf, Qe, Me_size);
     cblas_dgemv(CblasColMajor, CblasNoTrans, mesize, misize, 1.0, Me2, mesize, Rreduced, 1,
                 1.0, Rbuf, 1);
     cblas_dgemv(CblasColMajor, CblasNoTrans, mesize, mesize, -1.0, pseudoInvMe1, mesize, Rbuf,
@@ -831,8 +826,8 @@ void gmp_as_mlcp(GenericMechanicalProblem* problem, double* reaction, double* ve
   size_t numberOfRows = m->blocksize0[m->blocknumber0 - 1];
   size_t numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
 
-  double* reducedProb = (double*)malloc(numberOfRows * numberOfColumns * sizeof(double));
-  double* Qreduced = (double*)malloc(numberOfRows * sizeof(double));
+  double* reducedProb = NV_alloc(numberOfRows * numberOfColumns);
+  double* Qreduced = NV_alloc(numberOfRows);
   if (!reducedProb || !Qreduced) {
     *info = 1;
     numerics_error_log("gmp_as_mlcp", "memory allocation failed");

@@ -20,6 +20,7 @@
 #include "LinearComplementarityProblem.h"  // IWYU pragma: keep
 #include "NumericsFwd.h"                   // for SolverOptions, ConvexQP
 #include "NumericsMatrix.h"                // for NM_gemv
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_d...
 #include "SolverOptions.h"                 // for SolverOptions, solve...
 #include "fc3d_Solvers.h"                  // for fc3d_set_internalsol...
@@ -61,15 +62,15 @@ int fc3d_Panagiotopoulos_FixedPoint(FrictionContactProblem* problem, double* rea
 
   normalInternalSolverPtr internalsolver_normal = 0;
   tangentInternalSolverPtr internalsolver_tangent = 0;
-  options->dWork = (double*)calloc(nc, sizeof(double));
+  options->dWork = NV_calloc(nc);
   options->dWorkSize = nc;
   double* mu = options->dWork;
   // Warning : same dwork for current and internal solver !!
   internalsolver_options[0]->dWork = options->dWork;
 
-  double* r_n = (double*)malloc(nc * sizeof(double));
+  double* r_n = NV_alloc(nc);
 
-  double* r_t = (double*)malloc(2 * nc * sizeof(double));
+  double* r_t = NV_alloc(2 * nc);
   for (size_t contact = 0; contact < nc; contact++) {
     r_n[contact] = reaction[contact * 3];
     r_t[2 * contact] = reaction[contact * 3 + 1];
@@ -100,11 +101,11 @@ int fc3d_Panagiotopoulos_FixedPoint(FrictionContactProblem* problem, double* rea
     /*   problem->mu[contact] =0.0; */
     /* } */
     /* splitted_problem->M_nn->dense =(double
-     * *)malloc(splitted_problem->M_nn->size0*splitted_problem->M_nn->size1*sizeof(double)); */
+     * *)NV_alloc(splitted_problem->M_nn->size0*splitted_problem->M_nn->size1); */
     /* SBM_to_dense(splitted_problem->M_nn->sparse_block, splitted_problem->M_nn->dense); */
     /* splitted_problem->M_nn->storageType=NM_DENSE; */
 
-    normal_lcp_problem->q = (double*)malloc(nc * sizeof(double));
+    normal_lcp_problem->q = NV_alloc(nc);
 
   } else {
     return numerics_error("fc3d_Panagiotopoulos_FixedPoint",
@@ -116,7 +117,7 @@ int fc3d_Panagiotopoulos_FixedPoint(FrictionContactProblem* problem, double* rea
       internalsolver_options[1]->solverId == SICONOS_CONVEXQP_VI_EG) {
     tangent_cqp = (ConvexQP*)malloc(sizeof(ConvexQP));
     tangent_cqp->M = splitted_problem->M_tt;
-    tangent_cqp->q = (double*)malloc(2 * nc * sizeof(double));
+    tangent_cqp->q = NV_alloc(2 * nc);
     tangent_cqp->ProjectionOnC = &Projection_ConvexQP_FC3D_Disk;
     tangent_cqp->A = NULL;
     tangent_cqp->b = NULL;

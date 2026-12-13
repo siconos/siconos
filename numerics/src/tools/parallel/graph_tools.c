@@ -11,6 +11,7 @@
 #include <petscmat.h>
 #include <petscsys.h>
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "safe_casts.h"
 
 /* The coloring needs PETSc, which only the test drivers initialize: a solver
@@ -646,7 +647,7 @@ int color_graph_block(size_t nc, NumericsMatrix* M, size_t* n_colors, size_t** s
 
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -731,7 +732,7 @@ int color_graph_block(size_t nc, NumericsMatrix* M, size_t* n_colors, size_t** s
       // Initialize sparse storage
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -856,7 +857,7 @@ int color_graph_block(size_t nc, NumericsMatrix* M, size_t* n_colors, size_t** s
       // Allocations
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -1002,7 +1003,7 @@ int color_graph_block_permut(size_t nc, NumericsMatrix* M, size_t* n_colors,
 
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -1087,7 +1088,7 @@ int color_graph_block_permut(size_t nc, NumericsMatrix* M, size_t* n_colors,
       // Initialize sparse storage
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -1213,7 +1214,7 @@ int color_graph_block_permut(size_t nc, NumericsMatrix* M, size_t* n_colors,
       // Allocations
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -1452,7 +1453,7 @@ int color_graph_block_permut_equitable(size_t nc, NumericsMatrix* M, size_t* n_c
 
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -1537,7 +1538,7 @@ int color_graph_block_permut_equitable(size_t nc, NumericsMatrix* M, size_t* n_c
       // Initialize sparse storage
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;
@@ -1663,7 +1664,7 @@ int color_graph_block_permut_equitable(size_t nc, NumericsMatrix* M, size_t* n_c
       // Allocations
       Mp = (PetscInt*)malloc((nc + 1) * sizeof(PetscInt));
       Mi = (PetscInt*)malloc(nnz * sizeof(PetscInt));
-      Mx = (double*)malloc(nnz * sizeof(double));
+      Mx = NV_alloc(nnz);
 
       Mp[0] = 0;
       size_t current_index = 0;

@@ -127,11 +127,11 @@ void gfc3d_VI_FixedPointProjection(GlobalFrictionContactProblem* problem, double
   DEBUG_EXPR(NV_display(reaction, m););
   DEBUG_EXPR(NV_display(globalVelocity, n););
 
-  double* z = (double*)malloc((size_t)(n + m) * sizeof(double));
-  double* Fz = (double*)calloc((size_t)(n + m), sizeof(double));
+  double* z = NV_alloc(n + m);
+  double* Fz = NV_calloc(n + m);
 
-  memcpy(z, globalVelocity, (size_t)n * sizeof(double));
-  memcpy(&z[n], reaction, (size_t)m * sizeof(double));
+  NV_memcpy(z, globalVelocity, n);
+  NV_memcpy(&z[n], reaction, m);
   DEBUG_EXPR(NV_display(z, m + n););
   DEBUG_EXPR(NV_display(Fz, m + n););
 
@@ -161,9 +161,9 @@ void gfc3d_VI_FixedPointProjection(GlobalFrictionContactProblem* problem, double
   free(status_env.previous_status);
   free(status_env.current_status);
 
-  memcpy(globalVelocity, z, (size_t)n * sizeof(double));
-  memcpy(reaction, &z[n], (size_t)m * sizeof(double));
-  memcpy(velocity, &Fz[m], (size_t)m * sizeof(double));
+  NV_memcpy(globalVelocity, z, n);
+  NV_memcpy(reaction, &z[n], m);
+  NV_memcpy(velocity, &Fz[m], m);
 
   /* for (int k =0 ;  k< n; k++) */
   /* { */

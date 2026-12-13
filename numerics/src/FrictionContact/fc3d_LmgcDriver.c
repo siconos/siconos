@@ -12,6 +12,7 @@
 #include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_IPARAM_ERROR...
 #include "NonSmoothDrivers.h"         // for fc3d_driver, fc3d_LmgcDriver
 #include "NumericsFwd.h"              // for SolverOptions, SparseBlockStruct...
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "NumericsVerbose.h"          // for numerics_set_verbose
 #include "SolverOptions.h"            // for SolverOptions, SICONOS_IPARAM_IT...
 #include "SparseBlockMatrix.h"        // for SBCM_new_3x3, SBC...
@@ -66,8 +67,8 @@ int fc3d_LmgcDriver(double* reaction, double* velocity, double* q, double* mu, d
   if (outputFile == 3) {
     // Save guesses.
 
-    reaction_guess = (double*)malloc(nc * 3 * sizeof(double));
-    velocity_guess = (double*)malloc(nc * 3 * sizeof(double));
+    reaction_guess = NV_alloc(nc * 3);
+    velocity_guess = NV_alloc(nc * 3);
     for (unsigned int k = 0; k < 3 * nc; k++) reaction_guess[k] = reaction[k];
     for (unsigned int k = 0; k < 3 * nc; k++) velocity_guess[k] = velocity[k];
   }

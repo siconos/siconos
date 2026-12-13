@@ -21,6 +21,7 @@
 #include "LinearComplementarityProblem.h"  // IWYU pragma: keep
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
 #include "NumericsMatrix.h"                // IWYU pragma: keep
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_daxpy
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_IPA...
 #include "lcp_cst.h"                       // for SICONOS_LCP_PIVOT_LEMKE
@@ -106,7 +107,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
   /* This matrix contains q, the solution to the linear system Hk x = driving_col,
    * the matrix for the lexicographic ordering and the solution to the linear
    * system H x = driving_col. */
-  double* mat = (double*)calloc((dim + 4) * dim, sizeof(double)); /* XXX memory save */
+  double* mat = NV_calloc((dim + 4) * dim); /* XXX memory save */
   assert(problem->q);
   cblas_dcopy((blasint)dim, problem->q, 1, get_q_tilde(mat, dim), 1);
 
@@ -296,7 +297,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
                                                 variable is w_i */
     {
       drive = leaving - (dim + BASIS_OFFSET);
-      memset(driving_col, 0, sizeof(double) * dim);
+      NV_memzero(driving_col, dim);
       driving_col[drive - BASIS_OFFSET] = -1.;
     } else {
       printf(
@@ -320,7 +321,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
                                                   variable is w_i */
       {
         drive = leaving - (dim + BASIS_OFFSET);
-        memset(driving_col, 0, sizeof(double) * dim);
+        NV_memzero(driving_col, dim);
         assert(drive >= BASIS_OFFSET);
         driving_col[drive - BASIS_OFFSET] = -1.;
       }

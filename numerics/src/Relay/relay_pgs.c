@@ -13,6 +13,7 @@
 
 #include "NumericsFwd.h"     // for RelayProblem, SolverOptions, NumericsM...
 #include "NumericsMatrix.h"  // IWYU pragma: keep
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "Relay_Solvers.h"   // for relay_compute_error, relay_pgs
 #include "Relay_options.h"
 #include "SiconosBlas.h"    // for cblas_dcopy, cblas_ddot
@@ -41,7 +42,7 @@ void relay_pgs(RelayProblem* problem, double* z, double* w, int* info,
 
   int i;
   double zi;
-  double* diag = (double*)malloc((size_t)n * sizeof(double));
+  double* diag = NV_alloc(n);
 
   for (i = 0; i < n; ++i) {
     if (fabs(M[i * n + i]) < DBL_EPSILON) {

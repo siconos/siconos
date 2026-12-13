@@ -18,6 +18,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NM_get_value, NM_row_prod_...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "numerics_errors.h"
@@ -45,7 +46,7 @@ void lcp_jacobi(LinearComplementarityProblem* problem, double* z, double* w, int
   options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
 
   /* Preparation of the diagonal of the inverse matrix */
-  double* diag = (double*)malloc((size_t)n * sizeof(double));
+  double* diag = NV_alloc(n);
   NM_get_invdiag(n, info, M, diag);
 
   /* Check if diagonal has a zero */
@@ -57,7 +58,7 @@ void lcp_jacobi(LinearComplementarityProblem* problem, double* z, double* w, int
   int iter = 0;
   double err = 1.;
 
-  double* new_z = (double*)malloc((size_t)n * sizeof(double));
+  double* new_z = NV_alloc(n);
 
   /* Start solving */
   while ((iter < itermax) && (err > tol)) {

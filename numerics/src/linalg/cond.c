@@ -11,13 +11,14 @@
 #include <stdlib.h>  // for free, malloc
 #include <string.h>  // for memcpy
 
-#include "NSSTools.h"       // for min
-#include "SiconosLapack.h"  // for DGESVD, lapack_int
+#include "NSSTools.h"        // for min
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+#include "SiconosLapack.h"   // for DGESVD, lapack_int
 #include "safe_casts.h"
 
 double cond(double* A, size_t n, size_t m) {
   size_t dimS = m < n ? m : n;
-  double* S = (double*)malloc(dimS * sizeof(double));
+  double* S = NV_alloc(dimS);
 
   char JOBU = 'N';
   int LDU = 1;
@@ -29,7 +30,7 @@ double cond(double* A, size_t n, size_t m) {
 
   lapack_int InfoDGSVD = -1;
 
-  double* superb = (double*)malloc((min(m, n) - 1) * sizeof(double));
+  double* superb = NV_alloc(min(m, n) - 1);
   lapack_int n_la = to_blasint(n);
   lapack_int m_la = to_blasint(m);
   DGESVD(JOBU, JOBVT, n_la, m_la, Atmp, n_la, S, NULL, LDU, NULL, LDVT, superb, &InfoDGSVD);

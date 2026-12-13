@@ -13,6 +13,8 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for exit, free, malloc, EXIT_FAILURE
 #include <string.h>  // for memset, NULL
+
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 // #define DEBUG_STDOUT
 // #define DEBUG_MESSAGES
 #include "SiconosBlas.h"    // for cblas_daxpy, cblas_dscal
@@ -90,7 +92,7 @@ int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
         return (int)vars[nb_remaining_vars - 1];
       }
       vars[0] = vars[var_indx];
-      memset(lexico_col, 0, n * sizeof(double));
+      NV_memzero(lexico_col, n);
       /* Remember that our matrix is the opposite of the one usually considered, hence the -1
        */
       lexico_col[i] = -1.;
@@ -628,14 +630,14 @@ int init_M_lemke_warm_start(int n, double* restrict u, double* restrict mat,
     {
       basis[i] = i + 2 + n;
       cblas_dcopy_msan(n, &M[i * n], 1, &mat_basic[i * n], 1);
-      memset(&mat_nonbasic[i * n], 0, sizeof(double) * (size_t)n);
+      NV_memzero(&mat_nonbasic[i * n], n);
       mat_nonbasic[i * n + i] = -1.0;
     } else /* s[i] > 0.0 and if both s and u are nonbasic, we insert a column from the identity
             * matrix this choice could ne different M_bas[:, i] = -I[:, i] */
     {
       basis[i] = i + 1;
       cblas_dcopy_msan(n, &M[i * n], 1, &mat_nonbasic[i * n], 1);
-      memset(&mat_basic[i * n], 0, sizeof(double) * (size_t)n);
+      NV_memzero(&mat_basic[i * n], n);
       mat_basic[i * n + i] = -1.0;
     }
   }
@@ -686,7 +688,7 @@ void do_pivot_driftless(double* mat, unsigned int dim, unsigned int dim2, unsign
   unsigned ncols = dim * dim2;
 
 #ifdef DEBUG_MESSAGES
-  double* driving_col = (double*)malloc(dim * sizeof(double));
+  double* driving_col = NV_alloc(dim);
   cblas_dcopy(dim, &mat[drive * dim], 1, driving_col, 1);
 #endif
   /* Update column mat[block, :] */

@@ -11,6 +11,7 @@
 
 #include "NonSmoothDrivers.h"  // for relay_driver
 #include "NumericsFwd.h"       // for RelayProblem, SolverOptions
+#include "NumericsVector.h"    // for NV_alloc, NV_memcpy...
 #include "RelayProblem.h"      // for RelayProblem, freeRelay_problem, relay...
 #include "SolverOptions.h"     // for solver_options_delete, SolverOptions
 #include "relay_test_utils.h"  // for relay_test_function
@@ -29,8 +30,8 @@ int relay_test_function(TestCase* current) {
   current->options->iparam[SICONOS_IPARAM_MAX_ITER] = maxIter;
   current->options->dparam[SICONOS_DPARAM_TOL] = tolerance;
 
-  double* z = (double*)calloc((size_t)problem->size, sizeof(double));
-  double* w = (double*)calloc((size_t)problem->size, sizeof(double));
+  double* z = NV_calloc(problem->size);
+  double* w = NV_calloc(problem->size);
 
   info = relay_driver(problem, z, w, current->options);
 

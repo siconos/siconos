@@ -6,6 +6,7 @@
 // of non smooth dynamical systems.
 
 #include "CSparseMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 
 #ifdef WITH_FCLIB
 #define DEBUG_NOCOLOR
@@ -197,7 +198,7 @@ int frictionContact_fclib_write_csr(FrictionContactProblem* problem, char* title
     fclib_problem->W->nzmax = problem->M->size0 * problem->M->size1;
     fclib_problem->W->p = (int*)malloc((size_t)(fclib_problem->W->m + 1) * sizeof(int));
     fclib_problem->W->i = (int*)malloc(((size_t)fclib_problem->W->nzmax) * sizeof(int));
-    fclib_problem->W->x = (double*)malloc(((size_t)fclib_problem->W->nzmax) * sizeof(double));
+    fclib_problem->W->x = NV_alloc((size_t)fclib_problem->W->nzmax);
     fclib_problem->W->nz = -2;
     fclib_problem->W->info = NULL;
     for (int i = 0; i < problem->M->size0; i++) {

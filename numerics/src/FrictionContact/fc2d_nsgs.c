@@ -331,7 +331,7 @@ void fc2d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   local_problem->M->size0 = 2;
   local_problem->M->size1 = 2;
 
-  local_problem->q = (double*)malloc(2 * sizeof(double));
+  local_problem->q = NV_alloc(2);
 
   double localreaction[2];
 
@@ -343,7 +343,7 @@ void fc2d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   unsigned int* freeze_contacts = NULL;
   if (iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
     freeze_contacts = f2d_nsgs_allocate_freezing_contacts(problem, options);
-    double* light_error_2 = calloc(nc, sizeof(double));
+    double* light_error_2 = NV_calloc(nc);
     while ((iter < itermax) && has_not_converged) {
       ++iter;
 
@@ -440,14 +440,14 @@ void fc2d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
     free(light_error_2);
   } else {
 #ifdef NSGS_FC2D_BATCHED_PASSES
-    double* local_solutions = calloc(nc * 2, sizeof(double));
-    double* reaction_old = calloc(nc * 2, sizeof(double));
+    double* local_solutions = NV_calloc(nc * 2);
+    double* reaction_old = NV_calloc(nc * 2);
 
     while ((iter < itermax) && has_not_converged) {
       ++iter;
       double light_error_sum = 0.0;
 
-      memcpy(reaction_old, reaction, nc * 2 * sizeof(double));
+      NV_memcpy(reaction_old, reaction, nc * 2);
 
       /* Pass 1: local solve and accept (GS update). */
       for (unsigned int pos = 0, contact = 0; contact < nc; ++contact, ++pos, ++pos) {
@@ -600,7 +600,7 @@ void fc2d_nsgs_dense(FrictionContactProblem* problem, double* reaction, double* 
 
   iter = 0;
 
-  y = (double*)malloc((size_t)n * sizeof(double));
+  y = NV_alloc(n);
 
   randomContactList = (unsigned int*)malloc((size_t)nc * sizeof(int));
 

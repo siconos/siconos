@@ -10,6 +10,8 @@
 #include <math.h>    // for sqrt, fabs
 #include <stdlib.h>  // for malloc, free
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+
 /* Normal part of the projection of x = (xN, xT), t = ||xT||; the tangential part is
    then mu * xN * xT / t on the boundary, 0 in the polar cone. Shared by the 2D, 3D and
    n-dimensional versions (same arithmetic as the former soc_projection_3d). */
@@ -119,7 +121,7 @@ unsigned soc_projection_jacobian_3d(double* J, const double* x, double mu) {
 void soc_projection_3d_stack(int nc, double* x, const double* mu, double* work) {
   int alloc_work = 0;
   if (work == NULL) {
-    work = (double*)malloc((size_t)nc * sizeof(double));
+    work = NV_alloc(nc);
     alloc_work = 1;
   }
   /* Tangential norms of all the cones at once: a plain loop is faster than per-cone BLAS

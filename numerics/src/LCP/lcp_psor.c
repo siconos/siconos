@@ -14,6 +14,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_ddot
 #include "SolverOptions.h"                 // for SolverOptions, solver_opti...
 #include "lcp_cst.h"                       // for SICONOS_LCP_DPARAM_RHO
@@ -53,8 +54,8 @@ void lcp_psor(LinearComplementarityProblem* problem, double* z, double* w, int* 
 
   /* Allocation */
 
-  ww = (double*)malloc((size_t)n * sizeof(double));
-  diag = (double*)malloc((size_t)n * sizeof(double));
+  ww = NV_alloc(n);
+  diag = NV_alloc(n);
 
   /* Check for non trivial case */
 

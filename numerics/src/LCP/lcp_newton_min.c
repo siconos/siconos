@@ -13,6 +13,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_daxpy, cblas_dcopy
 #include "SiconosLapack.h"                 // for lapack_int, DGESV
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
@@ -62,7 +63,7 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
   }
 
   /* rho*/
-  rho = (double*)malloc((size_t)n * sizeof(double));
+  rho = NV_alloc(n);
   for (i = 0; i < n; i++) rho[i] = 1.0 / M[i * n + i];
   /* /for (i=0;i<n;i++) rho[i]=1.0/n ;
   // Sizw of the problem*/
@@ -70,8 +71,8 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
   mm = m * m;
   /* / Creation of the gradient of the function H*/
 
-  JacH = (double*)malloc((size_t)(m * m) * sizeof(double));
-  A = (double*)malloc((size_t)(m * m) * sizeof(double));
+  JacH = NV_alloc(m * m);
+  A = NV_alloc(m * m);
 
   for (j = 0; j < n; j++) {
     for (i = 0; i < n; i++)
@@ -86,7 +87,7 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
   }
 
   /* / Creation of the RHS H, */
-  H = (double*)malloc((size_t)m * sizeof(double));
+  H = NV_alloc(m);
   /* / Construction of the RHS*/
   a1 = -1.;
   b1 = -1.;

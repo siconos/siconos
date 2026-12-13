@@ -16,6 +16,7 @@ Ferris solves the subsequent AVI.
 #include "LCP_Solvers.h"                   // for lcp_avi_caoferris
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "avi_caoferris.h"                 // for avi_caoferris_stage3
 #include "lcp_cst.h"                       // for SICONOS_LCP_AVI_CAOFERRIS
 
@@ -27,7 +28,7 @@ void lcp_avi_caoferris(LinearComplementarityProblem* problem, double* z, double*
   unsigned int n = (unsigned int)problem->size;
   assert(n > 0);
 
-  double* d_vec = (double*)malloc(n * sizeof(double));
+  double* d_vec = NV_alloc(n);
   for (unsigned i = 0; i < n; ++i) d_vec[i] = -1.0;
 
   /* Set of active constraint is trivial */

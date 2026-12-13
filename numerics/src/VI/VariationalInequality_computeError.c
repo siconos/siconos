@@ -13,6 +13,7 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for calloc
 
+#include "NumericsVector.h"         // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"            // for cblas_daxpy, cblas_dnrm2, cblas_d...
 #include "SiconosSets.h"            // for box_constraints
 #include "SolverOptions.h"          // IWYU pragma: keep
@@ -34,7 +35,7 @@ int variationalInequality_computeError(VariationalInequality* problem, double* z
 
   *error = 0.;
   if (!options->dWork) {
-    options->dWork = (double*)calloc((size_t)(2 * n), sizeof(double));
+    options->dWork = NV_calloc(2 * n);
   }
   double* ztmp = options->dWork;
   double* wtmp = &(options->dWork[n]);
@@ -128,7 +129,7 @@ int variationalInequality_computeError_wait(
   int n = problem->size;
 
   *error = 0.;
-  double *ztmp = (double*)malloc(n* sizeof(double));
+  double *ztmp = NV_alloc(n);
   cblas_dcopy(n , z , 1 , ztmp, 1);
 
   problem->F(problem,ztmp,w);

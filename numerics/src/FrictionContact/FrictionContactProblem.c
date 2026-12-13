@@ -16,6 +16,7 @@
 #include <string.h>  // for memcpy
 
 #include "NumericsMatrix.h"     // for NumericsMatrix, NM_create, RawNumeric...
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"        // for cblas_dscal
 #include "SparseBlockMatrix.h"  // for SBM_extract_component_3x3
 #include "safe_casts.h"
@@ -109,12 +110,12 @@ FrictionContactProblem* frictionContact_newFromFile(FILE* file) {
   problem->numberOfContacts = nc;
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc(to_size_t(problem->M->size1) * sizeof(double));
+  problem->q = NV_alloc(to_size_t(problem->M->size1));
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
 
-  problem->mu = (double*)malloc(to_size_t(nc) * sizeof(double));
+  problem->mu = NV_alloc(to_size_t(nc));
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->mu[i])));
   }
@@ -209,8 +210,8 @@ int createSplittedFrictionContactProblem(FrictionContactProblem* problem,
 
   /* Splitting vector q */
 
-  splitted_problem->q_n = (double*)malloc(to_size_t(nc) * sizeof(double));
-  splitted_problem->q_t = (double*)malloc(to_size_t(2 * nc) * sizeof(double));
+  splitted_problem->q_n = NV_alloc(to_size_t(nc));
+  splitted_problem->q_t = NV_alloc(to_size_t(2 * nc));
 
   for (int contact = 0; contact < nc; contact++) {
     splitted_problem->q_n[contact] = problem->q[contact * 3];
@@ -269,16 +270,16 @@ int createSplittedFrictionContactProblem(FrictionContactProblem* problem,
                                 col_components_size_tt);
 
 #ifdef SN_SBM_TO_DENSE
-      M_nn->dense = (double*)malloc(M_nn->size0 * M_nn->size1 * sizeof(double));
+      M_nn->dense = NV_alloc(M_nn->size0 * M_nn->size1);
       SBM_to_dense(M_nn->sparse_block, M_nn->dense);
       M_nn->storageType = NM_DENSE;
-      M_nt->dense = (double*)malloc(M_nt->size0 * M_nt->size1 * sizeof(double));
+      M_nt->dense = NV_alloc(M_nt->size0 * M_nt->size1);
       SBM_to_dense(M_nt->sparse_block, M_nt->dense);
       M_nt->storageType = NM_DENSE;
-      M_tn->dense = (double*)malloc(M_tn->size0 * M_tn->size1 * sizeof(double));
+      M_tn->dense = NV_alloc(M_tn->size0 * M_tn->size1);
       SBM_to_dense(M_tn->sparse_block, M_tn->dense);
       M_tn->storageType = NM_DENSE;
-      M_tt->dense = (double*)malloc(M_tt->size0 * M_tt->size1 * sizeof(double));
+      M_tt->dense = NV_alloc(M_tt->size0 * M_tt->size1);
       SBM_to_dense(M_tt->sparse_block, M_tt->dense);
       M_tt->storageType = NM_DENSE;
 #endif
@@ -364,10 +365,10 @@ FrictionContactProblem* frictionContact_copy(FrictionContactProblem* problem) {
   new->dimension = problem->dimension;
   new->numberOfContacts = problem->numberOfContacts;
   new->M = NM_copy(problem->M);
-  new->q = (double*)malloc(to_size_t(n) * sizeof(double));
-  memcpy(new->q, problem->q, to_size_t(n) * sizeof(double));
-  new->mu = (double*)malloc(to_size_t(nc) * sizeof(double));
-  memcpy(new->mu, problem->mu, to_size_t(nc) * sizeof(double));
+  new->q = NV_alloc(to_size_t(n));
+  NV_memcpy(new->q, problem->q, to_size_t(n));
+  new->mu = NV_alloc(to_size_t(nc));
+  NV_memcpy(new->mu, problem->mu, to_size_t(nc));
   return new;
 }
 

@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "Relay_Solvers.h"
 #include "SiconosLapack.h"
 #include "numerics_errors.h"
@@ -44,16 +45,16 @@ void dr_latin(RelayProblem* problem, double* z, double* w, int* info, SolverOpti
 
   /*             Allocations                           */
 
-  k = (double*)malloc(n * n * sizeof(double));
-  DPO = (double*)malloc(n * n * sizeof(double));
-  kinv = (double*)malloc(n * n * sizeof(double));
-  wc = (double*)malloc(n * sizeof(double));
-  zc = (double*)malloc(n * sizeof(double));
-  znum1 = (double*)malloc(n * sizeof(double));
-  wnum1 = (double*)malloc(n * sizeof(double));
-  wt = (double*)malloc(n * sizeof(double));
-  zt = (double*)malloc(n * sizeof(double));
-  kinvnum1 = (double*)malloc(n * sizeof(double));
+  k = NV_alloc(n * n);
+  DPO = NV_alloc(n * n);
+  kinv = NV_alloc(n * n);
+  wc = NV_alloc(n);
+  zc = NV_alloc(n);
+  znum1 = NV_alloc(n);
+  wnum1 = NV_alloc(n);
+  wt = NV_alloc(n);
+  zt = NV_alloc(n);
+  kinvnum1 = NV_alloc(n);
 
   /*             Initialisation                   */
 

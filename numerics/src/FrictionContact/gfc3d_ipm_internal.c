@@ -21,19 +21,19 @@
 /* Returns the array of step-lengths to the boundary reduced by a factor gamma. Uses long
  * double.
  */
-double* array_getStepLength(const double* const x, const double* const dx,
-                            const size_t vecSize, const size_t varsCount, const double gamma) {
-  size_t dimension = vecSize / varsCount;
-  size_t pos;
+double* array_getStepLength(const double* const x, const double* const dx, const int vecSize,
+                            const int varsCount, const double gamma) {
+  int dimension = vecSize / varsCount;
+  int pos;
   float_type aL, bL, cL, dL, alphaL;
-  double* arr_alpha = (double*)calloc(varsCount, sizeof(double));
+  double* arr_alpha = NV_calloc(varsCount);
 
-  for (size_t i = 0; i < varsCount; ++i) {
+  for (int i = 0; i < varsCount; ++i) {
     pos = i * dimension;
     aL = dnrm2l(dimension - 1, dx + pos + 1);
     aL = (dx[pos] - aL) * (dx[pos] + aL);
     bL = x[pos] * dx[pos];
-    for (size_t k = 1; k < dimension; bL -= x[pos + k] * dx[pos + k], k++);
+    for (int k = 1; k < dimension; bL -= x[pos + k] * dx[pos + k], k++);
     cL = dnrm2l(dimension - 1, x + pos + 1);
     cL = (x[pos] - cL) * (x[pos] + cL);
     dL = bL * bL - aL * cL;
@@ -47,7 +47,7 @@ double* array_getStepLength(const double* const x, const double* const dx,
     else
       alphaL = DBL_MAX;
 
-    arr_alpha[i] = (double)alphaL;
+    arr_alpha[i] = alphaL;
   }
 
   return arr_alpha;
@@ -59,8 +59,8 @@ double* array_getStepLength(const double* const x, const double* const dx,
 void primalResidual_s(const double* velocity, NumericsMatrix* H, const double* globalVelocity,
                       const double* w, const double* s, double* out, double* rnorm,
                       const double tol) {
-  const size_t nd = to_size_t(H->size0);
-  const blasint blas_nd = to_blasint(nd);
+  const int nd = to_size_t(H->size0);
+  const blasint blas_nd = to_blasint((size_t)nd);
   double rn;
 
   NM_gemv(-1.0, H, globalVelocity, 0.0, out);
@@ -68,7 +68,7 @@ void primalResidual_s(const double* velocity, NumericsMatrix* H, const double* g
   cblas_daxpy(blas_nd, 1.0, velocity, 1, out, 1);
   cblas_daxpy(blas_nd, -1.0, w, 1, out, 1);
 
-  for (size_t i = 0; i < nd; i += 3) out[i] -= s[i / 3];
+  for (int i = 0; i < nd; i += 3) out[i] -= s[i / 3];
 
   rn = fmax(rn, cblas_dnrm2(blas_nd, velocity, 1));
   rn = fmax(rn, cblas_dnrm2(blas_nd, w, 1));
@@ -79,8 +79,8 @@ void primalResidual_s(const double* velocity, NumericsMatrix* H, const double* g
 void primalResidual_s_type(const double* velocity, NumericsMatrix* H,
                            const double* globalVelocity, const double* w, const double* s,
                            double* out, double* rnorm, const double tol, const int type) {
-  const size_t nd = to_size_t(H->size0);
-  const blasint blas_nd = to_blasint(nd);
+  const int nd = to_size_t(H->size0);
+  const blasint blas_nd = to_blasint((size_t)nd);
   double rn;
 
   NM_gemv(-1.0, H, globalVelocity, 0.0, out);
@@ -88,7 +88,7 @@ void primalResidual_s_type(const double* velocity, NumericsMatrix* H,
   cblas_daxpy(blas_nd, 1.0, velocity, 1, out, 1);
   cblas_daxpy(blas_nd, -1.0, w, 1, out, 1);
 
-  for (size_t i = 0; i < nd; i += 3) out[i] -= s[i / 3];
+  for (int i = 0; i < nd; i += 3) out[i] -= s[i / 3];
 
   rn = fmax(rn, NV_norm_type(nd, velocity, type));
   rn = fmax(rn, NV_norm_type(nd, w, type));

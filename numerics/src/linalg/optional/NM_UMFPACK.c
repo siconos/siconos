@@ -10,6 +10,7 @@
 #include "NumericsMatrix.h"
 #include "NumericsMatrix_internal.h"
 #include "NumericsSparseMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "siconos_debug.h"
@@ -60,9 +61,9 @@ NM_UMFPACK_WS* NM_UMFPACK_factorize(NumericsMatrix* A) {
   } else {
     size_wd = C->n;
   }
-  umfpack_ws->wd = (double*)malloc(size_wd * sizeof(double));
+  umfpack_ws->wd = NV_alloc(size_wd);
 
-  umfpack_ws->x = (double*)malloc(C->n * sizeof(double));
+  umfpack_ws->x = NV_alloc(C->n);
 
   return umfpack_ws;
 }

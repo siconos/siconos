@@ -15,6 +15,7 @@
 #include "FischerBurmeisterGenerated.h"  // for fc3d_FischerBurmeisterFun...
 #include "FrictionContactProblem.h"      // IWYU pragma: keep
 #include "FrictionContact_options.h"     // for FC3D_NSN_FB
+#include "NumericsVector.h"              // for NV_alloc, NV_memcpy...
 #include "fc3d_Solvers.h"
 #include "fc3d_nonsmooth_Newton_solvers.h"  // for fc3d_nonsmooth_Newton_sol...
 #include "numerics_verbose.h"
@@ -60,8 +61,8 @@ int fc3d_nonsmooth_Newton_FischerBurmeister_compute_error(FrictionContactProblem
 
   unsigned int problemSize = (unsigned int)(3 * problem->numberOfContacts);
 
-  double* rho = (double*)malloc(problemSize * sizeof(double));
-  double* F = (double*)malloc(problemSize * sizeof(double));
+  double* rho = NV_alloc(problemSize);
+  double* F = NV_alloc(problemSize);
 
   FischerBurmeisterFun3x3Ptr computeACFun3x3;
 

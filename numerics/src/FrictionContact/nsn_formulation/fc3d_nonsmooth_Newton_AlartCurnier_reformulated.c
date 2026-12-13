@@ -19,6 +19,7 @@
 #include "Newton_methods.h"               // for newton_LSA, function...
 #include "NumericsFwd.h"                  // for FrictionContactProblem
 #include "NumericsMatrix.h"               // for NM_gemv, NumericsMatrix
+#include "NumericsVector.h"               // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                  // for cblas_dcopy, cblas_d...
 #include "SolverOptions.h"                // for SolverOptions, solve...
 #include "VI_cst.h"                       // for SICONOS_VI_ERROR_EVA...
@@ -138,10 +139,10 @@ void fc3d_nonsmooth_Newton_AlartCurnier_reformulated(FrictionContactProblem* pro
   FC3D_Newton_data opaque_data;
   opaque_data.problem = problem;
   opaque_data.equation = &equation;
-  opaque_data.rho = (double*)calloc(problemSize, sizeof(double));
+  opaque_data.rho = NV_calloc(problemSize);
   for (size_t i = 0; i < problemSize; ++i) opaque_data.rho[i] = 1.;
-  opaque_data.Ax = (double*)calloc(_3problemSize, sizeof(double));
-  opaque_data.Bx = (double*)calloc(_3problemSize, sizeof(double));
+  opaque_data.Ax = NV_calloc(_3problemSize);
+  opaque_data.Bx = NV_calloc(_3problemSize);
   opaque_data.normq = cblas_dnrm2((blasint)problemSize, problem->q, 1);
   opaque_data.AwpB_data_computed = false;
 

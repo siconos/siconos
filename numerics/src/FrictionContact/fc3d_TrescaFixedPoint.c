@@ -13,6 +13,7 @@
 #include "FrictionContact_options.h"
 #include "Friction_tools.h"      // for ComputeErrorPtr
 #include "NumericsFwd.h"         // for SolverOptions, FrictionContactPr...
+#include "NumericsVector.h"      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"         // for cblas_dnrm2
 #include "SolverOptions.h"       // for SolverOptions, solver_options_cr...
 #include "fc3d_Solvers.h"        // for fc3d_set_internalsolver_tolerance
@@ -54,7 +55,7 @@ int fc3d_TrescaFixedPoint(FrictionContactProblem* problem, double* reaction, dou
 
   internalSolverPtr internalsolver = 0;
   // dwork will be used to save friction threshold
-  options->dWork = (double*)malloc(nc * sizeof(double));
+  options->dWork = NV_alloc(nc);
   options->dWorkSize = nc;
   double* mu = options->dWork;
   // Warning : same dwork for current and internal solver !!

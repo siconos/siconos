@@ -13,6 +13,7 @@
 #include "FrictionContact_options.h"
 #include "Friction_tools.h"  //
 #include "NumericsFwd.h"     // for SolverOptions
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SOCLCP_Solvers.h"  // for soclcp_VI_E...
 #include "SOCLCP_cst.h"      // for SICONOS_SOC...
 #include "SiconosBlas.h"     // for cblas_dnrm2
@@ -73,7 +74,7 @@ int fc3d_ACLMFixedPoint(FrictionContactProblem* problem, double* reaction, doubl
   soclcp->n = problem->numberOfContacts * problem->dimension;
   soclcp->nc = problem->numberOfContacts;
   soclcp->M = problem->M;
-  soclcp->q = (double*)malloc(to_size_t(soclcp->n) * sizeof(double));
+  soclcp->q = NV_alloc(to_size_t(soclcp->n));
   soclcp->tau = problem->mu;
   soclcp->coneIndex =
       (unsigned int*)malloc((to_size_t(soclcp->nc + 1)) * sizeof(unsigned int));

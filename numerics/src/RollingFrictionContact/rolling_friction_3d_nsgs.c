@@ -15,6 +15,7 @@
 #include "NumericsArrays.h"           // for uint_shuffle
 #include "NumericsFwd.h"              // for SolverOptions, Rolling...
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "RollingFrictionContact_options.h"
 #include "SiconosBlas.h"    // for cblas_dnrm2
 #include "SolverOptions.h"  // for SolverOptions, SICONOS...
@@ -173,12 +174,12 @@ static void accept_local_reaction_filtered(RollingFrictionContactProblem* localp
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(local_opts));
   } else
-    memcpy(&reaction[contact * 5], r_local, sizeof(double) * 5);
+    NV_memcpy(&reaction[contact * 5], r_local, 5);
 }
 
 static void accept_local_reaction_unconditionally(size_t contact, double* reaction,
                                                   double r_local[5]) {
-  memcpy(&reaction[contact * 5], r_local, sizeof(double) * 5);
+  NV_memcpy(&reaction[contact * 5], r_local, 5);
 }
 
 static double calculate_light_error(double light_error_sum, size_t nc, double* reaction,
@@ -460,7 +461,7 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
    * variations to have dedicated loops, but add more if there are
    * common cases to avoid checking booleans on every iteration. **/
   else {
-    double* light_error_2 = calloc(nc, sizeof(double));
+    double* light_error_2 = NV_calloc(nc);
 
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;

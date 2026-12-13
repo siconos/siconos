@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "Relay_Solvers.h"
 #include "SiconosBlas.h"
 #include "numerics_errors.h"
@@ -31,8 +32,8 @@ void dr_nlgs(RelayProblem* problem, double* z, double* w, int* info, SolverOptio
   double err1, num, den, avn, xn, apn;
   double *zt, *wnum1;
 
-  wnum1 = (double*)malloc(n * sizeof(double));
-  zt = (double*)malloc(n * sizeof(double));
+  wnum1 = NV_alloc(n);
+  zt = NV_alloc(n);
 
   for (i = 0; i < n; i++) {
     w[i] = 0.;

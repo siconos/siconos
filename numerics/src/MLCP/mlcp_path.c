@@ -5,8 +5,9 @@
 // Siconos is a program dedicated to modeling, simulation and control
 // of non smooth dynamical systems.
 
-#include "MLCP_Solvers.h"  // for mixedLinearComplementarity_path_setDefault...
-#include "NumericsFwd.h"   // for MixedLinearComplementarityProblem, SolverO...
+#include "MLCP_Solvers.h"    // for mixedLinearComplementarity_path_setDefault...
+#include "NumericsFwd.h"     // for MixedLinearComplementarityProblem, SolverO...
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 
 #ifdef HAVE_PATHFERRIS
 #include <math.h>
@@ -51,9 +52,9 @@ void mlcp_path(MixedLinearComplementarityProblem* problem, double* z, double* w,
   nnz = nbNonNulElems(dim, M, 1.0e-18);
   int* m_i = (int*)calloc(nnz + 1, sizeof(int));
   int* m_j = (int*)calloc(nnz + 1, sizeof(int));
-  double* m_ij = (double*)calloc(nnz + 1, sizeof(double));
-  double* lb = (double*)calloc(dim + 1, sizeof(double));
-  double* ub = (double*)calloc(dim + 1, sizeof(double));
+  double* m_ij = NV_calloc(nnz + 1);
+  double* lb = NV_calloc(dim + 1);
+  double* ub = NV_calloc(dim + 1);
   //  double * u = z;
   //  double * v = z+n;
   double err;

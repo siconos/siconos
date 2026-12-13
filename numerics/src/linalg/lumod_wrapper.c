@@ -14,6 +14,7 @@
 #include <string.h>  // for memset
 
 #include "NumericsMatrix.h"  // IWYU pragma: keep
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"     // for cblas_dcopy, cblas_dgemv, CblasColMajor
 #include "SiconosLapack.h"   // for lapack_int, DGETRF, DGETRS
 #include "lumod_dense.h"     // for LUmod_dense, Lprod_dense, Usolve_dense
@@ -42,11 +43,11 @@ inline static void lumod_full_check(SN_lumod_dense_data* lumod_data) {
   unsigned maxmod = lumod_data->maxmod;
   assert(k > 0 && "lumod_full_check k is 0, nothing to do!");
 
-  double* Ctmp = (double*)calloc(k * k, sizeof(double));
+  double* Ctmp = NV_calloc(k * k);
   cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, k, k, n, 1.0, lumod_data->Uk, n,
               lumod_data->Yk, n, 0., Ctmp, k);
   for (unsigned i = 0; i < k; ++i) {
-    memset(lumod_data->y, 0, k * sizeof(double));
+    NV_memzero(lumod_data->y, k);
     lumod_data->y[i] = 1.;
     Lprod_dense(1, maxmod, k, lumod_data->L_C, lumod_data->y, lumod_data->z);
     /*          solve U y = z */
@@ -94,7 +95,7 @@ SN_lumod_dense_data* SN_lumod_dense_allocate(unsigned n, unsigned maxmod) {
   unsigned size_z = maxmod;
   unsigned size_w = maxmod;
   unsigned size = size_H + size_Uk + size_Yk + size_L_C + size_U_C + size_y + size_z + size_w;
-  double* data = (double*)calloc(size, sizeof(double));
+  double* data = NV_calloc(size);
 
   unsigned current_pointer = 0;
   /* H matrix */
@@ -182,7 +183,7 @@ int SN_lumod_dense_solve(SN_lumod_dense_data* restrict lumod_data, double* restr
   if (k > 0) {
     feclearexcept(FE_ALL_EXCEPT);
 
-    DEBUG_EXPR_WE(double* Ctmp = (double*)calloc(k * k, sizeof(double));
+    DEBUG_EXPR_WE(double* Ctmp = NV_calloc(k * k);
                   cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, k, k, n, 1.0,
                               lumod_data->Uk, n, lumod_data->Yk, n, 0., Ctmp, k);
                   DEBUG_PRINT_MAT_STR("Ck", Ctmp, k, k); free(Ctmp););
@@ -253,7 +254,7 @@ int SN_lumod_factorize(SN_lumod_dense_data* restrict lumod_data, unsigned* restr
       cblas_dcopy(n_la, &Mlcp[z_indx * n], 1, &H[j], 1);
     } else if (var < n) {
       unsigned w_indx = var;
-      memset(&H[j], 0, n * sizeof(double));
+      NV_memzero(&H[j], n);
       H[j + w_indx] = -1.;
     } else /* we have the auxiliary variable  */
     {
@@ -282,7 +283,7 @@ int SN_lumod_factorize(SN_lumod_dense_data* restrict lumod_data, unsigned* restr
 
   /* Reset C */
   lumod_data->k = 0;
-  memset(lumod_data->Uk, 0, lumod_data->maxmod * n * sizeof(double));
+  NV_memzero(lumod_data->Uk, lumod_data->maxmod * n);
 
   return 0;
 }
@@ -385,7 +386,7 @@ void SN_lumod_replace_row(SN_lumod_dense_data* restrict lumod_data, unsigned ind
   /* Update a column of Uk  */
   DEBUG_PRINTF("SN_lumod_replace_row :: replacing row %d in Uk", index_row);
   DEBUG_PRINT_MAT_STR("Uk before replacement", lumod_data->Uk, n, k);
-  memset(&lumod_data->Uk[index_row * n], 0, n * sizeof(double));
+  NV_memzero(&lumod_data->Uk[index_row * n], n);
   lumod_data->Uk[index_row * n + leaving_indx_in_H] = 1.;
   DEBUG_PRINT_MAT_STR("Uk after replacement", lumod_data->Uk, n, k);
 
@@ -417,7 +418,7 @@ void SN_lumod_delete_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned 
     cblas_dcopy((blasint)n, &lumod_data->Uk[(k - 1) * n], 1, &lumod_data->Uk[(index_row)*n],
                 1);
   }
-  memset(&lumod_data->Uk[(k - 1) * n], 0, n * sizeof(double));
+  NV_memzero(&lumod_data->Uk[(k - 1) * n], n);
   DEBUG_PRINT_MAT_STR("Uk after deletion", lumod_data->Uk, n, k - 1);
 
   DEBUG_PRINT_MAT_STR("Yk before deletion", lumod_data->Yk, n, k);

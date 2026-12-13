@@ -17,8 +17,9 @@
 #include "Friction_tools.h"  // for ComputeErrorPtr                                     //
 #include "NumericsArrays.h"  // for uint_shuffle
 #include "NumericsMatrix.h"
-#include "SiconosBlas.h"    // for cblas_dnrm2
-#include "SolverOptions.h"  // for SolverOptions
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+#include "SiconosBlas.h"     // for cblas_dnrm2
+#include "SolverOptions.h"   // for SolverOptions
 #include "SparseBlockMatrix.h"
 #include "fc3d_2NCP_Glocker.h"                         // for NCPGlocker_update
 #include "fc3d_NCPGlockerFixedPoint.h"                 // for fc3d_FixedP_in...
@@ -82,7 +83,7 @@ static double calculate_light_error(double light_error_sum, size_t nc, double* r
 
 static void accept_local_reaction_unconditionally(unsigned int contact, double* reaction,
                                                   double localreaction[3]) {
-  memcpy(&reaction[contact * 3], localreaction, sizeof(double) * 3);
+  NV_memcpy(&reaction[contact * 3], localreaction, 3);
 }
 
 static void stats_iteration_callback(FrictionContactProblem* problem, SolverOptions* options,
@@ -367,8 +368,8 @@ static void accept_local_reaction_filtered(FrictionContactProblem* localproblem,
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(local_opts));
   } else
-    memcpy(&reaction[contact * (unsigned int)localproblem->dimension], localreaction,
-           sizeof(double) * (size_t)localproblem->dimension);
+    NV_memcpy(&reaction[contact * (unsigned int)localproblem->dimension], localreaction,
+              localproblem->dimension);
 }
 
 static double calculate_full_error_adaptive_interval(FrictionContactProblem* problem,
@@ -684,12 +685,12 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
 
 #ifdef NSGS_FC3D_BATCHED_PASSES
   {
-    double* light_error_2 = calloc(nc, sizeof(double));
-    double* local_solutions = calloc(nc * 3, sizeof(double));
-    double* reaction_old = calloc(nc * 3, sizeof(double));
+    double* light_error_2 = NV_calloc(nc);
+    double* local_solutions = NV_calloc(nc * 3);
+    double* reaction_old = NV_calloc(nc * 3);
     double* local_residuals = NULL;
     unsigned int* freeze_contacts_start = NULL;
-    if (with_filter_local_solution) local_residuals = calloc(nc, sizeof(double));
+    if (with_filter_local_solution) local_residuals = NV_calloc(nc);
     if (with_freezing_contact) freeze_contacts_start = calloc(nc, sizeof(unsigned int));
 
     while ((iter < itermax) && (hasNotConverged > 0)) {
@@ -718,7 +719,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       }
 
       /* Save old reaction for batched passes. */
-      memcpy(reaction_old, reaction, nc * 3 * sizeof(double));
+      NV_memcpy(reaction_old, reaction, nc * 3);
 
       /* Pass 1: local solve and accept (preserves GS update semantics).
          Only this pass follows the (possibly shuffled) contact order. */
@@ -765,7 +766,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
           }
 
           double relaxed_local[3];
-          memcpy(relaxed_local, &local_solutions[contact * 3], sizeof(double) * 3);
+          NV_memcpy(relaxed_local, &local_solutions[contact * 3], 3);
           if (with_relaxation)
             localProblemFunctionToolkit->perform_relaxation(relaxed_local,
                                                             &reaction_old[contact * 3], omega);
@@ -798,7 +799,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
 
           localProblemFunctionToolkit->perform_relaxation(&local_solutions[contact * 3],
                                                           &reaction_old[contact * 3], omega);
-          memcpy(&reaction[contact * 3], &local_solutions[contact * 3], sizeof(double) * 3);
+          NV_memcpy(&reaction[contact * 3], &local_solutions[contact * 3], 3);
         }
       }
 
@@ -846,7 +847,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   }
 #else
   {
-    double* light_error_2 = light_error_2 = calloc(nc, sizeof(double));
+    double* light_error_2 = light_error_2 = NV_calloc(nc);
 
     //  verbose=1;
     while ((iter < itermax) && (hasNotConverged > 0)) {

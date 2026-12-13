@@ -19,6 +19,7 @@
 #include "NM_conversions.h"
 #include "NSSTools.h"          // for min, max
 #include "NumericsArrays.h"    // for NA_merge_and_sort_sorted_arrays
+#include "NumericsVector.h"    // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"       // for cblas_dscal, cblas_dgemv, CblasNoTrans, max
 #include "SiconosLapack.h"     // for lapack_int, DGETRF, DGETRI
 #include "numerics_verbose.h"  // for check_io, numerics_error, numerics_war...
@@ -311,7 +312,7 @@ void SBM_gemv(size_t sizeX, size_t sizeY, double alpha,
   */
   /* beta == 0: y is overwritten, not scaled (as in BLAS gemv; 0 * NaN = NaN) */
   if (beta == 0.0)
-    memset(y, 0, sizeY * sizeof(double));
+    NV_memzero(y, sizeY);
   else
     cblas_dscal(to_blasint(sizeY), beta, y, 1);
 
@@ -466,8 +467,7 @@ void SBM_extract_component_3x3(const SparseBlockStructuredMatrix* const restrict
          blockNum < A->index1_data[currentRowNumber + 1]; ++blockNum) {
       assert(blockNum < A->filled2);
 
-      B->block[blockNum] =
-          (double*)malloc(row_components_size * col_components_size * sizeof(double));
+      B->block[blockNum] = NV_alloc(row_components_size * col_components_size);
 
       for (size_t i = 0; i < row_components_size; i++) {
         for (size_t j = 0; j < col_components_size; j++) {
@@ -590,7 +590,7 @@ static SparseBlockStructuredMatrix* SBM_calloc_for_add(
       size_t blocksize1 = C->blocksize1[currentColNumber];
       if (currentColNumber != 0) blocksize1 -= C->blocksize1[currentColNumber - 1];
 
-      C->block[blockNum] = (double*)calloc(blocksize0 * blocksize1, sizeof(double));
+      C->block[blockNum] = NV_calloc(blocksize0 * blocksize1);
     }
   }
   free(common_block);
@@ -868,8 +868,7 @@ static SparseBlockStructuredMatrix* SBM_calloc_multiply(
             if (currentColNumberofB != 0)
               Cblocksize1 -= B->blocksize1[currentColNumberofB - 1];
             /*           printf("of size %zuX%zu\n",Cblosksize0,Cblocksize1  ); */
-            Cblocktmp[C->nbblocks] =
-                (double*)calloc(Cblosksize0 * Cblocksize1, sizeof(double));
+            Cblocktmp[C->nbblocks] = NV_calloc(Cblosksize0 * Cblocksize1);
             for (size_t i = 0; i < Cblosksize0 * Cblocksize1; i++)
               Cblocktmp[C->nbblocks][i] = 0.0;
 
@@ -892,7 +891,7 @@ static SparseBlockStructuredMatrix* SBM_calloc_multiply(
   for (size_t i = 0; i < C->nbblocks; i++) C->block[i] = Cblocktmp[i];
   /*   for (i =0 ; i <C->nbblocks; i++)   */
   /*       { */
-  /*    C->block[i] =  (double*)malloc(C->blocksize0[i]*C->blocksize1[i]*sizeof(double)); */
+  /*    C->block[i] =  NV_alloc(C->blocksize0[i]*C->blocksize1[i]); */
   /*    for (j = 0; j<C->blocksize0[i]*C->blocksize1[i]; j++) C->block[i][j]=0.0; */
   /*       } */
 
@@ -1754,7 +1753,7 @@ void SBM_write_in_fileForScilab(const SparseBlockStructuredMatrix* const m, FILE
   fprintf(file, "// Dense version\n");
   size_t size0 = m->blocksize0[m->blocknumber0 - 1];
   size_t size1 = m->blocksize1[m->blocknumber1 - 1];
-  double* denseMat = (double*)malloc(size0 * size1 * sizeof(double));
+  double* denseMat = NV_alloc(size0 * size1);
   SBM_to_dense(m, denseMat);
 
   fprintf(file, "data= [");
@@ -1835,7 +1834,7 @@ SparseBlockStructuredMatrix* SBM_new_from_file(FILE* file) {
             "block "
             "numbering. \n");
       }
-      m->block[blockNum] = (double*)malloc(nbRows * nbColumns * sizeof(double));
+      m->block[blockNum] = NV_alloc(nbRows * nbColumns);
       for (size_t i = 0; i < nbRows * nbColumns; i++) {
         check_io(fscanf(file, "%32le\n", &(m->block[blockNum][i])));
       }
@@ -2183,9 +2182,9 @@ void SBM_copy(const SparseBlockStructuredMatrix* const A, SparseBlockStructuredM
       if (colNumber != 0) nbColumns -= A->blocksize1[colNumber - 1];
 
       if (!has_common_struct) {
-        B->block[blockNum] = (double*)malloc(nbRows * nbColumns * sizeof(double));
+        B->block[blockNum] = NV_alloc(nbRows * nbColumns);
       }
-      memcpy(B->block[blockNum], A->block[blockNum], nbRows * nbColumns * sizeof(double));
+      NV_memcpy(B->block[blockNum], A->block[blockNum], nbRows * nbColumns);
     }
   }
 
@@ -2303,7 +2302,7 @@ int SBM_transpose(const SparseBlockStructuredMatrix* const A, SparseBlockStructu
       size_t nbColumns = B->blocksize1[colNumber];
       if (colNumber != 0) nbColumns -= B->blocksize1[colNumber - 1];
       size_t lengthblock = nbRows * nbColumns;
-      B->block[blockNum] = (double*)malloc(lengthblock * sizeof(double));
+      B->block[blockNum] = NV_alloc(lengthblock);
 
       for (size_t i = 0; i < nbRows; i++) {
         for (size_t j = 0; j < nbColumns; j++) {
@@ -2378,7 +2377,7 @@ void SBM_to_dense(const SparseBlockStructuredMatrix* const A, double* denseMat) 
   size_t n = A->blocksize0[A->blocknumber0 - 1];
   size_t m = A->blocksize1[A->blocknumber1 - 1];
 
-  /*    denseMat = (double*)malloc(n*m*sizeof(double));  */
+  /*    denseMat = NV_alloc(n*m);  */
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < m; j++) {
       denseMat[i + j * n] = SBM_get_value(A, i, j);
@@ -2424,7 +2423,7 @@ int SBM_to_sparse_init_memory(const SparseBlockStructuredMatrix* const A,
   }
   size_t nzm = csint_to_size_t(sparseMat->nzmax);
   sparseMat->i = (CS_INT*)malloc(nzm * sizeof(CS_INT));
-  sparseMat->x = (double*)malloc(nzm * sizeof(double));
+  sparseMat->x = NV_alloc(nzm);
   DEBUG_END("SBM_to_sparse_init_memory(...)\n")
   return 0;
 }
@@ -2768,8 +2767,7 @@ int SBM_from_dense(size_t blocksize, size_t n, size_t m, const double* const den
   A->nbblocks = n_blcks;
   if (!A->block) A->block = (double**)malloc(A->nbblocks * sizeof(double*));
   for (size_t i = 0; i < A->nbblocks; i++)
-    A->block[i] = (double*)calloc(blocksize * blocksize,
-                                  sizeof(double));  // all blocks are filled with 0
+    A->block[i] = NV_calloc(blocksize * blocksize);  // all blocks are filled with 0
 
   /* 6: count non empty lines */
   A->filled1 = last_nonempty_line + 2;  // index (starting at 0) of last nonempty line + 2
@@ -2920,8 +2918,7 @@ int SBM_from_csparse_2(size_t blocksize, CSparseMatrix* sparseMat,
   A->nbblocks = n_blcks;
   if (!A->block) A->block = (double**)malloc(A->nbblocks * sizeof(double*));
   for (size_t i = 0; i < A->nbblocks; i++)
-    A->block[i] = (double*)calloc(blocksize * blocksize,
-                                  sizeof(double));  // all blocks are filled with 0
+    A->block[i] = NV_calloc(blocksize * blocksize);  // all blocks are filled with 0
 
   /* 6: count non empty lines */
   A->filled1 = last_nonempty_line + 2;  // index (starting at 0) of last nonempty line + 2
@@ -3117,7 +3114,7 @@ int SBM_from_csparse(size_t blocksize, const CSparseMatrix* const sparseMat,
 
   if (!A->block) A->block = (double**)malloc(A->nbblocks * sizeof(double*));
   for (size_t i = 0; i < A->nbblocks; i++) {
-    A->block[i] = (double*)malloc(blocksize * blocksize * sizeof(double));
+    A->block[i] = NV_alloc(blocksize * blocksize);
 
     /* fill block with 0 */
     for (size_t birow = 0; birow < blocksize; ++birow) {
@@ -3485,9 +3482,8 @@ void SBM_row_permutation_copy(size_t* rowIndex, SparseBlockStructuredMatrix* A,
       size_t nbColInBlock = C->blocksize1[colC];
       if (colC) nbColInBlock -= C->blocksize1[colC - 1];
       // Copy block
-      C->block[curNbBlockC] = (double*)malloc(nbRowInBlock * nbColInBlock * sizeof(double));
-      memcpy(C->block[curNbBlockC], A->block[numBlockInRowA],
-             nbRowInBlock * nbColInBlock * sizeof(double));
+      C->block[curNbBlockC] = NV_alloc(nbRowInBlock * nbColInBlock);
+      NV_memcpy(C->block[curNbBlockC], A->block[numBlockInRowA], nbRowInBlock * nbColInBlock);
       curNbBlockC++;
     }
   }

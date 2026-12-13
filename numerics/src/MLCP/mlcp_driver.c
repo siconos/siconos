@@ -10,6 +10,7 @@
 
 #include "MLCP_Solvers.h"           // for mlcp_FB, mlcp_direct_FB
 #include "NumericsFwd.h"            // for SolverOptions, MixedL...
+#include "NumericsVector.h"         // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"          // for SolverOptions
 #include "mlcp_FB.h"                // for mlcp_FB_getNbDWork
 #include "mlcp_cst.h"               // for SICONOS_MLCP_DIRECT_ENUM
@@ -98,7 +99,7 @@ static void mlcp_driver_allocate_work_arrays(MixedLinearComplementarityProblem* 
   }
   if (options->dWorkSize) {
     if (options->dWork) free(options->dWork);
-    options->dWork = (double*)calloc(options->dWorkSize, sizeof(double));
+    options->dWork = NV_calloc(options->dWorkSize);
   }
 }
 

@@ -14,6 +14,7 @@
 #include <stdlib.h>  // for malloc
 
 #include "NumericsMatrix.h"     // for NM_prod_mv_3x3, NM_gemv
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "PlasticityProblem.h"  // for Mohrcoulomb2dproblem
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"  // for cblas_dcopy, cblas_dnrm2
@@ -173,7 +174,7 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
 
   /* Compute the current velocity */
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error (stored after r, v) */
-  double* rv = (double*)malloc((size_t)(10 * nc) * sizeof(double));
+  double* rv = NV_alloc(10 * nc);
   if (!rv) return numerics_error("plasticity_2d_compute_error", "bad alloc");
   double* w_ref = rv + 7 * nc; /* 3 nc */
   for (int k = 0; k < n; k++) w_ref[k] = 0.0;
@@ -211,7 +212,7 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
     if (rho_element)
       rho = rho_element; /* precomputed once per solve by the caller */
     else {
-      rho_alloc = (double*)malloc((size_t)nc * sizeof(double));
+      rho_alloc = NV_alloc(nc);
       if (!rho_alloc) {
         free(rv);
         return numerics_error("plasticity_2d_compute_error", "bad alloc");

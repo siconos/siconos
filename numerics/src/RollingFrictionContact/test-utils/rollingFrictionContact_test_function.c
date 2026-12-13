@@ -12,6 +12,7 @@
 
 #include "NonSmoothDrivers.h"               // for rolling_friction_3d_driver
 #include "NumericsFwd.h"                    // for RollingFrictionContactPro...
+#include "NumericsVector.h"                 // for NV_alloc, NV_memcpy...
 #include "NumericsVerbose.h"                // for numerics_set_verbose
 #include "RollingFrictionContactProblem.h"  // for rollingFrictionContactPro...
 #include "SiconosBlas.h"
@@ -30,8 +31,8 @@ int rollingFrictionContact_test_function(TestCase* current) {
   int dim = problem->dimension;
 
   int info;
-  double* reaction = (double*)calloc((size_t)(dim * NC), sizeof(double));
-  double* velocity = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* reaction = NV_calloc(dim * NC);
+  double* velocity = NV_calloc(dim * NC);
   printf("\n rollingFrictionContact_test_function run\n");
   if (dim == 2) {
     info = 1;

@@ -15,6 +15,7 @@
 #include "FrictionContact_options.h"        // for SICONOS_FRICTION_3D_NS...
 #include "NumericsFwd.h"                    // for SolverOptions, Rolling...
 #include "NumericsMatrix.h"                 // for NumericsMatrix
+#include "NumericsVector.h"                 // for NV_alloc, NV_memcpy...
 #include "RollingFrictionContactProblem.h"  // for RollingFrictionContact...
 #include "RollingFrictionContact_options.h"
 #include "SiconosLapack.h"      // for DGETRF, DGETRS, LA_NOTRANS
@@ -160,7 +161,7 @@ void rolling_friction_2d_projectionOnConeWithLocalIteration_initialize(
       double* MLocal = localproblem->M->dense;
       unsigned int pos = (unsigned int)(i * 10 + nc);
       double* MLocal_LU = &(localsolver_options->dWork[pos]);
-      memcpy(MLocal_LU, MLocal, 9 * sizeof(double));
+      NV_memcpy(MLocal_LU, MLocal, 9);
       int* ipiv = &(localsolver_options->iWork[i * 3]);
       int info = 0;
       DGETRF(3, 3, MLocal_LU, 3, ipiv, &info);
@@ -191,19 +192,19 @@ static int rolling_friction_2d_check_trivial_solution(unsigned int contact, unsi
   double* MLocal_LU = &(localsolver_options->dWork[pos]);
   int* ipiv = &(localsolver_options->iWork[3 * contact]);
   /* double * tmp = localsolver_options->dWork[pos+25]; */
-  memcpy(reaction, q, 3 * sizeof(double));
+  NV_memcpy(reaction, q, 3);
   int info = 0;
   DGETRS(LA_NOTRANS, 3, 1, MLocal_LU, 3, ipiv, reaction, 3, &info);
   assert(!info);
 
   /* DEBUG_EXPR(NM_dense_display(M, 5,5,5);); */
-  /* double * A =  (double * ) malloc(25*sizeof(double)); */
+  /* double * A =  NV_alloc(25); */
 
-  /* memcpy(A, M , 25*sizeof(double)); */
+  /* NV_memcpy(A, M, 25); */
   /* DEBUG_EXPR(NM_dense_display(A, 5,5,5);); */
   /* double tmp[5];  */
 
-  /* memcpy(tmp, q , 5*sizeof(double)); */
+  /* NV_memcpy(tmp, q, 5); */
   /* DEBUG_EXPR(NV_display(q,5);); */
 
   /* DEBUG_EXPR(NV_display(tmp,5);); */
@@ -214,7 +215,7 @@ static int rolling_friction_2d_check_trivial_solution(unsigned int contact, unsi
   /* int ipiv[25]; */
   /* int info=0; */
   /* DGESV(5, 1, A, 5, ipiv, tmp, 5, &info); */
-  /* memcpy(reaction, tmp , 5*sizeof(double)); */
+  /* NV_memcpy(reaction, tmp, 5); */
 
   /* for (int i = 0; i < 5; i++) tmp[i] */
   /*                           = M[i + 0 * 5] * reaction[0] - q[i] */
@@ -285,7 +286,7 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
       numerics_printf_verbose(2, "found trivial solution = %i\t error = %e", trivial);
       /* printf( "found trivial solution = %i\t error = %e\n", trivial, trivial_error );  */
       options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
-      memcpy(reaction, reaction_k, 3 * sizeof(double));
+      NV_memcpy(reaction, reaction_k, 3);
       /* NV_display(reaction,5); */
       /* NV_display(velocity_k,5); */
       DEBUG_END("rolling_friction_2d_projectionOnConeWithLocalIteration_solve(...)\n");
@@ -329,7 +330,7 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
 
     /* store the reaction at the beginning of the iteration */
     /* cblas_dcopy(nLocal , reaction , 1 , reaction_k, 1); */
-    memcpy(reaction_k, reaction, 3 * sizeof(double));
+    NV_memcpy(reaction_k, reaction, 3);
     /* reaction_k[0]=reaction[0]; */
     /* reaction_k[1]=reaction[1]; */
     /* reaction_k[2]=reaction[2]; */
@@ -347,7 +348,7 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
       velocity_k[i] = MLocal[i + 0 * 3] * reaction[0] + qLocal[i] +
                       MLocal[i + 1 * 3] * reaction[1] + MLocal[i + 2 * 3] * reaction[2];
 
-    /* memcpy(velocity_k, qLocal , 5*sizeof(double)); */
+    /* NV_memcpy(velocity_k, qLocal, 5); */
     /* mvp5x5(MLocal, reaction, velocity_k); */
     /* DEBUG_EXPR(NV_display(velocity_k,5);); */
 

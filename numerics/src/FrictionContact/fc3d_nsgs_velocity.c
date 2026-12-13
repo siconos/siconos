@@ -12,6 +12,7 @@
 #include "FrictionContact_options.h"   // for SICONOS_FRICTION_3D_ONECONTACT_NSN
 #include "Friction_tools.h"            // for ComputeErrorPtr, FreeSolverPtr
 #include "NumericsFwd.h"               // for SolverOptions, FrictionContactPr...
+#include "NumericsVector.h"            // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"               // for cblas_dnrm2
 #include "SolverOptions.h"             // for SolverOptions, SICONOS_DPARAM_TOL
 #include "fc3d_compute_error.h"        // for fc3d_compute_error_velocity
@@ -82,7 +83,7 @@ void fc3d_nsgs_velocity(FrictionContactProblem* problem, double* reaction, doubl
     /*   int infoDGETRI; */
     /*   DGETRI(n,M->dense,n, ipiv,infoDGETRI ); */
     /*   assert(!infoDGETRI); */
-    /*   double* qtmp = (double*)malloc(n*sizeof(double)); */
+    /*   double* qtmp = NV_alloc(n); */
     /*   cblas_dcopy(n,  q, 1, qtmp, 1); */
     /*   cblas_dgemv(CblasColMajor,CblasNoTrans, n, n, -1.0, M->dense , n, qtmp,1,0.0,q, 1);
      */

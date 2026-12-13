@@ -10,6 +10,7 @@
 #include "LCP_Solvers.h"                   // for lcp_nsqp
 #include "LinearComplementarityProblem.h"  // IWYU pragma: keep - for LinearComplementarityProblem
 #include "NumericsMatrix.h"                // IWYU pragma: keep
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "QP_Solvers.h"                    // for ql0001_
 #include "SolverOptions.h"                 // for SICONOS_DPARAM_TOL, Solver...
 #include "lcp_cst.h"                       // for SICONOS_LCP_NSQP
@@ -62,38 +63,38 @@ void lcp_nsqp(LinearComplementarityProblem* problem, double* z, double* w, int* 
   /* / Creation of objective function matrix Q and the the constant vector of the objective
    * function p*/
 
-  Q = (double*)malloc((size_t)(nmax * nmax) * sizeof(double));
+  Q = NV_alloc(nmax * nmax);
   for (i = 0; i < n; i++) {
     for (j = 0; j < n; j++) Q[j * n + i] = (M[j * n + i] + M[i * n + j]);
   }
   /* /for (i=0;i<n*n;i++) printf("Q[%i] = %g\n",i,Q[i]);*/
 
-  p = (double*)malloc((size_t)nmax * sizeof(double));
+  p = NV_alloc(nmax);
   for (i = 0; i < n; i++) p[i] = q[i];
   /* /for (i=0;i<n;i++) printf("p[%i] = %g\n",i,p[i]);*/
 
   /* / Creation of the data matrix of the linear constraints, A and  the constant data of the
    * linear constraints b*/
-  A = (double*)malloc((size_t)(mmax * nmax) * sizeof(double));
+  A = NV_alloc(mmax * nmax);
   for (i = 0; i < m; i++) {
     for (j = 0; j < n; j++) A[j * mmax + i] = M[j * n + i];
   }
 
   /* /for (i=0;i<mmax*mmax;i++) printf("A[%i] = %g\n",i,A[i]);*/
 
-  b = (double*)malloc((size_t)mmax * sizeof(double));
+  b = NV_alloc(mmax);
   for (i = 0; i < m; i++) b[i] = q[i];
 
   /* /for (i=0;i<m;i++) printf("b[%i] = %g\n",i,b[i]);*/
 
   /* / Creation of the the lower and upper bounds for the variables.*/
-  xu = (double*)malloc((size_t)n * sizeof(double));
+  xu = NV_alloc(n);
   for (i = 0; i < n; i++) xu[i] = 1e300;
-  xl = (double*)malloc((size_t)n * sizeof(double));
+  xl = NV_alloc(n);
   for (i = 0; i < n; i++) xl[i] = 0.0;
 
   /* / on return, lambda contains the lagrange multipliers.*/
-  lambda = (double*)malloc((size_t)mnn * sizeof(double));
+  lambda = NV_alloc(mnn);
   for (i = 0; i < mnn; i++) lambda[i] = 0.0;
 
   /* /   integer indicating the desired output unit number,*/
@@ -104,7 +105,7 @@ void lcp_nsqp(LinearComplementarityProblem* problem, double* z, double* w, int* 
 
   /* / real working array. */
   lwar = 3 * nmax * nmax / 2 + 10 * nmax + 2 * mmax;
-  war = (double*)malloc((size_t)lwar * sizeof(double));
+  war = NV_alloc(lwar);
   /* / integer working array. */
   liwar = n;
   iwar = (int*)malloc((size_t)liwar * sizeof(int));

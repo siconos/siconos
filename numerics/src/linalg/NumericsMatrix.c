@@ -329,7 +329,7 @@ NumericsMatrix* NM_duplicate(NumericsMatrix* mat) {
 
   switch (mat->storageType) {
     case NM_DENSE:
-      data = malloc((size_t)size0 * (size_t)size1 * sizeof(double));
+      data = NV_alloc((size_t)size0 * (size_t)size1);
       break;
     case NM_SPARSE_BLOCK:
       data = SBM_new();
@@ -356,8 +356,8 @@ NumericsMatrix* NM_transpose(NumericsMatrix* A) {
   NumericsMatrix* Atrans;
   switch (A->storageType) {
     case NM_DENSE: {
-      Atrans = NM_create_with_data(NM_DENSE, A->size1, A->size0,
-                                   malloc((size_t)(A->size1 * A->size0) * sizeof(double)));
+      Atrans =
+          NM_create_with_data(NM_DENSE, A->size1, A->size0, NV_alloc(A->size1 * A->size0));
       for (int i = 0; i < Atrans->size0; i++) {
         for (int j = 0; j < Atrans->size1; j++) {
           Atrans->dense[i + j * Atrans->size0] = A->dense[j + i * A->size0];
@@ -636,7 +636,7 @@ void NM_internalData_copy(const NumericsMatrix* const A, NumericsMatrix* B) {
 
     if (A->internalData->dWork) {
       if (!B->internalData->dWork) {
-        B->internalData->dWork = (double*)malloc(A->internalData->dWorkSize * sizeof(double));
+        B->internalData->dWork = NV_alloc(A->internalData->dWorkSize);
         B->internalData->dWorkSize = A->internalData->dWorkSize;
       } else {
         if (A->internalData->dWorkSize != B->internalData->dWorkSize) {
@@ -695,7 +695,7 @@ double* NM_dWork(NumericsMatrix* A, int size) {
     assert(A->internalData);
 
     assert(A->internalData->dWorkSize == 0);
-    A->internalData->dWork = (double*)malloc((size_t)size * sizeof(double));
+    A->internalData->dWork = NV_alloc(size);
     A->internalData->dWorkSize = (size_t)size;
   } else {
     assert(A->internalData);
@@ -900,7 +900,7 @@ NumericsMatrix* NM_new_from_file(FILE* file) {
   if (m->storageType == NM_DENSE) {
     check_io(fscanf(file, "%zu\t%zu\n", &size0, &size1));
 
-    data = malloc(size1 * size0 * sizeof(double));
+    data = NV_alloc(size1 * size0);
     double* data_d = (double*)data;
 
     for (size_t i = 0; i < size1 * size0; ++i) {
@@ -1545,7 +1545,7 @@ NumericsMatrix* NM_copy(const NumericsMatrix* A) {
   int sizeA = A->size0 * A->size1;
   switch (A->storageType) {
     case NM_DENSE: {
-      B->dense = (double*)malloc((size_t)sizeA * sizeof(double));
+      B->dense = NV_alloc(sizeA);
       cblas_dcopy(sizeA, A->dense, 1, B->dense, 1);
 
       NM_set_version(B, NM_DENSE, NM_version(A, NM_DENSE));
@@ -1665,10 +1665,10 @@ NumericsMatrix* NM_copy_to_sparse(const NumericsMatrix* A, double threshold) {
 
 int NM_to_dense(NumericsMatrix* A, NumericsMatrix* B) {
   if (!B->dense) {
-    B->dense = (double*)calloc((size_t)(A->size0 * A->size1), sizeof(double));
+    B->dense = NV_calloc(A->size0 * A->size1);
   } else if (B->size0 != A->size0 || B->size0 != A->size0) {
     free(B->dense);
-    B->dense = (double*)calloc((size_t)(A->size0 * A->size1), sizeof(double));
+    B->dense = NV_calloc(A->size0 * A->size1);
   }
 
   assert(B->dense);
@@ -2136,7 +2136,7 @@ NumericsMatrix* NM_add(double alpha, NumericsMatrix* A, double beta, NumericsMat
   NumericsMatrix* C;
   if (A->storageType == NM_DENSE) {
     C = NM_create_with_data(A->storageType, A->size0, A->size1,
-                            calloc((size_t)A->size0 * (size_t)A->size1, sizeof(double)));
+                            NV_calloc((size_t)A->size0 * (size_t)A->size1));
   } else {
     C = NM_create(A->storageType, A->size0, A->size1);
   }
@@ -2327,7 +2327,7 @@ int NM_extract_diag_block(NumericsMatrix* M, int block_row_nb, size_t start_row,
       double* Bmat = *Block;
       /* The part of MM which corresponds to the current block is copied into MLocal */
       for (size_t i = 0; i < (size_t)size; ++i) {
-        memcpy(Bmat, Mptr, (size_t)size * sizeof(double));
+        NV_memcpy(Bmat, Mptr, size);
         Mptr += M->size0;
         Bmat += size;
       }
@@ -2883,7 +2883,7 @@ int NM_row_prod(int sizeX, int sizeY, int currentRowNumber, NumericsMatrix* A,
   /* Sparse storage */
   else if (storage == NM_SPARSE) {
     if (init) {
-      memset(y, 0, (size_t)sizeY * sizeof(double));
+      NV_memzero(y, sizeY);
     }
 
     CSparseMatrix* M;
@@ -2928,23 +2928,23 @@ int NM_row_prod_no_diag(size_t sizeX, size_t sizeY, int block_start, size_t row_
       if (xsave)
         xSave = xsave;
       else
-        xSave = (double*)malloc(sizeY * sizeof(double));
+        xSave = NV_alloc(sizeY);
 
-      memcpy(xSave, &x[row_start], sizeY * sizeof(double));
-      memset(&x[row_start], 0, sizeY * sizeof(double));
+      NV_memcpy(xSave, &x[row_start], sizeY);
+      NV_memzero(&x[row_start], sizeY);
 
       double* M = A->dense + row_start;
       int incx = A->size0;
       int incy = 1;
       if (init) {
-        memset(y, 0, sizeY * sizeof(double));
+        NV_memzero(y, sizeY);
       }
       for (size_t i = 0; i < sizeY; ++i) {
         y[i] += cblas_ddot(A->size0, M, incx, x, incy);
         ++M;
       }
 
-      memcpy(&x[row_start], xSave, sizeY * sizeof(double));
+      NV_memcpy(&x[row_start], xSave, sizeY);
 
       if (!xsave) {
         free(xSave);
@@ -2961,13 +2961,13 @@ int NM_row_prod_no_diag(size_t sizeX, size_t sizeY, int block_start, size_t row_
       if (xsave)
         xSave = xsave;
       else
-        xSave = (double*)malloc(sizeY * sizeof(double));
+        xSave = NV_alloc(sizeY);
 
-      memcpy(xSave, &x[row_start], sizeY * sizeof(double));
-      memset(&x[row_start], 0, sizeY * sizeof(double));
+      NV_memcpy(xSave, &x[row_start], sizeY);
+      NV_memzero(&x[row_start], sizeY);
 
       if (init) {
-        memset(y, 0, sizeY * sizeof(double));
+        NV_memzero(y, sizeY);
       }
 
       CSparseMatrix* M;
@@ -2987,7 +2987,7 @@ int NM_row_prod_no_diag(size_t sizeX, size_t sizeY, int block_start, size_t row_
         }
       }
 
-      memcpy(&x[row_start], xSave, sizeY * sizeof(double));
+      NV_memcpy(&x[row_start], xSave, sizeY);
 
       if (!xsave) {
         free(xSave);
@@ -3821,7 +3821,7 @@ NumericsMatrix* NM_multiply(NumericsMatrix* A, NumericsMatrix* B) {
       C->size1 = B->size1;
 
       assert(!C->dense);
-      C->dense = (double*)malloc((size_t)(C->size0 * C->size1) * sizeof(double));
+      C->dense = NV_alloc(C->size0 * C->size1);
       assert(C->dense);
 
       cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, A->size0, B->size1, B->size0, 1.0,
@@ -4351,7 +4351,7 @@ int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
           case NSM_CSPARSE: {
             if (!p->dWork) {
               assert(!NSM_workspace(p));
-              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
+              p->dWork = NV_alloc(A->size1);
               p->dWorkSize = A->size1;
             };
 
@@ -4490,7 +4490,7 @@ int NM_LU_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
 
               if (!p->dWork) {
                 assert(!NSM_workspace(p));
-                p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
+                p->dWork = NV_alloc(A->size1);
                 p->dWorkSize = A->size1;
               };
 
@@ -4566,8 +4566,8 @@ int NM_LU_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
               B->storageType = NM_DENSE;
               B->size0 = A->size0;
               B->size1 = mumps_id->nrhs;
-              B->dense = (double*)malloc(A->size0 * mumps_id->nrhs * sizeof(double));
-              memcpy(B->dense, mumps_id->rhs, A->size0 * mumps_id->nrhs * sizeof(double));
+              B->dense = NV_alloc(A->size0 * mumps_id->nrhs);
+              NV_memcpy(B->dense, mumps_id->rhs, A->size0 * mumps_id->nrhs);
               break;
             }
 #endif /* WITH_MUMPS */
@@ -4610,7 +4610,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
         switch (p->LDLT_solver) {
 #ifdef WITH_MUMPS
           case NSM_MUMPS: {
-            double* b = (double*)calloc(vecsize, sizeof(double));
+            double* b = NV_calloc(vecsize);
             cblas_dcopy(vecsize, x, 1, b, 1);  // b  = rhs
             if (verbose >= 2) {
               printf("NM_LU_solve: using MUMPS\n");
@@ -4645,9 +4645,9 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
 
             /* case NSM_UNKNOWN: */
           default: {
-            double* b = (double*)calloc((size_t)vecsize, sizeof(double));
-            double* dx = (double*)calloc((size_t)vecsize, sizeof(double));
-            // double *x_origin = (double*)calloc(vecsize, sizeof(double));
+            double* b = NV_calloc(vecsize);
+            double* dx = NV_calloc(vecsize);
+            // double *x_origin = NV_calloc(vecsize);
 
             cblas_dcopy(vecsize, x, 1, b, 1);   // b  = rhs
             cblas_dcopy(vecsize, x, 1, dx, 1);  // dx = rhs
@@ -4725,7 +4725,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
 NumericsMatrix* NM_LU_inv(NumericsMatrix* A) {
   DEBUG_BEGIN("NM_LU_inv(NumericsMatrix* A, double *b, unsigned keep)\n");
   assert(A->size0 == A->size1);
-  double* b = (double*)malloc((size_t)A->size0 * sizeof(double));
+  double* b = NV_alloc(A->size0);
   for (int i = 0; i < A->size0; ++i) {
     b[i] = 0.0;
   }
@@ -4741,7 +4741,7 @@ NumericsMatrix* NM_LU_inv(NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_DENSE: {
       Ainv->storageType = NM_DENSE;
-      Ainv->dense = (double*)malloc((size_t)(A->size0 * A->size1) * sizeof(double));
+      Ainv->dense = NV_alloc(A->size0 * A->size1);
       for (int col_rhs = 0; col_rhs < A->size1; col_rhs++) {
         for (int i = 0; i < A->size0; ++i) {
           b[i] = 0.0;
@@ -4878,7 +4878,7 @@ int NM_gesv_expert(NumericsMatrix* A, double* b, unsigned keep) {
               assert(!p->solver_free_hook);
 
               p->solver_free_hook = &NSM_clear_p;
-              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
+              p->dWork = NV_alloc(A->size1);
               p->dWorkSize = A->size1;
               CSparseMatrix_factors* cs_lu_A =
                   (CSparseMatrix_factors*)malloc(sizeof(CSparseMatrix_factors));
@@ -5209,7 +5209,7 @@ int NM_posv_expert(NumericsMatrix* A, double* b, unsigned keep) {
               assert(!p->solver_free_hook);
 
               p->solver_free_hook = &NSM_clear_p;
-              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
+              p->dWork = NV_alloc(A->size1);
               p->dWorkSize = A->size1;
 
               CSparseMatrix_factors* cs_chol_A =
@@ -5315,7 +5315,7 @@ NumericsMatrix* NM_gesv_inv(NumericsMatrix* A) {
   DEBUG_BEGIN("NM_inv(NumericsMatrix* A, double *b, unsigned keep)\n");
 
   assert(A->size0 == A->size1);
-  double* b = (double*)malloc((size_t)A->size0 * sizeof(double));
+  double* b = NV_alloc(A->size0);
   for (int i = 0; i < A->size0; ++i) {
     b[i] = 0.0;
   }
@@ -5331,7 +5331,7 @@ NumericsMatrix* NM_gesv_inv(NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_DENSE: {
       Ainv->storageType = NM_DENSE;
-      Ainv->dense = (double*)malloc((size_t)(A->size0 * A->size1) * sizeof(double));
+      Ainv->dense = NV_alloc(A->size0 * A->size1);
       for (int col_rhs = 0; col_rhs < A->size1; col_rhs++) {
         for (int i = 0; i < A->size0; ++i) {
           b[i] = 0.0;
@@ -5463,7 +5463,7 @@ int NM_Cholesky_factorize(NumericsMatrix* Ao) {
                 p->solver_free_hook = &NSM_clear_p;
               }
               if (!p->dWork) {
-                p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
+                p->dWork = NV_alloc(A->size1);
                 p->dWorkSize = A->size1;
               }
             };
@@ -5713,7 +5713,7 @@ int NM_Cholesky_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
 
               if (!p->dWork) {
                 assert(!NSM_workspace(p));
-                p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
+                p->dWork = NV_alloc(A->size1);
                 p->dWorkSize = A->size1;
               };
 
@@ -5760,8 +5760,8 @@ int NM_Cholesky_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
               B->storageType = NM_DENSE;
               B->size0 = A->size0;
               B->size1 = mumps_id->nrhs;
-              B->dense = (double*)malloc(A->size0 * mumps_id->nrhs * sizeof(double));
-              memcpy(B->dense, mumps_id->rhs, A->size0 * mumps_id->nrhs * sizeof(double));
+              B->dense = NV_alloc(A->size0 * mumps_id->nrhs);
+              NV_memcpy(B->dense, mumps_id->rhs, A->size0 * mumps_id->nrhs);
               break;
             }
 #endif /* WITH_MUMPS */
@@ -5862,7 +5862,7 @@ int NM_LDLT_factorize(NumericsMatrix* Ao) {
               assert(!p->solver_free_hook);
 
               p->solver_free_hook = &NSM_clear_p;
-              p->dWork = (double*)malloc((size_t)A->size1 * sizeof(double));
+              p->dWork = NV_alloc(A->size1);
               p->dWorkSize = A->size1;
             };
 
@@ -6294,8 +6294,7 @@ NumericsMatrix* NM_inverse_diagonal_block_matrix(NumericsMatrix* A, size_t block
       else if ((block_size_max == 3) && (block_size_min == 3)) {
         size_t start_row = 0;
         for (size_t b = 0; b < block_number; b++) {
-          NumericsMatrix* block_NM =
-              NM_create_with_data(NM_DENSE, 3, 3, calloc(9, sizeof(double)));
+          NumericsMatrix* block_NM = NM_create_with_data(NM_DENSE, 3, 3, NV_calloc(9));
 
           double** block_adress = &block_NM->dense;
 
@@ -6318,9 +6317,9 @@ NumericsMatrix* NM_inverse_diagonal_block_matrix(NumericsMatrix* A, size_t block
         for (size_t b = 0; b < block_number; b++) {
           const int block_size = to_int(blocksizes[b]);
 
-          NumericsMatrix* block_NM = NM_create_with_data(
-              NM_DENSE, block_size, block_size,
-              calloc((size_t)block_size * (size_t)block_size, sizeof(double)));
+          NumericsMatrix* block_NM =
+              NM_create_with_data(NM_DENSE, block_size, block_size,
+                                  NV_calloc((size_t)block_size * (size_t)block_size));
 
           double** block_adress = &block_NM->dense;
 
@@ -6538,13 +6537,13 @@ double NM_iterated_power_method(NumericsMatrix* A, double tol, int itermax) {
 
   double eig = 0.0, eig_old = 2 * tol;
 
-  double* q = (double*)malloc((size_t)n * sizeof(double));
-  double* z = (double*)malloc((size_t)n * sizeof(double));
+  double* q = NV_alloc(n);
+  double* z = NV_alloc(n);
 
-  double* x1 = (double*)malloc((size_t)n * sizeof(double));
-  double* z2 = (double*)malloc((size_t)n * sizeof(double));
+  double* x1 = NV_alloc(n);
+  double* z2 = NV_alloc(n);
 
-  double* q2 = (double*)malloc((size_t)n * sizeof(double));
+  double* q2 = NV_alloc(n);
 
   srand((unsigned int)time(NULL));
   for (int i = 0; i < n; i++) {
@@ -6689,7 +6688,7 @@ int NM_compute_balancing_matrices(NumericsMatrix* A, double tol, int itermax,
   double* D_C_x = D_C->sparse->triplet->x;
   double* D_R_x = D_R->sparse->triplet->x;
 
-  double* tmp = (double*)malloc(size0 * size1 * sizeof(double));
+  double* tmp = NV_alloc(size0 * size1);
 
   NumericsMatrix* D1_tmp = NM_eye(size0);
   NumericsMatrix* D2_tmp = NM_eye(size1);

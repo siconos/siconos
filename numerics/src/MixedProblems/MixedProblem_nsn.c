@@ -83,6 +83,7 @@
 #include "MixedProblems_options.h"
 #include "NumericsMatrix.h"
 #include "NumericsSparseMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
@@ -247,7 +248,7 @@ static double nsn_natural_map(NSNData* d, const double* z, double* Phi, double* 
       norm2 += Phi[el->row + i] * Phi[el->row + i];
     }
     if (JP) {
-      memcpy(&JP[9 * e], J, 9 * sizeof(double));
+      NV_memcpy(&JP[9 * e], J, 9);
       for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) {
           double sum = 0.0;
@@ -352,7 +353,7 @@ static int nsn_bordered_solve(NumericsMatrix* K, double* b) {
   double tol = MIXED_NSN_BORDERED_PIVOT_TOL;
   int info = !CSparseMatrix_lu_factorization(1, NM_csc(K), tol, f);
   if (!info) {
-    double* x = (double*)malloc((size_t)K->size0 * sizeof(double));
+    double* x = NV_alloc(K->size0);
     info = !CSparseMatrix_solve(f, x, b);
     free(x);
   }
@@ -368,8 +369,8 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
                                   const double* Phi, double* dir, int* n_kept) {
   PlasticitySchurStructure* s = d->problem->schur;
   int n = d->n, ne = d->ne, n_v = s->n_v;
-  double* Dinv = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
-  double* Dk = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
+  double* Dinv = NV_calloc(9 * (ne > 0 ? ne : 1));
+  double* Dk = NV_calloc(9 * (ne > 0 ? ne : 1));
   int* pos = (int*)malloc((size_t)(ne > 0 ? ne : 1) * sizeof(int)); /* -1: eliminated */
   int mk = 0;
   for (int e = 0; e < ne; e++) {
@@ -387,12 +388,12 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
     else {
       pos[e] = mk;
       mk += el->dim;
-      memcpy(&Dk[9 * e], D, 9 * sizeof(double));
+      NV_memcpy(&Dk[9 * e], D, 9);
     }
   }
   int m = n_v + mk;
-  double* u = (double*)calloc((size_t)n, sizeof(double)); /* D^-1 Phi (eliminated) */
-  double* rhs = (double*)calloc((size_t)(m > 0 ? m : 1), sizeof(double));
+  double* u = NV_calloc(n); /* D^-1 Phi (eliminated) */
+  double* rhs = NV_calloc(m > 0 ? m : 1);
   NumericsMatrix* Z = NM_create(NM_SPARSE, n, n);               /* D^-1 J_P R G (eliminated) */
   NumericsMatrix* S = NM_create(NM_SPARSE, n, mk > 0 ? mk : 1); /* selection of the kept */
   NumericsMatrix* JS = NM_create(NM_SPARSE, mk > 0 ? mk : 1, n); /* J_P R G (kept rows) */
@@ -504,9 +505,9 @@ static int nsn_velocity_direction_fixed(NSNData* d, const double* JP, const doub
   int n = d->n, ne = d->ne, n_v = s->n_v;
   if (n_v == 0) return 2;
   size_t ne9 = 9 * (size_t)(ne > 0 ? ne : 1);
-  double* Dinv = (double*)calloc(ne9, sizeof(double));
-  double* Z = (double*)calloc(ne9, sizeof(double));
-  double* Dk = (double*)calloc(ne9, sizeof(double));
+  double* Dinv = NV_calloc(ne9);
+  double* Z = NV_calloc(ne9);
+  double* Dk = NV_calloc(ne9);
   int info = 0;
   for (int e = 0; e < ne && !info; e++) {
     int dim = d->el[e].dim;
@@ -518,7 +519,7 @@ static int nsn_velocity_direction_fixed(NSNData* d, const double* JP, const doub
         D[i + 3 * j] = (i == j ? 1.0 : 0.0) - JP[9 * e + i + 3 * j] + jc;
       }
     if (d->el_kept[e]) {
-      memcpy(&Dk[9 * e], D, 9 * sizeof(double));
+      NV_memcpy(&Dk[9 * e], D, 9);
       continue;
     }
     double cond = INFINITY;
@@ -542,8 +543,8 @@ static int nsn_velocity_direction_fixed(NSNData* d, const double* JP, const doub
   }
   if (!info) {
     int size = plasticity_velocity_matrix_size(m);
-    double* u = (double*)calloc((size_t)n, sizeof(double)); /* D^-1 Phi (eliminated) */
-    double* rhs = (double*)calloc((size_t)size, sizeof(double));
+    double* u = NV_calloc(n); /* D^-1 Phi (eliminated) */
+    double* rhs = NV_calloc(size);
     for (int e = 0; e < ne; e++) {
       int r = d->el[e].row, dim = d->el[e].dim;
       if (d->el_kept[e]) continue;
@@ -755,8 +756,8 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
   int ne = d.ne;
   d.M =
       (problem->M->storageType == NM_SPARSE) ? problem->M : NM_copy_to_sparse(problem->M, 0.0);
-  d.rho = (double*)malloc((size_t)(ne > 0 ? ne : 1) * sizeof(double));
-  d.w = (double*)malloc((size_t)n * sizeof(double));
+  d.rho = NV_alloc(ne > 0 ? ne : 1);
+  d.w = NV_alloc(n);
   int rho_strategy = options->iparam[SICONOS_MIXED_NSN_IPARAM_RHO_STRATEGY];
   double rho_factor = options->dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR] > 0.0
                           ? options->dparam[SICONOS_MIXED_NSN_DPARAM_RHO_FACTOR]
@@ -768,14 +769,14 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
     d.rho[e] = element_rho(d.el[e].dim, B, rho_strategy);
   }
 
-  double* Phi = (double*)malloc((size_t)n * sizeof(double));
-  double* Phi_t = (double*)malloc((size_t)n * sizeof(double));
-  double* dir = (double*)malloc((size_t)n * sizeof(double));
-  double* dir_newton = (double*)malloc((size_t)n * sizeof(double));
-  double* z_t = (double*)malloc((size_t)n * sizeof(double));
-  double* best_z = (double*)malloc((size_t)n * sizeof(double));
-  double* JP = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
-  double* JPRG = (double*)calloc((size_t)(9 * (ne > 0 ? ne : 1)), sizeof(double));
+  double* Phi = NV_alloc(n);
+  double* Phi_t = NV_alloc(n);
+  double* dir = NV_alloc(n);
+  double* dir_newton = NV_alloc(n);
+  double* z_t = NV_alloc(n);
+  double* best_z = NV_alloc(n);
+  double* JP = NV_calloc(9 * (ne > 0 ? ne : 1));
+  double* JPRG = NV_calloc(9 * (ne > 0 ? ne : 1));
 
   int max_iter = SOLVER_MAX_ITER(options);
   double tolerance = SOLVER_TOL(options);
@@ -792,7 +793,7 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
   int qp_problem = nsn_is_qp(&d);
   int qp = 0;
   double best_error = INFINITY;
-  memcpy(best_z, z, (size_t)n * sizeof(double));
+  NV_memcpy(best_z, z, n);
 
   double error = INFINITY, previous_norm = INFINITY;
   int stalled = 0, iter = 0, n_lm = 0, n_gradient = 0, n_full = 0, no_progress = 0,
@@ -858,7 +859,7 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
     }
     if (isfinite(error) && error < best_error) {
       best_error = error;
-      memcpy(best_z, z, (size_t)n * sizeof(double));
+      NV_memcpy(best_z, z, n);
     }
     if (!phase_start) {
       if (isfinite(error) && error < SICONOS_MIXED_NSN_WATCHDOG_PROGRESS * phase_best) {
@@ -874,7 +875,7 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
     if (full_step && watchdog &&
         (n_phase_full >= SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS || no_progress >= np_window ||
          !isfinite(error))) {
-      memcpy(z, best_z, (size_t)n * sizeof(double));
+      NV_memcpy(z, best_z, n);
       if (full_factor > 1.0) {
         /* a large rho may make the full steps cycle (collapse, contacts): full steps again
            with c = 1 from the best iterate before the merit phase */
@@ -915,7 +916,7 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
       n_cycles++;
       full_step = 1;
       qp = 0;
-      if (!merit_decrease) memcpy(z, best_z, (size_t)n * sizeof(double));
+      if (!merit_decrease) NV_memcpy(z, best_z, n);
       np_window = 2 * np_window < SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS
                       ? 2 * np_window
                       : SICONOS_MIXED_NSN_WATCHDOG_ITERATIONS;
@@ -980,9 +981,9 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
       for (int i = 0; i < n; i++) z_t[i] = z[i] + dir[i];
     } else if (qp) {
       double f0 = nsn_qp_objective(&d, z);
-      memcpy(Phi_t, d.w, (size_t)n * sizeof(double)); /* gradient at z */
+      NV_memcpy(Phi_t, d.w, n); /* gradient at z */
       if (!lu_info) accepted = nsn_arc_search(&d, z, dir, Phi_t, f0, armijo, ls_max_iter, z_t);
-      if (!accepted && !lu_info) memcpy(dir_newton, dir, (size_t)n * sizeof(double));
+      if (!accepted && !lu_info) NV_memcpy(dir_newton, dir, n);
       if (!accepted) {
         n_gradient++;
         for (int e = 0; e < ne; e++)
@@ -1024,12 +1025,12 @@ static void nsn_solve(MixedProblem* problem, double* z, double* w, int* info,
         t *= 0.5;
       }
     }
-    memcpy(z, z_t, (size_t)n * sizeof(double));
+    NV_memcpy(z, z_t, n);
     previous_norm = normPhi;
     normPhi = nsn_natural_map(&d, z, Phi, JP, JPRG);
   }
   /* no convergence: return the best iterate (all the phases) */
-  if (*info && best_error < error) memcpy(z, best_z, (size_t)n * sizeof(double));
+  if (*info && best_error < error) NV_memcpy(z, best_z, n);
   mixedProblem_compute_error(problem, z, w, tolerance, options, &error); /* also w */
   *info = (error <= tolerance) ? 0 : 1;
   numerics_printf_verbose(

@@ -13,6 +13,7 @@
 
 #include "MixedLinearComplementarityProblem.h"  // for MixedLinearComplement...
 #include "NumericsMatrix.h"                     // for NM_...
+#include "NumericsVector.h"                     // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for verbose */
 
@@ -38,12 +39,11 @@ LinearComplementarityProblem* mlcp_to_lcp(MixedLinearComplementarityProblem* pro
 
   /* solve A^{-1} C */
 
-  double* A_copy = (double*)calloc((size_t)(n * n), sizeof(double));
-  memcpy(A_copy, problem->A,
-         (size_t)(n * n) * sizeof(double)); /* we preserve the original A */
+  double* A_copy = NV_calloc(n * n);
+  NV_memcpy(A_copy, problem->A, n * n); /* we preserve the original A */
   NumericsMatrix* A = NM_create_with_data(NM_DENSE, n, n, A_copy);
-  double* AinvC = (double*)calloc((size_t)(n * m), sizeof(double));
-  memcpy(AinvC, problem->C, (size_t)(n * m) * sizeof(double));
+  double* AinvC = NV_calloc(n * m);
+  NV_memcpy(AinvC, problem->C, n * m);
   int info = NM_gesv_expert_multiple_rhs(A, AinvC, (size_t)m, NM_KEEP_FACTORS);
   DEBUG_PRINTF("GESV info :  = %i \n", info);
   if (info) {
@@ -54,20 +54,20 @@ LinearComplementarityProblem* mlcp_to_lcp(MixedLinearComplementarityProblem* pro
   }
 
   /* solve A^{-1} a */
-  double* Ainva = (double*)calloc((size_t)n, sizeof(double));
-  memcpy(Ainva, problem->a, (size_t)n * sizeof(double));
+  double* Ainva = NV_calloc(n);
+  NV_memcpy(Ainva, problem->a, n);
   NM_gesv_expert(A, Ainva, NM_KEEP_FACTORS);
 
   LinearComplementarityProblem* lcp = newLCP();
 
   lcp->size = m;
-  double* Mdata = (double*)calloc((size_t)(m * m), sizeof(double));
+  double* Mdata = NV_calloc(m * m);
   lcp->M = NM_create_with_data(NM_DENSE, m, m, Mdata);
 
-  lcp->q = (double*)calloc((size_t)m, sizeof(double));
+  lcp->q = NV_calloc(m);
 
   /* compute B-DA^{-1}C */
-  memcpy(lcp->M->dense, problem->B, (size_t)(m * m) * sizeof(double));
+  NV_memcpy(lcp->M->dense, problem->B, m * m);
   DEBUG_EXPR(NM_display(lcp->M));
 
   NumericsMatrix* D = NM_create_with_data(NM_DENSE, m, n, problem->D);
@@ -79,7 +79,7 @@ LinearComplementarityProblem* mlcp_to_lcp(MixedLinearComplementarityProblem* pro
   DEBUG_EXPR(NM_display(lcp->M));
 
   /* compute b - DA^{-1}a */
-  memcpy(lcp->q, problem->b, (size_t)m * sizeof(double));
+  NV_memcpy(lcp->q, problem->b, m);
   NM_gemv(-1.0, D, Ainva, 1.0, lcp->q);
 
   D->dense = NULL;

@@ -17,6 +17,7 @@
 #include "FrictionContact_options.h"
 #include "NumericsFwd.h"        // for SolverOptions, FrictionContact...
 #include "NumericsMatrix.h"     // for NumericsMatrix, RawNumericsMatrix
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"        // for cblas_ddot
 #include "SolverOptions.h"      // for SolverOptions, solver_options_...
 #include "SparseBlockMatrix.h"  // for SBM_row_prod
@@ -170,7 +171,7 @@ void fc3d_projectionWithDiagonalization_update(int contact,
 
 void fc3d_projection_initialize_with_regularization(FrictionContactProblem* main_problem,
                                                     FrictionContactProblem* localproblem) {
-  if (!localproblem->M->dense) localproblem->M->dense = (double*)calloc(9, sizeof(double));
+  if (!localproblem->M->dense) localproblem->M->dense = NV_calloc(9);
 }
 
 void fc3d_projection_update_with_regularization(int contact,
@@ -705,7 +706,7 @@ void fc3d_projectionOnCylinderWithLocalIteration_initialize(
   localproblem->mu = options->dWork;
 
   if (!localsolver_options->dWork) {
-    localsolver_options->dWork = (double*)malloc(nc * sizeof(double));
+    localsolver_options->dWork = NV_alloc(nc);
     localsolver_options->dWorkSize = nc;
   } else {
     assert(0);

@@ -11,6 +11,7 @@
 
 #include "NumericsMatrix_internal.h"
 #include "NumericsSparseMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "siconos_debug.h"
@@ -142,8 +143,8 @@ int NM_SuperLU_MT_solve(NumericsMatrix* A, double* b, NM_SuperLU_MT_WS* superlu_
 
   double* bcopy = NULL;
   if (iter_refinement) {
-    bcopy = (double*)malloc(C->n * sizeof(double));
-    memcpy(bcopy, b, C->n * sizeof(double));
+    bcopy = NV_alloc(C->n);
+    NV_memcpy(bcopy, b, C->n);
     dCreate_Dense_Matrix(&B, C->n, 1, bcopy, C->n, SLU_DN, SLU_D, SLU_GE);
     dCreate_Dense_Matrix(&X, C->n, 1, b, C->n, SLU_DN, SLU_D, SLU_GE);
 

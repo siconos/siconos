@@ -13,6 +13,7 @@
 #include "LinearComplementarityProblem.h"  // IWYU pragma: keep - For LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // IWYU pragma: keep
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_IPA...
 #include "SparseBlockMatrix.h"             // for SparseBlockStructuredMatrix
 #include "lcp_cst.h"                       // for SICONOS_LCP_DPARAM_NSGS_LO...
@@ -115,7 +116,7 @@ void lcp_nsgs_SBM(LinearComplementarityProblem* problem, double* z, double* w, i
     k = (int)(blmat->blocksize0[i] - blmat->blocksize0[i - 1]);
     if (k > blsizemax) blsizemax = k;
   }
-  local_problem->q = (double*)malloc((size_t)blsizemax * sizeof(double));
+  local_problem->q = NV_alloc(blsizemax);
 
   /* Current row (of blocks) number */
   unsigned int rowNumber;

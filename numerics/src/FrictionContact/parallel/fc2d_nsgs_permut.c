@@ -17,6 +17,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix, RawNumeric...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "SparseBlockMatrix.h"             // for SparseBlockStructuredMatrix
@@ -336,7 +337,7 @@ void fc2d_nsgs_permut(FrictionContactProblem* problem, double* z, double* w, int
   local_problem->M->size0 = 2;
   local_problem->M->size1 = 2;
 
-  local_problem->q = (double*)malloc(2 * sizeof(double));
+  local_problem->q = NV_alloc(2);
 
   double localreaction[2];
 

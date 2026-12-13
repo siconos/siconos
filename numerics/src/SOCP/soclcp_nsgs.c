@@ -17,6 +17,7 @@
 #include "NSSTools.h"                                     // for max
 #include "NumericsFwd.h"                                  // for SecondOrder...
 #include "NumericsMatrix.h"                               // for NumericsMatrix
+#include "NumericsVector.h"                               // for NV_alloc, NV_memcpy...
 #include "SOCLCP_Solvers.h"                               // for FreeSolverN...
 #include "SOCLCP_cst.h"                                   // for SICONOS_SOC...
 #include "SecondOrderConeLinearComplementarityProblem.h"  // for SecondOrder...
@@ -260,7 +261,7 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
         sizeof(SecondOrderConeLinearComplementarityProblem));
     localproblem->nc = 1;
     localproblem->n = (int)dim_max;
-    localproblem->q = (double*)malloc(dim_max * sizeof(double));
+    localproblem->q = NV_alloc(dim_max);
     localproblem->tau = (double*)malloc(sizeof(double));
     localproblem->coneIndex = (unsigned int*)malloc(2 * sizeof(unsigned int));
     localproblem->coneIndex[0] = 0;
@@ -268,7 +269,7 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
 
     if (problem->M->storageType != NM_SPARSE_BLOCK) {
       localproblem->M = NM_create_with_data(NM_DENSE, (int)dim_max, (int)dim_max,
-                                            malloc(dim_max * dim_max * sizeof(double)));
+                                            NV_alloc(dim_max * dim_max));
     } else {
       localproblem->M = NM_new();
     }
@@ -299,14 +300,13 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
   if (iparam[SICONOS_IPARAM_ERROR_EVALUATION] == SICONOS_ERROR_LIGHT_EVALUATION ||
       iparam[SICONOS_IPARAM_ERROR_EVALUATION] == SICONOS_ERROR_LIGHT_EVALUATION_NO_UPDATE) {
     int n = problem->n;
-    double* rold =
-        (double*)malloc((size_t)n * sizeof(double));  // save memory if isConeDimensionsEqual
+    double* rold = NV_alloc(n);  // save memory if isConeDimensionsEqual
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;
       /* Loop through the cone  */
       // cblas_dcopy( n , q , incx , v , incy );
       error = 0.0;
-      memcpy(rold, r, (size_t)n * sizeof(double));
+      NV_memcpy(rold, r, n);
       for (unsigned int i = 0; i < nc; ++i) {
         if (iparam[SICONOS_IPARAM_NSGS_SHUFFLE]) {
           cone = scones[i];
@@ -354,13 +354,12 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
       int withRelaxation = iparam[SICONOS_IPARAM_SOCLCP_NSGS_WITH_RELAXATION];
       if (withRelaxation) {
         int n = problem->n;
-        double* rold = (double*)malloc(
-            (size_t)n * sizeof(double));  // save memory if isConeDimensionsEqual
+        double* rold = NV_alloc(n);  // save memory if isConeDimensionsEqual
         double omega = dparam[SICONOS_DPARAM_SOCLCP_NSGS_RELAXATION];
         unsigned int dim;
         while ((iter < itermax) && (hasNotConverged > 0)) {
           ++iter;
-          memcpy(rold, r, (size_t)n * sizeof(double));
+          NV_memcpy(rold, r, n);
           /* Loop through the cone points */
           // cblas_dcopy( n , q , incx , v , incy );
           for (unsigned int i = 0; i < nc; ++i) {
@@ -433,8 +432,7 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
       if (withRelaxation) {
         int n = problem->n;
         unsigned int dim;
-        double* rold = (double*)malloc(
-            (size_t)n * sizeof(double));  // save memory if isConeDimensionsEqual
+        double* rold = NV_alloc(n);  // save memory if isConeDimensionsEqual
         double omega = dparam[SICONOS_DPARAM_SOCLCP_NSGS_RELAXATION];
         while ((iter < itermax) && (hasNotConverged > 0)) {
           ++iter;

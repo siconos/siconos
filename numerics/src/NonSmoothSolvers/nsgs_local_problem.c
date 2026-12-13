@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "safe_casts.h"
@@ -52,9 +53,9 @@ NSGSLocalProblem* nsgs_local_problem_create(void* global_problem, unsigned int b
   local->ops = *ops;
 
   size_t dim = to_size_t(ops->dimension);
-  local->local_rhs = (double*)calloc(dim, sizeof(double));
-  local->local_mat = (double*)calloc(dim * dim, sizeof(double));
-  local->workspace = (double*)calloc(dim * dim, sizeof(double));
+  local->local_rhs = NV_calloc(dim);
+  local->local_mat = NV_calloc(dim * dim);
+  local->workspace = NV_calloc(dim * dim);
 
   if (!local->local_rhs || !local->local_mat || !local->workspace) {
     nsgs_local_problem_free(local);

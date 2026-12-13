@@ -13,6 +13,7 @@
 #include <stdlib.h>  // for malloc, free
 
 #include "NumericsMatrix.h"                 // for NM_gemv
+#include "NumericsVector.h"                 // for NV_alloc, NV_memcpy...
 #include "RollingFrictionContactProblem.h"  // for RollingFrictionContactPro...
 #include "SiconosBlas.h"                    // for cblas_dcopy
 #include "convex_set.h"                     // for ConvexSet, convex_set_natural_map_block
@@ -68,7 +69,7 @@ int rolling_friction_2d_compute_error(RollingFrictionContactProblem* problem, do
   /* velocity = M reaction + q, and its reference |M reaction| + |q| for the scale */
   (void)incx;
   (void)incy;
-  double* w_ref = (double*)calloc((size_t)(n + nc + 1), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(n + nc + 1); /* + rho */
   if (!w_ref) return numerics_error("rolling_friction_2d_compute_error", "bad alloc");
   NM_prod_mv_3x3(n, n, problem->M, reaction, w_ref);
   natural_map_error_affine_terms(n, w_ref, problem->q, velocity);
@@ -84,7 +85,7 @@ int rolling_friction_2d_compute_error(RollingFrictionContactProblem* problem, do
      options->iparam[NATURAL_MAP_ERROR_IPARAM_*] (default: Euclidean norm, per contact, max
      reduction, as fc3d_compute_error). The argument norm is no longer used. */
   (void)norm;
-  double* v = (double*)malloc((size_t)n * sizeof(double));
+  double* v = NV_alloc(n);
   if (!v) {
     free(w_ref);
     return numerics_error("rolling_friction_2d_compute_error", "bad alloc");

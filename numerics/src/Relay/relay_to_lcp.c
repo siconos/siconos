@@ -10,16 +10,16 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
 #include "NumericsMatrix.h"                // for NumericsMatrix, NM_create_with_data
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "RelayProblem.h"                  // for RelayProblem
 #include "Relay_Solvers.h"                 // for relay_to_lcp
 #include "numerics_errors.h"
 
 void relay_to_lcp(RelayProblem* problem, LinearComplementarityProblem* lcp_problem) {
   lcp_problem->size = 2 * problem->size;
-  lcp_problem->M = NM_create_with_data(
-      NM_DENSE, lcp_problem->size, lcp_problem->size,
-      malloc((size_t)(lcp_problem->size * lcp_problem->size) * sizeof(double)));
-  lcp_problem->q = (double*)malloc((size_t)lcp_problem->size * sizeof(double));
+  lcp_problem->M = NM_create_with_data(NM_DENSE, lcp_problem->size, lcp_problem->size,
+                                       NV_alloc(lcp_problem->size * lcp_problem->size));
+  lcp_problem->q = NV_alloc(lcp_problem->size);
 
   int i, j;
   for (i = 0; i < problem->size; i++) {

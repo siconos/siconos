@@ -25,8 +25,9 @@
 #include <stdlib.h>  // for exit, EXIT_FAILURE
 
 #include "FrictionContact_options.h"
-#include "NumericsFwd.h"   // for FrictionContactProblem, SolverOptions
-#include "fc3d_Solvers.h"  // for fc3d_AVI_gams_path, fc3d_AVI_gams_pathvi
+#include "NumericsFwd.h"     // for FrictionContactProblem, SolverOptions
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
+#include "fc3d_Solvers.h"    // for fc3d_AVI_gams_path, fc3d_AVI_gams_pathvi
 
 /* Solver registration system */
 #include "numerics_errors.h"
@@ -302,14 +303,14 @@ static int fc3d_gams_inner_loop_condensed(
   if (status) idxerrorR(status, "idxOpenRead");
 
   /* GAMS does not set a value to 0 ... --xhub */
-  memset(reaction, 0, size * sizeof(double));
+  NV_memzero(reaction, size);
   if ((status = GDX_to_NV(Xptr, "reaction", reaction, size))) {
     printf("Model data not read\n");
     infos[1] = (double)-ETERMINATE;
     goto fail;
   }
 
-  memset(velocity, 0, size * sizeof(double));
+  NV_memzero(velocity, size);
   if ((status = GDX_to_NV(Xptr, "velocity", velocity, size))) {
     printf("Model data not read\n");
     infos[1] = (double)-ETERMINATE;
@@ -511,17 +512,17 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
 
   fc3d_gams_generate_first_constraints(&Akmat, problem->mu);
 
-  double* tmpq = (double*)malloc(size * sizeof(double));
+  double* tmpq = NV_alloc(size);
   unsigned size_l = (NB_APPROX + 3) * problem->numberOfContacts;
-  double* lambda_r = (double*)calloc(size_l, sizeof(double));
-  double* lambda_y = (double*)calloc(size_l, sizeof(double));
-  double* reaction_old = (double*)calloc(size, sizeof(double));
-  double* velocity_old = (double*)calloc(size, sizeof(double));
+  double* lambda_r = NV_calloc(size_l);
+  double* lambda_y = NV_calloc(size_l);
+  double* reaction_old = NV_calloc(size);
+  double* velocity_old = NV_calloc(size);
 
-  double* predicted_angles = (double*)calloc(problem->numberOfContacts, sizeof(double));
-  double* delta_angles = (double*)calloc(problem->numberOfContacts, sizeof(double));
-  double* real_angles = (double*)calloc(problem->numberOfContacts, sizeof(double));
-  double* residual_contact = (double*)calloc(problem->numberOfContacts, sizeof(double));
+  double* predicted_angles = NV_calloc(problem->numberOfContacts);
+  double* delta_angles = NV_calloc(problem->numberOfContacts);
+  double* real_angles = NV_calloc(problem->numberOfContacts);
+  double* residual_contact = NV_calloc(problem->numberOfContacts);
 
   /* save what is the current solution:
    * - 0 => r = 0
@@ -634,8 +635,8 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
       }
     }
 
-    memset(lambda_r, 0, size_l * sizeof(double));
-    memset(lambda_y, 0, size_l * sizeof(double));
+    NV_memzero(lambda_r, size_l);
+    NV_memzero(lambda_y, size_l);
 
     /************************************************
      * (Re)compute the local velocities
@@ -647,9 +648,9 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
     SN_logh5_vec_double(size, velocity, "velocity_proj", logger_s->group);
 
     /*  BEGIN CLEANUP */
-    memset(predicted_angles, 0, problem->numberOfContacts * sizeof(double));
-    memset(delta_angles, 0, problem->numberOfContacts * sizeof(double));
-    memset(real_angles, 0, problem->numberOfContacts * sizeof(double));
+    NV_memzero(predicted_angles, problem->numberOfContacts);
+    NV_memzero(delta_angles, problem->numberOfContacts);
+    NV_memzero(real_angles, problem->numberOfContacts);
     /* TODO we should zero out the storage and the content, but not deallocate the matrix ! */
     NM_clearSparseStorage(&Akmat);
     /* This is now a upper bound ...  */
@@ -660,7 +661,7 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
      * Compute the error on each contact point +
      ************************************************/
     unsigned offset_row = 0;
-    double* xtmp = (double*)calloc(size, sizeof(double));
+    double* xtmp = NV_calloc(size);
     double workTmp[3];
     for (unsigned i3 = 0, i = 0; i3 < size; ++i, i3 += 3) {
       double res = 0.;
@@ -873,17 +874,16 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
         xtmp[i3 + 2] = xx[2];
         /*         Akmat.size0 = offset_row + p + 1;
                 DEBUG_PRINTF("contact %d, checking feasibility, Ak size = (%d,%d)\n", i,
-           Akmat.size0, Akmat.size1); double* xtmp2 = (double*)calloc(Akmat.size0,
-           sizeof(double)); double* pts = (double*)calloc(size, sizeof(double)); xtmp[i3]
-           = 1./mu; xtmp[i3+1] = xx[1]; xtmp[i3+2] = xx[2]; DEBUG_PRINT_VEC(xtmp, size);
-                cs_gaxpy(NM_csc(&Akmat), xtmp, xtmp2);
+           Akmat.size0, Akmat.size1); double* xtmp2 = NV_calloc(Akmat.size0); double* pts =
+           NV_calloc(size); xtmp[i3] = 1./mu; xtmp[i3+1] = xx[1]; xtmp[i3+2] = xx[2];
+           DEBUG_PRINT_VEC(xtmp, size); cs_gaxpy(NM_csc(&Akmat), xtmp, xtmp2);
                 NM_clearCSC(&Akmat);
                 DEBUG_PRINT_VEC(xtmp2, Akmat.size0);
                 pts[i3] = mu;
                 pts[i3+1] = 0;
                 pts[i3+2] = 0;
                 DEBUG_PRINT_VEC(pts, size);
-                memset(xtmp2, 0, size*sizeof(double));
+                NV_memzero(xtmp2, size);
                 cs_gaxpy(NM_csc(&Akmat), pts, xtmp2);
                 DEBUG_PRINT_VEC(xtmp2, Akmat.size0);
                 NM_clearCSC(&Akmat);
@@ -892,7 +892,7 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
                 pts[i3+2] = -xx[2];
                 printf("%g\n", hypot(middle_point[0], middle_point[1]));
                 DEBUG_PRINT_VEC(pts, size);
-                memset(xtmp2, 0, size*sizeof(double));
+                NV_memzero(xtmp2, size);
                 cs_gaxpy(NM_csc(&Akmat), pts, xtmp2);
                 DEBUG_PRINT_VEC(xtmp2, Akmat.size0);
                 NM_clearCSC(&Akmat);
@@ -1028,7 +1028,7 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
       /* Update the dimension of Ak */
       Akmat.size0 = offset_row;
     }
-    double* xtmp2 = (double*)calloc(Akmat.size0, sizeof(double));
+    double* xtmp2 = NV_calloc(Akmat.size0);
     DEBUG_PRINT_VEC(xtmp, size);
     cs_gaxpy(NM_csc(&Akmat), xtmp, xtmp2);
     DEBUG_PRINT_VEC(xtmp2, Akmat.size0);

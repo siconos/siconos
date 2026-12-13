@@ -14,6 +14,7 @@
 #include "ArmijoSearch.h"    // for search_Armijo_standalone
 #include "Newton_methods.h"  // for functions_LSA, SICONOS_IPARAM_LSA_NONMON...
 #include "NumericsMatrix.h"  // for NM_create, NM_clear, NumericsMatrix
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"     // for cblas_dcopy, cblas_daxpy, cblas_ddot
 #include "SiconosSets.h"     // for free_siconos_set, project_on_set
 // #define DEBUG_STDOUT
@@ -327,9 +328,9 @@ NMS_data* create_NMS_data(unsigned size, int matrix_type, int* restrict iparam,
   /* we have first to properly implement backward path search */
   data->path_data = NULL;
 
-  data->checkpoint = (double*)malloc(2 * size * sizeof(double));
-  data->bestpoint = (double*)malloc(size * sizeof(double));
-  data->workspace = (double*)malloc(5 * size * sizeof(double));
+  data->checkpoint = NV_alloc(2 * size);
+  data->bestpoint = NV_alloc(size);
+  data->workspace = NV_alloc(5 * size);
   data->H = NM_create((NM_types)matrix_type, (int)size, (int)size);
   data->ls_data = (search_data*)malloc(sizeof(search_data));
 

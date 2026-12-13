@@ -13,6 +13,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NonSmoothDrivers.h"              // for linearComplementarity_driver
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                 // for SICONOS_DPARAM_RESIDU, Sol...
 #include "lcp_test_utils.h"                // for lcp_test_function
 #include "test_utils.h"                    // for TestCase
@@ -51,8 +52,8 @@ int lcp_test_function(TestCase* current) {
   }
 #endif
 
-  double* z = (double*)calloc((size_t)problem->size, sizeof(double));
-  double* w = (double*)calloc((size_t)problem->size, sizeof(double));
+  double* z = NV_calloc(problem->size);
+  double* w = NV_calloc(problem->size);
 
   info = linearComplementarity_driver(problem, z, w, current->options);
 

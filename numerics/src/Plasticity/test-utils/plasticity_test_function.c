@@ -12,6 +12,7 @@
 
 #include "NonSmoothDrivers.h"   // for plasticity_2d_driver
 #include "NumericsFwd.h"        // for SolverOptions
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "PlasticityProblem.h"  // for plasticity2D_new_from_filename, etc
 #include "SiconosBlas.h"
 #include "SolverOptions.h"          // for SolverOptions
@@ -30,8 +31,8 @@ int plasticity_test_function(TestCase* current) {
   int NC = problem->numberOfCones;
   int dim = problem->dimension;
 
-  double* stress = (double*)calloc((size_t)(dim * NC), sizeof(double));
-  double* plastic_strain_rate = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* stress = NV_calloc(dim * NC);
+  double* plastic_strain_rate = NV_calloc(dim * NC);
 
   long clk_tck = CLOCKS_PER_SEC;
 

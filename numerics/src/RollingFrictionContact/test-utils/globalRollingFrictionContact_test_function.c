@@ -16,6 +16,7 @@
 #include "JordanAlgebra.h"                        // for dnrm2l
 #include "NonSmoothDrivers.h"                     // for global_rolling_friction_3d_driver
 #include "NumericsFwd.h"                          // for GlobalRollingFrictionContactPro...
+#include "NumericsVector.h"                       // for NV_alloc, NV_memcpy...
 #include "NumericsVerbose.h"                      // for numerics_set_verbose
 #include "RollingFrictionContact_options.h"
 #include "SolverOptions.h"               // for SolverOptions, SICONOS_DPA...
@@ -51,9 +52,9 @@ int globalRollingFrictionContact_test_function(TestCase* current) {
   int n = problem->M->size1;
 
   int info;
-  double* reaction = (double*)calloc((size_t)(dim * NC), sizeof(double));
-  double* velocity = (double*)calloc((size_t)(dim * NC), sizeof(double));
-  double* globalvelocity = calloc((size_t)n, sizeof(double));
+  double* reaction = NV_calloc(dim * NC);
+  double* velocity = NV_calloc(dim * NC);
+  double* globalvelocity = NV_calloc(n);
 
   long clk_tck = CLOCKS_PER_SEC;
 

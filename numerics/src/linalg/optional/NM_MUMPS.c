@@ -15,6 +15,7 @@
 #include "NumericsMatrix.h"
 #include "NumericsMatrix_internal.h"
 #include "NumericsSparseMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_verbose.h"
 
 /*#define DEBUG_MESSAGES*/
@@ -325,7 +326,7 @@ void NM_MUMPS_set_sparse_rhs(NumericsMatrix* A, NumericsMatrix* B) {
 
     mumps_id->rhs_sparse = csc->x; /* numerical values */
 
-    mumps_id->rhs = (double*)malloc((A->size0 * csc->n) * sizeof(double));
+    mumps_id->rhs = NV_alloc(A->size0 * csc->n);
   }
 }
 

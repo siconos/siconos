@@ -16,6 +16,7 @@
 #include "FrictionContactProblem.h"  // for FrictionContactProblem
 #include "FrictionContact_options.h"
 #include "NumericsMatrix.h"     // for NM_gemv
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"        // for cblas_dcopy, cblas_dnrm2, cblas_dscal
 #include "SolverOptions.h"      // for SolverOptions
 #include "convex_set.h"         // for ConvexSet
@@ -41,7 +42,7 @@ void fc2d_compute_modified_local_velocity(int nc, const double* u, const double*
                                           double* u_modified, double* work) {
   int alloc_work = 0;
   if (work == NULL) {
-    work = (double*)malloc((size_t)nc * sizeof(double));
+    work = NV_alloc(nc);
     alloc_work = 1;
   }
 
@@ -88,7 +89,7 @@ int fc2d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
   double* mu = problem->mu;
 
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
-  double* w_ref = (double*)calloc((size_t)(n + nc + 1), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(n + nc + 1); /* + rho */
   if (!w_ref) return numerics_error("fc2d_compute_error", "bad alloc");
   NM_gemv(1.0, problem->M, z, 1.0, w_ref);  // w_ref = Mz
   natural_map_error_affine_terms(n, w_ref, problem->q, w);

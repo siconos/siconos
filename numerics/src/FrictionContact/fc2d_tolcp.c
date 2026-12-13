@@ -12,6 +12,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for LinearComplementarityProblem
 #include "NumericsMatrix.h"                // for NumericsMatrix, RawNumeric...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "fc2d_Solvers.h"                  // for fc2d_tolcp
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for numerics_error
@@ -32,10 +33,9 @@ int fc2d_tolcp(FrictionContactProblem* problem, LinearComplementarityProblem* lc
   lcp_problem->M->sparse_block = NULL;
   lcp_problem->M->sparse = NULL;
   lcp_problem->M->internalData = NULL;
-  lcp_problem->M->dense =
-      (double*)malloc((size_t)(lcp_problem->size * lcp_problem->size) * sizeof(double));
+  lcp_problem->M->dense = NV_alloc(lcp_problem->size * lcp_problem->size);
   ;
-  lcp_problem->q = (double*)malloc((size_t)lcp_problem->size * sizeof(double));
+  lcp_problem->q = NV_alloc(lcp_problem->size);
   int n = 2 * nc;
   int i, j;
   for (i = 0; i < nc; i++) {

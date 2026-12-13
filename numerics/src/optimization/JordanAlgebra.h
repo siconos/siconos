@@ -22,14 +22,14 @@ typedef long double float_type;
  * \param[in] vecSize the length of the vector.
  * \param[in] varsCount the count of variables (subvectors) in vec.
  */
-NumericsMatrix* Arrow_repr(const double* const vec, size_t vecSize, size_t varsCount);
+NumericsMatrix* Arrow_repr(const double* const vec, int vecSize, int varsCount);
 
 /** Replace the content of an existing Arrow representation matrix from vector.
  * This is an alternative of Arrow_repr, without creation of matrix
  * (not allocation of memory)
  */
-int Arrow_repr_replace(NumericsMatrix* Arw_mat, const double* const vec, const size_t vecSize,
-                       const size_t varsCount);
+int Arrow_repr_replace(NumericsMatrix* Arw_mat, const double* const vec, const int vecSize,
+                       const int varsCount);
 
 /**
  * Returns reflection matrix.
@@ -42,7 +42,7 @@ int Arrow_repr_replace(NumericsMatrix* Arw_mat, const double* const vec, const s
  * \param size is the size of rectangular metrix
  * \return reflection matrix.
  */
-NumericsMatrix* Reflect_mat(const size_t size, NM_types type);
+NumericsMatrix* Reflect_mat(const int size, NM_types type);
 
 /**
  * Returns quadratic representation of the vector x by formula 2*xx^T - det(x)R
@@ -51,8 +51,7 @@ NumericsMatrix* Reflect_mat(const size_t size, NM_types type);
  * \param varsCount the count of variables (subvectors) in vec.
  * \return a pointer to a NumericsMatrix
  */
-NumericsMatrix* Quad_repr(const double* const vec, const size_t vecSize,
-                          const size_t varsCount);
+NumericsMatrix* Quad_repr(const double* const vec, const int vecSize, const int varsCount);
 
 /** Nesterov-Todd vector for the pair (vec1, vec2).
  * \param vec1 first input vector
@@ -61,15 +60,15 @@ NumericsMatrix* Quad_repr(const double* const vec, const size_t vecSize,
  * \param varsCount number of Jordan-algebra variables (subvectors)
  * \param out result NT vector
  */
-void NesterovToddVector(const double* const vec1, const double* const vec2,
-                        const size_t vecSize, const size_t varsCount, double* out);
+void NesterovToddVector(const double* const vec1, const double* const vec2, const int vecSize,
+                        const int varsCount, double* out);
 
 /** Create the Arrow representation matrix from vector.
  * \param vecSize the length of the vector.
  * \param varsCount the count of variables (subvectors) in vec.
  * \return a pointer to the identity element of the Jordan algebra
  */
-double* JA_iden(const size_t vecSize, const size_t varsCount);
+double* JA_iden(const int vecSize, const int varsCount);
 
 /** Jordan product of two vectors.
  * \param vec1 is a vector;
@@ -78,8 +77,8 @@ double* JA_iden(const size_t vecSize, const size_t varsCount);
  * \param varsCount is the count of variables (subvectors) in x and y.
  * \param out is the result vector of the Jordan product.
  */
-void JA_prod(const double* const vec1, const double* const vec2, const size_t vecSize,
-             const size_t varsCount, double* out);
+void JA_prod(const double* const vec1, const double* const vec2, const int vecSize,
+             const int varsCount, double* out);
 
 /** Returns the eigenvalues of each element in the vector.
  * \param vec is the pointer to the vector data.
@@ -87,7 +86,7 @@ void JA_prod(const double* const vec1, const double* const vec2, const size_t ve
  * \param varsCount is the count of variables (subvectors) in vec.
  * \param out is the result vector of eigenvalues (out\in\mathbb{R}^{2*varsCount})..
  */
-void JA_eigenvals(const double* const vec, const size_t vecSize, const size_t varsCount,
+void JA_eigenvals(const double* const vec, const int vecSize, const int varsCount,
                   double* out);
 
 /** Returns the eigenvectors of each element in the vector.
@@ -97,7 +96,7 @@ void JA_eigenvals(const double* const vec, const size_t vecSize, const size_t va
  * \param out is the result matrix of eigenvactors (out\in\mathbb{R}^{vecSize\times
  * 2*varsCount}).
  */
-void JA_eigenvecs(const double* const vec, const size_t vecSize, const size_t varsCount,
+void JA_eigenvecs(const double* const vec, const int vecSize, const int varsCount,
                   double** out);
 
 /** Compute element by element square root
@@ -106,8 +105,7 @@ void JA_eigenvecs(const double* const vec, const size_t vecSize, const size_t va
  * \param varsCount is the count of variables (subvectors) in vec.
  * \param out is the sqrt vector
  */
-void JA_sqrt(const double* const vec, const size_t vecSize, const size_t varsCount,
-             double* out);
+void JA_sqrt(const double* const vec, const int vecSize, const int varsCount, double* out);
 
 /** Compute element by element inverse of square root
  * \param vec is the vector
@@ -115,8 +113,7 @@ void JA_sqrt(const double* const vec, const size_t vecSize, const size_t varsCou
  * \param varsCount is the count of variables (subvectors) in vec.
  * \param out is the inverse of sqrt vector
  */
-void JA_sqrt_inv(const double* const vec, const size_t vecSize, const size_t varsCount,
-                 double* out);
+void JA_sqrt_inv(const double* const vec, const int vecSize, const int varsCount, double* out);
 
 /** Compute element by element the square of the vector
  * \param vec is the vector
@@ -124,8 +121,7 @@ void JA_sqrt_inv(const double* const vec, const size_t vecSize, const size_t var
  * \param varsCount is the count of variables (subvectors) in vec.
  * \param out is the square of the vector
  */
-void JA_power2(const double* const vec, const size_t vecSize, const size_t varsCount,
-               double* out);
+void JA_power2(const double* const vec, const int vecSize, const int varsCount, double* out);
 
 /** Compute element by element the inverse of the vector
  * \param vec is the vector
@@ -133,8 +129,7 @@ void JA_power2(const double* const vec, const size_t vecSize, const size_t varsC
  * \param varsCount is the count of variables (subvectors) in vec.
  * \param out is the inverse of the vector
  */
-void JA_inv(const double* const vec, const size_t vecSize, const size_t varsCount,
-            double* out);
+void JA_inv(const double* const vec, const int vecSize, const int varsCount, double* out);
 
 /** Compute element by element square root
  * \param vec is the vector
@@ -142,22 +137,21 @@ void JA_inv(const double* const vec, const size_t vecSize, const size_t varsCoun
  * \param varsCount is the count of variables (subvectors) in vec.
  * \param out is the vector of determinants
  */
-void JA_det(const double* const vec, const size_t vecSize, const size_t varsCount,
-            double* out);
+void JA_det(const double* const vec, const int vecSize, const int varsCount, double* out);
 
 /** Euclidean 2-norm of a vector, computed in long double precision.
  * \param n size of the vector
  * \param x input vector
  * \return long-double value ||x||_2
  */
-float_type dnrm2l(const size_t n, const double* x);
+float_type dnrm2l(const int n, const double* x);
 
 /** Squared Euclidean 2-norm of a vector, computed in long double precision.
  * \param n size of the vector
  * \param x input vector
  * \return long-double value ||x||_2^2
  */
-float_type dnrm2sqrl(const size_t n, const double* x);
+float_type dnrm2sqrl(const int n, const double* x);
 
 /** Quadratic representation applied to a vector: out = Q(x)^{1/2} y.
  * \param x input vector defining the quadratic representation
@@ -166,8 +160,8 @@ float_type dnrm2sqrl(const size_t n, const double* x);
  * \param varsCount number of Jordan-algebra variables (subvectors) in x and y
  * \param out result vector Q(x)^{1/2} y
  */
-void Qx05y(const double* const x, const double* const y, const size_t vecSize,
-           const size_t varsCount, double* out);
+void Qx05y(const double* const x, const double* const y, const int vecSize,
+           const int varsCount, double* out);
 
 /** Inverse quadratic representation applied to a vector: out = Q(x)^{-1/2} y.
  * \param x input vector defining the quadratic representation
@@ -176,8 +170,8 @@ void Qx05y(const double* const x, const double* const y, const size_t vecSize,
  * \param varsCount number of Jordan-algebra variables (subvectors) in x and y
  * \param out result vector Q(x)^{-1/2} y
  */
-void Qx50y(const double* const x, const double* const y, const size_t vecSize,
-           const size_t varsCount, double* out);
+void Qx50y(const double* const x, const double* const y, const int vecSize,
+           const int varsCount, double* out);
 
 /** Jordan algebra inverse: out = x^{-1}.
  * \param x input vector
@@ -185,7 +179,7 @@ void Qx50y(const double* const x, const double* const y, const size_t vecSize,
  * \param varsCount number of Jordan-algebra variables (subvectors) in x
  * \param out result vector x^{-1}
  */
-void Jinv(const double* const x, const size_t vecSize, const size_t varsCount, double* out);
+void Jinv(const double* const x, const int vecSize, const int varsCount, double* out);
 
 /** Jordan algebra square root: out = x^{1/2}.
  * \param x input vector
@@ -193,7 +187,7 @@ void Jinv(const double* const x, const size_t vecSize, const size_t varsCount, d
  * \param varsCount number of Jordan-algebra variables (subvectors) in x
  * \param out result vector x^{1/2}
  */
-void Jsqrt(const double* const x, const size_t vecSize, const size_t varsCount, double* out);
+void Jsqrt(const double* const x, const int vecSize, const int varsCount, double* out);
 
 /** Jordan algebra inverse square root: out = x^{-1/2}.
  * \param x input vector
@@ -201,8 +195,7 @@ void Jsqrt(const double* const x, const size_t vecSize, const size_t varsCount, 
  * \param varsCount number of Jordan-algebra variables (subvectors) in x
  * \param out result vector x^{-1/2}
  */
-void Jsqrtinv(const double* const x, const size_t vecSize, const size_t varsCount,
-              double* out);
+void Jsqrtinv(const double* const x, const int vecSize, const int varsCount, double* out);
 
 /** Nesterov-Todd vector p for the pair (x, y).
  * \param T selector for the formulation variant
@@ -213,7 +206,7 @@ void Jsqrtinv(const double* const x, const size_t vecSize, const size_t varsCoun
  * \param p result NT vector
  */
 void Nesterov_Todd_vector(short T, const double* const x, const double* const y,
-                          const size_t vecSize, const size_t varsCount, double* p);
+                          const int vecSize, const int varsCount, double* p);
 
 /** Nesterov-Todd vector p for the pair (x, y), alternative formula.
  * \param x first input vector
@@ -222,8 +215,8 @@ void Nesterov_Todd_vector(short T, const double* const x, const double* const y,
  * \param varsCount number of Jordan-algebra variables (subvectors) in x and y
  * \param p result NT vector
  */
-void Nesterov_Todd_vector_b(const double* const x, const double* const y, const size_t vecSize,
-                            const size_t varsCount, double* p);
+void Nesterov_Todd_vector_b(const double* const x, const double* const y, const int vecSize,
+                            const int varsCount, double* p);
 
 /** Quadratic representation applied to a vector: z = Q(x) y.
  * Uses the formula 2 (x^T y) x - det(x) R y.
@@ -233,8 +226,8 @@ void Nesterov_Todd_vector_b(const double* const x, const double* const y, const 
  * \param varsCount number of Jordan-algebra variables (subvectors) in x and y
  * \param z result vector Q(x) y
  */
-void Qxy(const double* const x, const double* const y, const size_t vecSize,
-         const size_t varsCount, double* z);
+void Qxy(const double* const x, const double* const y, const int vecSize, const int varsCount,
+         double* z);
 
 /** Scaling by the Nesterov-Todd vector: out = Q(p) z with p = NT(x, y).
  * \param x first input vector defining the NT scaling point
@@ -245,7 +238,7 @@ void Qxy(const double* const x, const double* const y, const size_t vecSize,
  * \param out result vector Q(p) z
  */
 void QNTpz(const double* const x, const double* const y, const double* const z,
-           const size_t vecSize, const size_t varsCount, double* out);
+           const int vecSize, const int varsCount, double* out);
 
 /** Inverse NT scaling: out = Q(p)^{-1} z with p = NT(x, y).
  * \param x first input vector defining the NT scaling point
@@ -256,7 +249,7 @@ void QNTpz(const double* const x, const double* const y, const double* const z,
  * \param out result vector Q(p)^{-1} z
  */
 void QNTpinvz(const double* const x, const double* const y, const double* const z,
-              const size_t vecSize, const size_t varsCount, double* out);
+              const int vecSize, const int varsCount, double* out);
 
 /** Squared inverse NT scaling: out = Q(p)^{-2} z with p = NT(x, y).
  * \param x first input vector defining the NT scaling point
@@ -267,7 +260,7 @@ void QNTpinvz(const double* const x, const double* const y, const double* const 
  * \param out result vector Q(p)^{-2} z
  */
 void QNTpinv2z(const double* const x, const double* const y, const double* const z,
-               const size_t vecSize, const size_t varsCount, double* out);
+               const int vecSize, const int varsCount, double* out);
 
 /** Jordan product of the inverse of x with y: out = x^{-1} \circ y.
  * Uses the formula x^{-1} = R x / det(x), where R is the reflection matrix.
@@ -277,8 +270,8 @@ void QNTpinv2z(const double* const x, const double* const y, const double* const
  * \param varsCount number of Jordan-algebra variables (subvectors)
  * \param out result vector x^{-1} \circ y
  */
-void Jxinvprody(const double* const x, const double* const y, const size_t vecSize,
-                const size_t varsCount, double* out);
+void Jxinvprody(const double* const x, const double* const y, const int vecSize,
+                const int varsCount, double* out);
 
 /** Quadratic representation matrix Q(vec) of a vector.
  * \param vec input vector
@@ -286,14 +279,14 @@ void Jxinvprody(const double* const x, const double* const y, const size_t vecSi
  * \param varsCount number of Jordan-algebra variables (subvectors) in vec
  * \return newly allocated matrix Q(vec)
  */
-NumericsMatrix* QRmat(const double* const vec, const size_t vecSize, const size_t varsCount);
+NumericsMatrix* QRmat(const double* const vec, const int vecSize, const int varsCount);
 
 /** Square root of the determinant of a Jordan-algebra element.
  * \param x input vector
  * \param dimension dimension of each Jordan-algebra block
  * \return long-double value sqrt(det(x))
  */
-float_type ld_gammal(const double* const x, const size_t dimension);
+float_type ld_gammal(const double* const x, const int dimension);
 
 /** Nesterov-Todd scaling matrix W(x, z).
  * Computed following the procedure in Tütüncü, Toh and Todd,
@@ -304,8 +297,8 @@ float_type ld_gammal(const double* const x, const size_t dimension);
  * \param varsCount number of Jordan-algebra variables (subvectors)
  * \return newly allocated NT scaling matrix
  */
-NumericsMatrix* NTmat(const double* const x, const double* const z, const size_t vecSize,
-                      const size_t varsCount);
+NumericsMatrix* NTmat(const double* const x, const double* const z, const int vecSize,
+                      const int varsCount);
 
 /** Inverse of the Nesterov-Todd scaling matrix W(x, z)^{-1}.
  * \param x first input vector
@@ -314,8 +307,8 @@ NumericsMatrix* NTmat(const double* const x, const double* const z, const size_t
  * \param varsCount number of Jordan-algebra variables (subvectors)
  * \return newly allocated inverse NT scaling matrix
  */
-NumericsMatrix* NTmatinv(const double* const x, const double* const z, const size_t vecSize,
-                         const size_t varsCount);
+NumericsMatrix* NTmatinv(const double* const x, const double* const z, const int vecSize,
+                         const int varsCount);
 
 /** Square of the Nesterov-Todd scaling matrix W(x, z)^2.
  * \param x first input vector
@@ -324,7 +317,7 @@ NumericsMatrix* NTmatinv(const double* const x, const double* const z, const siz
  * \param varsCount number of Jordan-algebra variables (subvectors)
  * \return newly allocated squared NT scaling matrix
  */
-NumericsMatrix* NTmatsqr(const double* const x, const double* const z, const size_t vecSize,
-                         const size_t varsCount);
+NumericsMatrix* NTmatsqr(const double* const x, const double* const z, const int vecSize,
+                         const int varsCount);
 
 #endif

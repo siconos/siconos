@@ -14,6 +14,7 @@
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
 #include "NumericsMatrix.h"                // for NM_create, NM_display, NM_eye
 #include "NumericsSparseMatrix.h"          // for NumericsSparseMatrix, NSM_...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy
 #include "numerics_errors.h"
 
@@ -33,11 +34,11 @@ GlobalFrictionContactProblem* fc3d_expand_to_global_problem(FrictionContactProbl
   globalproblem->numberOfContacts = problem->numberOfContacts;
   globalproblem->dimension = problem->dimension;
 
-  globalproblem->mu = (double*)malloc((size_t)m * sizeof(double));
+  globalproblem->mu = NV_alloc(m);
   cblas_dcopy(nc, problem->mu, 1, globalproblem->mu, 1);
-  globalproblem->q = (double*)malloc((size_t)m * sizeof(double));
+  globalproblem->q = NV_alloc(m);
   cblas_dcopy(m, problem->q, 1, globalproblem->q, 1);
-  globalproblem->b = (double*)calloc((size_t)m, sizeof(double));
+  globalproblem->b = NV_calloc(m);
 
   NumericsMatrix* M = problem->M;
 

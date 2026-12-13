@@ -13,6 +13,7 @@
 #include "FrictionContact_options.h"       // for SICONOS_GLOBAL_FRICTION_3D...
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
 #include "NumericsSparseMatrix.h"          // for NSM_TRIPLET ...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dscal
 #include "SolverOptions.h"                 // for SolverOptions, solver_opti...
 #include "numerics_errors.h"
@@ -75,12 +76,12 @@ void gfc3d_balancing_MHHT(GlobalFrictionContactProblem* problem, BalancingMatric
   // NM_copy(M_tmp, problem->M);
 
   /* scaling of q */
-  double* q_tmp = (double*)calloc((size_t)n, sizeof(double));
+  double* q_tmp = NV_calloc(n);
   NM_gemv(1.0, B_for_M->D2, problem->q, 0.0, q_tmp);
   cblas_dcopy(n, q_tmp, 1, problem->q, 1);
 
   /* scaling of b */
-  double* b_tmp = (double*)calloc((size_t)m, sizeof(double));
+  double* b_tmp = NV_calloc(m);
   NM_gemv(1.0, B_for_H->D2, problem->b, 0.0, b_tmp);
   cblas_dcopy(m, b_tmp, 1, problem->b, 1);
 
@@ -125,7 +126,7 @@ void gfc3d_balancing_M(GlobalFrictionContactProblem* problem, BalancingMatrices*
 
   /* scaling of q */
   /* cblas_dscal(n,alpha*gamma,problem->q,1); */
-  double* q_tmp = (double*)calloc((size_t)n, sizeof(double));
+  double* q_tmp = NV_calloc(n);
   NM_gemv(1.0, B_for_M->D2, problem->q, 0.0, q_tmp);
   cblas_dcopy(n, q_tmp, 1, problem->q, 1);
 

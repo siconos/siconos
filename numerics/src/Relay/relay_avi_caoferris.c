@@ -15,6 +15,7 @@ Ferris solves the subsequent AVI.
 
 #include "NumericsFwd.h"     // for LinearComplementarityProblem
 #include "NumericsMatrix.h"  // for NumericsMatrix, NM_create_with_data
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "Relay_Solvers.h"   // for relay_avi_caoferris
 #include "Relay_options.h"
 #include "avi_caoferris.h"  // for avi_caoferris_stage3
@@ -31,13 +32,12 @@ void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
   /* Copy the data from Relay problem */
   LinearComplementarityProblem lcplike_pb;
   lcplike_pb.size = (int)s;
-  NumericsMatrix* num_mat =
-      NM_create_with_data(NM_DENSE, (int)s, (int)s, calloc(s * s, sizeof(double)));
+  NumericsMatrix* num_mat = NM_create_with_data(NM_DENSE, (int)s, (int)s, NV_calloc(s * s));
 
   lcplike_pb.M = num_mat;
 
-  lcplike_pb.q = (double*)malloc(s * sizeof(double));
-  double* b_bar = (double*)malloc(s * sizeof(double));
+  lcplike_pb.q = NV_alloc(s);
+  double* b_bar = NV_alloc(s);
 
   /* We can always choose the extreme point such that the matrix of active
    * constrains is the identity and the other matrix is minus the identity.
@@ -62,7 +62,7 @@ void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
     /* \bar{a} =  -\tilde{a} + Ay_e */
     lcplike_pb.q[i] += tmp;
   }
-  double* d_vec = (double*)malloc(s * sizeof(double));
+  double* d_vec = NV_alloc(s);
   for (unsigned i = 0; i < n; ++i) {
     d_vec[i] = -1.0;
     d_vec[i + n] = 0;
@@ -72,8 +72,8 @@ void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
   unsigned* A = (unsigned*)malloc(n * sizeof(unsigned));
   for (unsigned i = 0; i < n; ++i) A[i] = i + 1;
 
-  double* u_vec = (double*)calloc(s, sizeof(double));
-  double* s_vec = (double*)calloc(s, sizeof(double));
+  double* u_vec = NV_calloc(s);
+  double* s_vec = NV_calloc(s);
   /* Call directly the 3rd stage
    * Here w is used as u and z as s in the AVI */
   *info = avi_caoferris_stage3(&lcplike_pb, u_vec, s_vec, d_vec, n, A, options);

@@ -11,6 +11,7 @@
 
 #include "NumericsFwd.h"        // for RelayProblem
 #include "NumericsMatrix.h"     // for NM_gemv
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "Relay_Solvers.h"      // for relay_compute_error
 #include "SiconosBlas.h"        // for cblas_daxpy, cblas_dnrm2, cblas_dcopy
 #include "convex_set.h"         // for ConvexSet
@@ -28,7 +29,7 @@ int relay_compute_error(RelayProblem* problem, const double* restrict z, double*
   /* Computes w = Mz + q */
   int n = problem->size;
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
-  double* w_ref = (double*)calloc((size_t)(2 * n + 1), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(2 * n + 1); /* + rho */
   if (!w_ref) return numerics_error("relay_compute_error", "bad alloc");
   NM_gemv(1.0, problem->M, z, 1.0, w_ref);
   natural_map_error_affine_terms(n, w_ref, problem->q, w);

@@ -18,6 +18,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NM_get_value, NM_row_prod_...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "lcp_cst.h"
@@ -61,7 +62,7 @@ void lcp_pgs(LinearComplementarityProblem* problem, double* z, double* w, int* i
   }
 
   /* Preparation of the diagonal of the inverse matrix */
-  double* diag = (double*)malloc((size_t)n * sizeof(double));
+  double* diag = NV_alloc(n);
   double diag_i = 0.0;
   for (i = 0; i < n; ++i) {
     diag_i = NM_get_value(M, i, i);

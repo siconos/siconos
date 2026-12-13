@@ -13,6 +13,7 @@
 #include "FrictionContact_options.h"
 #include "NumericsFwd.h"         // for SolverOptions, FrictionContactPr...
 #include "NumericsMatrix.h"      // for NM_gemv
+#include "NumericsVector.h"      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"         // for cblas_dcopy, cblas_daxpy, cblas_...
 #include "SolverOptions.h"       // for SolverOptions, solver_options_nu...
 #include "fc3d_Solvers.h"        // for fc3d_HyperplaneProjection, fc3d_...
@@ -51,10 +52,10 @@ void fc3d_HyperplaneProjection(FrictionContactProblem* problem, double* reaction
   int hasNotConverged = 1;
   int contact; /* Number of the current row of blocks in M */
   int nLocal = 3;
-  double* velocitytmp = (double*)calloc((size_t)n, sizeof(double));
-  double* reactiontmp = (double*)calloc((size_t)n, sizeof(double));
-  double* reactiontmp2 = (double*)calloc((size_t)n, sizeof(double));
-  double* reactiontmp3 = (double*)calloc((size_t)n, sizeof(double));
+  double* velocitytmp = NV_calloc(n);
+  double* reactiontmp = NV_calloc(n);
+  double* reactiontmp2 = NV_calloc(n);
+  double* reactiontmp3 = NV_calloc(n);
 
   /* double tau = 1.0; */
   double sigma = 0.99;

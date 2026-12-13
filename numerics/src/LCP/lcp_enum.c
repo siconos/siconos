@@ -16,6 +16,7 @@
 #include "LCP_Solvers.h"                   // for lcp_enum, lcp_enum_init
 #include "LinearComplementarityProblem.h"  // IWYU pragma: keep
 #include "NumericsMatrix.h"                // for NM_dense_display, Numerics...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosLapack.h"                 // for DGELS, DGESV, lapack_int, LA_NOTRANS
 #include "SolverOptions.h"                 // for SolverOptions, solver_opti...
 #include "enum_tool.h"
@@ -32,10 +33,10 @@ static void lcp_buildM(int* zw, double* M, double* Mref, int size, double* colum
   AuxRef = Mref;
   for (col = 0; col < size; col++) {
     if (zw[col] == 0) {
-      memcpy(Aux, AuxRef, (size_t)size * sizeof(double));
+      NV_memcpy(Aux, AuxRef, size);
     } else {
       /*for(i=0;i<size;i++) Aux[i]=0;*/
-      memcpy(Aux, column_of_zero, (size_t)size * sizeof(double));
+      NV_memcpy(Aux, column_of_zero, size);
       Aux[col] = -1;
       /*M[(n+col)*npm+col+n]=-1;*/
     }
@@ -77,8 +78,7 @@ int lcp_enum_getNbDWork(LinearComplementarityProblem* problem, SolverOptions* op
 void lcp_enum_init(LinearComplementarityProblem* problem, SolverOptions* options,
                    int withMemAlloc) {
   if (withMemAlloc) {
-    options->dWork =
-        (double*)malloc((size_t)lcp_enum_getNbDWork(problem, options) * sizeof(double));
+    options->dWork = NV_alloc((size_t)lcp_enum_getNbDWork(problem, options));
     options->iWork = (int*)malloc((size_t)lcp_enum_getNbIWork(problem, options) * sizeof(int));
   }
 }
@@ -137,10 +137,10 @@ void lcp_enum(LinearComplementarityProblem* problem, double* z, double* w, int* 
   ipiv = zw_indices + size;
   *info = 0;
   EnumerationStruct* enum_struct = enum_init(size);
-  enum_struct->current = (unsigned long long)options->iparam[SICONOS_LCP_IPARAM_ENUM_SEED];
+  enum_struct->current = (size_t)options->iparam[SICONOS_LCP_IPARAM_ENUM_SEED];
   while (enum_next(zw_indices, size, enum_struct)) {
     lcp_buildM(zw_indices, M_linear_system, problem->M->dense, size, column_of_zero);
-    memcpy(q_linear_system, q_linear_systemref, (size_t)(size) * sizeof(double));
+    NV_memcpy(q_linear_system, q_linear_systemref, size);
     /*     if (verbose) */
     /*       printCurrentSystem(); */
     if (useDGELS) {

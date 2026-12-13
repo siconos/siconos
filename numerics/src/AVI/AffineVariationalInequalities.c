@@ -15,6 +15,7 @@
 #include <stdlib.h>  // for free, malloc, exit, EXIT_FAILURE
 
 #include "NumericsMatrix.h"  // for NM_display, NM_clear, NM_new_from_file
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosSets.h"     // for polyhedron_set, free_polyhedron, free_...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for check_io
@@ -69,7 +70,7 @@ int AVI_newFromFile(AffineVariationalInequalities* avi, FILE* file) {
   avi->size = n;
   avi->M = NM_new_from_file(file);
 
-  avi->q = (double*)malloc((size_t)avi->M->size1 * sizeof(double));
+  avi->q = NV_alloc(avi->M->size1);
   for (i = 0; i < avi->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(avi->q[i])));
   }

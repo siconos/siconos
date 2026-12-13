@@ -15,6 +15,7 @@
 #include "FrictionContactProblem.h"   // IWYU pragma: keep
 #include "FrictionContact_options.h"  // for FC3D_NSN_NM
 #include "NaturalMapGenerated.h"      // for fc3d_NaturalMapFunctionGe...
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "fc3d_Solvers.h"
 #include "fc3d_nonsmooth_Newton_solvers.h"  // for fc3d_nonsmooth_Newton_sol...
 #include "naming_conventions.h"
@@ -57,8 +58,8 @@ int fc3d_nonsmooth_Newton_NaturalMap_compute_error(FrictionContactProblem* probl
 
   unsigned int problemSize = (unsigned int)(3 * problem->numberOfContacts);
 
-  double* rho = (double*)malloc(problemSize * sizeof(double));
-  double* F = (double*)malloc(problemSize * sizeof(double));
+  double* rho = NV_alloc(problemSize);
+  double* F = NV_alloc(problemSize);
 
   NaturalMapFun3x3Ptr computeACFun3x3;
 

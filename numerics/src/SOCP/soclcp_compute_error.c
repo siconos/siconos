@@ -13,6 +13,7 @@
 #include <stdlib.h>  // for free, NULL
 
 #include "NumericsMatrix.h"                               // for NM_gemv
+#include "NumericsVector.h"                               // for NV_alloc, NV_memcpy...
 #include "SecondOrderConeLinearComplementarityProblem.h"  // for SecondOrder...
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
@@ -64,7 +65,7 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
   (void)incx;
   (void)incy;
-  double* w_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  double* w_ref = NV_calloc(n + nc); /* + rho */
   if (!w_ref) return numerics_error("soclcp_compute_error", "bad alloc");
   NM_gemv(1.0, problem->M, z, 1.0, w_ref);
   natural_map_error_affine_terms(n, w_ref, problem->q, w);
@@ -134,7 +135,7 @@ int soclcp_compute_error_v(SecondOrderConeLinearComplementarityProblem* problem,
   /* z = Mw + q, and its reference |Mw| + |q| for the scale of the error */
   (void)incx;
   (void)incy;
-  double* z_ref = (double*)calloc((size_t)(n + nc), sizeof(double)); /* + rho */
+  double* z_ref = NV_calloc(n + nc); /* + rho */
   if (!z_ref) return numerics_error("soclcp_compute_error_v", "bad alloc");
   NM_gemv(1.0, problem->M, w, 1.0, z_ref);
   natural_map_error_affine_terms(n, z_ref, problem->q, z);
@@ -183,7 +184,7 @@ int soclcp_compute_error_v(SecondOrderConeLinearComplementarityProblem* problem,
 double soclcp_local_error(int n, const double* W, const double* q, double mu, const double* z,
                           double smin) {
   double buffer[2 * 8];
-  double* w = (n > 8) ? (double*)malloc(2 * (size_t)n * sizeof(double)) : buffer;
+  double* w = (n > 8) ? NV_alloc(2 * (size_t)n) : buffer;
   if (!w) return INFINITY;
   double* wref = w + n;
   const double rho = natural_map_error_local_terms(n, W, q, z, w, wref);

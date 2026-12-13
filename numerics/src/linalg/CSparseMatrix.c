@@ -32,12 +32,9 @@
 /* #define DEBUG_NOCOLOR */
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
+#include "NumericsVector.h"   // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"  // for CHECK_NULL, CHECK_ARG, etc.
 #include "siconos_debug.h"    // for DEBUG_PRINTF
-
-#ifdef DEBUG_MESSAGES
-#include "NumericsVector.h"
-#endif
 
 double CSparseMatrix_get_value(const CSparseMatrix* A, CS_INT i, CS_INT j) {
   CS_INT* Ai = A->i;
@@ -1062,7 +1059,7 @@ int CSparseMatrix_copy(const CSparseMatrix* const A, CSparseMatrix* B) {
     B->x = (double*)realloc(B->x, (size_t)A->nzmax * sizeof(double));
     B->i = (CS_INT*)realloc(B->i, (size_t)A->nzmax * sizeof(CS_INT));
   } else if (!(B->x)) {
-    B->x = (double*)malloc((size_t)A->nzmax * sizeof(double));
+    B->x = NV_alloc(A->nzmax);
   }
 
   if (A->nz >= 0) {
@@ -1081,7 +1078,7 @@ int CSparseMatrix_copy(const CSparseMatrix* const A, CSparseMatrix* B) {
   B->m = A->m;
   B->n = A->n;
 
-  memcpy(B->x, A->x, (size_t)A->nzmax * sizeof(double));
+  NV_memcpy(B->x, A->x, A->nzmax);
   memcpy(B->i, A->i, (size_t)A->nzmax * sizeof(CS_INT));
 
   size_t size_cpy = 0;

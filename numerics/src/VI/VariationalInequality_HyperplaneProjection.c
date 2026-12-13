@@ -11,6 +11,7 @@
 #include <stdlib.h>  // for calloc, free, malloc
 
 #include "NumericsFwd.h"                         // for SolverOptions, Varia...
+#include "NumericsVector.h"                      // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                         // for cblas_dcopy, cblas_d...
 #include "SolverOptions.h"                       // for SolverOptions, solve...
 #include "VI_cst.h"                              // for SICONOS_VI_HP
@@ -42,10 +43,10 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
   double error = 1.; /* Current error */
   int hasNotConverged = 1;
 
-  double* xtmp = (double*)calloc((size_t)n, sizeof(double));
-  double* wtmp = (double*)calloc((size_t)n, sizeof(double));
-  double* xtmp2 = (double*)calloc((size_t)n, sizeof(double));
-  double* xtmp3 = (double*)calloc((size_t)n, sizeof(double));
+  double* xtmp = NV_calloc(n);
+  double* wtmp = NV_calloc(n);
+  double* xtmp2 = NV_calloc(n);
+  double* xtmp3 = NV_calloc(n);
 
   int isVariable = 0;
 

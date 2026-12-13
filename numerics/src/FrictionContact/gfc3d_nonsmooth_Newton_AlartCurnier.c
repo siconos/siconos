@@ -785,7 +785,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
     assert(options->iWork == NULL);
 
     options->dWorkSize = compute_dwork_size(num_global_dofs, num_contact_dofs, system_size);
-    options->dWork = (double*)calloc(options->dWorkSize, sizeof(double));
+    options->dWork = NV_calloc(options->dWorkSize);
 
     options->iWorkSize = compute_iwork_size(num_contact_dofs);
     options->iWork = (int*)malloc(options->iWorkSize);
@@ -938,7 +938,7 @@ restart:
                              "NULL.");
       return;
     }
-    memcpy(rho, options->solverData, num_contact_dofs * sizeof(double));
+    NV_memcpy(rho, options->solverData, num_contact_dofs);
   } else {
     for (unsigned int i = 0; i < num_contact_dofs; ++i) {
       rho[i] = options->dparam[SICONOS_FRICTION_3D_NSN_RHO];
@@ -966,7 +966,7 @@ restart:
      * Alart--Curnier Jacobian singular.  Fall back to the physical velocity
      * obtained with a null reaction: solve M * globalVelocity = q and update
      * the local velocity from it. */
-    memcpy(globalVelocity, problem->q, num_global_dofs * sizeof(double));
+    NV_memcpy(globalVelocity, problem->q, num_global_dofs);
     int info_lu = NM_LU_solve(NM_preserve(problem->M), globalVelocity, 1);
     if (info_lu == 0) {
       friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity,
@@ -982,9 +982,9 @@ restart:
   DEBUG_EXPR(NV_display(velocity, num_contact_dofs););
   DEBUG_EXPR(NV_display(reaction, num_contact_dofs););
 
-  memcpy(current_global_velocity, globalVelocity, num_global_dofs * sizeof(double));
-  memcpy(current_velocity, velocity, num_contact_dofs * sizeof(double));
-  memcpy(current_reaction, reaction, num_contact_dofs * sizeof(double));
+  NV_memcpy(current_global_velocity, globalVelocity, num_global_dofs);
+  NV_memcpy(current_velocity, velocity, num_contact_dofs);
+  NV_memcpy(current_reaction, reaction, num_contact_dofs);
 
   if (warm_start_done)
     numerics_printf_verbose(1, "---- GFC3D - NSN_AC - Restarting after automatic warm start");
@@ -1103,9 +1103,9 @@ restart:
                                 "automatic warm start");
         warm_start_done = 1;
         gfc3d_nsn_ac_warm_start_internal(problem, reaction, velocity, globalVelocity, options);
-        memcpy(current_global_velocity, globalVelocity, num_global_dofs * sizeof(double));
-        memcpy(current_velocity, velocity, num_contact_dofs * sizeof(double));
-        memcpy(current_reaction, reaction, num_contact_dofs * sizeof(double));
+        NV_memcpy(current_global_velocity, globalVelocity, num_global_dofs);
+        NV_memcpy(current_velocity, velocity, num_contact_dofs);
+        NV_memcpy(current_reaction, reaction, num_contact_dofs);
         goto restart;
       }
 
@@ -1234,10 +1234,9 @@ restart:
   /* ====================================================================== *
    * Copy the solution back to the caller's arrays
    * ====================================================================== */
-  memcpy(globalVelocity, current_solution, num_global_dofs * sizeof(double));
-  memcpy(velocity, &current_solution[num_global_dofs], num_contact_dofs * sizeof(double));
-  memcpy(reaction, &current_solution[num_global_dofs + num_contact_dofs],
-         num_contact_dofs * sizeof(double));
+  NV_memcpy(globalVelocity, current_solution, num_global_dofs);
+  NV_memcpy(velocity, &current_solution[num_global_dofs], num_contact_dofs);
+  NV_memcpy(reaction, &current_solution[num_global_dofs + num_contact_dofs], num_contact_dofs);
 
   if (!info[0])
     numerics_printf_verbose(1,

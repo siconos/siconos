@@ -15,6 +15,7 @@
 #include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_IPARAM...
 #include "NumericsFwd.h"              // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"           // for NumericsMatrix, RawNumeric...
+#include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"              // for cblas_dnrm2
 #include "SolverOptions.h"            // for SolverOptions, SICONOS_DPA...
 #include "SparseBlockMatrix.h"        // for SparseBlockStructuredMatrix
@@ -41,7 +42,7 @@
 /* Only support SBM format for now */
 static double* fc2d_extract_diagonal_blocks(FrictionContactProblem* problem) {
   unsigned int nc = (unsigned int)problem->numberOfContacts;
-  double* sbcm = (double*)calloc(4 * nc, sizeof(double));
+  double* sbcm = NV_calloc(4 * nc);
   double* block;
   int diagPos;
 
@@ -352,7 +353,7 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
 
   /* Store all blocks in contiguous array */
   unsigned int nbblocks = problem->M->sparse_block->nbblocks;
-  double* blocks_contiguous = (double*)malloc(nbblocks * 4 * sizeof(double));
+  double* blocks_contiguous = NV_alloc(nbblocks * 4);
   double* current_block;
   for (unsigned int blockNum = 0; blockNum < nbblocks; blockNum++) {
     current_block = problem->M->sparse_block->block[blockNum];
@@ -361,8 +362,8 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
     }
   }
 
-  double* mu_permuted = (double*)malloc(nc * sizeof(double));
-  double* q_permuted = (double*)malloc(nc * 2 * sizeof(double));
+  double* mu_permuted = NV_alloc(nc);
+  double* q_permuted = NV_alloc(nc * 2);
   for (unsigned int i = 0; i < nc; i++) {
     q_permuted[2 * i] = problem->q[2 * inv_permutation[i]];
     q_permuted[2 * i + 1] = problem->q[2 * inv_permutation[i] + 1];
@@ -386,7 +387,7 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
   local_problem->M->storageType = NM_DENSE;
   local_problem->M->size0 = 2;
   local_problem->M->size1 = 2;
-  local_problem->q = (double*)malloc(2 * sizeof(double));
+  local_problem->q = NV_alloc(2);
 
   /*****  Gauss-Seidel iterations *****/
   int iter = 0;            /* Current iteration number */
@@ -429,7 +430,7 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
       local_problem->M->storageType = NM_DENSE;
       local_problem->M->size0 = 2;
       local_problem->M->size1 = 2;
-      local_problem->q = (double*)malloc(2 * sizeof(double));
+      local_problem->q = NV_alloc(2);
 
       double local_light_error_sum = 0.0;
       double local_norm_r = 0.0;
@@ -592,10 +593,9 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
 
       size_t* index1_data_thread = (size_t*)calloc(n_contacts_thread + 1, sizeof(size_t));
       size_t* index2_data_thread = (size_t*)malloc(n_blocks_thread * sizeof(size_t));
-      double* blocks = (double*)malloc(n_blocks_thread * 4 * sizeof(double));
-      double* diagonal_blocks_thread = (double*)malloc(n_contacts_thread * 4 * sizeof(double));
-      double* diagonal_block_determinant_thread =
-          (double*)malloc(n_contacts_thread * sizeof(double));
+      double* blocks = NV_alloc(n_blocks_thread * 4);
+      double* diagonal_blocks_thread = NV_alloc(n_contacts_thread * 4);
+      double* diagonal_block_determinant_thread = NV_alloc(n_contacts_thread);
 
       size_t k = 0;
       size_t j = 0;
@@ -603,8 +603,7 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
         for (size_t local_contact = low[color]; local_contact < high[color]; local_contact++) {
           size_t global_contact = local_contact + sum_sizes[color];
           // Diagonal blocks
-          memcpy(&diagonal_blocks_thread[4 * k], &diagonal_blocks[4 * global_contact],
-                 4 * sizeof(double));
+          NV_memcpy(&diagonal_blocks_thread[4 * k], &diagonal_blocks[4 * global_contact], 4);
           // Diagonal block determinants
           diagonal_block_determinant_thread[k] = diagonal_block_determinant[global_contact];
           // Cumulative number of blocks
@@ -616,8 +615,7 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
           for (size_t blockNum = problem->M->sparse_block->index1_data[global_contact];
                blockNum < problem->M->sparse_block->index1_data[global_contact + 1];
                blockNum++) {
-            memcpy(&blocks[4 * j], problem->M->sparse_block->block[blockNum],
-                   4 * sizeof(double));
+            NV_memcpy(&blocks[4 * j], problem->M->sparse_block->block[blockNum], 4);
             index2_data_thread[j] = problem->M->sparse_block->index2_data[blockNum];
             j += 1;
           }
@@ -631,7 +629,7 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
       local_problem->M->storageType = NM_DENSE;
       local_problem->M->size0 = 2;
       local_problem->M->size1 = 2;
-      local_problem->q = (double*)malloc(2 * sizeof(double));
+      local_problem->q = NV_alloc(2);
 
       double local_light_error_sum = 0.0;
       double local_norm_r = 0.0;
@@ -737,16 +735,16 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
   *info = has_not_converged;
 
   /* Permutate z and w back */
-  double* z_permut = (double*)malloc(2 * nc * sizeof(double));
-  double* w_permut = (double*)malloc(2 * nc * sizeof(double));
+  double* z_permut = NV_alloc(2 * nc);
+  double* w_permut = NV_alloc(2 * nc);
   for (unsigned int i = 0; i < nc; i++) {
     z_permut[2 * inv_permutation[i]] = z[2 * i];
     z_permut[2 * inv_permutation[i] + 1] = z[2 * i + 1];
     w_permut[2 * inv_permutation[i]] = w[2 * i];
     w_permut[2 * inv_permutation[i] + 1] = w[2 * i + 1];
   }
-  memcpy(z, z_permut, 2 * nc * sizeof(double));
-  memcpy(w, w_permut, 2 * nc * sizeof(double));
+  NV_memcpy(z, z_permut, 2 * nc);
+  NV_memcpy(w, w_permut, 2 * nc);
   free(z_permut);
   free(w_permut);
 

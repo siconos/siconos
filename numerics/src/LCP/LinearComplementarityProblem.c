@@ -15,6 +15,7 @@
 #include <stdlib.h>  // for free, malloc, exit, EXIT_FAILURE
 
 #include "NumericsMatrix.h"  // for NM_display, NM_clear, NM_new_from_file
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for check_io
 
@@ -60,7 +61,7 @@ int linearComplementarity_newFromFile(LinearComplementarityProblem* problem, FIL
   problem->size = n;
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
+  problem->q = NV_alloc(problem->M->size1);
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }

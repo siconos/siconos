@@ -14,6 +14,7 @@
 
 #include "FrictionContact_options.h"        // for SICONOS_FRICTION_3D_CURRENT_CON...
 #include "NumericsMatrix.h"                 // for NumericsMatrix
+#include "NumericsVector.h"                 // for NV_alloc, NV_memcpy...
 #include "RollingFrictionContactProblem.h"  // for RollingFrictionContactProblem
 #include "RollingFrictionContact_options.h"
 #include "SolverOptions.h"  // for SolverOptions, SICONOS_DPARAM_R...
@@ -315,7 +316,7 @@ void rolling_friction_2d_enum_initialize(RollingFrictionContactProblem* problem,
     /* a sparse block matrix gives a pointer to its block, the other
        storages copy into block */
     NM_extract_diag_block3(problem->M, contact, &block);
-    if (block != cached) memcpy(cached, block, 9 * sizeof(double));
+    if (block != cached) NV_memcpy(cached, block, 9);
     invert_block(cached, cached + 9);
   }
 }
@@ -328,7 +329,7 @@ void rolling_friction_2d_enum_update(int contact, RollingFrictionContactProblem*
     /* no buffer of its own (rolling_friction_2d_local_problem_allocate) */
     localproblem->M->dense = cached;
   else
-    memcpy(localproblem->M->dense, cached, 9 * sizeof(double));
+    NV_memcpy(localproblem->M->dense, cached, 9);
   /* the cached inverse of this contact for rolling_friction_2d_enum_solve */
   options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = contact;
   rolling_friction_2d_local_problem_compute_q(problem, localproblem, reaction, contact);

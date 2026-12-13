@@ -17,6 +17,7 @@
 
 #include "MixedProblem.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"
 #include "convex_set.h"                         // for ConvexSet
 #include "fc2d_compute_error.h"                 // for fc2d_compute_modified_local_velocity
@@ -139,7 +140,7 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
 
   const int change = mixedProblem_has_change_of_variables(problem);
   /* buffer: r (n), v (n), work (n: one per element at most), w_ref (n), rho (n), Mz (n) */
-  double* buffer = (double*)calloc((change ? 6 : 5) * (size_t)n + 1, sizeof(double));
+  double* buffer = NV_calloc((change ? 6 : 5) * (size_t)n + 1);
   if (!buffer) return numerics_error("mixedProblem_compute_error", "bad alloc");
   /* w = M z + q, and its reference |Mz| + |q| for the scale of the error (Mz kept for the
    * blocks with a change of variables) */

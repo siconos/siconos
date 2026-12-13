@@ -15,6 +15,7 @@
 
 #include "CSparseMatrix.h"      // for CSparseMatrix
 #include "NumericsMatrix.h"     // for NM_extract_diag_block, NM_get_value
+#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"      // for SolverOptions
 #include "SparseBlockMatrix.h"  // for SparseBlockStructuredMatrix
 
@@ -212,7 +213,7 @@ void natural_map_error_add(const NaturalMapErrorScaling* s, const ConvexSet* K,
   /* buffers for rho v and rho vref (rho != NULL) */
   double vbuf_stack[2 * CONVEX_SET_STACK_DIM];
   const int heap = (rho && dim > CONVEX_SET_STACK_DIM);
-  double* vbuf = heap ? (double*)malloc(2 * (size_t)dim * sizeof(double)) : vbuf_stack;
+  double* vbuf = heap ? NV_alloc(2 * (size_t)dim) : vbuf_stack;
   double* vrefbuf = vbuf + (heap ? dim : CONVEX_SET_STACK_DIM);
 
   if (K->type == CONVEX_SET_SOC && dim == 3) {
@@ -397,10 +398,10 @@ const double* natural_map_error_cache_store(SolverOptions* options, const void* 
   NaturalMapErrorCache* c = (NaturalMapErrorCache*)options->errorData;
   if (c->nblocks != nblocks || !c->rho) {
     free(c->rho);
-    c->rho = (double*)malloc((size_t)nblocks * sizeof(double));
+    c->rho = NV_alloc(nblocks);
     if (!c->rho) return rho;
   }
-  memcpy(c->rho, rho, (size_t)nblocks * sizeof(double));
+  NV_memcpy(c->rho, rho, nblocks);
   c->key1 = key1;
   c->key2 = key2;
   c->nblocks = nblocks;
@@ -453,7 +454,7 @@ double natural_map_error_block(const NaturalMapErrorScaling* s, const ConvexSet*
   const int dim = K->dim;
   double buffer[2 * CONVEX_SET_STACK_DIM];
   const int heap = (dim > CONVEX_SET_STACK_DIM);
-  double* rv = heap ? (double*)malloc(2 * (size_t)dim * sizeof(double)) : buffer;
+  double* rv = heap ? NV_alloc(2 * (size_t)dim) : buffer;
   double* rvref = rv + dim;
   for (int k = 0; k < dim; k++) {
     rv[k] = rho * v[k];

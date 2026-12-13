@@ -28,6 +28,7 @@
 
 #include "MixedProblem.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 
@@ -98,7 +99,7 @@ int mixedProblem_printInFilename(MixedProblem* problem, const char* filename) {
 }
 
 static double* read_array(FILE* file, int n) {
-  double* x = (double*)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+  double* x = NV_alloc(n > 0 ? n : 1);
   for (int i = 0; i < n; i++)
     if (fscanf(file, "%lf", &x[i]) != 1) {
       free(x);

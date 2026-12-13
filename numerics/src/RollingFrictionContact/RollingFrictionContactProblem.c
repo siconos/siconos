@@ -14,6 +14,7 @@
 #include <stdlib.h>  // for free, malloc, exit, EXIT_FAILURE
 
 #include "NumericsMatrix.h"  // for NM_vector_display, NM_display, NM_clear
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for check_io, numerics_printf_verbose
 // #define DEBUG_STDOUT
@@ -111,16 +112,16 @@ RollingFrictionContactProblem* rollingFrictionContact_newFromFile(FILE* file) {
   problem->numberOfContacts = nc;
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
+  problem->q = NV_alloc(problem->M->size1);
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
 
-  problem->mu = (double*)malloc((size_t)nc * sizeof(double));
+  problem->mu = NV_alloc(nc);
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->mu[i])));
   }
-  problem->mu_r = (double*)malloc((size_t)nc * sizeof(double));
+  problem->mu_r = NV_alloc(nc);
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->mu_r[i])));
   }

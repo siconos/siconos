@@ -23,6 +23,7 @@
 #include "MixedProblems_options.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsSparseMatrix.h"  // for NSM_extract_block
+#include "NumericsVector.h"        // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"
 #include "SparseBlockMatrix.h"  // for SBM_new, SBM_free
 #include "natural_map_error.h"  // for natural_map_error_cache_begin
@@ -122,7 +123,7 @@ SparseBlockStructuredMatrix* mixedProblem_extract_diagonal_blocks(MixedProblem* 
       D->index1_data[e] = (size_t)e;
       D->index2_data[e] = (size_t)e;
       D->diagonal_blocks[e] = (size_t)e;
-      D->block[e] = (double*)malloc((size_t)(d * d) * sizeof(double));
+      D->block[e] = NV_alloc(d * d);
       NSM_extract_block(M, D->block[e], row, row, (size_t)d, (size_t)d);
     }
   }

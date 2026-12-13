@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"    // for NV_alloc, NV_memcpy...
 #include "numerics_verbose.h"  // for check_io, numerics_error_log
 
 int globalMixedProblem_printInFile(GlobalMixedProblem* problem, FILE* file) {
@@ -56,8 +57,8 @@ GlobalMixedProblem* globalMixedProblem_newFromFile(FILE* file) {
       globalMixedProblem_free(problem);
       return NULL;
     }
-    problem->bk = (double*)malloc((size_t)mk * sizeof(double));
-    problem->mu = (double*)malloc((size_t)nk * sizeof(double));
+    problem->bk = NV_alloc(mk);
+    problem->mu = NV_alloc(nk);
     for (int i = 0; i < mk; i++) check_io(fscanf(file, "%lf", &problem->bk[i]));
     for (int i = 0; i < nk; i++) check_io(fscanf(file, "%lf", &problem->mu[i]));
   }

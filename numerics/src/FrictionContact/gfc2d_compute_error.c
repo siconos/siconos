@@ -14,6 +14,7 @@
 #include "FrictionContact_options.h"
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
 #include "NumericsMatrix.h"                // for NM_gemv
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dnrm2, cblas_daxpy
 #include "SolverOptions.h"                 // for SolverOptions
 #include "error_computation.h"             // for error_compute_alloc_pair
@@ -85,7 +86,7 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   /* the error in the equation u = H^T v +b is then accurate at the machine precision */
 
   /* u = H^T v + b and its reference |H^T v| + |b| for the scale of the error */
-  double* velocity_ref = (double*)malloc((size_t)(m + nc + 1) * sizeof(double)); /* + rho */
+  double* velocity_ref = NV_alloc(m + nc + 1); /* + rho */
   if (!velocity_ref) return numerics_error("gfc2d_compute_error", "bad alloc");
   friction_error_toolkit_local_velocity_with_reference(problem->H, problem->b, globalVelocity,
                                                        m, velocity, velocity_ref);

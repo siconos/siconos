@@ -83,7 +83,7 @@ void NV_prod(const double* const vec1, const double* const vec2, const size_t ve
 }
 
 double* NV_div(const double* const x, const double* const y, const size_t vecSize) {
-  double* out = (double*)malloc(vecSize * sizeof(double));
+  double* out = NV_alloc(vecSize);
   for (size_t i = 0; i < vecSize; ++i) out[i] = x[i] / (y[i] + 1e-12);
   return out;
 }
@@ -103,7 +103,7 @@ double NV_max(const double* const vec, const size_t vecSize) {
 }
 
 double* NV_abs(const double* const vec, const size_t vecSize) {
-  double* out = (double*)malloc(vecSize * sizeof(double));
+  double* out = NV_alloc(vecSize);
   for (size_t i = 0; i < vecSize; ++i) out[i] = fabs(vec[i]);
   return out;
 }
@@ -134,7 +134,7 @@ double NV_norm_inf(const double* const vec, const size_t vecSize) {
 }
 
 double NV_norm_2(const double* const vec, const size_t vecSize) {
-  /* double * vec2 = (double*)calloc(vecSize, sizeof(double)); */
+  /* double * vec2 = NV_calloc(vecSize); */
   /* NV_power2(vec, vecSize, vec2); */
   /* double sum = NV_reduce(vec2, vecSize); */
   /* free(vec2); */

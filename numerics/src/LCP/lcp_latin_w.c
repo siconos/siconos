@@ -13,6 +13,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dcopy, cblas_daxpy
 #include "SiconosLapack.h"  // for DTRTRS, DPOTRF, lapack_int, LA_UP, LA_NONUNIT, LA_NOTRANS
 #include "SolverOptions.h"  // for SolverOptions, solver_opti...
@@ -69,30 +70,30 @@ void lcp_latin_w(LinearComplementarityProblem* problem, double* z, double* w, in
 
   /* Allocations */
 
-  ww = (double*)malloc((size_t)n * sizeof(double));
-  zz = (double*)malloc((size_t)n * sizeof(double));
-  wc = (double*)malloc((size_t)n * sizeof(double));
-  zc = (double*)malloc((size_t)n * sizeof(double));
-  znum1 = (double*)malloc((size_t)n * sizeof(double));
-  wnum1 = (double*)malloc((size_t)n * sizeof(double));
-  kinvden1 = (double*)malloc((size_t)n * sizeof(double));
-  kinvden2 = (double*)malloc((size_t)n * sizeof(double));
-  wt = (double*)malloc((size_t)n * sizeof(double));
-  maxwt = (double*)malloc((size_t)n * sizeof(double));
-  num1 = (double*)malloc((size_t)n * sizeof(double));
-  kinvnum1 = (double*)malloc((size_t)n * sizeof(double));
-  den1 = (double*)malloc((size_t)n * sizeof(double));
-  den2 = (double*)malloc((size_t)n * sizeof(double));
-  wden1 = (double*)malloc((size_t)n * sizeof(double));
-  zden1 = (double*)malloc((size_t)n * sizeof(double));
-  kinvwden1 = (double*)malloc((size_t)n * sizeof(double));
-  kzden1 = (double*)malloc((size_t)n * sizeof(double));
-  zn = (double*)malloc((size_t)n * sizeof(double));
-  wn = (double*)malloc((size_t)n * sizeof(double));
+  ww = NV_alloc(n);
+  zz = NV_alloc(n);
+  wc = NV_alloc(n);
+  zc = NV_alloc(n);
+  znum1 = NV_alloc(n);
+  wnum1 = NV_alloc(n);
+  kinvden1 = NV_alloc(n);
+  kinvden2 = NV_alloc(n);
+  wt = NV_alloc(n);
+  maxwt = NV_alloc(n);
+  num1 = NV_alloc(n);
+  kinvnum1 = NV_alloc(n);
+  den1 = NV_alloc(n);
+  den2 = NV_alloc(n);
+  wden1 = NV_alloc(n);
+  zden1 = NV_alloc(n);
+  kinvwden1 = NV_alloc(n);
+  kzden1 = NV_alloc(n);
+  zn = NV_alloc(n);
+  wn = NV_alloc(n);
 
-  DPO = (double*)malloc((size_t)n2 * sizeof(double));
-  k = (double*)malloc((size_t)n2 * sizeof(double));
-  kinv = (double*)malloc((size_t)n2 * sizeof(double));
+  DPO = NV_alloc(n2);
+  k = NV_alloc(n2);
+  kinv = NV_alloc(n2);
 
   /* Initialization */
 

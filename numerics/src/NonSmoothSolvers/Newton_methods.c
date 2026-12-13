@@ -16,6 +16,7 @@
 #include "ArmijoSearch.h"     // for linesearch_Armijo2, armijo_extra_params
 #include "GoldsteinSearch.h"  // for goldstein_extra_params, search_Goldste...
 #include "NumericsMatrix.h"   // for NM_LU_solve, NM_tgemv, NM_duplicate, NM_clear
+#include "NumericsVector.h"   // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"      // for cblas_dcopy, cblas_dnrm2, cblas_dscal
 #include "SolverOptions.h"    // for SolverOptions, SICONOS_DPARAM_RESIDU
 #include "hdf5_logger.h"      // for SN_logh5_scalar_double, SN_logh5_vec_d...
@@ -70,7 +71,7 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
 
   // if we keep the work space across calls
   if (options->iparam[SICONOS_IPARAM_PREALLOC] && (options->dWork == NULL)) {
-    options->dWork = (double*)calloc(4 * n, sizeof(double));
+    options->dWork = NV_calloc(4 * n);
     options->iWork = (int*)calloc(n, sizeof(int));
   }
 
@@ -80,10 +81,10 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
     workV2 = workV1 + n;
     JacThetaF_merit = workV2 + n;
   } else {
-    F_merit = (double*)calloc(n, sizeof(double));
-    JacThetaF_merit = (double*)calloc(n, sizeof(double));
-    workV1 = (double*)calloc(n, sizeof(double));
-    workV2 = (double*)calloc(n, sizeof(double));
+    F_merit = NV_calloc(n);
+    JacThetaF_merit = NV_calloc(n);
+    workV1 = NV_calloc(n);
+    workV2 = NV_calloc(n);
   }
 
   newton_stats stats_iteration;

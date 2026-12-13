@@ -76,6 +76,7 @@
 
 #include "NumericsMatrix.h"
 #include "NumericsSparseMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -158,7 +159,7 @@ static double nsn_natural_map(NSNData* d, const double* sigma, double* Phi, doub
       norm2 += Phi[3 * e + i] * Phi[3 * e + i];
     }
     if (JP) {
-      memcpy(&JP[9 * e], J, 9 * sizeof(double));
+      NV_memcpy(&JP[9 * e], J, 9);
       for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) {
           double sum = 0.0;
@@ -222,11 +223,11 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
                                   const double* Phi, double* dir) {
   PlasticitySchurStructure* s = d->problem->schur;
   int nc = d->nc, n = d->n, n_v = s->n_v;
-  double* Dinv = (double*)malloc((size_t)(9 * nc) * sizeof(double));
-  double* u = (double*)malloc((size_t)n * sizeof(double));
-  double* r = (double*)malloc((size_t)(n_v > 0 ? n_v : 1) * sizeof(double));
+  double* Dinv = NV_alloc(9 * nc);
+  double* u = NV_alloc(n);
+  double* r = NV_alloc(n_v > 0 ? n_v : 1);
   /* D^{-1} J_P R G: dense blocks (fixed pattern) or sparse matrix (new factorization) */
-  double* Zd = d->reuse ? (double*)malloc((size_t)(9 * nc) * sizeof(double)) : NULL;
+  double* Zd = d->reuse ? NV_alloc(9 * nc) : NULL;
   NumericsMatrix* Z = NULL;
   if (!d->reuse) {
     Z = NM_create(NM_SPARSE, n, n);
@@ -242,7 +243,7 @@ static int nsn_velocity_direction(NSNData* d, const double* JP, const double* JP
       break;
     }
     nsn_mult3(&Dinv[9 * e], &JPRG[9 * e], Ze);
-    if (Zd) memcpy(&Zd[9 * e], Ze, 9 * sizeof(double));
+    if (Zd) NV_memcpy(&Zd[9 * e], Ze, 9);
     for (int i = 0; i < 3; i++) {
       double sum = 0.0;
       for (int j = 0; j < 3; j++) {
@@ -462,15 +463,15 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
             problem->model.von_mises->hypothesis == PLASTICITY_VONMISES_BALL);
   d.M =
       (problem->M->storageType == NM_SPARSE) ? problem->M : NM_copy_to_sparse(problem->M, 0.0);
-  d.rho = (double*)malloc((size_t)nc * sizeof(double));
+  d.rho = NV_alloc(nc);
   d.el_row = (int*)malloc((size_t)(nc > 0 ? nc : 1) * sizeof(int));
   d.el_dim = (int*)malloc((size_t)(nc > 0 ? nc : 1) * sizeof(int));
   for (int e = 0; e < nc; e++) {
     d.el_row[e] = 3 * e;
     d.el_dim[e] = 3;
   }
-  d.w = (double*)malloc((size_t)n * sizeof(double));
-  d.y = (double*)malloc((size_t)n * sizeof(double));
+  d.w = NV_alloc(n);
+  d.y = NV_alloc(n);
   double block[9];
   double* pblock = block;
   int rho_strategy = options->iparam[PLASTICITY_NSN_RHO_STRATEGY];
@@ -482,13 +483,13 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
     d.rho[e] = nsn_element_rho(block, rho_strategy);
   }
 
-  double* Phi = (double*)malloc((size_t)n * sizeof(double));
-  double* Phi_t = (double*)malloc((size_t)n * sizeof(double));
-  double* dir = (double*)malloc((size_t)n * sizeof(double));
-  double* dir_newton = (double*)malloc((size_t)n * sizeof(double));
-  double* sigma_t = (double*)malloc((size_t)n * sizeof(double));
-  double* JP = (double*)malloc((size_t)(9 * nc) * sizeof(double));
-  double* JPRG = (double*)malloc((size_t)(9 * nc) * sizeof(double));
+  double* Phi = NV_alloc(n);
+  double* Phi_t = NV_alloc(n);
+  double* dir = NV_alloc(n);
+  double* dir_newton = NV_alloc(n);
+  double* sigma_t = NV_alloc(n);
+  double* JP = NV_alloc(9 * nc);
+  double* JPRG = NV_alloc(9 * nc);
 
   int max_iter = SOLVER_MAX_ITER(options);
   double tolerance = SOLVER_TOL(options);
@@ -516,9 +517,9 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
   int full_step = (globalization != PLASTICITY_NSN_GLOBALIZATION_MERIT);
   int qp_problem = nsn_is_qp(&d, options);
   int qp = 0; /* QP merit in use */
-  double* best_stress = (double*)malloc((size_t)n * sizeof(double));
+  double* best_stress = NV_alloc(n);
   double best_error = INFINITY;
-  memcpy(best_stress, stress, (size_t)n * sizeof(double));
+  NV_memcpy(best_stress, stress, n);
 
   /* linear system of the Newton steps */
   int newton_system = options->iparam[PLASTICITY_NSN_NEWTON_SYSTEM];
@@ -584,7 +585,7 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
     }
     if (isfinite(error) && error < best_error) {
       best_error = error;
-      memcpy(best_stress, stress, (size_t)n * sizeof(double));
+      NV_memcpy(best_stress, stress, n);
     }
     if (!phase_start) {
       if (isfinite(error) && error < PLASTICITY_NSN_WATCHDOG_PROGRESS * phase_best) {
@@ -599,7 +600,7 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
     if (full_step && watchdog &&
         (n_phase_full >= PLASTICITY_NSN_WATCHDOG_ITERATIONS || no_progress >= np_window ||
          !isfinite(error))) {
-      memcpy(stress, best_stress, (size_t)n * sizeof(double));
+      NV_memcpy(stress, best_stress, n);
       if (full_factor > 1.0) {
         /* a large rho may make the full steps cycle near a collapse load: full steps again
            with c = 1 from the best iterate before the merit phase */
@@ -644,7 +645,7 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
       n_cycles++;
       full_step = 1;
       qp = 0;
-      if (!merit_decrease) memcpy(stress, best_stress, (size_t)n * sizeof(double));
+      if (!merit_decrease) NV_memcpy(stress, best_stress, n);
       np_window = 2 * np_window < PLASTICITY_NSN_WATCHDOG_ITERATIONS
                       ? 2 * np_window
                       : PLASTICITY_NSN_WATCHDOG_ITERATIONS;
@@ -703,11 +704,11 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
       for (int i = 0; i < n; i++) sigma_t[i] = stress[i] + dir[i];
     } else if (qp) {
       /* projected arc s(t) = P_K(s + t d), Armijo on f: f(s(t)) <= f(s) + a w^T (s(t) - s) */
-      double f0 = nsn_qp_objective(&d, stress);       /* also w = M s + q in d.w */
-      memcpy(Phi_t, d.w, (size_t)n * sizeof(double)); /* gradient w at s */
+      double f0 = nsn_qp_objective(&d, stress); /* also w = M s + q in d.w */
+      NV_memcpy(Phi_t, d.w, n);                 /* gradient w at s */
       if (!lu_info)
         accepted = nsn_arc_search(&d, stress, dir, Phi_t, f0, armijo, ls_max_iter, sigma_t);
-      if (!accepted && !lu_info) memcpy(dir_newton, dir, (size_t)n * sizeof(double));
+      if (!accepted && !lu_info) NV_memcpy(dir_newton, dir, n);
       if (!accepted) {
         /* projected gradient: d = -R w (descent for any t small enough) */
         n_gradient++;
@@ -759,12 +760,12 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
         numerics_printf_verbose(1, "---- PLASTICITY_2D_NSN - line search failed (t = %.1e)",
                                 t);
     }
-    memcpy(stress, sigma_t, (size_t)n * sizeof(double));
+    NV_memcpy(stress, sigma_t, n);
     previous_norm = normPhi;
     normPhi = nsn_natural_map(&d, stress, Phi, JP, JPRG);
   }
   /* no convergence: return the best iterate (all the phases) */
-  if (*info && best_error < error) memcpy(stress, best_stress, (size_t)n * sizeof(double));
+  if (*info && best_error < error) NV_memcpy(stress, best_stress, n);
   free(best_stress);
   if (*info) {
     plasticity_2d_compute_error(problem, stress, strainrate, tolerance, options, norm_q,

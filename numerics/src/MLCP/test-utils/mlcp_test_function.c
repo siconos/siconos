@@ -13,6 +13,7 @@
 #include "MLCP_Solvers.h"
 #include "MixedLinearComplementarityProblem.h"  // for MixedLinearComplementarityProblem
 #include "NonSmoothDrivers.h"                   // for mixedlinearComplementarity_driver
+#include "NumericsVector.h"                     // for NV_alloc, NV_memcpy...
 // #include "NumericsFwd.h"                   // for LinearComplementarityProblem
 #include "SolverOptions.h"    // for SICONOS_DPARAM_RESIDU, Sol...
 #include "mlcp_test_utils.h"  // for lcp_test_function
@@ -32,8 +33,8 @@ int mlcp_test_function(TestCase* current) {
 
   /* mixedLinearComplementarity_display(problem); */
 
-  double* z = (double*)calloc((size_t)(problem->n + problem->m), sizeof(double));
-  double* w = (double*)calloc((size_t)(problem->n + problem->m), sizeof(double));
+  double* z = NV_calloc(problem->n + problem->m);
+  double* w = NV_calloc(problem->n + problem->m);
 
   mlcp_driver_init(problem, current->options);
   info = mlcp_driver(problem, z, w, current->options);

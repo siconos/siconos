@@ -6,6 +6,8 @@
 // of non smooth dynamical systems.
 
 #include "rolling_friction_2d_local_problem_tools.h"
+
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #ifndef __cplusplus
 #include <stdbool.h>  // for false
 #endif
@@ -48,12 +50,12 @@ RollingFrictionContactProblem* rolling_friction_2d_local_problem_allocate(
       (RollingFrictionContactProblem*)malloc(sizeof(RollingFrictionContactProblem));
   localproblem->numberOfContacts = 1;
   localproblem->dimension = 3;
-  localproblem->q = (double*)malloc(3 * sizeof(double));
+  localproblem->q = NV_alloc(3);
   localproblem->mu = (double*)malloc(sizeof(double));
   localproblem->mu_r = (double*)malloc(sizeof(double));
 
   if (problem->M->storageType != NM_SPARSE_BLOCK) {
-    localproblem->M = NM_create_with_data(NM_DENSE, 3, 3, malloc(9 * sizeof(double)));
+    localproblem->M = NM_create_with_data(NM_DENSE, 3, 3, NV_alloc(9));
   } else /* NM_SPARSE_BLOCK */
   {
     localproblem->M = NM_create_with_data(

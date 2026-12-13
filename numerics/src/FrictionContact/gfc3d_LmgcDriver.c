@@ -16,6 +16,7 @@
 #include "NumericsFwd.h"                   // for NumericsMatrix, GlobalFric...
 #include "NumericsMatrix.h"                // for NumericsMatrix, NM_clear
 #include "NumericsSparseMatrix.h"          // for NSM_new, NumericsSparseMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_IPA...
 #include "numerics_verbose.h"
 #include "safe_casts.h"
@@ -32,8 +33,8 @@ static int gfccounter = -1;
 // #define USE_NM_DENSE
 
 static double* alloc_memory_double(size_t size, double* p) {
-  double* r = (double*)malloc(size * sizeof(double));
-  memcpy(r, p, size * sizeof(double));
+  double* r = NV_alloc(size);
+  NV_memcpy(r, p, size);
   return r;
 }
 

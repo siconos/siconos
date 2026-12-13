@@ -12,6 +12,7 @@
 #include <stdlib.h>  // for free, malloc, NULL, exit, EXIT_FAILURE
 
 #include "NumericsMatrix.h"  // for NM_display, NM_clear, NM_new_from_file
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "safe_casts.h"
 // #define DEBUG_STDOUT
 // #define DEBUG_MESSAGES
@@ -117,7 +118,7 @@ int secondOrderConeLinearComplementarityProblem_newFromFile(
   problem->nc = nc;
   problem->M = NM_new_from_file(file);
 
-  problem->q = (double*)malloc((size_t)problem->M->size1 * sizeof(double));
+  problem->q = NV_alloc(problem->M->size1);
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
@@ -126,7 +127,7 @@ int secondOrderConeLinearComplementarityProblem_newFromFile(
     check_io(fscanf(file, "%u ", &(problem->coneIndex[i])));
   }
 
-  problem->tau = (double*)malloc(to_size_t(nc) * sizeof(double));
+  problem->tau = NV_alloc(to_size_t(nc));
   for (i = 0; i < nc; i++) {
     check_io(fscanf(file, "%lf ", &(problem->tau[i])));
   }

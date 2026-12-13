@@ -16,6 +16,7 @@
 #include "LCP_Solvers.h"     // for mlcp_compute_error
 #include "MLCP_Solvers.h"    // for mlcp_compute_error
 #include "NumericsMatrix.h"  // for storageType
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "lcp_cst.h"         // for SICONOS_LCP_LEMKE
 #include "mlcp_cst.h"        // for SICONOS_MLCP_LCP_LEMKE
 #include "mlcp_to_lcp.h"     // for mlcp_to_lcp
@@ -72,13 +73,12 @@ void mlcp_lcp_lemke(MixedLinearComplementarityProblem* problem, double* z, doubl
 
   /* compute u  = -A^{1}(Cv + a)*/
   double* u = z;
-  memcpy(u, problem->a, (size_t)problem->n * sizeof(double));
+  NV_memcpy(u, problem->a, problem->n);
   NumericsMatrix* C = NM_create_with_data(NM_DENSE, n, m, problem->C);
   NM_gemv(-1.0, C, z_lcp, -1.0, u);
 
-  double* A_copy = (double*)calloc((size_t)(n * n), sizeof(double));
-  memcpy(A_copy, problem->A,
-         (size_t)(n * n) * sizeof(double)); /* we preserve the original A */
+  double* A_copy = NV_calloc(n * n);
+  NV_memcpy(A_copy, problem->A, n * n); /* we preserve the original A */
   NumericsMatrix* A = NM_create_with_data(NM_DENSE, n, n, A_copy);
   NM_gesv_expert(A, u, NM_KEEP_FACTORS);
 

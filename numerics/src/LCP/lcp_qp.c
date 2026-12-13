@@ -11,6 +11,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "QP_Solvers.h"                    // for ql0001_
 #include "SolverOptions.h"                 // for SolverOptions, solver_opti...
 #include "lcp_cst.h"
@@ -60,27 +61,27 @@ void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* in
 
   // Q= M;*/
   double* vec = problem->M->dense;
-  Q = (double*)malloc((size_t)(nmax * nmax) * sizeof(double));
+  Q = NV_alloc(nmax * nmax);
   for (j = 0; j < n; j++) {
     for (i = 0; i < n; i++) Q[j * nmax + i] = vec[j * n + i];
   }
 
-  p = (double*)malloc((size_t)nmax * sizeof(double));
+  p = NV_alloc(nmax);
   for (i = 0; i < n; i++) p[i] = problem->q[i];
 
   /* / Creation of the data matrix of the linear constraints, A and  the constant data of the
    * linear constraints b*/
-  A = (double*)calloc((size_t)(mmax * nmax), sizeof(double));
+  A = NV_calloc(mmax * nmax);
 
-  b = (double*)calloc((size_t)mmax, sizeof(double));
+  b = NV_calloc(mmax);
 
   /* Creation of the the lower and upper bounds for the variables.*/
-  xu = (double*)malloc((size_t)n * sizeof(double));
+  xu = NV_alloc(n);
   for (i = 0; i < n; i++) xu[i] = 1e32;
-  xl = (double*)calloc((size_t)n, sizeof(double));
+  xl = NV_calloc(n);
 
   /*  on return, lambda contains the lagrange multipliers.*/
-  lambda = (double*)malloc((size_t)mnn * sizeof(double));
+  lambda = NV_alloc(mnn);
   MSAN_INIT_VAR(lambda, mnn);
 
   /* /   integer indicating the desired output unit number,*/
@@ -91,7 +92,7 @@ void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* in
 
   /* / real working array. */
   lwar = 3 * nmax * nmax / 2 + 10 * nmax + 2 * mmax;
-  war = (double*)malloc((size_t)lwar * sizeof(double));
+  war = NV_alloc(lwar);
   /* / integer working array. */
   liwar = n;
   iwar = (int*)malloc((size_t)liwar * sizeof(int));

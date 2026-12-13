@@ -111,13 +111,13 @@ static CohesiveAndersonState* cohesive_anderson_new(int m, int n, double reg,
   st->n = n;
   st->reg = reg;
   st->safeguard = safeguard;
-  st->dF = (double*)calloc((size_t)n * (size_t)m, sizeof(double));
-  st->dG = (double*)calloc((size_t)n * (size_t)m, sizeof(double));
-  st->f_old = (double*)calloc((size_t)n, sizeof(double));
-  st->g_old = (double*)calloc((size_t)n, sizeof(double));
-  st->f = (double*)calloc((size_t)n, sizeof(double));
-  st->H = (double*)calloc((size_t)m * (size_t)m, sizeof(double));
-  st->gamma = (double*)calloc((size_t)m, sizeof(double));
+  st->dF = NV_calloc((size_t)n * (size_t)m);
+  st->dG = NV_calloc((size_t)n * (size_t)m);
+  st->f_old = NV_calloc(n);
+  st->g_old = NV_calloc(n);
+  st->f = NV_calloc(n);
+  st->H = NV_calloc((size_t)m * (size_t)m);
+  st->gamma = NV_calloc(m);
   return st;
 }
 
@@ -187,8 +187,8 @@ static int cohesive_anderson_step(CohesiveAndersonState* st, const double* x, do
     st->head = (st->head + 1) % st->m;
     if (st->count < st->m) st->count++;
   }
-  memcpy(st->f_old, st->f, (size_t)n * sizeof(double));
-  memcpy(st->g_old, g, (size_t)n * sizeof(double));
+  NV_memcpy(st->f_old, st->f, n);
+  NV_memcpy(st->g_old, g, n);
   st->norm_f_old = norm_f;
   st->has_old = 1;
 
@@ -247,7 +247,7 @@ static double calculate_light_error(double light_error_sum, unsigned int nc, dou
 
 static void accept_local_reaction_unconditionally(unsigned int contact, double* reaction,
                                                   double localreaction[3]) {
-  memcpy(&reaction[contact * 3], localreaction, sizeof(double) * 3);
+  NV_memcpy(&reaction[contact * 3], localreaction, 3);
 }
 
 static void stats_iteration_callback(CohesiveFrictionContactProblem* problem,
@@ -466,7 +466,7 @@ static int solve_local_reaction(
   const int use_compliance =
       compliance_applies(compliance, contact, (unsigned int)problem->numberOfContacts);
   if (use_compliance) {
-    memcpy(compliance->M, M_block, 9 * sizeof(double));
+    NV_memcpy(compliance->M, M_block, 9);
     compliance->M[0] += compliance->epsilon;
     compliance->M[4] += compliance->epsilon;
     compliance->M[8] += compliance->epsilon;
@@ -524,8 +524,7 @@ static void accept_local_reaction_filtered(int dimension, SolverOptions* local_o
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(local_opts));
   } else
-    memcpy(&reaction[contact * (unsigned int)dimension], localreaction,
-           sizeof(double) * (size_t)dimension);
+    NV_memcpy(&reaction[contact * (unsigned int)dimension], localreaction, dimension);
 }
 
 static double calculate_full_error_final(CohesiveFrictionContactProblem* problem,
@@ -812,7 +811,7 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
   // FILE *iterates = NULL;
   /*****  NSGS Iterations *****/
 
-  double* light_error_2 = light_error_2 = calloc(nc + ncoh, sizeof(double));
+  double* light_error_2 = light_error_2 = NV_calloc(nc + ncoh);
 
   CohesiveAndersonState* anderson = NULL;
   double* reaction_before_sweep = NULL;
@@ -822,14 +821,14 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
     anderson =
         cohesive_anderson_new(anderson_memory, (int)(3 * (nc + ncoh)), reg > 0.0 ? reg : 1e-10,
                               safeguard > 0.0 ? safeguard : 1.0);
-    reaction_before_sweep = (double*)malloc(3 * (nc + ncoh) * sizeof(double));
+    reaction_before_sweep = NV_alloc(3 * (nc + ncoh));
   }
 
   // verbose=1;
   while ((iter < itermax) && (hasNotConverged > 0)) {
     ++iter;
     double light_error_sum = 0.0;
-    if (anderson) memcpy(reaction_before_sweep, reaction, 3 * (nc + ncoh) * sizeof(double));
+    if (anderson) NV_memcpy(reaction_before_sweep, reaction, 3 * (nc + ncoh));
 
     // fc3d_set_internalsolver_tolerance(nc, options, local_opts_contact, incr_error);
 

@@ -18,6 +18,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix, RawNumeric...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "SparseBlockMatrix.h"             // for SparseBlockStructuredMatrix
@@ -329,7 +330,7 @@ void fc2d_nsgs_graph_opti(FrictionContactProblem* problem, double* z, double* w,
   local_problem->M->size0 = 2;
   local_problem->M->size1 = 2;
 
-  local_problem->q = (double*)malloc(2 * sizeof(double));
+  local_problem->q = NV_alloc(2);
 
   /* Coloring */
   size_t n_colors = 0;
@@ -369,7 +370,7 @@ void fc2d_nsgs_graph_opti(FrictionContactProblem* problem, double* z, double* w,
       local_problem->M->storageType = NM_DENSE;
       local_problem->M->size0 = 2;
       local_problem->M->size1 = 2;
-      local_problem->q = (double*)malloc(2 * sizeof(double));
+      local_problem->q = NV_alloc(2);
 
       while ((iter < itermax) && has_not_converged) {
         // light_error_sum = 0.0;
@@ -497,7 +498,7 @@ void fc2d_nsgs_graph_opti(FrictionContactProblem* problem, double* z, double* w,
       local_problem->M->storageType = NM_DENSE;
       local_problem->M->size0 = 2;
       local_problem->M->size1 = 2;
-      local_problem->q = (double*)malloc(2 * sizeof(double));
+      local_problem->q = NV_alloc(2);
       while ((iter < itermax) && has_not_converged) {
         // light_error_sum = 0.0;
         /* Loop over the rows of blocks in blmat */

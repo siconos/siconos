@@ -37,7 +37,7 @@ int convexQP_compute_error_reduced(ConvexQP* problem, double* z, double* w, doub
 
   *error = 0.;
   if (!options->dWork) {
-    options->dWork = (double*)calloc((size_t)(2 * n), sizeof(double));
+    options->dWork = NV_calloc(2 * n);
   }
   double* ztmp = options->dWork;
   double* wtmp = &(options->dWork[n]);
@@ -100,7 +100,7 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
 
   if (!options->dWork || options->dWorkSize < 2 * m + n) {
     if (options->dWork) free(options->dWork);
-    options->dWork = (double*)calloc(2 * n, sizeof(double));
+    options->dWork = NV_calloc(2 * n);
     options->dWorkSize = 2 * m + n;
   }
 

@@ -17,6 +17,7 @@
 
 #include "NumericsFwd.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "natural_map_error.h"  // for natural_map_error_request_local_residual
@@ -439,7 +440,7 @@ void plasticity_2d_nsgs_generic(PlasticityProblem* problem, double* stress,
   /* Call generic solver */
   PlasticityNSGSGenericData data = {problem, NULL};
   if (options->iparam[PLASTICITY_SCALING_RHO] != PLASTICITY_SCALING_RHO_ONE) {
-    data.rho_error = (double*)malloc((size_t)problem->numberOfCones * sizeof(double));
+    data.rho_error = NV_alloc(problem->numberOfCones);
     plasticity_2d_compute_error_rho(problem, data.rho_error);
   }
   nsgs_solve(&data, stress, plastic_strain_rate, info, options, &toolkit, &problem_data);

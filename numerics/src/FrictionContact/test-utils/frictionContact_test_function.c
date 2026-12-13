@@ -13,6 +13,7 @@
 #include "FrictionContactProblem.h"  // for frictionContactProblem_free
 #include "NonSmoothDrivers.h"        // for fc2d_driver, fc3d_driver
 #include "NumericsFwd.h"             // for SolverOptions, FrictionConta...
+#include "NumericsVector.h"          // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"
 #include "SolverOptions.h"               // for SolverOptions, solver_option...
 #include "frictionContact_test_utils.h"  // for frictionContact_test_function
@@ -110,8 +111,8 @@ int frictionContact_test_function(TestCase* current) {
   int dim = problem->dimension;
   // int dim = problem->numberOfContacts;
 
-  double* reaction = (double*)calloc((size_t)(dim * NC), sizeof(double));
-  double* velocity = (double*)calloc((size_t)(dim * NC), sizeof(double));
+  double* reaction = NV_calloc(dim * NC);
+  double* velocity = NV_calloc(dim * NC);
 
   long clk_tck = CLOCKS_PER_SEC;
 

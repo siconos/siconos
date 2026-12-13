@@ -17,6 +17,7 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "NumericsFwd.h"                   // for SolverOptions, LinearCompl...
 #include "NumericsMatrix.h"                // for NumericsMatrix, RawNumeric...
+#include "NumericsVector.h"                // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"                   // for cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "SparseBlockMatrix.h"             // for SparseBlockStructuredMatrix
@@ -326,7 +327,7 @@ void fc2d_nsgs_graph(FrictionContactProblem* problem, double* z, double* w, int*
   local_problem->M->size0 = 2;
   local_problem->M->size1 = 2;
 
-  local_problem->q = (double*)malloc(2 * sizeof(double));
+  local_problem->q = NV_alloc(2);
 
   /* Coloring */
   size_t n_colors = 0;
@@ -383,7 +384,7 @@ void fc2d_nsgs_graph(FrictionContactProblem* problem, double* z, double* w, int*
           local_problem->M->storageType = NM_DENSE;
           local_problem->M->size0 = 2;
           local_problem->M->size1 = 2;
-          local_problem->q = (double*)malloc(2 * sizeof(double));
+          local_problem->q = NV_alloc(2);
 // Parallel update of contacts
 #pragma omp for
           for (size_t v = 0; v < partition_size[color]; v++) {
@@ -488,7 +489,7 @@ void fc2d_nsgs_graph(FrictionContactProblem* problem, double* z, double* w, int*
           local_problem->M->storageType = NM_DENSE;
           local_problem->M->size0 = 2;
           local_problem->M->size1 = 2;
-          local_problem->q = (double*)malloc(2 * sizeof(double));
+          local_problem->q = NV_alloc(2);
 
 // Update contacts in parallel
 #pragma omp for
