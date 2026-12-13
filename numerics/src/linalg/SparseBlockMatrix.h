@@ -23,7 +23,7 @@
 /* Note: the SparseBlockStructuredMatrix format is a compressed sparse row (CSR) storage of
    blocks: index1_data (filled1 = number of block rows + 1 entries) gives the start of each
    block row in index2_data (block column of each block) and block (filled2 = nbblocks
-   blocks). The Siconos kernel (BlockCSRMatrix) builds these arrays from the interaction graph
+   blocks). The Siconos kernel (OSNSMatrix) builds these arrays from the interaction graph
    and the structure points to them (no copy). The member names come from the
    boost::numeric::ublas::compressed_matrix formerly used by the kernel.
 */
