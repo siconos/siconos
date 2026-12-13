@@ -20,13 +20,12 @@
 
 */
 
-/* Note: the SparseBlockStructuredMatrix format is the same as the one used by Boost C++
-   library to store compressed sparse row matrices. The same member
-   names have been adopted in order to simplify usage from Siconos
-   Kernel : filled1, filled2, index1_data, index2_data.
-   Reference :
-   http://ublas.sourceforge.net/refdoc/classboost_1_1numeric_1_1ublas_1_1compressed__matrix.html
-
+/* Note: the SparseBlockStructuredMatrix format is a compressed sparse row (CSR) storage of
+   blocks: index1_data (filled1 = number of block rows + 1 entries) gives the start of each
+   block row in index2_data (block column of each block) and block (filled2 = nbblocks
+   blocks). The Siconos kernel (BlockCSRMatrix) builds these arrays from the interaction graph
+   and the structure points to them (no copy). The member names come from the
+   boost::numeric::ublas::compressed_matrix formerly used by the kernel.
 */
 
 /** @brief Structure to store sparse block matrices with square diagonal blocks.
