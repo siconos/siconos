@@ -154,7 +154,7 @@ static int clzll(uint64_t x) {
 static __inline int compute_minrun(const uint64_t size) {
   const int top_bit = 64 - CLZ(size);
   const int shift = MAX(top_bit, 6) - 6;
-  const int minrun = size >> shift;
+  const int minrun = (int)(size >> shift);
   const uint64_t mask = (1ULL << shift) - 1;
 
   if (mask & size) {
@@ -333,7 +333,7 @@ static __inline size_t BINARY_INSERTION_FIND(SORT_TYPE *dst, const SORT_TYPE x,
   cx = dst[c];
 
   while (1) {
-    const int val = SORT_CMP(x, cx);
+    const int val = (int)SORT_CMP(x, cx);
 
     if (val < 0) {
       if (c - l <= 1) {
@@ -507,10 +507,10 @@ void MERGE_SORT_IN_PLACE_RMERGE(SORT_TYPE *dst, size_t len, size_t lp, size_t r)
     size_t q = i, j;
 
     for (j = lp; j <= lq; j += r) {
-      cv = SORT_CMP(dst[j], dst[q]);
+      cv = (int)SORT_CMP(dst[j], dst[q]);
 
       if (cv == 0) {
-        cv = SORT_CMP(dst[j + r - 1], dst[q + r - 1]);
+        cv = (int)SORT_CMP(dst[j + r - 1], dst[q + r - 1]);
       }
 
       if (cv < 0) {
@@ -687,7 +687,7 @@ static __inline size_t QUICK_SORT_PARTITION(SORT_TYPE *dst, const size_t left,
   SORT_SWAP(dst[pivot], dst[right]);
 
   for (i = left; i < right; i++) {
-    int cmp = SORT_CMP(dst[i], value);
+    int cmp = (int)SORT_CMP(dst[i], value);
     /* check if everything is all the same */
     not_all_same |= cmp;
 
@@ -1043,7 +1043,7 @@ static __inline int PUSH_NEXT(SORT_TYPE *dst, const size_t size, TEMP_STORAGE_T 
   if (*curr == size) {
     /* finish up */
     while (*stack_curr > 1) {
-      TIM_SORT_MERGE(dst, run_stack, *stack_curr, store);
+      TIM_SORT_MERGE(dst, run_stack, (int)*stack_curr, store);
       run_stack[*stack_curr - 2].length += run_stack[*stack_curr - 1].length;
       (*stack_curr)--;
     }
@@ -1077,7 +1077,7 @@ void TIM_SORT(SORT_TYPE *dst, const size_t size) {
   }
 
   /* compute the minimum run length */
-  minrun = compute_minrun(size);
+  minrun = (size_t)compute_minrun(size);
   /* temporary storage for merges */
   store = &_store;
   store->alloc = 0;
@@ -1097,8 +1097,8 @@ void TIM_SORT(SORT_TYPE *dst, const size_t size) {
   }
 
   while (1) {
-    if (!CHECK_INVARIANT(run_stack, stack_curr)) {
-      stack_curr = TIM_SORT_COLLAPSE(dst, run_stack, stack_curr, store, size);
+    if (!CHECK_INVARIANT(run_stack, (int)stack_curr)) {
+      stack_curr = (size_t)TIM_SORT_COLLAPSE(dst, run_stack, (int)stack_curr, store, size);
       continue;
     }
 
