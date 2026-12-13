@@ -681,8 +681,7 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
     } else {
       double alpha_ls_fail = 1.;  // 1e-08;
       // line search failed
-      cblas_daxpy((blasint)problemSize, alpha_ls_fail, tmp3, 1., reaction,
-                  1);  // full Newton step
+      NV_axpy(problemSize, alpha_ls_fail, tmp3, reaction);  // full Newton step
     }
     // velocity <- M*reaction + qfree
     NV_copy(problemSize, problem->q, velocity);

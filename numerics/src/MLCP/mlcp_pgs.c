@@ -63,7 +63,7 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
   double* v = &z[n];
   double* Buf;
 
-  int incx, incy, incAx, incAy, incBx, incBy;
+  int incAx, incAy, incBx, incBy;
   int i, iter;
   int itermax;
   int pgsExplicit;
@@ -72,8 +72,6 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
   double prev;
   double *diagA, *diagB;
 
-  incx = 1;
-  incy = 1;
   /* Recup input */
 
   itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
@@ -89,9 +87,6 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
 
   diagA = NV_alloc(n);
   diagB = NV_alloc(m);
-
-  incx = 1;
-  incy = 1;
 
   /* Preparation of the diagonal of the inverse matrix */
 
@@ -135,8 +130,6 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
   iter = 0;
   err = 1.;
 
-  incx = 1;
-  incy = 1;
   incAx = n;
   incAy = 1;
   incBx = m;
@@ -147,18 +140,15 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
   while ((iter < itermax) && (err > tol)) {
     ++iter;
 
-    incx = 1;
-    incy = 1;
-
     if (pgsExplicit) {
       /*Use w like a buffer*/
-      cblas_dcopy(n, w, incx, u, incy);  // w <- q
+      NV_copy(n, w, u);  // w <- q
       Buf = w;
 
       for (i = 0; i < n; ++i) {
         prev = Buf[i];
         Buf[i] = 0;
-        // zi = -( q[i] + cblas_ddot( n , &vec[i] , incx , z , incy ))*diag[i];
+        // zi = -( q[i] + NV_dot(n, &vec[i], z))*diag[i];
         u[i] = -(a[i] + cblas_ddot(n, &A[i], incAx, Buf, incAy) +
                  cblas_ddot(m, &C[i], incAx, v, incBy)) *
                diagA[i];
@@ -166,7 +156,7 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
       }
       for (i = 0; i < m; ++i) {
         v[i] = 0.0;
-        // zi = -( q[i] + cblas_ddot( n , &vec[i] , incx , z , incy ))*diag[i];
+        // zi = -( q[i] + NV_dot(n, &vec[i], z))*diag[i];
         vi = -(b[i] + cblas_ddot(n, &D[i], incBx, u, incAy) +
                cblas_ddot(m, &B[i], incBx, v, incBy)) *
              diagB[i];
@@ -180,7 +170,7 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
       for (i = 0; i < n; ++i) {
         u[i] = 0.0;
 
-        // zi = -( q[i] + cblas_ddot( n , &vec[i] , incx , z , incy ))*diag[i];
+        // zi = -( q[i] + NV_dot(n, &vec[i], z))*diag[i];
         u[i] = -(a[i] + cblas_ddot(n, &A[i], incAx, u, incAy) +
                  cblas_ddot(m, &C[i], incAx, v, incBy)) *
                diagA[i];
@@ -188,7 +178,7 @@ void mlcp_pgs(MixedLinearComplementarityProblem* problem_orig, double* z, double
 
       for (i = 0; i < m; ++i) {
         v[i] = 0.0;
-        // zi = -( q[i] + cblas_ddot( n , &vec[i] , incx , z , incy ))*diag[i];
+        // zi = -( q[i] + NV_dot(n, &vec[i], z))*diag[i];
         vi = -(b[i] + cblas_ddot(n, &D[i], incBx, u, incAy) +
                cblas_ddot(m, &B[i], incBx, v, incBy)) *
              diagB[i];

@@ -202,28 +202,28 @@ void lcp_latin(LinearComplementarityProblem* problem, double* z, double* w, int*
     beta = 1.;
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, k, n, zc, incx, beta, wc, incy);
 
-    cblas_dcopy(n, problem->q, incx, znum1, incy);
+    NV_copy(n, problem->q, znum1);
 
     alpha = -1.;
-    cblas_dscal(n, alpha, znum1, incx);
+    NV_scal(n, alpha, znum1);
 
     alpha = 1.;
-    cblas_daxpy(n, alpha, wc, incx, znum1, incy);
+    NV_axpy(n, alpha, wc, znum1);
     nrhs = 1;
     DTRTRS(LA_UP, LA_TRANS, LA_NONUNIT, n, nrhs, DPO, n, znum1, n, &info2);
     DTRTRS(LA_UP, LA_NOTRANS, LA_NONUNIT, n, nrhs, DPO, n, znum1, n, &info2);
 
-    cblas_dcopy(n, znum1, incx, z, incy);
+    NV_copy(n, znum1, z);
 
     alpha = -1.;
     beta = 1.;
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, k, n, z, incx, beta, wc, incy);
 
-    cblas_dcopy(n, wc, incx, w, incy);
+    NV_copy(n, wc, w);
 
     /*         Local Stage                  */
 
-    cblas_dcopy(n, w, incx, wt, incy);
+    NV_copy(n, w, wt);
     alpha = -1.;
     beta = 1.;
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, k, n, z, incx, beta, wt, incy);
@@ -240,12 +240,12 @@ void lcp_latin(LinearComplementarityProblem* problem, double* z, double* w, int*
 
     /*        Convergence criterium                */
 
-    cblas_dcopy(n, w, incx, wnum1, incy);
+    NV_copy(n, w, wnum1);
     alpha = -1.;
-    cblas_daxpy(n, alpha, wc, incx, wnum1, incy);
+    NV_axpy(n, alpha, wc, wnum1);
 
-    cblas_dcopy(n, z, incx, znum1, incy);
-    cblas_daxpy(n, alpha, zc, incx, znum1, incy);
+    NV_copy(n, z, znum1);
+    NV_axpy(n, alpha, zc, znum1);
 
     alpha = 1.;
     beta = 1.;
@@ -258,13 +258,13 @@ void lcp_latin(LinearComplementarityProblem* problem, double* z, double* w, int*
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, kinv, n, wnum1, incx, beta, kinvnum1,
                 incy);
 
-    cblas_dcopy(n, z, incx, zz, incy);
-    cblas_dcopy(n, w, incx, ww, incy);
+    NV_copy(n, z, zz);
+    NV_copy(n, w, ww);
 
     alpha = 1.;
-    cblas_daxpy(n, alpha, wc, incx, ww, incy);
+    NV_axpy(n, alpha, wc, ww);
 
-    cblas_daxpy(n, alpha, zc, incx, zz, incy);
+    NV_axpy(n, alpha, zc, zz);
 
     beta = 0.;
     alpha = 1.;

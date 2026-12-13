@@ -48,7 +48,6 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
   int iter;
   /* if (verbose) */
   /*   solver_options_print(options); */
-  int incx, incy;
   double theta, preRHS, tau, threshold;
   double theta_iter = 0.0;
   double norm_F_merit = 0.0, norm_JacThetaF_merit = 0.0;
@@ -58,9 +57,6 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
   double *JacThetaF_merit, *F_merit;
   int itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
   double tol = options->dparam[SICONOS_DPARAM_TOL];
-
-  incx = 1;
-  incy = 1;
 
   /*output*/
   options->iparam[SICONOS_IPARAM_ITER_DONE] = 0;
@@ -177,7 +173,7 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
   functions->compute_F_merit(data, z, F, F_merit);
 
   // Merit Evaluation
-  norm_F_merit = cblas_dnrm2((int)n, F_merit, incx);
+  norm_F_merit = NV_nrm2((int)n, F_merit);
   theta = 0.5 * norm_F_merit * norm_F_merit;
 
   functions->compute_error(data, z, F, JacThetaF_merit, tol, &err);
@@ -246,8 +242,8 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
       }
 
       // Find direction by solving H * d = -F_desc
-      cblas_dcopy((int)n, F_merit, incx, workV1, incy);
-      cblas_dscal((int)n, -1.0, workV1, incx);
+      NV_copy((int)n, F_merit, workV1);
+      NV_scal((int)n, -1.0, workV1);
       // info_dir_search = NM_gesv(H, workV1, params->keep_H);
       NM_set_LU_factorized(H, false);
       info_dir_search = NM_LU_solve(params->keep_H ? NM_preserve(H) : H, workV1, 1);
@@ -298,8 +294,8 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
         numerics_printf(
             "functions->compute_RHS_desc : no  descent direction found! searching for merit "
             "descent direction");
-        cblas_dcopy((int)n, F_merit, incx, workV1, incy);
-        cblas_dscal((int)n, -1.0, workV1, incx);
+        NV_copy((int)n, F_merit, workV1);
+        NV_scal((int)n, -1.0, workV1);
         // info_dir_search = NM_gesv(H, workV1, params->keep_H);
         NM_set_LU_factorized(H, false);
         info_dir_search = NM_LU_solve(params->keep_H ? NM_preserve(H) : H, workV1, 1);
@@ -326,20 +322,20 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
     {
       numerics_printf_verbose(2, "direction search suceeded");
       // workV1 contains the direction d
-      cblas_dcopy((int)n, z, incx, workV2, incy);
-      cblas_daxpy((int)n, 1.0, workV1, incx, workV2, incy);  //  z + d --> z
+      NV_copy((int)n, z, workV2);
+      NV_axpy((int)n, 1.0, workV1, workV2);  //  z + d --> z
 
       // compute new F_merit value and also the new merit
       functions->compute_F(data, workV2, F);
       functions->compute_F_merit(data, workV2, F, F_merit);
 
-      theta_iter = cblas_dnrm2((int)n, F_merit, incx);
+      theta_iter = NV_nrm2((int)n, F_merit);
       theta_iter = 0.5 * theta_iter * theta_iter;
     } else /* direction search failed, backup to gradient step*/
     {
       numerics_printf("direction search failed, backup to gradient step");
-      cblas_dcopy((int)n, JacThetaF_merit, incx, workV1, incy);
-      cblas_dscal((int)n, -1.0, workV1, incx);
+      NV_copy((int)n, JacThetaF_merit, workV1);
+      NV_scal((int)n, -1.0, workV1);
       theta_iter = INFINITY;
     }
 
@@ -364,11 +360,11 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
       // Computations for the line search
       // preRHS = <JacThetaF_merit, d>
       // TODO: find a better name for this variable
-      preRHS = cblas_ddot((int)n, JacThetaF_merit, incx, workV1, incy);
+      preRHS = NV_dot((int)n, JacThetaF_merit, workV1);
 
       // TODO we should not compute this if min descent search has failed
-      threshold = -params->rho * pow(cblas_dnrm2((int)n, workV1, incx), params->p);
-      // threshold = -rho*cblas_dnrm2(n, workV1, incx)*cblas_dnrm2(n, JacThetaF_merit, incx);
+      threshold = -params->rho * pow(NV_nrm2((int)n, workV1), params->p);
+      // threshold = -rho*NV_nrm2(n, workV1)*NV_nrm2(n, JacThetaF_merit);
 
       if (log_hdf5) {
         SN_LOG_SCALAR(log_hdf5,
@@ -381,9 +377,9 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
         numerics_printf_verbose(2, "newton_LSA :: direction not acceptable %g > %g\n", preRHS,
                                 threshold);
 
-        cblas_dcopy((int)n, JacThetaF_merit, incx, workV1, incy);
-        cblas_dscal((int)n, -1.0, workV1, incx);
-        preRHS = cblas_ddot((int)n, JacThetaF_merit, incx, workV1, incy);
+        NV_copy((int)n, JacThetaF_merit, workV1);
+        NV_scal((int)n, -1.0, workV1);
+        preRHS = NV_dot((int)n, JacThetaF_merit, workV1);
       }
 
       if (log_hdf5) {
@@ -395,9 +391,9 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
     }
 
     if (isfinite(tau))
-      cblas_daxpy((int)n, tau, workV1, incx, z, incy);  //  z + tau*d --> z
+      NV_axpy((int)n, tau, workV1, z);  //  z + tau*d --> z
     else
-      cblas_daxpy((int)n, 1., workV1, incx, z, incy);  // hack (restart)
+      NV_axpy((int)n, 1., workV1, z);  // hack (restart)
 
     // Construction of the RHS for the next iterate
     /* VA : What happens if we use  functions->compute_RHS_desc(data, z, F, F_merit); above */
@@ -405,7 +401,7 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
     functions->compute_F_merit(data, z, F, F_merit);
 
     // Merit Evaluation
-    norm_F_merit = cblas_dnrm2((int)n, F_merit, incx);
+    norm_F_merit = NV_nrm2((int)n, F_merit);
     theta = 0.5 * norm_F_merit * norm_F_merit;
 
     norm_JacThetaF_merit = NV_nrm2((int)n, JacThetaF_merit);

@@ -49,10 +49,9 @@ int mlcp_FB_getNbDWork(MixedLinearComplementarityProblem* problem, SolverOptions
 }
 
 void computeFz(double* z) {
-  int incx = 1, incy = 1;
   int size = sN + sM;
   // F(z)=Mz+q
-  cblas_dcopy(size, sProblem->q, incx, sFz, incy);
+  NV_copy(size, sProblem->q, sFz);
   NM_gemv(1.0, sProblem->M, z, 1.0, sFz);
 }
 

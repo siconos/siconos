@@ -34,11 +34,11 @@ int mcp_compute_error(MixedComplementarityProblem* problem, double* z, double* w
   /* add the error of the equality constraints */
   *error += NV_nrm2(problem->n1, w);
 
-  /* int incx = 1, incy = 1; */
+  /* */
   /* unsigned int n = problem->size; */
-  /* cblas_dcopy(n , problem->q , incx , w , incy);  // w <-q */
+  /* NV_copy(n, problem->q, w);  // w <-q */
   /* NM_gemv(1.0, problem->M, z, 1.0, w); */
-  /* double norm_q = cblas_dnrm2(n , problem->q , incx); */
+  /* double norm_q = NV_nrm2(n, problem->q); */
   /* lcp_compute_error_only(n, z, w, error); */
   /* if (fabs(norm_q) > DBL_EPSILON) */
   /*   *error /= norm_q; */
@@ -62,11 +62,11 @@ int mcp_old_compute_error(MixedComplementarityProblem_old* problem, double* z, d
   /* add the error of the equality constraints */
   *error += NV_nrm2(problem->sizeEqualities, w);
 
-  /* int incx = 1, incy = 1; */
+  /* */
   /* unsigned int n = problem->size; */
-  /* cblas_dcopy(n , problem->q , incx , w , incy);  // w <-q */
+  /* NV_copy(n, problem->q, w);  // w <-q */
   /* NM_gemv(1.0, problem->M, z, 1.0, w); */
-  /* double norm_q = cblas_dnrm2(n , problem->q , incx); */
+  /* double norm_q = NV_nrm2(n, problem->q); */
   /* lcp_compute_error_only(n, z, w, error); */
   /* if (fabs(norm_q) > DBL_EPSILON) */
   /*   *error /= norm_q; */

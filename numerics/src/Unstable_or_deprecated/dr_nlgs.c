@@ -88,18 +88,18 @@ void dr_nlgs(RelayProblem* problem, double* z, double* w, int* info, SolverOptio
 
     /*              Convergence criterium              */
 
-    cblas_dcopy(n, w, incx, wnum1, incy);
+    NV_copy(n, w, wnum1);
 
     alpha = -1.;
-    cblas_daxpy(n, alpha, q, incx, wnum1, incy);
+    NV_axpy(n, alpha, q, wnum1);
 
     alpha = 1.;
     beta = -1.;
     cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, alpha, vec, n, z, incx, beta, wnum1, incy);
 
-    num = cblas_ddot(n, wnum1, incx, wnum1, incy);
+    num = NV_dot(n, wnum1, wnum1);
 
-    den = cblas_ddot(n, q, incx, q, incy);
+    den = NV_dot(n, q, q);
 
     err1 = sqrt(num) / sqrt(den);
     options->iparam[1] = iter1;

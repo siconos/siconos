@@ -635,7 +635,7 @@ int fc3d_projectionOnCone_velocity_solve(FrictionContactProblem* localproblem,
   double worktmp[3];
   double normUT;
 
-  /* cblas_dcopy(nLocal , qLocal, incx , worktmp , incy); */
+  /* NV_copy(nLocal, qLocal, worktmp); */
   /* cblas_dgemv(CblasColMajor,CblasNoTrans, nLocal, nLocal, 1.0, MLocal, 3, velocity,
    * incx, 1.0, worktmp, incy); */
   for (i = 0; i < 3; i++)
@@ -680,7 +680,7 @@ int fc3d_projectionOnCylinder_solve(FrictionContactProblem* localproblem, double
 
   double R = localproblem->mu[options->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]];
   // printf("R=%e\n", R);
-  /* cblas_dcopy(nLocal , qLocal, incx , worktmp , incy); */
+  /* NV_copy(nLocal, qLocal, worktmp); */
   /* cblas_dgemv(CblasColMajor,CblasNoTrans, nLocal, nLocal, 1.0, MLocal, 3, reaction,
    * incx, 1.0, worktmp, incy); */
   for (i = 0; i < 3; i++)

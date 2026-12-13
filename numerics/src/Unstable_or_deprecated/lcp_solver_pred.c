@@ -293,7 +293,7 @@ int predictLCP(int sizeLCP, double* q, double* z, double* w, double tol, int* in
   int incx = 1;
 
   /* Copy of z into a buffer for restart if predict failed */
-  cblas_dcopy(sizeLCP, z, incx, bufz, incx); /* Saving z on enter. */
+  NV_copy(sizeLCP, z, bufz); /* Saving z on enter. */
 
   /* Sets z and w to 0*/
   for (i = 0; i < sizeLCP; i++) {
@@ -343,7 +343,7 @@ int predictLCP(int sizeLCP, double* q, double* z, double* w, double tol, int* in
     if ((zi > 0.0) && (wi > 0.0)) error += zi * wi;
   }
 
-  norm_q = cblas_dnrm2(sizeLCP, q, incx);
+  norm_q = NV_nrm2(sizeLCP, q);
   error = error / norm_q;
 
   if (error > tol) {
@@ -356,7 +356,7 @@ int predictLCP(int sizeLCP, double* q, double* z, double* w, double tol, int* in
     info = *sizesublcp;
 
   /* If failed, reset z to starting value (saved in bufz) */
-  if (info < 0) cblas_dcopy(sizeLCP, bufz, incx, z, incx);
+  if (info < 0) NV_copy(sizeLCP, bufz, z);
 
   return info;
 }

@@ -54,7 +54,7 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
   options->iparam[SICONOS_IPARAM_ITER_DONE] = 0;
   options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
 
-  qs = cblas_dnrm2(n, q, incx);
+  qs = NV_nrm2(n, q);
 
   /*printf( " Norm: %g \n", qs );*/
 
@@ -87,7 +87,7 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
   incx = 1;
   incy = 1;
 
-  cblas_dcopy(n, q, incx, rr, incy);
+  NV_copy(n, q, rr);
 
   a1 = -1.;
   b1 = -1.;
@@ -97,8 +97,8 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
   /* Initialization of gradients */
   /* rr -> p and rr -> w */
 
-  cblas_dcopy(n, rr, incx, ww, incy);
-  cblas_dcopy(n, rr, incx, pp, incy);
+  NV_copy(n, rr, ww);
+  NV_copy(n, rr, pp);
 
   iter = 0;
   err = 1.0;
@@ -111,14 +111,14 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
     incx = 1;
     incy = 1;
 
-    cblas_dcopy(n, pp, incx, Mp, incy);
+    NV_copy(n, pp, Mp);
 
     a1 = 1.0;
     b1 = 0.0;
 
     cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, a1, M, n, Mp, incx, b1, w, incy);
 
-    pMp = cblas_ddot(n, pp, incx, w, incy);
+    pMp = NV_dot(n, pp, w);
 
     if (fabs(pMp) < DBL_EPSILON) {
       if (verbose > 0) {
@@ -140,7 +140,7 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
       return;
     }
 
-    rp = cblas_ddot(n, pp, incx, rr, incy);
+    rp = NV_dot(n, pp, rr);
 
     alpha = rp / pMp;
 
@@ -150,7 +150,7 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
      *
      */
 
-    cblas_daxpy(n, alpha, pp, incx, z, incy);
+    NV_axpy(n, alpha, pp, z);
 
     /* Iterate projection*/
 
@@ -165,8 +165,8 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
 
     /* rr = -Wz + q */
 
-    cblas_dcopy(n, rr, incx, w, incy);
-    cblas_dcopy(n, q, incx, rr, incy);
+    NV_copy(n, rr, w);
+    NV_copy(n, q, rr);
 
     a1 = -1.;
     b1 = -1.;
@@ -198,18 +198,18 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
 
     /*  beta = -w.Mp / pMp  */
 
-    rp = cblas_ddot(n, ww, incx, w, incy);
+    rp = NV_dot(n, ww, w);
 
     beta = -rp / pMp;
 
-    cblas_dcopy(n, ww, incx, pp, incy);
-    cblas_daxpy(n, beta, zz, incx, pp, incy);
+    NV_copy(n, ww, pp);
+    NV_axpy(n, beta, zz, pp);
 
     /* **** Criterium convergence **** */
 
-    cblas_dcopy(n, rr, incx, w, incy);
+    NV_copy(n, rr, w);
     qs = -1.0;
-    cblas_dscal(n, qs, w, incx);
+    NV_scal(n, qs, w);
 
     lcp_compute_error(problem, z, w, tol, &err);
   }
@@ -217,10 +217,10 @@ void lcp_cpg(LinearComplementarityProblem* problem, double* z, double* w, int* i
   options->iparam[SICONOS_IPARAM_ITER_DONE] = iter;
   options->dparam[SICONOS_DPARAM_RESIDU] = err;
 
-  cblas_dcopy(n, rr, incx, w, incy);
+  NV_copy(n, rr, w);
 
   qs = -1.0;
-  cblas_dscal(n, qs, w, incx);
+  NV_scal(n, qs, w);
 
   *info = 1;
   if (verbose > 0) {

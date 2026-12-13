@@ -121,7 +121,7 @@ void mlcp_rpgs(MixedLinearComplementarityProblem* problem, double* z, double* w,
     for (i = 0; i < n; ++i) {
       uiprev = u[i];
       u[i] = 0.0;
-      // zi = -( q[i] + cblas_ddot( n , &vec[i] , 1 , z , incy ))*diag[i];
+      // zi = -( q[i] + NV_dot(n, &vec[i], z))*diag[i];
       // u[i] = -( a[i]  - (rho*uiprev) +cblas_ddot( n , &A[i] , n , u , 1 )   + cblas_ddot( m
       // , &C[i] , n , v , 1 )         )*diagA[i];
       u[i] = -(a[i] - (rho * uiprev) + cblas_ddot(n, &A[i], incAx, u, incy) +
@@ -132,7 +132,7 @@ void mlcp_rpgs(MixedLinearComplementarityProblem* problem, double* z, double* w,
     for (i = 0; i < m; ++i) {
       viprev = v[i];
       v[i] = 0.0;
-      // zi = -( q[i] + cblas_ddot( n , &vec[i] , 1, z , incy ))*diag[i];
+      // zi = -( q[i] + NV_dot(n, &vec[i], z))*diag[i];
       // v[i] = -( b[i] -(rho*viprev) + cblas_ddot( n , &D[i] , m , u , 1 )   + cblas_ddot( m ,
       // &B[i] , m , v , 1 )         )*diagB[i];
       vi = -(b[i] - (rho * viprev) + cblas_ddot(n, &D[i], incBx, u, incy) +

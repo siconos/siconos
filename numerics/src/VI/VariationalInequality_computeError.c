@@ -30,7 +30,6 @@ int variationalInequality_computeError(VariationalInequality* problem, double* z
   CHECK_NULL(w);
   CHECK_NULL(error);
 
-  int incx = 1;
   int n = problem->size;
 
   *error = 0.;
@@ -61,7 +60,7 @@ int variationalInequality_computeError(VariationalInequality* problem, double* z
   problem->ProjectionOnX(problem, ztmp, wtmp);
 
   NV_axpy(n, -1.0, z, wtmp);
-  *error = cblas_dnrm2(n, wtmp, incx);
+  *error = NV_nrm2(n, wtmp);
 
   /* Computes error */
   if (fabs(norm_q) > DBL_EPSILON) *error /= norm_q;

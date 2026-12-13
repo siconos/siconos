@@ -60,7 +60,7 @@ int soclcp_projectionOnCone_solve(SecondOrderConeLinearComplementarityProblem* l
   int incx = 1, incy = 1;
   double* worktmp = options->dWork;
 
-  cblas_dcopy(nLocal, qLocal, incx, worktmp, incy);
+  NV_copy(nLocal, qLocal, worktmp);
 
   cblas_dgemv(CblasColMajor, CblasNoTrans, nLocal, nLocal, 1.0, MLocal, nLocal, reaction, incx,
               1.0, worktmp, incy);
@@ -314,7 +314,7 @@ int soclcp_projectionOnCylinder_solve(
   int incx = 1, incy = 1;
   double* worktmp = NV_alloc(nLocal);
 
-  cblas_dcopy(nLocal, qLocal, incx, worktmp, incy);
+  NV_copy(nLocal, qLocal, worktmp);
 
   cblas_dgemv(CblasColMajor, CblasNoTrans, nLocal, nLocal, 1.0, MLocal, nLocal, reaction, incx,
               1.0, worktmp, incy);

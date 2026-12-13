@@ -776,7 +776,7 @@ void fc2d_nsgs_dense(FrictionContactProblem* problem, double* reaction, double* 
     incx = 1;
     incy = 1;
 
-    cblas_dcopy(n, q, incx, y, incy);
+    NV_copy(n, q, y);
 
     alpha = 1.;
     beta = 1.;
@@ -784,10 +784,10 @@ void fc2d_nsgs_dense(FrictionContactProblem* problem, double* reaction, double* 
                 incy);
 
     alpha = -1.;
-    cblas_daxpy(n, alpha, velocity, incx, y, incy);
+    NV_axpy(n, alpha, velocity, y);
 
-    num1 = cblas_ddot(n, y, incx, y, incy);
-    den1 = cblas_ddot(n, q, incx, q, incy);
+    num1 = NV_dot(n, y, y);
+    den1 = NV_dot(n, q, q);
 
     normr = sqrt(num1 / den1);
 

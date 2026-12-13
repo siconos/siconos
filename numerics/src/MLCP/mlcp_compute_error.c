@@ -11,7 +11,8 @@
 #include "MixedLinearComplementarityProblem.h"  // for MixedLinearComplement...
 #include "NumericsFwd.h"                        // for MixedLinearComplement...
 #include "NumericsMatrix.h"                     // for NM_gemv, NumericsMatrix
-#include "SiconosBlas.h"                        // for cblas_dnrm2, cblas_dgemv
+#include "NumericsVector.h"
+#include "SiconosBlas.h"  // for cblas_dnrm2, cblas_dgemv
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for numerics_error, verbose
 
@@ -39,7 +40,7 @@ int mlcp_compute_error(MixedLinearComplementarityProblem* problem, double* z, do
     if (problem->M == NULL) return numerics_error("mlcp_compute_error", "null input for M");
 
     /* Computes w = Mz + q */
-    cblas_dcopy(n + m, problem->q, incx, w, incy);
+    NV_copy(n + m, problem->q, w);
     NM_gemv(1.0, problem->M, z, 1.0, w);
 
   }
@@ -62,15 +63,15 @@ int mlcp_compute_error(MixedLinearComplementarityProblem* problem, double* z, do
     double* D = problem->D;
 
     /* Compute "equalities" part, we = Au + Cv + a - Must be equal to 0 */
-    cblas_dcopy(n, a, incx, w, incy);  //  we = w[0..n-1] <-- a
+    NV_copy(n, a, w);  //  we = w[0..n-1] <-- a
     cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, 1.0, A, n, &z[0], incx, 1.0, w,
                 incy);  // we <-- A*u + we
     cblas_dgemv(CblasColMajor, CblasNoTrans, n, m, 1.0, C, n, &z[n], incx, 1.0, w,
                 incy);  // we <-- C*v + we
 
     /* Computes part which corresponds to complementarity */
-    double* pwi = w + n;                 // No copy!!
-    cblas_dcopy(m, b, incx, pwi, incy);  //  wi = w[n..m] <-- b
+    double* pwi = w + n;  // No copy!!
+    NV_copy(m, b, pwi);   //  wi = w[n..m] <-- b
     // following int param, we recompute the product wi = Du+BV +b and we = Au+CV +a
     // The test is then more severe if we compute w because it checks that the linear equation
     // is satisfied
@@ -94,12 +95,10 @@ int mlcp_compute_error(MixedLinearComplementarityProblem* problem, double* z, do
     int numBlock = 0;
     while (problem->blocksRows[numBlock] < n + m) {
       if (!problem->blocksIsComp[numBlock]) {
-        error_e +=
-            cblas_dnrm2(problem->blocksRows[numBlock + 1] - problem->blocksRows[numBlock],
-                        w + problem->blocksRows[numBlock], incx);
-        norm_e +=
-            cblas_dnrm2(problem->blocksRows[numBlock + 1] - problem->blocksRows[numBlock],
-                        q + problem->blocksRows[numBlock], incx);
+        error_e += NV_nrm2(problem->blocksRows[numBlock + 1] - problem->blocksRows[numBlock],
+                           w + problem->blocksRows[numBlock]);
+        norm_e += NV_nrm2(problem->blocksRows[numBlock + 1] - problem->blocksRows[numBlock],
+                          q + problem->blocksRows[numBlock]);
       } else {
         for (int numLine = problem->blocksRows[numBlock];
              numLine < problem->blocksRows[numBlock + 1]; numLine++) {
@@ -112,16 +111,15 @@ int mlcp_compute_error(MixedLinearComplementarityProblem* problem, double* z, do
           if (wi < 0.0) error_i += -wi;
           if ((zi > 0.0) && (wi > 0.0)) error_i += zi * wi;
         }
-        norm_i +=
-            cblas_dnrm2(problem->blocksRows[numBlock + 1] - problem->blocksRows[numBlock],
-                        w + problem->blocksRows[numBlock], incx);
+        norm_i += NV_nrm2(problem->blocksRows[numBlock + 1] - problem->blocksRows[numBlock],
+                          w + problem->blocksRows[numBlock]);
       }
       numBlock++;
     }
   } else {
     numerics_printf_verbose(0, "WARNING, DEPRECATED MLCP API\n");
     /* Error on equalities part */
-    error_e = cblas_dnrm2(n, w, incx);
+    error_e = NV_nrm2(n, w);
     ;
 
     /* Checks complementarity (only for rows number n to size) */
@@ -139,8 +137,8 @@ int mlcp_compute_error(MixedLinearComplementarityProblem* problem, double* z, do
     }
 
     /* Computes error */
-    norm_i += cblas_dnrm2(m, q + n, incx);
-    norm_e += cblas_dnrm2(n, q, incx);
+    norm_i += NV_nrm2(m, q + n);
+    norm_e += NV_nrm2(n, q);
   }
 
   if (error_i / norm_i >= error_e / norm_e) {

@@ -145,21 +145,21 @@ void dr_latin(RelayProblem* problem, double* z, double* w, int* info, SolverOpti
     beta = 1.;
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, k, n, zc, incx, beta, wc, incy);
 
-    cblas_dcopy(n, qq, incx, znum1, incy);
+    NV_copy(n, qq, znum1);
 
     alpha = -1.;
-    cblas_dscal(n, alpha, znum1, incx);
+    NV_scal(n, alpha, znum1);
 
     alpha = 1.;
-    cblas_daxpy(n, alpha, wc, incx, znum1, incy);
+    NV_axpy(n, alpha, wc, znum1);
 
     nrhs = 1;
     DTRTRS(LA_UP, LA_TRANS, LA_NONUNIT, n, nrhs, DPO, n, znum1, n, &info2);
     DTRTRS(LA_UP, LA_NOTRANS, LA_NONUNIT, n, nrhs, DPO, n, znum1, n, &info2);
 
-    cblas_dcopy(n, znum1, incx, z, incy);
+    NV_copy(n, znum1, z);
 
-    cblas_dcopy(n, wc, incx, w, incy);
+    NV_copy(n, wc, w);
 
     alpha = -1.;
     beta = 1.;
@@ -167,7 +167,7 @@ void dr_latin(RelayProblem* problem, double* z, double* w, int* info, SolverOpti
 
     /*     Local stage (z,w)->(zc,wc)         */
 
-    cblas_dcopy(n, w, incx, zt, incy);
+    NV_copy(n, w, zt);
 
     alpha = -1.;
     beta = 1.;
@@ -186,12 +186,12 @@ void dr_latin(RelayProblem* problem, double* z, double* w, int* info, SolverOpti
       }
     }
 
-    cblas_dcopy(n, wc, incx, wnum1, incy);
+    NV_copy(n, wc, wnum1);
 
     alpha = -1.;
-    cblas_daxpy(n, alpha, zt, incx, wnum1, incy);
+    NV_axpy(n, alpha, zt, wnum1);
 
-    cblas_dcopy(n, wnum1, incx, zt, incy);
+    NV_copy(n, wnum1, zt);
 
     alpha = 1.;
     beta = 0.;
@@ -199,14 +199,14 @@ void dr_latin(RelayProblem* problem, double* z, double* w, int* info, SolverOpti
 
     /*            Convergence criterium          */
 
-    cblas_dcopy(n, w, incx, wnum1, incy);
+    NV_copy(n, w, wnum1);
 
     alpha = -1.;
-    cblas_daxpy(n, alpha, wc, incx, wnum1, incy);
+    NV_axpy(n, alpha, wc, wnum1);
 
-    cblas_dcopy(n, z, incx, znum1, incy);
+    NV_copy(n, z, znum1);
 
-    cblas_daxpy(n, alpha, zc, incx, znum1, incy);
+    NV_axpy(n, alpha, zc, znum1);
 
     alpha = 1.;
     beta = 1.;
@@ -220,23 +220,23 @@ void dr_latin(RelayProblem* problem, double* z, double* w, int* info, SolverOpti
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, kinv, n, wnum1, incx, beta, kinvnum1,
                 incy);
 
-    num11 = cblas_ddot(n, wnum1, incx, kinvnum1, incy);
+    num11 = NV_dot(n, wnum1, kinvnum1);
 
-    cblas_dcopy(n, w, incx, wnum1, incy);
+    NV_copy(n, w, wnum1);
 
     alpha = 1.;
-    cblas_daxpy(n, alpha, wc, incx, wnum1, incy);
+    NV_axpy(n, alpha, wc, wnum1);
 
-    cblas_dcopy(n, z, incx, znum1, incy);
+    NV_copy(n, z, znum1);
 
-    cblas_daxpy(n, alpha, zc, incx, znum1, incy);
+    NV_axpy(n, alpha, zc, znum1);
 
     beta = 0.;
     alpha = 1.;
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, k, n, znum1, incx, beta, kinvnum1,
                 incy);
 
-    den22 = cblas_ddot(n, znum1, incx, kinvnum1, incy);
+    den22 = NV_dot(n, znum1, kinvnum1);
 
     beta = 0.;
     alpha = 1.;
@@ -244,7 +244,7 @@ void dr_latin(RelayProblem* problem, double* z, double* w, int* info, SolverOpti
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, kinv, n, wnum1, incx, beta, kinvnum1,
                 incy);
 
-    den11 = cblas_ddot(n, wnum1, incx, kinvnum1, incy);
+    den11 = NV_dot(n, wnum1, kinvnum1);
 
     err0 = num11 / (den11 + den22);
     err1 = sqrt(err0);

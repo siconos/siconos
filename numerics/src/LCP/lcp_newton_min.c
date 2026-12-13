@@ -92,12 +92,12 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
   a1 = -1.;
   b1 = -1.;
   /* / q --> H*/
-  cblas_dcopy(n, q, incx, H, incy);
+  NV_copy(n, q, H);
   /* / -Mz-q --> H*/
   cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, a1, M, n, z, incx, b1, H, incy);
   /* / w+H --> H*/
   alpha = 1.0;
-  cblas_daxpy(n, alpha, w, incx, H, incy); /* / c'est faux*/
+  NV_axpy(n, alpha, w, H); /* / c'est faux*/
 
   for (int ii = 0; ii < m - n; ++ii) {
     if (w[ii] > rho[ii] * z[ii]) {
@@ -126,7 +126,7 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
 
     /* / Computation of the element of the subgradient.*/
 
-    cblas_dcopy(mm, JacH, incx, A, incy);
+    NV_copy(mm, JacH, A);
     k = 1;
     DGESV(m, k, A, m, ipiv, H, m, &infoDGESV);
 
@@ -148,17 +148,17 @@ void lcp_newton_min(LinearComplementarityProblem* problem, double* z, double* w,
 
     /* / iteration*/
     alpha = -1.0;
-    cblas_daxpy(n, alpha, H, incx, z, incy);     /* /  z-H --> z*/
-    cblas_daxpy(n, alpha, &H[n], incx, w, incy); /* /  w-H --> w*/
+    NV_axpy(n, alpha, H, z);     /* /  z-H --> z*/
+    NV_axpy(n, alpha, &H[n], w); /* /  w-H --> w*/
 
     /* / Construction of the RHS for the next iterate and for the error evalutaion*/
     a1 = 1.;
     b1 = 1.;
-    cblas_dcopy(n, q, incx, H, incy); /* / q --> H*/
+    NV_copy(n, q, H); /* / q --> H*/
     cblas_dgemv(CblasColMajor, CblasNoTrans, n, n, a1, M, n, z, incx, b1, H,
                 incy); /* / Mz+q --> H*/
     alpha = -1.0;
-    cblas_daxpy(n, alpha, w, incx, H, incy); /* / w-Mz-q --> H*/
+    NV_axpy(n, alpha, w, H); /* / w-Mz-q --> H*/
 
     for (i = 0; i < m - n; i++) {
       if (w[i] > rho[i] * z[i])

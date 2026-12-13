@@ -156,15 +156,14 @@ int fc3d_compute_error_norm_infinity_conic(FrictionContactProblem* problem, doub
   CHECK_NULL(error);
 
   /* Computes w = Mz + q */
-  int incx = 1, incy = 1;
   int nc = problem->numberOfContacts;
   int n = nc * 3;
   double* mu = problem->mu;
   double error_unitary = 0.;
 
   /* Compute the current velocity */
-  cblas_dcopy(n, problem->q, incx, w, incy);  // w <-q
-  NM_prod_mv_3x3(n, n, problem->M, z, w);     // w = Mz +q
+  NV_copy(n, problem->q, w);               // w <-q
+  NM_prod_mv_3x3(n, n, problem->M, z, w);  // w = Mz +q
 
   *error = -1.;
   int ic, ic3;
@@ -193,13 +192,12 @@ int fc3d_compute_error_velocity(FrictionContactProblem* problem, double* z, doub
     return numerics_error("fc3d_compute_error", "null input for problem and/or z and/or w");
 
   /* Computes w = Mz + q */
-  int incx = 1, incy = 1;
   int nc = problem->numberOfContacts;
   int n = nc * 3;
   double* mu = problem->mu;
   double worktmp[3] = {0.0, 0.0, 0.0};
   double invmu = 0.0;
-  cblas_dcopy(n, problem->q, incx, z, incy);  // z <-q
+  NV_copy(n, problem->q, z);  // z <-q
 
   // Compute the current reaction
   NM_gemv(1.0, problem->M, w, 1.0, z);
@@ -224,7 +222,7 @@ int fc3d_compute_error_velocity(FrictionContactProblem* problem, double* z, doub
   *error = sqrt(*error);
 
   /* Computes error */
-  double norm_q = cblas_dnrm2(n, problem->q, incx);
+  double norm_q = NV_nrm2(n, problem->q);
   *error = *error / (norm_q + 1.0);
   if (*error > tolerance) {
     /*      if (verbose > 0) printf(" Numerics - fc3d_compute_error_velocity failed: error = %g

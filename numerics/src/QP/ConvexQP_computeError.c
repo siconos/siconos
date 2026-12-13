@@ -32,7 +32,6 @@ int convexQP_compute_error_reduced(ConvexQP* problem, double* z, double* w, doub
   CHECK_NULL(w);
   CHECK_NULL(error);
 
-  int incx = 1;
   int n = problem->size;
 
   *error = 0.;
@@ -55,7 +54,7 @@ int convexQP_compute_error_reduced(ConvexQP* problem, double* z, double* w, doub
   problem->ProjectionOnC(problem, ztmp, wtmp);
 
   NV_axpy(n, -1.0, z, wtmp);
-  *error = cblas_dnrm2(n, wtmp, incx);
+  *error = NV_nrm2(n, wtmp);
 
   /* Computes error */
   if (fabs(norm) > DBL_EPSILON) *error /= norm;
@@ -80,7 +79,6 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
   CHECK_NULL(xi);
   CHECK_NULL(error);
 
-  int incx = 1;
   size_t n = (size_t)problem->size;
   size_t m = (size_t)problem->m;
 
@@ -132,7 +130,7 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
   DEBUG_PRINTF("norm of rhoATxi %e, ATxi = %e \n", norm_rhoATxi, norm_rhoATxi / scaling);
 
   NV_axpy((int)n, -1.0, w, tmp_n);
-  *error = cblas_dnrm2((blasint)n, tmp_n, incx);
+  *error = NV_nrm2((int)n, tmp_n);
   DEBUG_PRINTF("absolute error of Mz + q - rho A^T xi  = %e\n", *error);
 
   double relative_scaling = fmax(norm_q, fmax(norm_Mz, norm_rhoATxi));
@@ -154,7 +152,7 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
   NV_axpy((int)m, 1.0, problem->b, tmp_m);
 
   NV_axpy((int)m, -1.0, u, tmp_m);
-  tmp = cblas_dnrm2((blasint)m, tmp_m, incx);
+  tmp = NV_nrm2((int)m, tmp_m);
   DEBUG_PRINTF("absolute error of u = A z + b  %e\n", tmp);
 
   relative_scaling = fmax(norm_b, norm_Az);
@@ -175,7 +173,7 @@ int convexQP_compute_error(ConvexQP* problem, double* z, double* xi, double* w, 
 
   NV_axpy((int)m, -1.0, u, tmp_m1);
 
-  tmp = cblas_dnrm2((blasint)m, tmp_m1, incx);
+  tmp = NV_nrm2((int)m, tmp_m1);
   DEBUG_PRINTF("absolute error in complementarity= %e\n", tmp);
 
   relative_scaling = fmax(norm_u, norm_xi);

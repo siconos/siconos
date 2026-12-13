@@ -41,18 +41,17 @@ void linesearch_Armijo(int n, double* z, double* dir, double psi_k, double desce
 
   double sigma = 1e-4;
   double tk = 1;
-  int incx = 1, incy = 1;
   double merit, merit_k;
   double tmin = 1e-12;
 
   /* z1 = z0 + dir */
-  cblas_daxpy(n, 1.0, dir, incx, z, incy);
+  NV_axpy(n, 1.0, dir, z);
 
   while (tk > tmin) {
     numerics_printf_verbose(2, "Non Smooth Newton:\t\tlinesearch_Armijo. try tk = %e", tk);
     /* Computes merit function = 1/2*norm(phi(z_{k+1}))^2 */
     (*phi)(n, z, phiVector, 0);
-    merit = cblas_dnrm2(n, phiVector, incx);
+    merit = NV_nrm2(n, phiVector);
     merit = 0.5 * merit * merit;
     merit_k = psi_k + sigma * tk * descentCondition;
     if (merit < merit_k) break;
@@ -60,7 +59,7 @@ void linesearch_Armijo(int n, double* z, double* dir, double psi_k, double desce
     /* Computes z_k+1 = z0 + tk.dir
     warning: (-tk) because we need to start from z0 at each step while z_k+1 is saved in place
     of z_k ...*/
-    cblas_daxpy(n, -tk, dir, incx, z, incy);
+    NV_axpy(n, -tk, dir, z);
   }
   free(phiVector);
   if (tk <= tmin)
@@ -161,7 +160,7 @@ int nonSmoothNewton(int n, double* z, NewtonFunctionPtr* phi, NewtonFunctionPtr*
      * Find a solution dk of jacobianPhiMatrix.d = -phiVector.
      * dk is saved in phiVector.
      */
-    cblas_dscal(n, -1.0, phiVector, incx);
+    NV_scal(n, -1.0, phiVector);
     DGESV(n, 1, jacobianPhiMatrix, n, ipiv, phiVector, n, &infoDGESV);
 
     /* descentCondition = gradient_psi^T dk */
@@ -179,7 +178,7 @@ int nonSmoothNewton(int n, double* z, NewtonFunctionPtr* phi, NewtonFunctionPtr*
        * is not satisfied, we fall back to the gradient for the descent direction
        * dk = - gradient_psi (remind that dk is saved in phiVector) */
       NV_copy(n, gradient_psi, phiVector);
-      cblas_dscal(n, -1.0, phiVector, incx);
+      NV_scal(n, -1.0, phiVector);
     }
 
     /* Step-3 Line search: computes z_k+1 */
@@ -276,7 +275,7 @@ int nonSmoothDirectNewton(int n, double* z, NewtonFunctionPtr* phi,
     Find a solution dk of jacobianPhiMatrix.d = -phiVector.
     dk is saved in phiVector.
     */
-    cblas_dscal(n, -1.0, phiVector, incx);
+    NV_scal(n, -1.0, phiVector);
     DGESV(n, 1, jacobianPhiMatrix, n, ipiv, phiVector, n, &infoDGESV);
 
     double tk = -1;
