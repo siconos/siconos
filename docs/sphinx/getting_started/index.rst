@@ -67,7 +67,8 @@ There are two ways to use Siconos:
   and then run siconos to build and execute your program.
 * As a Python package.
 
-The Python API is generated (with pybind11) from the C++ code, so both APIs are nearly equivalent, although the C++ one may be more complete.
+The Python API is a pybind11 interface to the C++ code. It covers the main classes of the numerics, kernel, mechanics
+and io components (there is no Python interface to the control and mechanisms components yet); the C++ API is more complete.
 
 For new users, we recommend the Python API, which is easier to understand.
 
@@ -120,12 +121,15 @@ Write a C++ file, e.g. run.cpp:
    #include "SiconosKernel.hpp"
    int main()
    {
-    unsigned int size = 10;
-    auto x0 = std::make_shared<siconos::algebra::SiconosVector>(size);
-    auto A = std::make_shared<siconos::algebra::SiconosDenseMatrix>(size, size);
-    A->randomize();
+    int size = 10;
+    // Eigen vectors and matrices (not initialized by default)
+    siconos::algebra::SiconosVector x0 = siconos::algebra::SiconosVector::Random(size);
+    siconos::algebra::SiconosVector b = siconos::algebra::SiconosVector::Zero(size);
+    siconos::algebra::SiconosDenseMatrix A = siconos::algebra::SiconosDenseMatrix::Random(size, size);
 
-    auto ds = std::make_shared<siconos::modeling::FirstOrderLinearDS>(x0, A);
+    // x' = A x + b, with copies of x0, A and b
+    auto ds = std::make_shared<siconos::modeling::FirstOrderLinearDS>(x0, A, b,
+                                                                     siconos::algebra::copy_t);
     ds->display();
    }
 
@@ -142,8 +146,8 @@ or adapt one of the examples available at https://gricad-gitlab.univ-grenoble-al
 More
 ----
 
-* :doc:`users_guide/index`
-* :doc:`reference/index`
+* :doc:`/users_guide/index`
+* :doc:`/reference/index`
 * :doc:`tutorial_python/index`
 * :doc:`tutorial_cpp/siconos_tutorial`
 * :ref:`running_siconos`

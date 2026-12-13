@@ -42,7 +42,7 @@ If you do not want to bother with the installation details and only need a 'stan
 
   cmake -S path_to_sources -B build-siconos
   cmake --build build-siconos -j N
-  cmake --install build-siconos -j N
+  cmake --install build-siconos
   ctest --test-dir build-siconos # optional
 
 
@@ -112,7 +112,7 @@ Optionally (if WITH_TESTING is ON), you can run the tests to check your build. S
 The last step installs all the required libraries, headers and so on in the right place::
 
 
-  cmake --install build-siconos -j N
+  cmake --install build-siconos
 
 By default, everything is installed
 
@@ -134,7 +134,7 @@ to get information about the Siconos installation.
 
    We strongly recommend keeping the default installation mode, but there are other options:
 
-   * use the option SICONOS_INSTALL_SYSTEM_WIDE=true to install the software in the standard paths (/usr/local...).
+   * use the option SICONOS_SYSTEM_WIDE_INSTALL=ON to install the software in the standard paths (/usr/local...).
      This requires root privileges;
 
    * use SICONOS_CUSTOM_INSTALL=<someplace> to choose the Siconos installation path. The Siconos binaries and libraries go to <someplace>.
@@ -147,10 +147,16 @@ Selecting components
 Siconos is split into several components. By default, the standard components
 (`externals`, `numerics`, `kernel`, `control`, `mechanics` and `io`) are built.
 
-You can select components using ``WITH_<component>`` CMake options, for example::
+You can select components using ``WITH_<component>`` CMake options. The defaults are given in
+config_samples/default.cmake (``externals``, ``numerics``, ``kernel``, ``control``, ``mechanics``
+and ``io`` ON, ``mechanisms`` and ``vkernel`` OFF): to build fewer components, turn the others off,
+for example::
 
   cmake -S path_to_sources -B build-siconos \
-        -DWITH_numerics=ON -DWITH_kernel=ON -DWITH_mechanics=ON
+        -DWITH_control=OFF -DWITH_mechanics=OFF -DWITH_io=OFF
+
+When a user options file is given (``-DUSER_OPTIONS_FILE=...``), config_samples/default.cmake is not
+read: the options file sets the components (see the files in config_samples/).
 
 The available components are:
 
@@ -225,13 +231,13 @@ The Siconos software is made of the components described below:
 
 * **kernel** (C++ and Python API): modeling and simulation of nonsmooth dynamical systems.
 
-* **control** (C++ and Python API): control toolbox.
+* **control** (C++ API): control toolbox.
 
 * **mechanics** (C++ and Python API): toolbox for collision detection and joints.
 
-* **mechanisms** (C++ and Python API): toolbox for collision detection and joints (legacy version, will not be maintained in the long term).
+* **mechanisms** (C++ API and the siconos_mechanisms script, no Python bindings): toolbox for collision detection and joints, based on OpenCASCADE (legacy version, will not be maintained in the long term).
 
-* **io** (C++ API): tools related to input/output (HDF5, VTK...).
+* **io** (C++ and Python API): tools related to input/output (HDF5, VTK...), and the Python scripts siconos_run, siconos_vview, siconos_vexport...
 
 
 .. image:: /figures/siconos_components.*
@@ -261,24 +267,19 @@ To get the list of all available tests::
 
   ctest -N
 
-To run the Python tests only::
+The Python tests are named python_<test file>. To run them only::
 
-  cd build-siconos
-  py.test
+  ctest --test-dir build-siconos -R python_
 
-Or in verbose mode::
+The test files are copied into build-siconos/python/tests/<component>. A single Python test, in
+verbose mode::
 
-  cd build-siconos
-  py.test -s -v
+  cd build-siconos/python/tests/numerics
+  python -m pytest -s -v test_friction_contact.py
 
-A single Python test::
+For pytest, see https://docs.pytest.org or::
 
-  cd build-siconos
-  py.test -s -v wrap/siconos/tests/test_lcp.py
-
-For py.test, see http://pytest.org/latest/ or::
-
-  py.test -h
+  python -m pytest -h
 
 
 Options for developers and advanced users
@@ -294,17 +295,18 @@ Options for developers and advanced users
 * WITH_MUMPS=ON/OFF: enables/disables the MUMPS library (http://mumps.enseeiht.fr).
 
 * WITH_FCLIB=ON/OFF: enables/disables the fclib interface (https://github.com/FrictionalContactLibrary/fclib).
-  This option is ON by default.
-  The latest version of fclib (master branch of the GitHub repository) is downloaded and installed automatically as part of Siconos.
-  If you need a specific version, or prefer to use a version already installed on your system, add the following option to your cmake command:
+  This option is OFF by default.
+  An fclib installation (version 3.1.0 or later) is used if cmake finds it; otherwise the latest version of fclib
+  (master branch of the GitHub repository) is downloaded and installed automatically as part of Siconos.
+  To use a version already installed on your system, add the following option to your cmake command:
 
   .. code-block:: bash
 
-	cmake -DFCLIB_ROOT=<path-to-your-fclib-installation> ...
+	cmake -Dfclib_ROOT=<path-to-your-fclib-installation> ...
 
 * WITH_BULLET=ON/OFF: enables/disables Bullet (http://bulletphysics.org/wordpress/) for contact detection.
 
-  The minimum required version of Bullet is 3.17.
+  The minimum required version of Bullet is 3.05.
 
   WITH_BULLET can be replaced by Bullet_ROOT=<some_path> to give the path to your Bullet installation.
 
@@ -316,22 +318,24 @@ Options for developers and advanced users
 
   Bullet is then downloaded, built and installed as part of Siconos, in the same place as Siconos.
 
-  Finally, you can use the script ci_gitlab/Dockerfiles/install_bullet.sh to install Bullet 3.21 on your system (requires root or sudo).
+  Finally, you can use the script ci_gitlab/dockerfiles/install_bullet.sh to install Bullet 3.21 on your system (requires root or sudo).
 
   .. code-block:: bash
 
         export CI_PROJECT_DIR=<some path where bullet will be cloned and built>
-	source ci_gitlab/Dockerfiles/install_bullet.sh
+	source ci_gitlab/dockerfiles/install_bullet.sh
 
 
-* WITH_OpenCASCADE=ON/OFF: enables/disables the OpenCASCADE bindings (https://github.com/tpaviot/pythonocc-core).
+* WITH_OpenCASCADE=ON/OFF: enables/disables the OpenCASCADE interface (OCCT > 7.6, https://dev.opencascade.org) of the mechanics
+  component (contacts between CAD shapes, siconos.mechanics.occ Python module). pythonocc-core
+  (https://github.com/tpaviot/pythonocc-core) is only needed by some visualization tools.
 
 .. note::
   For most of the required or optional dependencies, you can help cmake find them by giving their installation path
   with the option 'XXX_ROOT=<install_path>', XXX being the name of the package.
   For example::
 
-    cmake -DFCLIB_ROOT=...
+    cmake -Dfclib_ROOT=...
 
 .. _siconos_runexample:
 
@@ -372,8 +376,8 @@ Siconos can be installed from the official repositories of the distributions lis
 
    The packages below are not updated often, and the available Siconos versions may be outdated.
 
-Debian bullseye
-----------------
+Debian
+------
 
 (thanks to Steven Sinclair's work)
 

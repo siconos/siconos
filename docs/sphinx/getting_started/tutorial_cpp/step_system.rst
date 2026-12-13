@@ -10,7 +10,7 @@ Gene regulatory networks
 .. highlight:: c++
 
 This example describes the simulation of a gene regulatory network in Siconos.
-For a complete description of the problem, see :cite:`Acary.DeJong.Brogliatio2014`.
+For a complete description of the problem, see :cite:`Acary.DeJong.Brogliato2014`.
 
 The gene regulatory network is described by a piecewise linear model, in which the variables are concentrations of gene products.
 
@@ -36,3 +36,7 @@ with the step functions:
    \end{equation}
 
 The :math:`\theta_j^k` are thresholds that control the inhibition or activation of the expression of a gene.
+
+The complete driver is in the `siconos-tutorials repository
+<https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials/-/tree/main/examples/biology/StepSystem>`_,
+directory examples/biology/StepSystem.

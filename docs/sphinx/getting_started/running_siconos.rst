@@ -25,29 +25,23 @@ Reminder: if *siconos_install_path* is not a standard path on your system, you m
     * append *siconos_install_path*/bin to PATH
 
 
-Plugins mechanism
------------------
+User-defined functions
+----------------------
 
-Some classes (mainly dynamical systems and relations) provide a plugin (callback) mechanism that lets users set their own functions to compute some
-specific operators. This is detailed in :ref:`siconos_plugins`.
-
-A 'plugin' is a dynamic library, built from C++ source files, providing a set of functions that Siconos objects can call dynamically.
-
-The rules are:
-
-* Siconos considers any directory named XXXPluginXXX (XXX being anything you want) or 'plugins' as a plugin directory;
-* for each plugin directory, Siconos creates a library named XXXPluginXXX.ext (ext depends on your system) from all the source files in this directory.
-
-See for instance Mechanics/BouncingBall, where external forces are defined with a plugin.
+Some classes (mainly dynamical systems and relations) let users give their own functions to compute
+some specific operators (external forces, mass matrix, constraint functions...): any C++ callable
+(function, lambda) or Python callable, given to the ``setCompute...Function`` methods. No separate
+plugin library is built. This is detailed in :ref:`siconos_plugins`.
 
 Extra source files
 ------------------
 
 If needed, user-defined source files can be taken into account. This is useful to define new classes derived from standard Siconos classes
-(see for instance the example Biology/StepSystem), to interface Siconos with other software, and so on.
+(see for instance the example examples/biology/StepSystem), to interface Siconos with other software, and so on.
 To do this, run::
 
-  siconos --src_dir=path_to_extra_src YourDriver.cpp/.py
+  siconos --src-dirs=path_to_extra_src YourDriver.cpp
 
-where *path_to_extra_src* is the directory containing the extra source files.
-Note that by default, Siconos always looks for additional sources in the "src" directory of the current directory.
+where *path_to_extra_src* is the directory containing the extra source files (the option may be
+repeated).
+Note that by default, Siconos always looks for additional sources in the "src" directory next to the driver.

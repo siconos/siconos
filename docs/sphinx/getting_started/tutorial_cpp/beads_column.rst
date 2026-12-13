@@ -34,7 +34,7 @@ The equation of motion of a ball is
    m &0 &0 \\
    0 & m & 0 \\
    0 & 0 & I
-   \end{array}\right] \ \ , \ \ I = \frac{3}{5}mR^2 \ \ and \ \ F_{ext} = \left[\begin{array}{c}
+   \end{array}\right] \ \ , \ \ I = \frac{2}{5}mR^2 \ \ and \ \ F_{ext} = \left[\begin{array}{c}
    -m g \\
    0  \\
    0
@@ -50,118 +50,86 @@ This is a linear time-invariant Lagrangian dynamical system, represented by the 
 
 We now consider a column of "dsNumber" balls like the one above (mass and radius may differ; if necessary, variables are indexed by :math:`i`, the number of the ball). Each ball is governed by a linear system like the one written for a single ball, and may be in contact with the balls above and below it.
 
-Let us now write the input file. As in the first tutorial, we create a new directory, multiBeads, and save the :ref:`template <template_siconos_driver>` as multiBeads.cpp.
+Let us now write the driver. We create a new directory and save the
+:ref:`template <template_siconos_driver>` as ColumnOfBeadsTS.cpp. The complete drivers are in the
+`siconos-tutorials repository <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials>`_,
+directory examples/mechanics/ColumnOfBeads (ColumnOfBeadsTS.cpp for time stepping,
+BeadColumnED_NewtonLaw.cpp for the event-driven version).
+
+The vectors and matrices are Eigen objects (see :ref:`siconos_algebra`); we use two short names::
+
+  #include <SiconosKernel.hpp>
+
+  using Matrix = siconos::algebra::SiconosMatrix;
+  using Vector = siconos::algebra::SiconosVector;
 
 We start by setting some parameters, like the number of balls, their initial positions and velocities and so on::
 
   // User-defined main parameters
-  unsigned int dsNumber = 10;      // the number of dynamical systems
-  int nDof = 3;           // degrees of freedom for beads
-  double increment_position = 1;   // initial position increment from one DS to the following
-  double increment_velocity = 0;   // initial velocity increment from one DS to the following
-  double t0 = 0;                   // initial computation time
-  double T = 10;                   // final computation time
-  double h = 0.005;                // time step
-  double position_init = 10.5;     // initial position of the lowest bead
-  double velocity_init = 0.0;      // initial velocity of the lowest bead
-  double R = 0.1;                  // radius of the balls
+  unsigned int nBeads = 10;     // the number of dynamical systems
+  int nDof = 3;                 // degrees of freedom of each bead
+  double t0 = 0;                // initial computation time
+  double T = 2.0;               // final computation time
+  double h = 0.0005;            // time step
+  double position_init = 1.0;   // initial position of the lowest bead
+  double velocity_init = 0.0;   // initial velocity of the lowest bead
+  double initialGap = 0.25;     // initial distance between the centres of two beads
+  double R = 0.1;               // radius of the beads
+  double m = 1;                 // mass of the beads
+  double g = 9.81;              // gravity
 
 Then, we define the initial conditions of the balls, and create the
-corresponding Dynamical Systems, all linear time-invariant Lagrangian systems.
+corresponding dynamical systems, all linear time-invariant Lagrangian systems
+(:cpp:class:`siconos::modeling::LagrangianLinearTIDS`). All the balls have the same mass and radius.
 
-All the systems are inserted in a container, a DynamicalSystemsSet,
-named allDS.
-
-From now on, to simplify, we assume that all
-balls have the same mass, :math:`m = 1`, and the same radius, :math:`R=0.1`::
+Eigen does not initialize its objects: every vector and matrix is set to zero before being filled::
 
   // -------------------------
   // --- Dynamical systems ---
   // -------------------------
 
-  // mass matrix, set to identity
-  auto Mass = std::make_shared<siconos::algebra::SimpleMatrix>(nDof,nDof);
-  Mass->setIdentity();
-  (*Mass)(2,2) = 3.0/5*R*R;
+  Matrix mass{nDof, nDof};
+  mass.setZero();
+  mass(0, 0) = m;
+  mass(1, 1) = m;
+  mass(2, 2) = 2. / 5 * m * R * R;
 
-  // -- Initial positions and velocities --
-  // q0[i] and v0[i] correspond to position and velocity of ball i.
-  vector<SimpleVector *> q0;
-  vector<SimpleVector *> v0;
-  q0.resize(dsNumber,NULL);
-  v0.resize(dsNumber,NULL);
-
-  for (unsigned i = 0; i < dsNumber; ++i)
-  {
-      // Memory allocation for q0[i] and v0[i]
-      q0[i] = new SimpleVector(nDof);
-      v0[i] = new SimpleVector(nDof);
-      // set values
-      (*(q0[i]))(0) = position_init;
-      (*(v0[i]))(0) = velocity_init;
-      // Create a new linear Lagrangian dynamical system, with q0[i] and v0[i] as initial conditions,
-      // Mass as mass matrix and i as identification number.
-      // The system is then inserted in allDS.
-      allDS.insert( new LagrangianLinearTIDS(i,nDof,*(q0[i]),*(v0[i]),*Mass));
-      // Increment values for next system
-      position_init+= increment_position;
-      velocity_init+= increment_velocity;
+  // q0[i] and v0[i]: initial position and velocity of ball i.
+  std::vector<Vector> q0(nBeads), v0(nBeads);
+  for (unsigned int i = 0; i < nBeads; i++) {
+    q0[i] = Vector::Zero(nDof);
+    v0[i] = Vector::Zero(nDof);
+    q0[i](0) = position_init + i * initialGap;
+    v0[i](0) = velocity_init;
   }
 
-Next, we define the external forces, i.e. gravity, applied to each ball. As explained in :ref:`dsPlugins`, a plugin function is available for these forces (for details on plugin functions, see :ref:`siconos_plugins`). Its signature (the types of its arguments) is given in DefaultPlugin.cpp. We copy it into a new file, say BeadsPlugin.cpp, and define an extern function, gravity::
+The external forces (gravity) are constant: they are given as a vector, with
+``setConstantFext``. The ``alias_t`` tag tells the system to use the vector ``weight`` itself,
+without copy (``copy_t`` would copy it), so ``weight`` must live as long as the systems. Forces that
+depend on time would be given as a function instead, with ``setComputeFextFunction`` (see
+:ref:`siconos_plugins`)::
 
-  const double m = 1; // bead mass
-  const double g = 9.81; // gravity
-  extern "C" void gravity(unsigned int sizeOfq, double time,	double * fExt, double *param)
-  {
-      // set fExt components to 0
-      for (unsigned int i = 0; i < sizeOfq; i++)
-      fExt[i] = 0.0;
-      // apply gravity
-      fExt[0] = -m*g;
+  Vector weight{nDof};
+  weight.setZero();
+  weight(0) = -m * g;
+
+  std::vector<std::shared_ptr<siconos::modeling::LagrangianLinearTIDS>> beads(nBeads);
+  for (unsigned int i = 0; i < nBeads; i++) {
+    beads[i] = std::make_shared<siconos::modeling::LagrangianLinearTIDS>(
+        q0[i], v0[i], mass, siconos::algebra::copy_t);
+    beads[i]->setConstantFext(weight, siconos::algebra::alias_t);
   }
 
-Warning:
+The systems are gathered in the nonsmooth dynamical system, defined on the time interval
+:math:`[t_0, T]`::
 
-* gravity must be an *extern "C"* function, and the code is C, not C++;
-* the name of the plugin file, BeadsPlugin.cpp here, must be xxxPlugin.cpp, xxx being anything you want.
+  auto columnOfBeads = std::make_shared<siconos::modeling::NonSmoothDynamicalSystem>(t0, T);
+  for (unsigned int i = 0; i < nBeads; i++)
+    columnOfBeads->insertDynamicalSystem(beads[i]);
 
-
-Now we have to say "use gravity from BeadsPlugin.cpp to compute the external forces of my systems".
-This is done with the "setComputeFExtFunction" function, in multiBeads.cpp::
-
-   //
-   CheckInsertDS checkDS;
-   for (i=0;i<dsNumber;i++)
-      {
-        // Memory allocation for q0[i] and v0[i]
-	q0[i] = new SimpleVector(nDof);
-	v0[i] = new SimpleVector(nDof);
-        // set values
-	(*(q0[i]))(0) = position_init;
-	(*(v0[i]))(0) = velocity_init;
-        // Create and insert in allDS a new Lagrangian Linear Dynamical System ...
-	checkDS = allDS.insert(new LagrangianLinearTIDS(i,nDof,*(q0[i]),*(v0[i]),*Mass));
-        // Note that we now use a CheckInsertDS object: checkDS.first is
-	// an iterator that points to the DS inserted above.
-        //
-	// Set the external forces of the last created system.
-	(static_cast<LagrangianDS*>(*(checkDS.first)))->setComputeFExtFunction("BeadsPlugin.so", "gravity");
-	// A cast is required, since allDS handles DynamicalSystem*,
-	// not LagrangianLinearTIDS*.
-	// Increment values for next system
-	position_init+= increment_position;
-	velocity_init+= increment_velocity;
-      }
-
-From now on, any computation of the external forces of a system in allDS calls the function gravity defined in BeadsPlugin.cpp.
-
-*Remark:* :math:`m` and :math:`R` are set inside the BeadsPlugin file,
-but it would also be possible, and maybe better, to pass them as
-parameters of the gravity function
-(see :ref:`siconos_plugins`).
-
-The DynamicalSystems are now defined and all saved in allDS. Let us turn to the Interactions. They are also handled by a container, an InteractionsSet, named allInteractions. The potential interactions are the contacts between beads and the impact on the ground. Thus, for dsNumber systems, there are dsNumber-1 "bead-bead" Interactions plus one between the "bottom bead" and the floor.
+Let us turn to the Interactions. The potential interactions are the contacts between beads and the
+impact on the ground. Thus, for nBeads systems, there are nBeads-1 "bead-bead" Interactions plus
+one between the "bottom bead" and the floor.
 
 We start with the bead-floor Interaction: the bottom ball bounces on the rigid plane, which introduces a constraint on the position of the ball:
 :math:`z-R-h\geq 0`.
@@ -174,7 +142,8 @@ the reaction at contact. The relation is then:
    y =& Hq + b = [1 \ 0 \ 0] q - R - h \\
    p =& H^t \lambda
 
-(below, we set h=0).
+(below, we set h=0). It is a linear time-invariant Lagrangian relation,
+:cpp:class:`siconos::modeling::LagrangianLinearTIR` (see :ref:`relations`).
 
 .. compound::
 
@@ -189,34 +158,23 @@ the reaction at contact. The relation is then:
 
    :math:`t^+` and :math:`t^-` being the post- and pre-impact times.
 
-The first Interaction can then be constructed::
+The first Interaction is built from the nonsmooth law and the relation, and linked to the bottom
+bead::
 
-  // -------------------
-  // --- Interactions---
-  // -------------------
-  InteractionsSet allInteractions;
-  // The total number of Interactions
-  int interactionNumber = dsNumber;
-  // Interaction first bead and floor
-  // A set for the systems handled by the "current" Interaction
-  DynamicalSystemsSet dsConcerned;
-  // Only the "bottom" bead is involved in this first Interaction,
-  // therefore DynamicalSystem number 0.
-  dsConcerned.insert(allDS.getDynamicalSystemPtr(0));
-  // -- Newton impact law --
+  // --------------------
+  // --- Interactions ---
+  // --------------------
   double e = 0.9;
-  NonSmoothLaw * nslaw0 = new NewtonImpactNSL(e);
-  // Lagrangian Relation
-  unsigned int interactionSize = 1; // y vector size
-  SiconosMatrix *H = new SimpleMatrix(interactionSize,nDof);
-  (*H)(0,0) = 1.0;
-  SiconosVector *b = new SimpleVector(interactionSize);
-  (*b)(0) = -R;
-  Relation * relation0 = new LagrangianLinearR(*H,*b);
-  // Interaction
-  unsigned int num = 0 ; // an id number for the Interaction
-  Interaction * inter0 = new Interaction("bead-floor", dsConcerned,num,interactionSize, nslaw0, relation0);
-  allInteractions.insert(inter0);
+  auto nslaw = std::make_shared<siconos::modeling::NewtonImpactNSL>(e);
+
+  Matrix H{1, nDof};
+  H.setZero();
+  H(0, 0) = 1.;
+  Vector b{1};
+  b << -R;
+  auto relation = std::make_shared<siconos::modeling::LagrangianLinearTIR>(H, b);
+  auto inter = std::make_shared<siconos::modeling::Interaction>(nslaw, relation);
+  columnOfBeads->link(inter, beads[0]);
 
 In the same way, the potential contact between two balls introduces new constraints:
 
@@ -226,7 +184,7 @@ So, for the Interaction between balls :math:`i` and :math:`j`, with :math:`y` th
 
 .. math::
 
-   y =& HQ + b = [-1 \ 0 \ 0 \ 1 \ 0 \ 0]Q + R_j-R_i-h \\
+   y =& HQ + b = [-1 \ 0 \ 0 \ 1 \ 0 \ 0]Q -R_j-R_i-h \\
    p =& H^t \lambda \\
    Q =& \left[\begin{array}{c}
    q_j \\
@@ -235,50 +193,26 @@ So, for the Interaction between balls :math:`i` and :math:`j`, with :math:`y` th
 
 With the same nonsmooth law as for the first Interaction::
 
-  // A list of names for the Interactions
-  vector<string> id;
-  id.resize(interactionNumber-1);
-  CheckInsertInteraction checkInter;
-  // A vector that will handle all the relations
-  vector<Relation*> LLR(interactionNumber-1);
-  //
-  SiconosMatrix *H1 = new SimpleMatrix(1,2*nDof);
-  if (dsNumber>1)
-  {
-      (*H1)(0,0) = -1.0;
-      (*H1)(0,3) = 1.0;
-      // Since Ri=Rj and h=0, we do not need to set b.
-      Relation * relation = new LagrangianLinearR(*H1);
-      for (i=1;(int)i<interactionNumber;i++)
-      {
-          // The systems handled by the current Interaction ...
-	  dsConcerned.clear();
-	  dsConcerned.insert(allDS.getDynamicalSystemPtr(i-1));
-	  dsConcerned.insert(allDS.getDynamicalSystemPtr(i));
-	  // The id: "i"
-	  ostringstream ostr;
-	  ostr << i;
-	  id[i-1]= ostr.str();
-	  // The relations
-	  LLR[i-1] = new LagrangianLinearR(*relation); // the copy constructor builds all the relations
-	  checkInter = allInteractions.insert( new Interaction(id[i-1], dsConcerned,i,interactionSize, nslaw0, LLR[i-1]));
-      }
-      delete relation;
+  Matrix HOfBeads{1, 2 * nDof};
+  HOfBeads.setZero();
+  HOfBeads(0, 0) = -1.0;
+  HOfBeads(0, 3) = 1.0;
+  Vector bOfBeads{1};
+  bOfBeads << -2 * R;
+  std::vector<std::shared_ptr<siconos::modeling::Interaction>> interOfBeads(nBeads - 1);
+  for (unsigned int i = 0; i < nBeads - 1; i++) {
+    auto rel = std::make_shared<siconos::modeling::LagrangianLinearTIR>(HOfBeads, bOfBeads);
+    interOfBeads[i] = std::make_shared<siconos::modeling::Interaction>(nslaw, rel);
+    columnOfBeads->link(interOfBeads[i], beads[i], beads[i + 1]);
   }
 
-Note that each Relation belongs to one and only one Interaction (unlike a NonSmoothLaw); that is why we build a new Relation LLR[i-1] for each Interaction.
+Note that each Relation belongs to one and only one Interaction (unlike a NonSmoothLaw): that is
+why a new relation is built for each Interaction. The order of the systems given to ``link``
+matches the order of the blocks of :math:`Q`.
 
-Everything is now ready to build the NonSmoothDynamicalSystem and the related Model::
-
-    // --------------------------------
-    // --- NonSmoothDynamicalSystem ---
-    // --------------------------------
-    NonSmoothDynamicalSystem * nsds = new NonSmoothDynamicalSystem(allDS, allInteractions);
-    // -------------
-    // --- Model ---
-    // -------------
-    Model * multiBeads = new Model(t0,T);
-    multiBeads->setNonSmoothDynamicalSystemPtr(nsds); // set NonSmoothDynamicalSystem of this model
+Here all the Interactions are declared at the beginning. The driver ColumnOfBeadsTS.cpp of the
+tutorials instead links an Interaction only when the two beads come closer than a given distance
+(a rough contact detection inside the time loop): the problem solved at each step is then smaller.
 
 The Simulation
 --------------
@@ -286,18 +220,20 @@ The Simulation
 Time-Stepping scheme
 """"""""""""""""""""
 
-As a first example, we use Moreau's time-stepping scheme, where the nonsmooth problem is written as an LCP. The process is more or less the same as for the diode bridge, so we do not detail it. The only difference is that the OneStepIntegrator now handles several DynamicalSystems::
+As a first example, we use Moreau's time-stepping scheme
+(:cpp:class:`siconos::integrators::MoreauJeanOSI`), where the nonsmooth problem is written as an
+LCP. The simulation is built from the nonsmooth dynamical system, the time discretisation, the
+integrator (used for all the systems) and the one-step nonsmooth problem::
 
-  string solverName = "Lemke";      // solver used for the nonsmooth problem
-  Simulation* s = new TimeStepping(multiBeads);
-  // -- Time discretisation --
-  TimeDiscretisation * t = new TimeDiscretisation(h,s);
-  // -- OneStepIntegrators --
-  double theta = 0.5000001;
-  OneStepIntegrator * OSI = new Moreau(allDS , theta ,s);
-  // That means that all systems in allDS have the same theta value.
-  // -- OneStepNsProblem --
-  OneStepNSProblem * osnspb = new LCP(s,"LCP",solverName,10001, 0.001);
+  // -- (1) OneStepIntegrator --
+  double theta = 0.5;
+  auto OSI = std::make_shared<siconos::integrators::MoreauJeanOSI>(theta);
+  // -- (2) Time discretisation --
+  auto t = std::make_shared<siconos::simulation::TimeDiscretisation>(t0, h);
+  // -- (3) One-step nonsmooth problem (Lemke solver by default) --
+  auto osnspb = std::make_shared<siconos::nonsmooth_formulations::LCP>();
+  // -- (4) Simulation --
+  auto s = std::make_shared<siconos::simulation::TimeStepping>(columnOfBeads, t, OSI, osnspb);
 
 Event-Driven algorithm
 """"""""""""""""""""""
@@ -308,24 +244,21 @@ The dynamics are decomposed into "modes", time intervals where the dynamics are 
 
 Here, nonsmooth events are impacts between balls. Each time such an event is detected, a nonsmooth problem is formulated and solved (here as an LCP), while between events the systems are integrated with Lsodar, an ODE solver with root finding.
 
-As for time-stepping, we first build the simulation and then its time discretisation::
+During the integration, Lsodar searches for the roots of some equations (the constraints, i.e. the
+Interactions of the NonSmoothDynamicalSystem). Each time a root is found, a new nonsmooth event is
+created and a nonsmooth problem must be formulated and solved. This requires two LCPs, one at the
+"velocity" level (impact), and another at the "acceleration" level. The whole event-driven
+algorithm for Lagrangian systems is described in :ref:`event_driven_lagrange`::
 
-  // The simulation belongs to Model multiBeads
-  EventDriven* s = new EventDriven(multiBeads);
-  TimeDiscretisation * t = new TimeDiscretisation(h,s);
+  auto OSI = std::make_shared<siconos::integrators::LsodarOSI>();
+  auto t = std::make_shared<siconos::simulation::TimeDiscretisation>(t0, h);
+  auto impact = std::make_shared<siconos::nonsmooth_formulations::LCP>();
+  auto acceleration = std::make_shared<siconos::nonsmooth_formulations::LCP>();
 
-The next step is the declaration of the integrators of the dynamical systems.
-The integrator handles all the DynamicalSystems of the Model. During the integration, Lsodar searches for the roots of some equations (the constraints, i.e. the Interactions of the NonSmoothDynamicalSystem). The required OSI type is Lsodar, applied to allDS::
-
-  OneStepIntegrator * OSI = new Lsodar(allDS,s);
-
-Each time a root is found, a new NonSmoothEvent is created and a nonsmooth problem must be formulated and solved. We do not detail this here; just remember that this requires two LCPs, one at the "velocity" level, named impact, and another at the "acceleration" level, named acceleration.
-The whole event-driven algorithm for Lagrangian systems is described in :ref:`event_driven_lagrange`::
-
-  OneStepNSProblem * impact = new LCP(s, "impact",solverName,101, 0.0001,"max",0.6);
-  OneStepNSProblem * acceleration = new LCP(s, "acceleration",solverName,101, 0.0001,"max",0.6);
-
-The Model is now complete, and we can start the simulation process.
+  auto s = std::make_shared<siconos::simulation::EventDriven>(columnOfBeads, t);
+  s->insertIntegrator(OSI);
+  s->insertNonSmoothProblem(impact, siconos::simulation::SICONOS_OSNSP_ED_IMPACT);
+  s->insertNonSmoothProblem(acceleration, siconos::simulation::SICONOS_OSNSP_ED_SMOOTH_ACC);
 
 Simulation process
 ------------------
@@ -333,150 +266,88 @@ Simulation process
 Time-Stepping
 """""""""""""
 
-Once again, the process is the same as in the first tutorial and is not detailed.
-For the output, we save the position and velocity of all the balls::
+The simulation is initialized when the first step is computed. For the output, we save the
+position and velocity of all the balls at each time step in a matrix::
 
-  s->initialize();
+  int N = ceil((T - t0) / h);  // Number of time steps
+  unsigned int outputSize = 1 + 2 * nBeads;
+  Matrix dataPlot(N + 1, outputSize);
+  dataPlot.setZero();
+
   int k = 0;
-  int N = t->getNSteps(); // Number of time steps
-  // Prepare the output and save the values at the initial time
-  unsigned int outputSize = dsNumber*2+1;
-  SimpleMatrix dataPlot(N+1,outputSize ); // Output data matrix
-  // time
-  dataPlot(k, 0) = multiBeads->getT0();
-  // Positions and velocities
-  i = 0; // Remember that the DS are sorted in increasing order of their number.
-  DSIterator it;
-  for(it = allDS.begin();it!=allDS.end();++it)
-  {
-      dataPlot(k,(int)i*2+1) = static_cast<LagrangianLinearTIDS*>(*it)->getQ()(0);
-      dataPlot(k,(int)i*2+2) = static_cast<LagrangianLinearTIDS*>(*it)->getVelocity()(0);
-      i++;
+  dataPlot(k, 0) = t0;
+  for (unsigned int i = 0; i < nBeads; i++) {
+    dataPlot(k, 1 + i * 2) = (*beads[i]->q())(0);
+    dataPlot(k, 2 + i * 2) = (*beads[i]->velocity())(0);
   }
 
-Note that we use a "DSIterator", which is simply a pointer into a set of DynamicalSystems: allDS.begin() points to the first object handled by allDS and allDS.end() "just after" the last one. The system currently pointed to is \*it ("content of the pointer"). The loop above thus goes through all the DynamicalSystems and gets the corresponding :math:`q` and :math:`v`.
-A static_cast is required, since allDS contains DynamicalSystem objects whereas we need functions specific to LagrangianDS (getQ...).
+``q()`` and ``velocity()`` give access to the current state of a system. Next, we write::
 
-Next, we write::
-
-  while(k < N)
-  {
-      k++;
-      // solve ...
-      s->computeOneStep();
-      dataPlot(k, 0) = s->getNextTime();
-      //
-      i = 0;
-      for(it = allDS.begin();it!=allDS.end();++it)
-      {
-          dataPlot(k,(int)i*2+1) = static_cast<LagrangianLinearTIDS*>(*it)->getQ()(0);
-	  dataPlot(k,(int)i*2+2) = static_cast<LagrangianLinearTIDS*>(*it)->getVelocity()(0);
-	  i++;
-	  s->nextStep();
-      }
+  while (s->hasNextEvent()) {
+    k++;
+    s->computeOneStep();
+    dataPlot(k, 0) = s->nextTime();
+    for (unsigned int i = 0; i < nBeads; i++) {
+      dataPlot(k, 1 + i * 2) = (*beads[i]->q())(0);
+      dataPlot(k, 2 + i * 2) = (*beads[i]->velocity())(0);
+    }
+    s->nextStep();
   }
 
 and to save the output file::
 
-  ioMatrix io("result.dat", "ascii");
-  io.write(dataPlot,"noDim");
+  siconos::algebra::io::write("result.dat", dataPlot, siconos::algebra::io::ASCII_OUT,
+                              siconos::algebra::io::WriteType::nodim);
 
 Event-Driven
 """"""""""""
 
-An EventDriven simulation roughly integrates between events, stops at each event and gives it a special treatment. Events are handled by a specific object, the EventsManager, a kind of stack where events are saved in chronological order. It belongs to the Simulation object and can be accessed with::
+An EventDriven simulation roughly integrates between events, stops at each event and gives it a
+special treatment. Events are handled by a specific object, the EventsManager, where events are
+saved in chronological order. It belongs to the Simulation object and can be accessed with::
 
-  EventsManager * eventsManager = s->getEventsManagerPtr();
+  auto eventsManager = s->eventsManager();
 
-The manager is built during the initialization, which is still the first step of any simulation process::
-
-  s->initialize();
-
-Among other things, this initialization schedules the time events of the TimeDiscretisation object in the manager. Each time step is saved as a TimeDiscretisationEvent.
+At the beginning, the manager holds the time events of the TimeDiscretisation (one per time step).
 
 The simulation process then consists in:
 
 * checking whether there is a "future" event;
-* integrating the system until this future event is reached or until a nonsmooth event is found;
-* scheduling the new event, if any;
-* processing the system at the event (for example, for a nonsmooth event, formulating and solving one or more LCPs);
-* going to the next step.
+* integrating the system until this future event is reached or until a nonsmooth event is found
+  (``advanceToEvent``);
+* processing the system at the event, for example, for a nonsmooth event, formulating and solving
+  the LCPs, and scheduling the next events (``processEvents``).
 
 Once again, this is only a summary; see :ref:`event_driven` for more details on the event-driven strategy.
 
-The resulting code is::
+The values saved in the objects are the last computed ones, here the post-impact values.
+The previous values are saved in "memory" objects: at a nonsmooth event, we save both the pre- and
+the post-impact values::
 
-   // While there are events in the manager ...
-    while(eventsManager->hasNextEvent())
-      {
-	eventDriven->computeOneStep();
+  int k = 0;
+  while (s->hasNextEvent() && k < N) {
+    dataPlot(k, 0) = s->startingTime();
+    for (unsigned int i = 0; i < nBeads; i++) {
+      dataPlot(k, 1 + i * 2) = (*beads[i]->q())(0);
+      dataPlot(k, 2 + i * 2) = (*beads[i]->velocity())(0);
+    }
+    ++k;
+    s->advanceToEvent();  // integrate up to the next event
+    bool nonSmooth =
+        eventsManager->nextEvent()->getType() == siconos::simulation::EventType::NS;
+    s->processEvents();
+    if (nonSmooth) {
+      // pre-impact values
+      dataPlot(k, 0) = s->startingTime();
+      for (unsigned int i = 0; i < nBeads; i++) {
+        dataPlot(k, 1 + i * 2) = beads[i]->qMemory().getSiconosVector(1)(0);
+        dataPlot(k, 2 + i * 2) = beads[i]->velocityMemory().getSiconosVector(1)(0);
       }
+      ++k;
+    }
+  }
 
-For the output, we first save the displacements and velocities at each time step::
-
-    while(eventsManager->hasNextEvent())
-      {
-	k++;
-	eventDriven->advanceToEvent();
-
-	eventDriven->processEvents();
-        // Positions and velocities for user time steps
-	i = 0; // Remember that the DS are sorted in increasing order of their number.
-	DSIterator it;
-	dataPlot(k, 0) = eventDriven->getStartingTime();
-	for(it = allDS.begin();it!=allDS.end();++it)
-	  {
-	    dataPlot(k,(int)i*2+1) = static_cast<LagrangianLinearTIDS*>(*it)->getQ()(0);
-	    dataPlot(k,(int)i*2+2) = static_cast<LagrangianLinearTIDS*>(*it)->getVelocity()(0);
-	    i++;
-	  }
-      }
-
-But when a nonsmooth event occurs, it may be interesting to get the pre- and post-impact values.
-In Siconos, the values saved in objects are usually the last computed ones, here the post-impact values.
-The next-to-last values are saved in "memory" objects; we get them for a "NonSmoothEvent"::
-
-    while(eventsManager->hasNextEvent())
-      {
-	k++;
-	eventDriven->advanceToEvent();
-
-	eventDriven->processEvents();
-	if(eventsManager->getStartingEventPtr()->getType() == "NonSmoothEvent")
-	  {
-	    i = 0; // Remember that the DS are sorted in increasing order of their number.
-	    DSIterator it;
-	    dataPlot(k, 0) = eventDriven->getStartingTime();
-	    for(it = allDS.begin();it!=allDS.end();++it)
-	      {
-		dataPlot(k,(int)i*2+1) = (*static_cast<LagrangianLinearTIDS*>(*it)->getQMemoryPtr()->getSiconosVector(1))(0);
-		dataPlot(k,(int)i*2+2) = (*static_cast<LagrangianLinearTIDS*>(*it)->getVelocityMemoryPtr()->getSiconosVector(1))(0);
-		i++;
-	      }
-	    k++;
-	  }
-        // Positions and velocities for user time steps
-	i = 0; // Remember that the DS are sorted in increasing order of their number.
-	DSIterator it;
-	dataPlot(k, 0) = eventDriven->getStartingTime();
-	for(it = allDS.begin();it!=allDS.end();++it)
-	  {
-	    dataPlot(k,(int)i*2+1) = static_cast<LagrangianLinearTIDS*>(*it)->getQ()(0);
-	    dataPlot(k,(int)i*2+2) = static_cast<LagrangianLinearTIDS*>(*it)->getVelocity()(0);
-	    i++;
-	  }
-      }
-
-    // Output written in result.dat
-    ioMatrix io("result.dat", "ascii");
-    io.write(dataPlot,"noDim");
-
-The simulation is now ready. The input file is completed with the required headers and delete instructions at the end.
-The complete input files are:
-
-* BeadsColumnTS.cpp for the time-stepping version;
-* BeadsColumnED.cpp for the event-driven version;
-* BeadsPlugin.cpp, the file that contains the external plugin.
+The input file is completed with the headers and the try/catch block of the template.
 
 
 Results
@@ -484,13 +355,13 @@ Results
 
 You can now run in a terminal::
 
-  siconos multiBeadsTS.cpp
+  siconos ColumnOfBeadsTS.cpp
 
 and then plot the results, for example with gnuplot::
 
   gnuplot -persist result.gp
 
-result.gp being a command file (see the example in mechanics/MultiBeadsColumn).
+result.gp being a command file (see the one in examples/mechanics/ColumnOfBeads).
 
 The results are shown in fig 2 below:
 

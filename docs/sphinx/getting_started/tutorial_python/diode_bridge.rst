@@ -64,10 +64,10 @@ Siconos can of course be used in an interactive Python session or notebook. This
 
 *Remarks:*
 
-    * *this example is available in the Siconos examples, in the Electronics/DiodeBridge directory, in C++, in Python and as a notebook.
+    * *this example is available in the Siconos examples, in the examples/electronics/DiodeBridge directory, in C++, in Python and as a notebook.
       For the latter, run*::
 
-	ipython notebook DiodeBridge.ipynb
+	jupyter notebook DiodeBridge.ipynb
 
       *to interactively run this tutorial.*
 
@@ -157,8 +157,11 @@ which inherits from :cpp:class:`siconos::modeling::DynamicalSystem`. See :ref:`d
 
 ::
 
-   # import siconos package
+   # import siconos packages
    import siconos.modeling as sm
+   import siconos.integrators as si
+   import siconos.nonsmooth_formulations as snsf
+   import siconos.simulation as ss
    # numpy for vectors and matrices
    import numpy as np
 
@@ -167,21 +170,25 @@ which inherits from :cpp:class:`siconos::modeling::DynamicalSystem`. See :ref:`d
    Cvalue = 1e-6    # capacitance
    Rvalue = 1e3     # resistance
    Vinit = 10.0     # initial voltage
-   x0 = [Vinit, 0.] # initial state
+   x0 = np.array([Vinit, 0.]) # initial state
    # A matrix of the linear oscillator
-   A = np.zeros((2, 2), dtype=np.float64)
+   A = np.zeros((2, 2), dtype=np.float64, order="F")
    A.flat[...] = [0., -1.0/Cvalue, 1.0/Lvalue, 0.]
 
-   # build the dynamical system
-   ds = sk.FirstOrderLinearDS(x0, A)
+   # build the dynamical system: x0 and A are used without copy (alias_t),
+   # they must stay alive as long as the system
+   ds = sm.FirstOrderLinearDS(x0, sm.alias_t)
+   ds.setConstantA(A, sm.alias_t)
 
 A few remarks:
 
-* in Python, you can use either lists or numpy arrays to build the vectors or matrices passed to Siconos methods;
+* vectors and matrices are numpy arrays of float64. With ``sm.alias_t``, Siconos uses the memory of the
+  array itself (no copy): matrices must then be in column-major order (``order="F"``); with
+  ``sm.copy_t``, Siconos keeps its own copy;
 * help on Siconos objects is available with the standard Python help function. For example, to find how
   the system can be built::
 
-    help(sk.FirstOrderLinearDS)
+    help(sm.FirstOrderLinearDS)
 
   or in the :ref:`cpp_api` or :ref:`python_api` documentation.
 
@@ -267,28 +274,28 @@ which inherits from :cpp:class:`siconos::modeling::Relation`. See :ref:`relation
    interaction_size = 4  # number of constraints
 
    # B, C, D matrices of the relation
-   C = [[0.,   0.],
-       [0,    0.],
-       [-1.,  0.],
-       [1.,   0.]]
+   C = np.array([[0.,   0.],
+                 [0,    0.],
+                 [-1.,  0.],
+                 [1.,   0.]], order="F")
 
-   D = [[1./Rvalue, 1./Rvalue, -1.,  0.],
-       [1./Rvalue, 1./Rvalue,  0., -1.],
-       [1.,        0.,         0.,  0.],
-       [0.,        1.,         0.,  0.]]
+   D = np.array([[1./Rvalue, 1./Rvalue, -1.,  0.],
+                 [1./Rvalue, 1./Rvalue,  0., -1.],
+                 [1.,        0.,         0.,  0.],
+                 [0.,        1.,         0.,  0.]], order="F")
 
-   B = [[0.,        0., -1./Cvalue, 1./Cvalue],
-       [0.,        0.,  0.,        0.       ]]
+   B = np.array([[0.,        0., -1./Cvalue, 1./Cvalue],
+                 [0.,        0.,  0.,        0.       ]], order="F")
 
    # set relation type
-   relation= sk.FirstOrderLinearTIR(C, B)
+   relation= sm.FirstOrderLinearTIR(C, B)
    relation.setConstantD(D)
 
    # set nonsmooth law
-   nonsmooth_law = sk.ComplementarityConditionNSL(interaction_size)
+   nonsmooth_law = sm.ComplementarityConditionNSL(interaction_size)
 
    # nslaw + relation == interaction
-   interaction = sk.Interaction(nonsmooth_law, relation)
+   interaction = sm.Interaction(nonsmooth_law, relation)
 
 Note that the complete form of a :cpp:class:`siconos::modeling::FirstOrderLinearTIR` is
 
@@ -330,21 +337,21 @@ Back to our circuit: the complementarity conditions given by the ideal diode cha
 with :math:`y` and :math:`\lambda` defined above. Note that, depending on the position of the diode in the bridge, :math:`y_i` is either the reverse voltage across
 the diode or the diode current.
 
-To represent such a nonsmooth law, Siconos has the class :cpp:class:`ComplementarityConditionNSL` (NSL appears in the name of every class defining a nonsmooth law),
-which inherits from :cpp:class:`NonSmoothLaw`. See :ref:`non_smooth_laws` for a complete review of the laws available in the software.
+To represent such a nonsmooth law, Siconos has the class :cpp:class:`siconos::modeling::ComplementarityConditionNSL` (NSL appears in the name of every class defining a nonsmooth law),
+which inherits from :cpp:class:`siconos::modeling::NonSmoothLaw`. See :ref:`non_smooth_laws` for a complete review of the laws available in the software.
 
 ::
 
-   nonsmooth_law = sk.ComplementarityConditionNSL(interaction_size)
+   nonsmooth_law = sm.ComplementarityConditionNSL(interaction_size)
 
 The interaction can now be fully defined::
 
-  interaction = sk.Interaction(nonsmooth_law, relation)
+  interaction = sm.Interaction(nonsmooth_law, relation)
 
 Note that, for the moment, this interaction only describes relations and laws: it is not connected to any dynamical system yet.
 
 The modeling part is almost complete, since only one dynamical system and one interaction are needed to describe the problem.
-They must be gathered into a specific object, the :cpp:class:`NonSmoothDynamicalSystem`.
+They must be gathered into a specific object, the :cpp:class:`siconos::modeling::NonSmoothDynamicalSystem`.
 Building this object is simple:
 set the time window of the simulation, insert the dynamical systems and link them to the right interactions.
 
@@ -353,7 +360,7 @@ set the time window of the simulation, insert the dynamical systems and link the
    # dynamical systems and interactions must be gathered into a NonSmoothDynamicalSystem
    t0 = 0. # initial time
    T = 5.0e-3 # duration of the simulation
-   DiodeBridge = sk.NonSmoothDynamicalSystem(t0, T)
+   DiodeBridge = sm.NonSmoothDynamicalSystem(t0, T)
    # add the dynamical system to the nonsmooth dynamical system
    DiodeBridge.insertDynamicalSystem(ds)
 
@@ -384,12 +391,12 @@ times :math:`t_i` and :math:`t_{i+1}`. The integration of the equation over the 
    W &= (M - h\theta A) \\
    x^{free}_i &=  x_i + h W^{-1}(A x_i + b)
 
-This corresponds to the :cpp:class:`EulerMoreauOSI` integrator, which inherits from :class:`OneStepIntegrator`. See :ref:`time_integrators` for a complete review of the integrators available in the software.
+This corresponds to the :cpp:class:`siconos::integrators::EulerMoreauOSI` integrator, which inherits from :class:`OneStepIntegrator`. See :ref:`time_integrators` for a complete review of the integrators available in the software.
 
 ::
 
   theta = 0.5
-  osi = sk.EulerMoreauOSI(theta)
+  osi = si.EulerMoreauOSI(theta)
 
 Note that each dynamical system of the model must be associated with one and only one one-step integrator.
 
@@ -416,13 +423,13 @@ with
 
    q = Cx^{free}_{i+1},    M = hCW^{-1}B + D
 
-This is a Linear Complementarity Problem, represented in Siconos by the :cpp:class:`LCP` class, which inherits from :class:`OneStepNSProblem`.
+This is a Linear Complementarity Problem, represented in Siconos by the :cpp:class:`siconos::nonsmooth_formulations::LCP` class, which inherits from :class:`OneStepNSProblem`.
 As usual, see :ref:`osns_problems` for a complete review of the nonsmooth problem formulations available in Siconos.
 Each formulation must be associated with a solver, picked from the list given in :ref:`lcp_solvers`::
 
   import siconos.numerics as sn
   #  Nonsmooth problem
-  osnspb = sk.LCP(sn.solver_ids.SICONOS_LCP_NSQP)
+  osnspb = snsf.LCP(sn.solver_ids.SICONOS_LCP_NSQP)
 
 Note that the solvers come from Siconos numerics and are identified by an id. The correspondence between ids and solvers is given in :ref:`lcp_solvers`.
 
@@ -430,26 +437,22 @@ The last step is the creation of the simulation, with its time discretisation::
 
   # simulation and time discretisation
   time_step =  1.0e-6
-  td = sk.TimeDiscretisation(t0, time_step)
-  simu = sk.TimeStepping(DiodeBridge, td, osi, osnspb)
+  td = ss.TimeDiscretisation(t0, time_step)
+  simu = ss.TimeStepping(DiodeBridge, td, osi, osnspb)
 
 
 Running the simulation
 ----------------------
 
-The easiest way to run your simulation is to call::
-
-  s->run()
-
-But then you only have access to the values computed at the last
-time step, which may not be enough.
+The simulation is run step by step, which gives access to the values computed at each time
+step.
 
 Here, :math:`x, y` and :math:`\lambda` are needed at each time step for post-processing. Here is how to get them and save them in a numpy array::
 
   N = int((T - t0) / simu.timeStep()) + 1
   data_plot = np.zeros((N, 8))
   y = interaction.y(0)
-  lamb = interaction.lambda_(0)
+  lamb = interaction.lambda_python(0)
   x = ds.x()
   k = 0
   data_plot[k, 1] = x[0] #  inductor voltage
@@ -473,9 +476,9 @@ Here, :math:`x, y` and :math:`\lambda` are needed at each time step for post-pro
       simu.nextStep()
 
 
-* :cpp:func:`Simulation::hasNextEvent()` is true as long as there are events to process, i.e. until T is reached;
-* :cpp:func:`Simulation::nextStep()` mainly increments the time step, saves the current state and prepares the initial values of the next step;
-* :cpp:func:`Simulation::computeOneStep()` performs the computation over the current time step. With Moreau's time-stepping scheme, it first integrates the dynamics to
+* :cpp:func:`siconos::simulation::Simulation::hasNextEvent()` is true as long as there are events to process, i.e. until T is reached;
+* :cpp:func:`siconos::simulation::Simulation::nextStep()` mainly increments the time step, saves the current state and prepares the initial values of the next step;
+* :cpp:func:`siconos::simulation::Simulation::computeOneStep()` performs the computation over the current time step. With Moreau's time-stepping scheme, it first integrates the dynamics to
   get the so-called free state, i.e. without nonsmooth effects, then formulates and solves an LCP, and finally integrates the dynamics again with the LCP results.
 
 The results can now be post-processed, with matplotlib for example::

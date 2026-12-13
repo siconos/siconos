@@ -15,11 +15,11 @@ Siconos required and optional dependencies
 
 
 
-* a compiler suite, with C++, C and gfortran compilers.
+* a compiler suite, with C++ and C compilers (and optionally a Fortran compiler, option WITH_FORTRAN).
 
   C++20 support is required.
 
-* cmake, version > 3.19 - https://cmake.org
+* cmake, version >= 3.19 - https://cmake.org
 
   cmake is easy to install or update, whatever your system, e.g.:
 
@@ -33,15 +33,24 @@ Siconos required and optional dependencies
 
 * BLAS and LAPACK (see :ref:`about_blas_lapack`)
 
+* SuiteSparse (https://github.com/DrTimothyAldenDavis/SuiteSparse): CXSparse and LDL are required,
+  KLU is used when found (sparse LU factorizations)
+
+* GMP (see :ref:`about_gmp`)
+
+* Python 3, with the packaging and wheel modules (used by the siconos script)
+
 
 To generate the documentation, you need:
 
 * doxygen
 * sphinx
 
-For the python bindings:
+For the python bindings (option WITH_PYB11_WRAPPER, ON by default):
 
-* python (>= 3.8)
+* python (>= 3.8), with numpy
+* pybind11 (>= 3.0.2)
+* pytest, to run the Python tests
 
   We strongly recommend using Python virtual environments (e.g. `Micromamba <https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html>`_, `venv <https://docs.python.org/3/library/venv.html>`_...)
 
@@ -85,7 +94,7 @@ Activation:
 Siconos micromamba env example
 """"""""""""""""""""""""""""""
 
-Download the file `siconoslabenv.yml <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos/-/blob/main/ci_gitlab/sicolabenv.yml?ref_type=heads>`_ from the Siconos sources.
+Download the file `sicolabenv.yml <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos/-/blob/main/ci_gitlab/sicolabenv.yml?ref_type=heads>`_ from the Siconos sources.
 
 Change the name "base" to sicoenv in this file.
 
@@ -142,6 +151,7 @@ If this fails, or if you need a specific implementation, the following variables
 
 * BLA_VENDOR: BLAS implementation type (also used as a hint for LAPACK),
   one of:
+
   * OpenBLAS
   * Matlab
   * Intel10_32 (intel mkl v10 32 bit)
@@ -173,9 +183,11 @@ no extra installation is usually required.
 To get and install Boost, see
 Boost Getting Started.
 
+.. _about_gmp:
+
 GMP
 ---
 
 "GMP is a free library for arbitrary precision arithmetic, operating on signed integers, rational numbers, and floating point numbers ... "
 
-This library usually comes with gcc. If not, see http://gmplib.org/ for download and installation instructions.
+GMP is required by the kernel (event times of the event-driven simulations). It usually comes with gcc. If not, see http://gmplib.org/ for download and installation instructions.

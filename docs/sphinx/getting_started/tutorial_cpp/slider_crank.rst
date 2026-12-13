@@ -16,12 +16,12 @@ This is an example of a simple multibody system, introduced in :cite:`FloresGloc
 
 In Siconos, this example is simulated in several different ways:
 
-* examples/Mechanics/SliderCrank/SliderCrankMoreauJeanOSI.cpp
-* examples/Mechanics/SliderCrank/SliderCrankD1MinusLinear.cpp
-* examples/Mechanics/SliderCrank/SliderCrankD1MinusLinearVelocityLevel.cpp
-* examples/Mechanics/SliderCrank/SliderCrankMoreauJeanCombinedProjectionOSI.cpp
-* examples/Mechanics/SliderCrank/SliderCrankMoreauJeanDirectProjectionOSI.cpp
-* examples/Mechanics/Mechanisms/SliderCrank/bodyref.py
+* examples/mechanics/SliderCrank/SliderCrankMoreauJeanOSI.cpp
+* examples/mechanics/SliderCrank/SliderCrankD1MinusLinear.cpp
+* examples/mechanics/SliderCrank/SliderCrankD1MinusLinearVelocityLevel.cpp
+* examples/mechanics/SliderCrank/SliderCrankMoreauJeanCombinedProjectionOSI.cpp
+* examples/mechanics/SliderCrank/SliderCrankMoreauJeanDirectProjectionOSI.cpp
+* examples/mechanics/Mechanisms/SliderCrank/bodydef.py (siconos_mechanisms toolbox, with OpenCASCADE)
 
 Usage
 -----
@@ -30,10 +30,17 @@ Usage
 
    siconos example_name.cpp
 
-or, for Python files using the mechanisms toolbox::
+or, for the version using the mechanisms toolbox (component mechanisms, OFF by default, see
+:ref:`siconos_install_guide`)::
 
-  cd examples/Mechanics/Mechanisms/
-  siconos -P siconos-mechanism.py .
+  cd examples/mechanics/Mechanisms/SliderCrank
+  siconos -Psiconos_mechanisms .
+
+.. note::
+
+   The mechanisms version still relies on user functions loaded by name from SliderCrankPlugin,
+   a mechanism removed from Siconos (see :ref:`siconos_plugins`): it does not run with the
+   current version.
 
 To plot the results, you can use for example::
 
@@ -41,7 +48,7 @@ To plot the results, you can use for example::
 
 This should reproduce Fig. 11 (d) of the paper.
 
-The example is based on CAD files located in examples/Mechanics/Mechanisms/SliderCrank/CAD.
+The mechanisms version is based on CAD files located in examples/mechanics/Mechanisms/SliderCrank/CAD.
 
 The option WITH_CLEARANCE_ON_RODE can be set to 1 to add clearance between rods 1 and 2.
 

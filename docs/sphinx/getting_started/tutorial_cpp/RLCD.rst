@@ -11,7 +11,7 @@ Author: Pascal Denoyelle, September 22, 2005
 
 The source code of this example is `available here <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials/-/blob/main/examples/electronics/CircuitRLCD/CircuitRLCD.cpp?ref_type=heads>`_.
 
-There is also a PDF version of this document, `viewable online here <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials/-/blob/main/electronics/CircuitRLCD/Template-CircuitRLCD.pdf>`_.
+There is also a PDF version of this document, `viewable online here <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials/-/blob/main/examples/electronics/CircuitRLCD/Template-CircuitRLCD.pdf>`_.
 
 Description of the physical problem: electrical oscillator with half-wave rectifier
 ```````````````````````````````````````````````````````````````````````````````````

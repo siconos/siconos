@@ -53,42 +53,49 @@ Each system is identified by a number, and the current state of the system is sa
 
 All the functions and their gradients (:math:`g, rhs, \nabla_x g`...) can be accessed with functions like :cpp:func:`DynamicalSystem::jacobianRhsOver_x` for :math:`\nabla_{x} rhs(x, t, z)`. See the reference for the complete list of members and methods.
 
-The common rules for all members are, 'name' being the variable:
+The common rules for all members are, 'Name' being the variable:
 
-* getName() to get a copy of the content of the object
-* name() to get a pointer to the object
-* setName(obj) to copy obj into Name
-* setNamePtr(objPtr) to link objPtr with Name
+* name() gives read access to the object (an Eigen vector or matrix, or a view of it);
+* setConstantName(value, siconos::algebra::copy_t) copies value into the system;
+* setConstantName(value, siconos::algebra::alias_t) links the system to value (no copy: any change
+  in one of them affects the other, and value must outlive the system).
 
-Plugins: some members can be connected to user plugin functions that compute them. In that case, the following methods can be used:
+User-defined functions: some members can be computed by a function given by the user (any C++
+callable: function, lambda, functor; any Python callable in the Python API). In that case, the
+following methods can be used:
 
-* setComputeNameFunction(...) to link name to your own function
-* computeName(...) to compute name with your own function
+* setComputeNameFunction(f) to give your own function;
+* computeName(...) to compute name with it.
 
-For details about the plugin mechanism, see :ref:`siconos_plugins`.
+The signatures of these functions are listed in :ref:`FunctionTypes.hpp
+<_file_kernel_src_modeling_FunctionTypes.hpp>`; see :ref:`siconos_plugins` for details.
 
-For instance, the internal forces of Lagrangian systems (see below) can be set in two ways: either the forces are a constant vector, or they are connected to a plugin and can then depend on time, on the state of the system, etc.
+For instance, the external forces of Lagrangian systems (see below) can be set in two ways: either
+the forces are a constant vector, or they are given by a function and can then depend on time.
 
 First case::
 
-  // we suppose that ds is an existing pointer to a LagrangianDS
-  auto myF = std::make_shared<siconos::algebra::SimpleVector>(3);
-  // fill myF ...
-  ds->setFInt(*myF); // copy the values of myF into fInt
+  // ds is an existing std::shared_ptr<siconos::modeling::LagrangianDS> of dimension 3
+  siconos::algebra::SiconosVector weight(3);
+  weight << 0., 0., -9.81;
+  ds->setConstantFext(weight, siconos::algebra::copy_t); // copy the values of weight into fExt
   // OR
-  // link fInt to myF: any change in one of them affects the other.
-  ds->setFIntPtr(myF);
+  // link fExt to weight: any change in one of them affects the other.
+  ds->setConstantFext(weight, siconos::algebra::alias_t);
 
 Second case::
 
-  // we suppose that ds is an existing pointer to a LagrangianDS
-  // and that myFunction is a C function implemented in myPlugin.cpp
-  ds->setComputeFInt("myPlugin", "myFunction");
+  ds->setComputeFextFunction(
+      [](double time, Eigen::Ref<siconos::algebra::MapVectorType> fext) {
+        fext.setZero();
+        fext(2) = -9.81 * std::cos(time);
+      });
   // ...
-  ds->computeFint(qdot, q, time);
-  // compute fInt value at time for the current state
+  ds->computeFext(time); // compute fExt at time with the function above
 
-Note that the signature (i.e. the number and type of arguments) of the function in your plugin must be exactly the same as the one given in kernel/src/plugin/DefaultPlugin.cpp for the corresponding function.
+The internal forces :math:`F_{int}(\dot q, q, t)` have no constant version: they are given with
+``setComputeFintFunction`` (signature ``FunctionVVS_V``: velocity, position, time, result) and computed
+with ``computeFint(velocity, position, time)``.
 
 
 Common interface
@@ -98,7 +105,7 @@ The following functions are (and must be) present in any class derived from Dyna
 
 * :cpp:func:`DynamicalSystem::initRhs()`
 
-* :cpp:func:`DynamicalSystem::icomputeRhs()`
+* :cpp:func:`DynamicalSystem::computeRhs()`
 
 * :cpp:func:`DynamicalSystem::computeJacobianRhsOver_x()`
 
@@ -142,7 +149,7 @@ with:
 * The initial conditions are given by the member x0, a vector of size n. This is the value of x when the simulation starts,
   i.e. after a call to the simulation initialize() function.
 
-* There are plugin functions in this class for f and its Jacobian, jacobianfx.
+* f, its Jacobian and M can be given by user-defined functions (see :ref:`dsPlugins`).
 
 We have:
 
@@ -172,7 +179,7 @@ With:
 * A(t,z): n x n matrix, state-independent but possibly time-dependent.
 * b(t,z): vector of size n, possibly time-dependent.
 
-A and b have corresponding plugin functions.
+A and b can be given by user-defined functions (see :ref:`dsPlugins`).
 The other variables are those of the :cpp:class:`DynamicalSystem` and FirstOrderNonLinearDS classes, but some of them are not defined and thus not usable:
 
 * g and its gradients
@@ -223,7 +230,7 @@ Some gradients are also required:
 
 We assume that the mass matrix is invertible and that its gradient is zero.
 
-There are plugin functions in this class for :math:`F_{int}, F_{Ext}, M, fGyr` and the four Jacobian matrices.
+The mass matrix, :math:`F_{Int}, F_{Ext}, F_{Gyr}` and the four Jacobian matrices can be given by user-defined functions (see :ref:`dsPlugins`).
 
 The other variables are those of the :cpp:class:`DynamicalSystem` class, but some of them are not defined and thus not usable:
 
@@ -286,11 +293,21 @@ And we have:
 
 .. _dsPlugins:
 
-Plugin functions of the dynamical systems
------------------------------------------
+User-defined functions of the dynamical systems
+-----------------------------------------------
 
-* :cpp:class:`DynamicalSystem`: :math:`g(t,\dot x,x,z), \ \ \nabla_x g(t,\dot x,x,z), \ \ \nabla_{\dot x} g(t,\dot x,x,z)`
-* :cpp:class:`FirstOrderNonLinearDS`: :math:`f(t,x,z), \ \ \nabla_x f(t,x,z)`
-* :cpp:class:`FirstOrderLinearDS`: A(t,z), b(t,z)
-* :cpp:class:`LagrangianDS`: :math:`M(q,z), \ \ fGyr(\dot q,q,z), \ \ F_{Int}(t,\dot q,q ,z), \ \ F_{Ext}(t,z), \ \ \nabla_q F_{Int}(t,\dot q,q,z), \ \ \nabla_{\dot q}F_{Int}(t,\dot q, q, z), \ \ \nabla_q fGyr(\dot q, q, z), \ \ \nabla_{\dot q}fGyr(\dot q, q, z)`.
-* :cpp:class:`LagrangianLinearTIDS`: :math:`F_{Ext}(t,z)`
+The setters below take a ``std::function`` (or a Python callable); their signatures are in
+``kernel/src/modeling/FunctionTypes.hpp``.
+
+* :cpp:class:`FirstOrderNonLinearDS`: :math:`M(t)` (``setComputeMMatrixFunction``), :math:`f(x,t)`
+  (``setComputefVectorFunction``), :math:`\nabla_x f(x,t)` (``setComputeJacobianfOver_xFunction``).
+* :cpp:class:`FirstOrderLinearDS`: :math:`A(t)` (``setComputeAFunction``), :math:`b(t)`
+  (``setComputebVectorFunction``).
+* :cpp:class:`LagrangianDS`: :math:`M(q)` (``setComputeMassFunction``),
+  :math:`F_{Gyr}(\dot q,q)` (``setComputeFgyrFunction``), :math:`F_{Int}(\dot q,q,t)`
+  (``setComputeFintFunction``), :math:`F_{Ext}(t)` (``setComputeFextFunction``), and the Jacobians
+  :math:`\nabla_q F_{Int}`, :math:`\nabla_{\dot q} F_{Int}`, :math:`\nabla_q F_{Gyr}`,
+  :math:`\nabla_{\dot q} F_{Gyr}` (``setComputeJacobianFintOver_qFunction``,
+  ``setComputeJacobianFintOver_velocityFunction``, ``setComputeJacobianFgyrOver_qFunction``,
+  ``setComputeJacobianFgyrOver_velocityFunction``).
+* :cpp:class:`LagrangianLinearTIDS`: :math:`F_{Ext}(t)` (inherited from LagrangianDS).

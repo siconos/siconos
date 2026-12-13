@@ -12,7 +12,7 @@ Relations link the local variables of the Interaction to the global variables of
 :cpp:class:`Relation` is an abstract class that provides a generic interface for all types of relations.
 Each relation has a type, which corresponds to the type of dynamical systems it applies to (FirstOrder or Lagrangian), and a subtype (linear, nonlinear, scleronomous...).
 Usually, "type+subtype" more or less gives the name of the derived class.
-Depending on the subclass, each relation holds plugin functions or operators that define the constraints. They are listed below for each type of relation.
+Depending on the subclass, each relation holds user-defined functions (see :ref:`siconos_plugins`) or operators that define the constraints. They are listed below for each type of relation.
 
 
 Available classes: :cpp:class:`FirstOrderR`, :cpp:class:`FirstOrderLinearR`, :cpp:class:`FirstOrderLinearTIR`, :cpp:class:`LagrangianR`, :cpp:class:`LagrangianRheonomousR`, :cpp:class:`LagrangianScleronomousR`, :cpp:class:`LagrangianCompliantR`, :cpp:class:`LagrangianLinearR`.
@@ -42,7 +42,7 @@ We denote:
    G_0(X,t,\lambda,Z)=\nabla_X g(X,t,\lambda,Z)&, &  G_1(X,t,\lambda,Z)=\nabla_{\lambda} g(X,t,\lambda,Z)
    \end{array}
 
-:math:`h`, :math:`g` (and their Jacobians with respect to :math:`X` and :math:`\lambda`) are defined with plugin functions.
+:math:`h`, :math:`g` (and their Jacobians with respect to :math:`X` and :math:`\lambda`) are defined with user-defined functions.
 See the Doxygen documentation of the class :cpp:class:`FirstOrderR` for the list of set/get/compute functions.
 
 Note: for the meaning of :math:`X`, :math:`Z`, :math:`R`, see :ref:`interactions`.
@@ -57,7 +57,7 @@ Class: :cpp:class:`FirstOrderLinearR`
    y &= C(t,Z)X + F(t,Z)Z + D(t,Z) \lambda + e(t,Z) \\
    R &= B(t,Z) \lambda
 
-Plugin functions are available for all operators.
+User-defined functions can be given for all operators.
 
 Linear with time-invariant coefficients
 """""""""""""""""""""""""""""""""""""""
@@ -142,11 +142,24 @@ Lagrangian linear relations with time-invariant coefficients.
    y&= H Q + b + D\lambda +FZ \\
    P &= H^t \lambda
 
-Plugin functions of the relations
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+User-defined functions of the relations
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-* FirstOrderR: :math:`h(X,t,\lambda,Z), \ \ g(\lambda,t,Z)`
-* FirstOrderLinearR: :math:`C(t,Z), \ \ F(t,Z), \ \ , D(t,Z), \ \ e(t,Z), B(t,Z)`
-* LagrangianScleronomousR: :math:`h(Q,Z), \ \ G_0(Q,Z)`
-* LagrangianRheonomousR: :math:`h(Q,t,Z), \ \ G_0(Q,t,Z), \ \ hdot(Q,t,Z)`
-* LagrangianCompliantR:  :math:`h(Q,\lambda,Z), \ \ G_0(Q,\lambda,Z), \ \ G_1(Q,\lambda,Z)`
+The setters take a ``std::function`` (or a Python callable), see :ref:`siconos_plugins`. Here :math:`H`
+is the contact matrix :math:`\nabla_q h` (``contactMatrix()``, also named ``constraintJacobian()``).
+
+* FirstOrderNonLinearR: :math:`h(x,t,\lambda), \ \ g(x,t,\lambda)` and their Jacobians with respect to :math:`x` and :math:`\lambda`
+  (``setComputehFunction``, ``setComputegFunction``, ``setComputeJacobianhOver_stateFunction``,
+  ``setComputeJacobianhOver_lambdaFunction``, ``setComputeJacobiangOver_stateFunction``, ``setComputeJacobiangOver_lambdaFunction``)
+* FirstOrderType1R: :math:`h(x), \ \ g(\lambda)` and Jacobians; FirstOrderType2R: :math:`h(x,\lambda), \ \ g(\lambda)` and Jacobians
+* FirstOrderLinearR: :math:`C(t), \ \ D(t), \ \ e(t), \ \ B(t)` (``setComputeCFunction``, ``setComputeDFunction``,
+  ``setComputeeVectorFunction``, ``setComputeBFunction``)
+* LagrangianScleronomousR: :math:`h(q), \ \ H(q), \ \ \dot H(q, v)` (``setComputehFunction``,
+  ``setComputeContactMatrixFunction``, ``setComputeContactMatrixDotFunction``)
+* LagrangianRheonomousR: :math:`h(q,t), \ \ H(q,t), \ \ \partial h/\partial t (q,t)` (``setComputehFunction``,
+  ``setComputeContactMatrixFunction``, ``setComputedhdtFunction``)
+* LagrangianCompliantR: :math:`h(q,\lambda), \ \ H(q,\lambda), \ \ D(q,\lambda) = \nabla_\lambda h` (``setComputehFunction``,
+  ``setComputeContactMatrixFunction``, ``setComputeDFunction``)
+
+The former names (``setComputeJacobianhOver_qFunction``, ``setComputehdotFunction``,
+``setComputeJacobianhOver_lambdaFunction``) are deprecated.

@@ -16,4 +16,5 @@ See the :ref:`siconos_examples`, in particular those marked as tutorials.
    bouncing_ball
    beads_column
    step_system
+   RLCD
    slider_crank

@@ -9,7 +9,7 @@ User-defined plugins
 --------------------
 
 
-Siconos provides a 'plugin' system that lets users give their own functions to describe specific behaviours of
+Siconos lets users give their own functions to describe specific behaviours of
 some class components.
 
 For example, consider a linear Lagrangian dynamical system, :math:`M\ddot q + C \dot q + K q =  F_{Ext}(t) + p`.
@@ -18,7 +18,7 @@ Suppose you want to set :math:`F_{Ext}(t) = cos(t)`. You can define a function t
 the dynamical system: each time the system computes its external forces, your function is called.
 
 
-Plugins are currently available for :cpp:class:`DynamicalSystems`, :cpp:class:`Relation` and their derived classes.
+Plugins are currently available for :cpp:class:`DynamicalSystem`, :cpp:class:`Relation` and their derived classes.
 
 **How to provide user-defined functions?**
 
@@ -48,17 +48,37 @@ Example:
    siconos::modeling::LagrangianDS lds{q0, velocity0, siconos::algebra::alias_t};
    lds.setComputeFextFunction(
       [](double time, Eigen::Ref<siconos::algebra::MapVectorType> result) {
-        auto i = 0;
-        for (auto& v : result) v = time;
+        result.setConstant(time);
       });
    ...
    // ...
-   ds.computeFext(2.)
+   lds.computeFext(2.);
    // --> calls the user function with time == 2.
+
+The same in Python (the result is a numpy view on the Siconos vector: fill it in place):
+
+.. code-block:: python
+
+   import numpy as np
+   import siconos.modeling as sm
+
+   lds = sm.LagrangianDS(q0, v0, sm.copy_t)
+
+   def fext(time, result):
+       result[:] = np.cos(time)
+
+   lds.setComputeFextFunction(fext)
+   lds.computeFext(2.0)
+
+.. note::
+
+   Earlier versions loaded user functions by name from a compiled plugin library
+   (``setComputeFExtFunction("MyPlugin", "myFunction")``, ``DefaultPlugin.cpp``, directories named
+   ``XXXPlugin``). This mechanism has been removed: pass the function itself.
 
 .. tip::
 
    Some good places to find complete examples of user-defined functions:
 
-   - Test files in the Siconos repository, e.g. `LagrangianDSTest.cpp <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos/-/blob/main/kernel/src/modelingTools/test/LagrangianDSTest.cpp?ref_type=heads>`_
+   - Test files in the Siconos repository, e.g. `LagrangianDSTest.cpp <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos/-/blob/main/kernel/src/modeling/test/LagrangianDSTest.cpp?ref_type=heads>`_
    - Search for setCompute... in the `siconos-tutorials repository <https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials>`_

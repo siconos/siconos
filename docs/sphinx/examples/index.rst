@@ -47,7 +47,7 @@ Gallery
    .. image:: /figures/mechanics/Woodpecker/woodpeckerphoto.png
       :height: 100px
       :class: gallery
-      :target: https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials/blob/main/examples/mechanics/Woodpecker/WoodPecker.cpp
+      :target: https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials/blob/main/examples/mechanics/Woodpecker/Woodpecker.cpp
 
    .. image:: /figures/mechanics/MultiBeads/BeadsColumn.*
       :height: 100px
