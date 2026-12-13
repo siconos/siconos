@@ -197,6 +197,16 @@ Each iteration solves one MLCP (`MLCPProjectOnConstraints`), with matrix `G_j G_
 (`MLCPProjectOnConstraints::computeqBlock`). The solution `μ` is stored in `lambda(0)`, and
 `updateInput(0)` computes `p(0) = G_jᵀ μ`.
 
+The blocks of `G_j G_jᵀ` are the index-set properties `blockProj` (one per interaction, of
+size `OSNSMatrixProjectOnConstraints::computeSizeForProjection`: 1 for the normal part of a
+Newton impact law) and `upper_blockProj`/`lower_blockProj` (one per edge), not the
+velocity-level `block`, `upper_block`, `lower_block`. `OSNSMatrixProjectOnConstraints`
+assembles them in the dense (`NM_DENSE`) or the sparse block (`NM_SPARSE_BLOCK`) storage;
+before 2026-12-13 the sparse block storage used the velocity-level blocks, which are not
+computed in the index set of the projection (null pointers). The numerics MLCP solvers do
+not accept `NM_SPARSE_BLOCK` yet: `TimeSteppingSchemesTest::beadsDirectProjection` checks
+only that both storages give the same matrix.
+
 ### 4.2 Variants (`enum class ProjectionUpdate`)
 
 | variant | right-hand side `y(0)` | update | converges to |
