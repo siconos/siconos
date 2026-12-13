@@ -10,8 +10,12 @@
 
 #ifdef WITH_SERIALIZATION
 
-#include <SiconosFwd.hpp>
 #include <fstream>
+#include <memory>
+
+namespace siconos::simulation {
+class Simulation;
+}
 
 void RegisterSimulationOxml(std::ofstream& ofs,
                             std::shared_ptr<siconos::simulation::Simulation>&);

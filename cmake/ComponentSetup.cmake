@@ -129,7 +129,10 @@ function(configure_component_documentation COMPONENT)
   include(doxygen_warnings)
   doxygen_warnings(${COMPONENT} HEADERS ${component_HEADERS})
   # update the main doxy file, without building the doc
-  if(WITH_DOCUMENTATION OR WITH_SERIALIZATION)
+  # The doxygen xml (target <component>-doxy2xml) is needed by the documentation and by the
+  # generation of the serialization headers (io/tools/build_from_doxygen.py). Serialization
+  # without generation uses the headers of io/src/generation: no doxygen (USE_DOXYGEN is not set).
+  if(WITH_DOCUMENTATION OR WITH_GENERATION)
     # Prepare target to generate rst files from xml
     doxy2rst_sphinx(${COMPONENT} HEADERS ${component_HEADERS})
   endif()
