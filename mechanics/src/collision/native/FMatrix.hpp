@@ -9,21 +9,38 @@
  *  \brief Declaration of types used to handle plugged functions
  */
 
-// Thif file must only contain forward declarations !  No implementation, no definitions !
-
 #ifndef FMATRIX_DECL
+#define FMATRIX_DECL
 
-#include <boost/numeric/ublas/fwd.hpp>  // boost::numeric fwd
+#include <cstddef>
 #include <vector>
 
 #include "FunctionTypes.hpp"
 
 namespace siconos::collision::native {
 
-/** A matrix of time function */
-using FMatrix = boost::numeric::ublas::matrix<
-    siconos::modeling::func_prototypes::FunctionS_S, boost::numeric::ublas::column_major,
-    std::vector<siconos::modeling::func_prototypes::FunctionS_S>>;
+/** A matrix of time functions (column-major), e.g. the functions A, B, C, Adot, Bdot, Cdot
+ *  of each moving plan (one row per plan) */
+class FMatrix {
+ public:
+  using value_type = siconos::modeling::func_prototypes::FunctionS_S;
+  using size_type = std::size_t;
+
+  /** \param rows number of rows
+   *  \param cols number of columns */
+  FMatrix(size_type rows = 0, size_type cols = 0)
+      : _rows(rows), _cols(cols), _data(rows * cols) {}
+
+  size_type size1() const { return _rows; }
+  size_type size2() const { return _cols; }
+
+  value_type& operator()(size_type i, size_type j) { return _data[i + j * _rows]; }
+  const value_type& operator()(size_type i, size_type j) const { return _data[i + j * _rows]; }
+
+ private:
+  size_type _rows, _cols;
+  std::vector<value_type> _data;
+};
 
 }  // namespace siconos::collision::native
 
