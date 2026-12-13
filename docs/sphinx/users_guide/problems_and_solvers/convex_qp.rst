@@ -82,7 +82,7 @@ driver :cpp:func:`convexQP_ProjectedGradient()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_CONVEXQP_PGOC_LINESEARCH_MAX_ITER] =20
 * dparam[SICONOS_CONVEXQP_PGOC_RHO] = -1.e-3
 * dparam[SICONOS_CONVEXQP_PGOC_RHOMIN] = 1e-9
@@ -113,7 +113,7 @@ driver :cpp:func:`convexQP_ADMM()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_CONVEXQP_ADMM_IPARAM_ACCELERATION] = SICONOS_CONVEXQP_ADMM_ACCELERATION_AND_RESTART
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 

@@ -69,7 +69,7 @@ The generic drivers for friction-contact problems are:
 * :cpp:func:`fc2d_driver` (ids containing FRICTION_2D)
 * :cpp:func:`fc3d_driver` (ids containing FRICTION_3D)
 * :cpp:func:`gfc3d_driver` (ids containing GLOBAL_FRICTION)
-* :cpp:func:`rolling_fc3d_driver` (ids containing ROLLING_FRICTION_3D)
+* :cpp:func:`rolling_friction_3d_driver` (ids containing ROLLING_FRICTION_3D, see :ref:`rfc_problem`)
 
 
 For details on the global formulation and on rolling friction problems, see :ref:`gfc_problem` and :ref:`rfc_problem`.
@@ -81,7 +81,7 @@ Error strategy
 
 To set the tolerance of the internal solver (when it makes sense), use one of the following functions:
 
-:cpp:func:`fc3d_set_internalsolver_tolerance`, :cpp:func:`gfc3d_set_internalsolver_tolerance`, :cpp:func:`rolling_fc3d_set_internalsolver_tolerance`
+:cpp:func:`fc3d_set_internalsolver_tolerance`, :cpp:func:`gfc3d_set_internalsolver_tolerance`, :cpp:func:`rolling_friction_3d_set_internalsolver_tolerance`
 
 The computation of the tolerance depends on the value of iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY].
 
@@ -129,14 +129,14 @@ Conjugate projected gradient (:cpp:enumerator:`SICONOS_FRICTION_2D_CPG`)
 **Parameters:**
 
 * iparam[SICONOS_IPARAM_MAX_ITER] = 1000
-* dparam[SICONOS_DPARAM_TOL] = 1e-4
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 Lemke solver (:cpp:enumerator:`SICONOS_FRICTION_2D_LEMKE`)
 """"""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
 Converts the friction problem into an LCP and solves it with Lemke's solver.
 
-**Driver:** :cpp:func:`fc2d_lemke`
+**Driver:** :cpp:func:`fc2d_lexicolemke`
 
 **Parameters:** same as :cpp:enumerator:`SICONOS_LCP_LEMKE`, see :ref:`lcp_solvers`.
 
@@ -229,7 +229,7 @@ Proximal point solver (:cpp:enumerator:`SICONOS_FRICTION_3D_PROX`)
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 1000: maximum number of iterations
+* iparam[SICONOS_IPARAM_MAX_ITER] = 100: maximum number of iterations
 * iparam[SICONOS_FRICTION_3D_PROXIMAL_IPARAM_STRATEGY]
 
   * SICONOS_FRICTION_3D_PROXIMAL_REGULARIZATION
@@ -262,7 +262,7 @@ problem with a fixed friction threshold.
 
 * iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] =  SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_ADAPTIVE;
-* dparam[SICONOS_DPARAM_TOL] = 1e-14
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 * dparam[SICONOS_FRICTION_3D_DPARAM_INTERNAL_ERROR_RATIO] =10.0;
 
 
@@ -322,14 +322,14 @@ Nonsmooth Newton, Alart-Curnier (:cpp:enumerator:`SICONOS_FRICTION_3D_NSN_AC`)
 
 * iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER] = 100: maximum number of iterations allowed for the line search.
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-3
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 * dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1
 
 
 Nonsmooth Newton, Alart-Curnier (test) (:cpp:enumerator:`SICONOS_FRICTION_3D_NSN_AC_NEW`)
 """"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
-**Driver:** :cpp:func:`fc3d_nonsmooth_Newton_AlartCurnier2`
+**Driver:** :cpp:func:`fc3d_nonsmooth_Newton_AlartCurnier_reformulated`
 
 * iparam[SICONOS_FRICTION_3D_NSN_FORMULATION]
 
@@ -341,8 +341,8 @@ Nonsmooth Newton, Alart-Curnier (test) (:cpp:enumerator:`SICONOS_FRICTION_3D_NSN
 
 * iparam[SICONOS_IPARAM_LSA_SEARCH_CRITERION] = SICONOS_LSA_GOLDSTEIN;
 * iparam[SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY]
-* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
-* dparam[SICONOS_DPARAM_TOL] = 1e-10;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 200;
+* dparam[SICONOS_DPARAM_TOL] = 1e-6;
 
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS] = 0;
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS_M] = 0;
@@ -357,8 +357,8 @@ Fixed-Point (De Saxce formulation) (:cpp:enumerator:`SICONOS_FRICTION_3D_DSFP`)
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000;
-* dparam[SICONOS_DPARAM_TOL] = 1e-3;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+* dparam[SICONOS_DPARAM_TOL] = 1e-4;
 * dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.;
 
 
@@ -391,7 +391,7 @@ Hyperplane Projection (:cpp:enumerator:`SICONOS_FRICTION_3D_HP`)
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
 * iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER] = 50.;
 
 * dparam[SICONOS_DPARAM_TOL] = 1e-3;
@@ -404,8 +404,8 @@ Fixed-Point projection (:cpp:enumerator:`SICONOS_FRICTION_3D_FPP`)
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000;
-* dparam[SICONOS_DPARAM_TOL] = 1e-3;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+* dparam[SICONOS_DPARAM_TOL] = 1e-4;
 * dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.;
 
 
@@ -416,8 +416,8 @@ Extra Gradient (:cpp:enumerator:`SICONOS_FRICTION_3D_EG`)
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000;
-* dparam[SICONOS_DPARAM_TOL] = 1e-3;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+* dparam[SICONOS_DPARAM_TOL] = 1e-4;
 * dparam[SICONOS_FRICTION_3D_NSN_RHO] = -1.;
 
 
@@ -448,7 +448,7 @@ Nonsmooth Newton (Fischer-Burmeister formulation) (:cpp:enumerator:`SICONOS_FRIC
 
 * iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY] = 1; (must be > 0 !)
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-3;
+* dparam[SICONOS_DPARAM_TOL] = 1e-6;
 * dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.;
 
 
@@ -461,8 +461,8 @@ Solver using PATH (via GAMS) for the 3D friction-contact problem, based on an AV
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
-* dparam[SICONOS_DPARAM_TOL] = 1e-9;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+* dparam[SICONOS_DPARAM_TOL] = 1e-6;
 
 Output:
 
@@ -480,8 +480,8 @@ Solver using PATHVI (via GAMS) for the 3D friction-contact problem, based on an 
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
-* dparam[SICONOS_DPARAM_TOL] = 1e-9;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+* dparam[SICONOS_DPARAM_TOL] = 1e-6;
 
 Output:
 
@@ -579,7 +579,7 @@ method, which alternates between the normal problem and the tangential one.
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 200;
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
 * iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] =  SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_ADAPTIVE;
 
 * dparam[SICONOS_DPARAM_TOL] = 1e-4;
@@ -660,13 +660,13 @@ which switches to one of the local drivers below:
    :header: "Solver id", "Driver"
    :widths: 15, 30
 
-   ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_NSN`",":cpp:func:`fc3d_onecontact_nonsmooth_Newton_solvers_solve_direc`"
-   ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_NSN_GP`",":cpp:func:`fc3d_onecontact_nonsmooth_Newton_solvers_solve_dampe`"
+   ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_NSN`",":cpp:func:`fc3d_onecontact_nonsmooth_Newton_solvers_solve_direct`"
+   ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_NSN_GP`",":cpp:func:`fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped`"
    ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID`",":cpp:func:`fc3d_onecontact_nonsmooth_Newton_solvers_solve_hybrid`"
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10
+* iparam[SICONOS_IPARAM_MAX_ITER] = 100
 * iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]
 
 * iparam[SICONOS_FRICTION_3D_NSN_FORMULATION]
@@ -718,7 +718,7 @@ Projection on cone or cylinder (:cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_
    ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone`",":cpp:func:`fc3d_projectionOnCone_solve`"
    ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithRegularization`",":cpp:func:`fc3d_projectionOnCone_solve`"
    ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithLocalIteration`",":cpp:func:`fc3d_projectionOnConeWithLocalIteration_solve`"
-   ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithDiagonalization`",":cpp:func:`fc3d_projectionOnConeWithDiagonalization_solve`"
+   ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithDiagonalization`",":cpp:func:`fc3d_projectionWithDiagonalization_solve`"
    ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone_velocity`",":cpp:func:`fc3d_projectionOnCone_velocity_solve`"
    ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCylinder`",":cpp:func:`fc3d_projectionOnCylinder_solve`"
    ":cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnProjectionOnCylinderWithLocalIteration`",":cpp:func:`fc3d_projectionOnCylinderWithLocalIteration_solve`"
@@ -745,8 +745,8 @@ NCP Fixed Point solver (:cpp:enumerator:`SICONOS_FRICTION_3D_NCPGlockerFBFixedPo
 
 **Parameters:**
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
-* dparam[SICONOS_DPARAM_TOL] =1e-12
+* iparam[SICONOS_IPARAM_MAX_ITER] = 100
+* dparam[SICONOS_DPARAM_TOL] =1e-4
 
 
 Quartic (:cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_QUARTIC`, ...)
@@ -764,7 +764,7 @@ ids: :cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_QUARTIC`, :cpp:enumerator:`
 
 
 
-As Convex QP (:cpp:enumerator:`SICONOS_FRICTION_3D_CONVEXQP_CYLINDER`)
+As Convex QP (:cpp:enumerator:`SICONOS_FRICTION_3D_CONVEXQP_PG_CYLINDER`)
 """"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
 Reformulates the problem as a convex QP and solves it with :cpp:enumerator:`SICONOS_CONVEXQP_PG`.

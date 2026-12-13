@@ -34,7 +34,7 @@ A Mixed Complementarity Problem (MCP) is a :ref:`ncp_problem` "augmented" with e
 Implementation in numerics
 ==========================
 
-Structure to define the problem: :cpp:class:`MixedLinearComplementarityProblem`.
+Structure to define the problem: :cpp:class:`MixedComplementarityProblem`.
 
 The generic driver for all MCP is :cpp:func:`mcp_driver()`.
 
@@ -60,16 +60,16 @@ parameters:
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS] = 0;
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS_M] = 0;
 * iparam[SICONOS_IPARAM_STOPPING_CRITERION] = SICONOS_STOPPING_CRITERION_USER_ROUTINE;
-* dparam[SICONOS_DPARAM_TOL] = 1e-10
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 * dparam[SICONOS_DPARAM_LSA_ALPHA_MIN] = 1e-16;
 
-Newton (min), Fischer-Burmeister (:cpp:enumerator:`SICONOS_MCP_NEWTON_MIN_FB_FBLSA`)
+Newton (min), Fischer-Burmeister (:cpp:enumerator:`SICONOS_MCP_NEWTON_MIN_FBLSA`)
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
 Solver based on the Fischer-Burmeister reformulation and a line search.
 The descent direction is computed with a min reformulation (minFBLSA in Facchinei--Pang 2003 p. 855).
 
-driver: :cpp:func:`mcp_newton_min_FB_FBLSA()`
+driver: :cpp:func:`mcp_newton_min_FBLSA()`
 
 parameters:
 
@@ -89,6 +89,6 @@ driver: :cpp:func:`mcp_old_FischerBurmeister()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_IPARAM_STOPPING_CRITERION] = SICONOS_STOPPING_CRITERION_USER_ROUTINE;
-* dparam[SICONOS_DPARAM_TOL] = 1e-7
+* dparam[SICONOS_DPARAM_TOL] = 1e-4

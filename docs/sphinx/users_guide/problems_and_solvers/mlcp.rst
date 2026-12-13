@@ -89,7 +89,7 @@ driver: :cpp:func:`mlcp_pgs()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 50000
 * iparam[SICONOS_IPARAM_MLCP_PGS_EXPLICIT] = 0 (1 for implicit).
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 
@@ -99,7 +99,7 @@ Projected Gauss-Seidel, SBM (:cpp:enumerator:`SICONOS_MLCP_PGS_SBM`)
 
 Gauss-Seidel with sparse-block storage.
 
-driver: :cpp:func:`mlcp_pgs_sbm()`
+driver: :cpp:func:`mlcp_pgs_SBM()`
 
 parameters:
 
@@ -123,7 +123,7 @@ driver: :cpp:func:`mlcp_rpgs()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 50000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 * dparam[SICONOS_DPARAM_MLCP_RHO] = 0.5
 
@@ -137,7 +137,7 @@ driver: :cpp:func:`mlcp_psor()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 50000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 * dparam[SICONOS_DPARAM_MLCP_OMEGA] = 2
 
@@ -168,7 +168,7 @@ driver: :cpp:func:`mlcp_path()`
 
 parameters:
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 Enumerative solver (:cpp:enumerator:`SICONOS_MLCP_ENUM`)
 """"""""""""""""""""""""""""""""""""""""""""""""""""""""
@@ -179,9 +179,9 @@ driver: :cpp:func:`mlcp_enum()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 10000000
 * iparam[SICONOS_IPARAM_MLCP_ENUM_USE_DGELS] = 0 (0: use dgesv, 1: use dgels)
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 
 PATH + enum solver (:cpp:enumerator:`SICONOS_MLCP_PATH_ENUM`)
@@ -205,7 +205,7 @@ driver: :cpp:func:`mlcp_direct_enum()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 100000000
 * dparam[SICONOS_DPARAM_TOL] = 1e-12
 * iparam[SICONOS_IPARAM_MLCP_ENUM_USE_DGELS] = 0;
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_POS] = 1e-12: a positive value, the tolerance used to decide that complementarity holds.
@@ -224,8 +224,8 @@ driver: :cpp:func:`mlcp_simplex()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 Direct/Simplex solver (:cpp:enumerator:`SICONOS_MLCP_DIRECT_SIMPLEX`)
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
@@ -236,7 +236,7 @@ driver: :cpp:func:`mlcp_direct_simplex()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-12
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_POS] = 1e-12: a positive value, the tolerance used to decide that complementarity holds.
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_NEG] = 1e-12: a positive value, the tolerance used to decide that a variable is negative.
@@ -255,7 +255,7 @@ driver: :cpp:func:`mlcp_direct_path()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-12
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_POS] = 1e-12: a positive value, the tolerance used to decide that complementarity holds.
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_NEG] = 1e-12: a positive value, the tolerance used to decide that a variable is negative.
@@ -274,7 +274,7 @@ driver: :cpp:func:`mlcp_direct_path_enum()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-12
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_POS] = 1e-12: a positive value, the tolerance used to decide that complementarity holds.
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_NEG] = 1e-12: a positive value, the tolerance used to decide that a variable is negative.
@@ -292,8 +292,8 @@ driver: :cpp:func:`mlcp_FB()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 Direct + Nonsmooth Newton solver, Fischer-Burmeister (:cpp:enumerator:`SICONOS_MLCP_DIRECT_FB`)
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
@@ -304,7 +304,7 @@ driver: :cpp:func:`mlcp_direct_FB()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-12
 * iparam[SICONOS_IPARAM_MLCP_NUMBER_OF_CONFIGURATIONS]
 * dparam[SICONOS_DPARAM_MLCP_SIGN_TOL_NEG];

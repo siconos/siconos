@@ -49,7 +49,7 @@ parameters:
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS] = 0;
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS_M] = 0;
 * iparam[SICONOS_IPARAM_STOPPING_CRITERION] = SICONOS_STOPPING_CRITERION_USER_ROUTINE;
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 * dparam[SICONOS_DPARAM_LSA_ALPHA_MIN] = 1e-16;
 
 Newton, min merit function (:cpp:enumerator:`SICONOS_NCP_NEWTON_MIN_FBLSA`)
@@ -67,11 +67,11 @@ Path search algorithm (:cpp:enumerator:`SICONOS_NCP_PATHSEARCH`)
 NCP solver using a path search algorithm, following the work of D. Ralph,
 M. Ferris and many of their collaborators.
 
-driver: :cpp:func:`ncp_newton_pathsearch`
+driver: :cpp:func:`ncp_pathsearch`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 100
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS] = NM_LS_MEAN;
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS_M] = 10;
 * iparam[SICONOS_IPARAM_PATHSEARCH_STACKSIZE] = 5;
@@ -79,7 +79,7 @@ parameters:
 * iparam[SICONOS_IPARAM_NMS_PROJECTED_GRADIENT_TYPE] = ARCSEARCH;
 * iparam[SICONOS_IPARAM_NMS_N_MAX] = 10;
 * iparam[SICONOS_IPARAM_PREALLOC] = 0;
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 * dparam[SICONOS_DPARAM_NMS_DELTA] = 20;
 * dparam[SICONOS_DPARAM_NMS_DELTA_VAR] = .8;
 * dparam[SICONOS_DPARAM_NMS_SIGMA] = .01;
@@ -94,5 +94,5 @@ driver: :cpp:func:`ncp_path`
 
 parameters:
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000

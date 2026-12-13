@@ -61,7 +61,7 @@ The relay problem is reformulated as an LCP and solved with Lemke's method, see 
 
 driver: :cpp:func:`relay_lexicolemke()`
 
-parameters: same as :cpp:enumerator:`SICONOS_LCP_ENUM`.
+parameters: same as :cpp:enumerator:`SICONOS_LCP_LEMKE`.
 
 
 PATH (:cpp:enumerator:`SICONOS_RELAY_PATH`)

@@ -35,8 +35,7 @@ Implementation in numerics
 Structure to define the problem: :cpp:class:`LinearComplementarityProblem`.
 
 The generic driver for all LCPs is :cpp:func:`linearComplementarity_driver()`
-which switches to :cpp:func:`lcp_driver_DenseMatrix` or :cpp:func:`lcp_driver_SparseMatrix` depending
-on the storage used in the problem.
+which calls the solver given by the solver id of the options.
 
 List of solvers: :cpp:enum:`LCP_SOLVER`
 
@@ -78,7 +77,7 @@ driver :cpp:func:`lcp_lexicolemke`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE] = 0
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 * dparam[2] = 0.0
@@ -102,7 +101,7 @@ drivers:
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE] =
 
   * SICONOS_LCP_PIVOT_BARD for SICONOS_LCP_BARD
@@ -110,7 +109,7 @@ parameters:
   * SICONOS_LCP_PIVOT_LEMKE for SICONOS_LCP_PIVOT, SICONOS_LCP_PATHSEARCH and SICONOS_LCP_PIVOT_LUMOD
 
 * iparam[SICONOS_IPARAM_PATHSEARCH_STACKSIZE] = 0;
-* dparam[SICONOS_DPARAM_TOL] = 100 * epsilon (machine precision)
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 
 
@@ -140,7 +139,7 @@ driver: :cpp:func:`lcp_path()`
 parameters:
 
 * iparam[SICONOS_IPARAM_MAX_ITER] = 1000
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 
 Iterative solvers
@@ -157,7 +156,7 @@ driver: :cpp:func:`lcp_cpg()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 Projected Gauss-Seidel (:cpp:enumerator:`SICONOS_LCP_PGS`)
@@ -167,7 +166,7 @@ driver: :cpp:func:`lcp_pgs()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 Regularized Projected Gauss-Seidel (:cpp:enumerator:`SICONOS_LCP_RPGS`)
@@ -179,7 +178,7 @@ driver: :cpp:func:`lcp_rpgs()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 * dparam[SICONOS_LCP_DPARAM_RHO] = 1.0
 
@@ -211,8 +210,8 @@ parameters:
 * dparam[SICONOS_LCP_DPARAM_LATIN_PARAMETER] = 0.3
 * dparam[SICONOS_LCP_DPARAM_RHO] = 1.0 (only used by the solver with relaxation)
 
-Sparse-block Gauss-Seidel (:cpp:enumerator:`SICONOS_LCP_NSGS`)
-"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
+Sparse-block Gauss-Seidel (:cpp:enumerator:`SICONOS_LCP_NSGS_SBM`)
+""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
 Gauss-Seidel solver based on a sparse-block storage of the matrix M of the LCP.
 
@@ -278,7 +277,7 @@ parameters:
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS] = 0 (in): if > 0, use a non-monotone line search
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS_M] = 0 (in): if a non-monotone line search is used, the number of merit values to remember
 * iparam[SICONOS_IPARAM_STOPPING_CRITERION] = SICONOS_STOPPING_CRITERION_USER_ROUTINE;
-* dparam[SICONOS_DPARAM_TOL] = 1e-10
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 * dparam[SICONOS_DPARAM_LSA_ALPHA_MIN] = 1e-16;
 
 Nonsmooth Newton, min + Fischer-Burmeister (:cpp:enumerator:`SICONOS_LCP_NEWTON_MIN_FBLSA`)
@@ -302,8 +301,8 @@ driver: :cpp:func:`lcp_gams()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 QP-reformulation
 ----------------
@@ -326,7 +325,7 @@ driver: :cpp:func:`lcp_qp()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 0
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 Quadratic program formulation (:cpp:enumerator:`SICONOS_LCP_NSQP`)
@@ -338,7 +337,7 @@ driver: :cpp:func:`lcp_nsqp()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 0
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 
 AVI reformulation
@@ -354,5 +353,5 @@ driver: :cpp:func:`lcp_avi_caoferris()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* dparam[SICONOS_DPARAM_TOL] = 1e-6

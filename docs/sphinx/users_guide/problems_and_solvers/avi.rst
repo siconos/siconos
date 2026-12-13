@@ -58,8 +58,8 @@ driver: :cpp:func:`avi_caoferris()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 
 Pathvi (:cpp:enumerator:`SICONOS_AVI_PATHAVI`)
 ----------------------------------------------
@@ -68,9 +68,9 @@ Direct solver for AVI based on a pivoting method for degenerate problems.
 
 Ref: "A structure-preserving Pivotal Method for Affine Variational Inequalities" Y. Kim, O. Huber, M.C. Ferris, Math Prog B (2017).
 
-driver: :cpp:func:`avi_pathvi()`
+driver: :cpp:func:`avi_pathavi()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
+* dparam[SICONOS_DPARAM_TOL] = 1e-4

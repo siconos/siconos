@@ -118,7 +118,7 @@ ids: :cpp:enumerator:`SICONOS_SOCLCP_ProjectionOnConeWithLocalIteration`,
 drivers:
 
 * :cpp:func:`soclcp_projectionOnCone_solve` for ProjectionOnCone and ProjectionOnConeWithRegularization,
-* :cpp:func:`soclcp_projectionOnConeWithLocalIteration` for ProjectionOnConeWithLocalIteration.
+* :cpp:func:`soclcp_projectionOnConeWithLocalIteration_solve` for ProjectionOnConeWithLocalIteration.
 
 
 parameters:

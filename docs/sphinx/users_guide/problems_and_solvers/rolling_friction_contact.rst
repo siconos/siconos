@@ -24,16 +24,16 @@ Implementation in numerics
 
 Structure to define the problem: :cpp:class:`RollingFrictionContactProblem`.
 
-List of solvers: :cpp:enum:`FRICTION_SOLVER` (ids containing ROLLING_FRICTION_3D)
+List of solvers: :cpp:enum:`ROLLING_FRICTION_SOLVER`
 
 The generic drivers for rolling friction-contact problems are:
 
-* :cpp:func:`rolling_fc3d_driver`
+* :cpp:func:`rolling_friction_3d_driver`
 
 Error strategy
 ==============
 
-To set the tolerance of the internal solver (when it makes sense), use :cpp:func:`rolling_fc3d_set_internalsolver_tolerance`.
+To set the tolerance of the internal solver (when it makes sense), use :cpp:func:`rolling_friction_3d_set_internalsolver_tolerance`.
 
 See the details in :ref:`fc_error`.
 
@@ -49,7 +49,7 @@ NSGS (:cpp:enumerator:`SICONOS_ROLLING_FRICTION_3D_NSGS`)
 
 Nonsmooth Gauss-Seidel solver.
 
-**Driver:** :cpp:func:`rolling_fc3d_nsgs`
+**Driver:** :cpp:func:`rolling_friction_3d_nsgs`
 
 **Parameters:**
 
@@ -100,9 +100,9 @@ Projection on cone (:cpp:enumerator:`SICONOS_ROLLING_FRICTION_3D_ONECONTACT_Proj
    * - Solver id
      - Driver
    * - :cpp:enumerator:`SICONOS_ROLLING_FRICTION_3D_ONECONTACT_ProjectionOnCone`
-     - :cpp:func:`rolling_fc3d_projectionOnCone_solve`
+     - :cpp:func:`rolling_friction_3d_projectionOnCone_solve`
    * - :cpp:enumerator:`SICONOS_ROLLING_FRICTION_3D_ONECONTACT_ProjectionOnConeWithLocalIteration`
-     - :cpp:func:`rolling_fc3d_projectionOnConeWithLocalIteration_solve`
+     - :cpp:func:`rolling_friction_3d_projectionOnConeWithLocalIteration_solve`
 
 **Parameters:**
 
@@ -117,4 +117,4 @@ Projection on cone (:cpp:enumerator:`SICONOS_ROLLING_FRICTION_3D_ONECONTACT_Proj
 
 Output:
 
-iparam[SICONOS_FRICTION_NUMBER_OF_CONTACTS]: number of contacts
+iparam[SICONOS_FRICTION_3D_NUMBER_OF_CONTACTS]: number of contacts

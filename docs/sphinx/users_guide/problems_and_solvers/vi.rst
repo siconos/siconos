@@ -62,7 +62,7 @@ driver :cpp:func:`variationalInequality_ExtraGradient()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_VI_IPARAM_ERROR_EVALUATION] = SICONOS_VI_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL
 * iparam[SICONOS_VI_IPARAM_ERROR_EVALUATION_FREQUENCY] (set but not used)
 * iparam[SICONOS_VI_IPARAM_LINESEARCH_METHOD] = SICONOS_VI_LS_ARMIJO
@@ -76,7 +76,7 @@ parameters:
 * iparam[SICONOS_VI_IPARAM_ACTIVATE_UPDATE] = 0;
 * iparam[SICONOS_VI_IPARAM_DECREASE_RHO] = 0;
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-3: in-out parameter
+* dparam[SICONOS_DPARAM_TOL] = 1e-4: in-out parameter
 * dparam[SICONOS_VI_DPARAM_RHO] = -1.: in-out parameter
 * dparam[SICONOS_VI_DPARAM_LS_TAU] = 2/3
 * dparam[SICONOS_VI_DPARAM_LS_TAUINV] = 3/2
@@ -100,11 +100,11 @@ driver: :cpp:func:`variationalInequality_HyperplaneProjection()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 20000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 
 * iparam[SICONOS_VI_IPARAM_LS_MAX_ITER] = 100
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-3
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 
 * dparam[SICONOS_VI_DPARAM_LS_TAU] = 1.0, tau
 
@@ -136,7 +136,7 @@ parameters:
 
 * dparam[SICONOS_DPARAM_LSA_ALPHA_MIN] = 1e-16
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-10
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 
 SICONOS_VI_BOX_AVI_LSA (:cpp:enumerator:`SICONOS_VI_BOX_AVI_LSA`)
 ------------------------------------------------------------------
@@ -145,13 +145,13 @@ driver: :cpp:func:`vi_box_AVI_LSA()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 100
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * iparam[SICONOS_IPARAM_LSA_FORCE_ARCSEARCH] = 1
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS] = 0
 
 * iparam[SICONOS_IPARAM_LSA_NONMONOTONE_LS_M] = 0 (set but not used)
 * iparam[SICONOS_IPARAM_STOPPING_CRITERION] = SICONOS_STOPPING_CRITERION_USER_ROUTINE;
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
 * dparam[SICONOS_DPARAM_LSA_ALPHA_MIN] = 1e-16
 
 internal solver: :cpp:enumerator:`SICONOS_RELAY_AVI_CAOFERRIS`
@@ -163,6 +163,6 @@ driver: :cpp:func:`vi_box_path()`
 
 parameters:
 
-* iparam[SICONOS_IPARAM_MAX_ITER] = 10000
+* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 
-* dparam[SICONOS_DPARAM_TOL] = 1e-12
+* dparam[SICONOS_DPARAM_TOL] = 1e-4
