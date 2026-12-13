@@ -133,7 +133,7 @@ static int NM_add_to_diag3_test(NumericsMatrix* M, double alpha) {
     Id[i + i * n] = 1.0;
   }
 
-  cblas_daxpy(n * m, alpha, Id, 1, Cref->dense, 1);
+  NV_axpy(n * m, alpha, Id, Cref->dense);
   DEBUG_EXPR(NM_display(Cref););
   info = NM_dense_equal(C1, Cref->dense, 1e-14);
   NM_free(C1);
@@ -2500,7 +2500,7 @@ static int test_NM_gesv_expert_unit(NumericsMatrix* M1, double* b) {
   NM_gesv_expert(M1, b, NM_PRESERVE);
   NV_display(b, n);
   NM_gemv(-1.0, M1, b, 1.0, y);
-  double res = cblas_dnrm2(n, y, 1);
+  double res = NV_nrm2(n, y);
   free(y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON))
@@ -2587,7 +2587,7 @@ static int test_NM_posv_expert_unit(NumericsMatrix* M, double* b) {
   NM_posv_expert(M, b, NM_PRESERVE);
   NV_display(b, n);
   NM_gemv(-1.0, M, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
 
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
@@ -2606,7 +2606,7 @@ static int test_NM_posv_expert_unit(NumericsMatrix* M, double* b) {
   NM_posv_expert(M, b, NM_KEEP_FACTORS);
   NV_display(b, n);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -2625,7 +2625,7 @@ static int test_NM_posv_expert_unit(NumericsMatrix* M, double* b) {
   NV_display(b, n);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
   NM_free(M_copy);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -2755,7 +2755,7 @@ static int test_NM_LU_solve_unit(NumericsMatrix* M1, double* b) {
   NM_LU_solve(NM_preserve(M1), b, 1);
   NV_display(b, n);
   NM_gemv(-1.0, M1, b, 1.0, y);
-  double res = cblas_dnrm2(n, y, 1);
+  double res = NV_nrm2(n, y);
   free(y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON))
@@ -2997,7 +2997,7 @@ static int test_NM_Cholesky_solve_unit(NumericsMatrix* M, double* b) {
   NM_Cholesky_solve(M, b, 1);
   NV_display(b, n);
   NM_gemv(-1.0, M, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
 
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
@@ -3019,7 +3019,7 @@ static int test_NM_Cholesky_solve_unit(NumericsMatrix* M, double* b) {
   NumericsMatrix* M_copy = NM_copy(M);
   NM_Cholesky_solve(M, b, 1);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -3037,7 +3037,7 @@ static int test_NM_Cholesky_solve_unit(NumericsMatrix* M, double* b) {
   NV_display(b, n);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
   NM_free(M_copy);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -3339,7 +3339,7 @@ static int test_NM_Cholesky_solve_vs_posv_expert(void) {
   NM_free(W);
   for (int j = 0; j < n; j++) x_copy[j] = x_copy[j] - x[j];
 
-  double diff = cblas_dnrm2(n, x_copy, 1);
+  double diff = NV_nrm2(n, x_copy);
   free(x_copy);
   free(x);
   printf("diff = %e\n", diff);
@@ -3381,7 +3381,7 @@ static int test_NM_LDLT_solve_unit(NumericsMatrix* M, double* b) {
   NM_LDLT_solve(M, b, 1);
   NV_display(b, n);
   NM_gemv(-1.0, M, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
 
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
@@ -3403,7 +3403,7 @@ static int test_NM_LDLT_solve_unit(NumericsMatrix* M, double* b) {
   NumericsMatrix* M_copy = NM_copy(M);
   NM_LDLT_solve(M, b, 1);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -3421,7 +3421,7 @@ static int test_NM_LDLT_solve_unit(NumericsMatrix* M, double* b) {
   NV_display(b, n);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
   NM_free(M_copy);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -3771,7 +3771,7 @@ static int test_NM_LDLT_refine_unit(NumericsMatrix* M, double* b) {
   NV_display(b, n);
   NV_display(y_save, n);
   NM_gemv(-1.0, M, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
 
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
@@ -3803,7 +3803,7 @@ static int test_NM_LDLT_refine_unit(NumericsMatrix* M, double* b) {
   NM_LDLT_refine(M, b, y_save, 1, 1e-12, 10, 0);
   NV_display(b, n);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -3823,7 +3823,7 @@ static int test_NM_LDLT_refine_unit(NumericsMatrix* M, double* b) {
   NM_gemv(-1.0, M_copy, b, 1.0, y);
   NM_free(M_copy);
 
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -3976,7 +3976,7 @@ static int test_NM_LU_refine_unit(NumericsMatrix* M, double* b) {
   // NV_display(b,n);
   // NV_display(y_save,n);
   NM_gemv(-1.0, M, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
 
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
@@ -4008,7 +4008,7 @@ static int test_NM_LU_refine_unit(NumericsMatrix* M, double* b) {
   NM_LU_refine(M, b, 1e-12, 10, &res);
   // NV_display(b,n);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   if (fabs(res) >= sqrt(DBL_EPSILON)) {
     info = 1;
@@ -4027,7 +4027,7 @@ static int test_NM_LU_refine_unit(NumericsMatrix* M, double* b) {
   NM_LU_refine(M, b, 1e-16, 10, &res);
   // NV_display(b,n);
   NM_gemv(-1.0, M_copy, b, 1.0, y);
-  res = cblas_dnrm2(n, y, 1);
+  res = NV_nrm2(n, y);
   printf("residual = %e\n", res);
   NM_free(M_copy);
 

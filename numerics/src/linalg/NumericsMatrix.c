@@ -1546,7 +1546,7 @@ NumericsMatrix* NM_copy(const NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_DENSE: {
       B->dense = NV_alloc(sizeA);
-      cblas_dcopy(sizeA, A->dense, 1, B->dense, 1);
+      NV_copy(sizeA, A->dense, B->dense);
 
       NM_set_version(B, NM_DENSE, NM_version(A, NM_DENSE));
       break;
@@ -1680,7 +1680,7 @@ int NM_to_dense(NumericsMatrix* A, NumericsMatrix* B) {
   unsigned long src_version;
   switch (A->storageType) {
     case NM_DENSE: {
-      cblas_dcopy(A->size0 * A->size1, A->dense, 1, B->dense, 1);
+      NV_copy(A->size0 * A->size1, A->dense, B->dense);
       src_version = NM_version(A, NM_DENSE);
       break;
     }
@@ -2153,11 +2153,11 @@ NumericsMatrix* NM_add(double alpha, NumericsMatrix* A, double beta, NumericsMat
   switch (A->storageType) {
     case NM_DENSE: {
       int nm = A->size0 * A->size1;
-      cblas_dcopy(nm, A->dense, 1, C->dense, 1);
-      cblas_dscal(nm, alpha, C->dense, 1);
+      NV_copy(nm, A->dense, C->dense);
+      NV_scal(nm, alpha, C->dense);
       switch (B->storageType) {
         case NM_DENSE: {
-          cblas_daxpy(nm, beta, B->dense, 1, C->dense, 1);
+          NV_axpy(nm, beta, B->dense, C->dense);
           NM_inc_version(C, NM_DENSE);
           break;
         }
@@ -2166,7 +2166,7 @@ NumericsMatrix* NM_add(double alpha, NumericsMatrix* A, double beta, NumericsMat
           NumericsMatrix* B_dense = NM_create(NM_DENSE, A->size0, A->size1);
           NM_to_dense(B, B_dense);
           /* MB: where is cleaned B_dense ? */
-          cblas_daxpy(nm, beta, B_dense->dense, 1, C->dense, 1);
+          NV_axpy(nm, beta, B_dense->dense, C->dense);
           NM_inc_version(C, NM_DENSE);
           break;
         }
@@ -2207,7 +2207,7 @@ int NM_scal(double alpha, NumericsMatrix* A) {
   switch (A->storageType) {
     case NM_DENSE: {
       int nm = A->size0 * A->size1;
-      cblas_dscal(nm, alpha, A->dense, 1);
+      NV_scal(nm, alpha, A->dense);
       NM_inc_version(A, NM_DENSE);
       break;
     }
@@ -4394,7 +4394,7 @@ int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
               if (info)
                 UMFPACK_FN(report_status)(umfpack_ws->control, (CS_INT)info);
               else
-                cblas_dcopy(C->n, umfpack_ws->x, 1, bj, 1);
+                NV_copy(C->n, umfpack_ws->x, bj);
             }
             break;
           }
@@ -4610,7 +4610,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
 #ifdef WITH_MUMPS
           case NSM_MUMPS: {
             double* b = NV_calloc(vecsize);
-            cblas_dcopy(vecsize, x, 1, b, 1);  // b  = rhs
+            NV_copy(vecsize, x, b);  // b  = rhs
             if (verbose >= 2) {
               printf("NM_LU_solve: using MUMPS\n");
             }
@@ -4628,7 +4628,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
             NM_MUMPS(A, 3);                       /* solve */
             int info = mumps_id->info[0];
             NM_gemv(-1.0, A, x, 1.0, b);  // dx = b - Ax
-            *residu = cblas_dnrm2(vecsize, b, 1);
+            *residu = NV_nrm2(vecsize, b);
             /* MUMPS can return info codes with negative value */
             if (info) {
               numerics_warning("NM_LU_refine", "MUMPS fails : info(1)=%d, info(2)=%d\n", info,
@@ -4648,8 +4648,8 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
             double* dx = NV_calloc(vecsize);
             // double *x_origin = NV_calloc(vecsize);
 
-            cblas_dcopy(vecsize, x, 1, b, 1);   // b  = rhs
-            cblas_dcopy(vecsize, x, 1, dx, 1);  // dx = rhs
+            NV_copy(vecsize, x, b);   // b  = rhs
+            NV_copy(vecsize, x, dx);  // dx = rhs
             iteration = 1;
 
             NM_LU_solve(A, x, 1);      // solve Ax = b
@@ -4662,10 +4662,10 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
               // free(x_origin); x_origin = NULL;
               return -1;
             }
-            // cblas_dcopy(vecsize, x, 1, x_origin, 1);  // save solution
+            // NV_copy(vecsize, x, x_origin);  // save solution
 
             NM_gemv(-1.0, A, x, 1.0, dx);  // dx = b - Ax
-            *residu = cblas_dnrm2(vecsize, dx, 1);
+            *residu = NV_nrm2(vecsize, dx);
             printf(
                 "-------------------------------------------------> NM_LU_refine: iteration "
                 "= "
@@ -4676,7 +4676,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
               NM_LU_solve(A, dx, 1);      // solve A(dx) = b - Ax
               if (NV_isnan(dx, vecsize))  // return -1 if solution contains NaNs
               {
-                // cblas_dcopy(vecsize, x_origin, 1, x, 1);  // get solution back
+                // NV_copy(vecsize, x_origin, x);  // get solution back
                 free(b);
                 b = NULL;
                 free(dx);
@@ -4685,10 +4685,10 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
                 return -2;
               }
 
-              NV_add(x, dx, vecsize, x);  // Update sol x+ = x + dx
-              cblas_dcopy(vecsize, b, 1, dx, 1);
+              NV_axpy(vecsize, 1.0, dx, x);  // Update sol x+ = x + dx
+              NV_copy(vecsize, b, dx);
               NM_gemv(-1.0, A, x, 1.0, dx);  // dx   = b - Ax
-              *residu = cblas_dnrm2(vecsize, dx, 1);
+              *residu = NV_nrm2(vecsize, dx);
               printf(
                   "-------------------------------------------------> NM_LU_refine: "
                   "iteration "
@@ -4709,7 +4709,7 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
           /* 	} */
           break;
         }
-        // if (iteration == max_iter) cblas_dcopy(vecsize, x_origin, 1, x, 1);  // get
+        // if (iteration == max_iter) NV_copy(vecsize, x_origin, x);  // get
         // solution back
         break;
       }
@@ -4978,7 +4978,7 @@ int NM_gesv_expert(NumericsMatrix* A, double* b, unsigned keep) {
           if (info) {
             UMFPACK_FN(report_status)(umfpack_ws->control, (CS_INT)info);
           } else {
-            cblas_dcopy(C->n, umfpack_ws->x, 1, b, 1);
+            NV_copy(C->n, umfpack_ws->x, b);
           }
 
           if (keep != NM_KEEP_FACTORS) {
@@ -6164,7 +6164,7 @@ int NM_LDLT_refine(NumericsMatrix* Ao, double* x, double* b, size_t nrhs, double
             DMUMPS_STRUC_C* mumps_id = NM_MUMPS_id(A);
 
             int vecsize = A->size0;
-            cblas_dcopy(vecsize, b, 1, x, 1);  // x  = b (rhs_save)
+            NV_copy(vecsize, b, x);  // x  = b (rhs_save)
 
             NM_MUMPS_set_dense_rhs(A, nrhs, x);
 
@@ -6548,10 +6548,10 @@ double NM_iterated_power_method(NumericsMatrix* A, double tol, int itermax) {
     DEBUG_PRINTF("q[%i] = %e \t", i, q[i]);
   }
 
-  cblas_dcopy(n, q, 1, q2, 1);
+  NV_copy(n, q, q2);
 
-  double norm = cblas_dnrm2(n, q, 1);
-  cblas_dscal(m, 1.0 / norm, q, 1);
+  double norm = NV_nrm2(n, q);
+  NV_scal(m, 1.0 / norm, q);
   DEBUG_PRINT("\n");
 
   NM_gemv(1, A, q, 0.0, z);
@@ -6561,22 +6561,22 @@ double NM_iterated_power_method(NumericsMatrix* A, double tol, int itermax) {
   double criteria = 1.0;
 
   while ((criteria > tol) && k < itermax) {
-    norm = cblas_dnrm2(n, z, 1);
-    cblas_dscal(m, 1.0 / norm, z, 1);
-    cblas_dcopy(n, z, 1, q, 1);
+    norm = NV_nrm2(n, z);
+    NV_scal(m, 1.0 / norm, z);
+    NV_copy(n, z, q);
 
     NM_gemv(1.0, A, q, 0.0, z);
 
     eig_old = eig;
-    eig = cblas_ddot(n, q, 1, z, 1);
+    eig = NV_dot(n, q, z);
 
-    cblas_dcopy(n, q, 1, x1, 1);
+    NV_copy(n, q, x1);
     NM_tgemv(1.0, A, q2, 0.0, z2);
-    double norm2 = cblas_dnrm2(n, z2, 1);
-    cblas_dscal(m, 1.0 / norm2, z2, 1);
-    cblas_dcopy(n, z2, 1, q2, 1);
+    double norm2 = NV_nrm2(n, z2);
+    NV_scal(m, 1.0 / norm2, z2);
+    NV_copy(n, z2, q2);
 
-    double costheta = fabs(cblas_ddot(n, q2, 1, x1, 1));
+    double costheta = fabs(NV_dot(n, q2, x1));
     if (costheta <= 5e-02) {
       numerics_printf("NM_iterated_power_method. failed Multiple eigenvalue\n");
       break;

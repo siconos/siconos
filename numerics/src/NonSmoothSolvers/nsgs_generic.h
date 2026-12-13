@@ -484,7 +484,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
   int nb_blocks = problem_data->nb_blocks;
   int dim = toolkit->dimension;
 
-  // double norm_q = cblas_dnrm2(nb_blocks * dim, problem_data->q, 1);
+  // double norm_q = NV_nrm2(nb_blocks * dim, problem_data->q);
   double norm_z = 1e24;
   double prev_norm_z = 1e24; /* For freezing criteria (like original) */
 
@@ -601,7 +601,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
           var_z_local[d] = var_z[block * dim + d];
         }
       } else {
-        cblas_dcopy(dim, &var_z[block * dim], 1, var_z_local, 1);
+        NV_copy(dim, &var_z[block * dim], var_z_local);
       }
 
       /* Update local problem */
@@ -653,7 +653,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
             var_z[block * dim + d] = var_z_local[d];
           }
         } else {
-          cblas_dcopy(dim, var_z_local, 1, &var_z[block * dim], 1);
+          NV_copy(dim, var_z_local, &var_z[block * dim]);
         }
       }
     }
@@ -662,7 +662,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
      * Compute global error and check convergence
      * ===================================================================== */
     prev_norm_z = norm_z; /* Save for next iteration's freezing criteria */
-    norm_z = cblas_dnrm2((blasint)(nb_blocks * dim), var_z, 1);
+    norm_z = NV_nrm2((nb_blocks * dim), var_z);
 
     double incremental_error = 0.0;
     if (toolkit->use_incremental_error) {
@@ -790,7 +790,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
   int nb_blocks = problem_data->nb_blocks;
   int dim = toolkit->dimension;
 
-  // double norm_q = cblas_dnrm2(nb_blocks * dim, problem_data->q, 1);
+  // double norm_q = NV_nrm2(nb_blocks * dim, problem_data->q);
   double norm_z = 1e24;
 
   /* Iteration variables */
@@ -898,11 +898,11 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
 
       /* Store old solution for error computation and freezing using BLAS */
       if (var_z_old) {
-        cblas_dcopy(dim, &var_z[block * dim], 1, &var_z_old[block * dim], 1);
+        NV_copy(dim, &var_z[block * dim], &var_z_old[block * dim]);
       }
 
       /* Copy current solution to local buffer using BLAS */
-      cblas_dcopy(dim, &var_z[block * dim], 1, var_z_local, 1);
+      NV_copy(dim, &var_z[block * dim], var_z_local);
 
       /* Update local problem */
       if (toolkit->update_local_problem) {
@@ -925,7 +925,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
                               var_z_local);
       } else {
         /* Default: copy local solution to global using BLAS */
-        cblas_dcopy(dim, var_z_local, 1, &var_z[block * dim], 1);
+        NV_copy(dim, var_z_local, &var_z[block * dim]);
       }
     }
 
@@ -934,7 +934,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
      * ===================================================================== */
     double incremental_error = 0.0;
     double incr_err_sq = 0.0; /* Squared incremental error for freezing */
-    norm_z = cblas_dnrm2((blasint)(nb_blocks * dim), var_z, 1);
+    norm_z = NV_nrm2((nb_blocks * dim), var_z);
 
     if (toolkit->use_incremental_error && var_z_old) {
       /* Optimized incremental error computation using BLAS:
@@ -944,11 +944,11 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
        */
       if (diff_vec) {
         /* diff_vec = var_z */
-        cblas_dcopy((blasint)(nb_blocks * dim), var_z, 1, diff_vec, 1);
+        NV_copy((nb_blocks * dim), var_z, diff_vec);
         /* diff_vec = diff_vec - var_z_old = var_z - var_z_old */
-        cblas_daxpy((blasint)(nb_blocks * dim), -1.0, var_z_old, 1, diff_vec, 1);
+        NV_axpy((nb_blocks * dim), -1.0, var_z_old, diff_vec);
         /* incr_err_sq = diff_vec^T * diff_vec */
-        incr_err_sq = cblas_ddot((blasint)(nb_blocks * dim), diff_vec, 1, diff_vec, 1);
+        incr_err_sq = NV_dot((nb_blocks * dim), diff_vec, diff_vec);
         incremental_error = sqrt(incr_err_sq);
         if (norm_z > 0.0) {
           incremental_error /= norm_z;
@@ -994,7 +994,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
         double incr_err_2 = 0.0;
         if (diff_vec) {
           /* Use pre-computed diff_vec from Stage 2 */
-          incr_err_2 = cblas_ddot(dim, &diff_vec[block * dim], 1, &diff_vec[block * dim], 1);
+          incr_err_2 = NV_dot(dim, &diff_vec[block * dim], &diff_vec[block * dim]);
         } else {
           /* Fallback: compute diff on the fly */
           for (int d = 0; d < dim; ++d) {
@@ -1008,7 +1008,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
         if (toolkit->squared_norm) {
           sq_norm_local = toolkit->squared_norm(&var_z[block * dim]);
         } else {
-          sq_norm_local = cblas_ddot(dim, &var_z[block * dim], 1, &var_z[block * dim], 1);
+          sq_norm_local = NV_dot(dim, &var_z[block * dim], &var_z[block * dim]);
         }
 
         int should_freeze = 0;

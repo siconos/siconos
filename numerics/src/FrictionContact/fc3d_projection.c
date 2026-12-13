@@ -421,7 +421,7 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
     /* Store the error */
 
     /* store the reaction at the beginning of the iteration */
-    /* cblas_dcopy(nLocal , reaction , 1 , reaction_k, 1); */
+    /* NV_copy(nLocal, reaction, reaction_k); */
 
     reaction_k[0] = reaction[0];
     reaction_k[1] = reaction[1];
@@ -453,7 +453,7 @@ int fc3d_projectionOnConeWithLocalIteration_solve(FrictionContactProblem* localp
       soc_projection_3d(&reaction[0], mu_i);
 
       /* velocity <- q  */
-      /* cblas_dcopy(nLocal , qLocal , 1 , velocity, 1); */
+      /* NV_copy(nLocal, qLocal, velocity); */
       /* velocity <- q + M * reaction  */
       /* cblas_dgemv(CblasColMajor,CblasNoTrans, nLocal, nLocal, 1.0, MLocal, 3, reaction,
        * incx, 1.0, velocity, incy); */
@@ -826,7 +826,7 @@ int fc3d_projectionOnCylinderWithLocalIteration_solve(FrictionContactProblem* lo
       positive_cylinder_projection(&reaction[0], 3, R);
 
       /* /\* velocity <- q  *\/ */
-      /* cblas_dcopy(nLocal , qLocal , 1 , velocity, 1); */
+      /* NV_copy(nLocal, qLocal, velocity); */
       /* /\* velocity <- q + M * reaction  *\/ */
       /* cblas_dgemv(CblasColMajor,CblasNoTrans, nLocal, nLocal, 1.0, MLocal, 3, reaction,
        * incx, 1.0, velocity, incy); */

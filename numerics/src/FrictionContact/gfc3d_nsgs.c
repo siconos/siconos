@@ -11,8 +11,9 @@
 #include <stdlib.h>  // for exit, EXIT_FAILURE
 
 #include "FrictionContact_options.h"
-#include "NumericsFwd.h"             // for GlobalFrictionContactProblem
-#include "NumericsMatrix.h"          // for NumericsMatrix, NM_gemv
+#include "NumericsFwd.h"     // for GlobalFrictionContactProblem
+#include "NumericsMatrix.h"  // for NumericsMatrix, NM_gemv
+#include "NumericsVector.h"
 #include "SiconosBlas.h"             // for cblas_dcopy, cblas_dnrm2
 #include "SolverOptions.h"           // for SolverOptions, SICONOS_DPA...
 #include "fc3d_Solvers.h"            // for fc3d_nsgs_set_default
@@ -101,8 +102,8 @@ void gfc3d_nsgs(GlobalFrictionContactProblem* restrict problem, double* restrict
     assert(0);
   }
 
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
-  double norm_b = cblas_dnrm2(m, problem->b, 1);
+  double norm_q = NV_nrm2(n, problem->q);
+  double norm_b = NV_nrm2(m, problem->b);
   /* verbose=1; */
   while ((iter < itermax) && (hasNotConverged > 0)) {
     ++iter;

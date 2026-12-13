@@ -91,7 +91,7 @@ int fc3d_TrescaFixedPoint(FrictionContactProblem* problem, double* reaction, dou
     /* Compute the value of the initial value friction threshold*/
     for (size_t ic = 0; ic < nc; ic++) mu[ic] = fmax(0.0, problem->mu[ic] * reaction[ic * 3]);
 
-    if (verbose > 0) printf("norm of mu = %10.5e \n", cblas_dnrm2(to_blasint(nc), mu, 1));
+    if (verbose > 0) printf("norm of mu = %10.5e \n", NV_nrm2(to_blasint(nc), mu));
 
     fc3d_set_internalsolver_tolerance((int)nc, options, internalsolver_options, error);
 

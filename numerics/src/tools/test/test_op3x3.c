@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "SiconosLapack.h"
 
@@ -60,7 +61,7 @@ int main() {
   assert(equal3x3(ia, a));
 
   START_TIMER(t1);
-  for (i = 0; i < 1000000; ++i) cblas_daxpy(9, 1., a, 1, b, 1);
+  for (i = 0; i < 1000000; ++i) NV_axpy(9, 1., a, b);
   //    DAXPY(9, 1., a, 1, b, 1);
   STOP_TIMER(t1);
   PRINT_ELAPSED(t1);

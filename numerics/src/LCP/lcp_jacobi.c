@@ -74,7 +74,7 @@ void lcp_jacobi(LinearComplementarityProblem* problem, double* z, double* w, int
       if (new_z[i] < 0) new_z[i] = 0.0;
     }
 
-    cblas_dcopy(n, new_z, 1, z, 1);
+    NV_copy(n, new_z, z);
 
     lcp_compute_error(problem, z, w, tol, &err);
 

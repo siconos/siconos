@@ -8,6 +8,7 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for exit
 
+#include "NumericsVector.h"
 #include "SiconosBlas.h"    // for cblas_dgemm, CblasNoTrans, cblas_dcopy
 #include "SiconosLapack.h"  // for DGELS, DGESV, DGESVD, DGETRF, DGETRI, DPOTRF
 #include "math.h"           // for fabs
@@ -177,7 +178,7 @@ static int test_dgetrf(void) {
                        1.08,  -0.45, 2.58,  -2.70, 0.27,  9.04,  8.32,  2.71, 4.35,
                        -7.17, 2.14,  -9.67, -5.14, -7.26, 6.08,  -6.87};
   double b[LDA * N];
-  cblas_dcopy(LDA * N, a, 1, b, 1);
+  NV_copy(LDA * N, a, b);
   /* Executable statements */
   printf("LAPACKE_dgetr (column-major, high-level) Example Program Results\n");
   /* Solve the equations A*X = B */

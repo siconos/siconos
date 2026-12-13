@@ -61,7 +61,7 @@ void gfc2d_VI_ExtraGradient(GlobalFrictionContactProblem* problem, double* react
   vi->size = n + m;
 
   /* Set the norm of the VI to the norm of problem->q */
-  vi->normVI = cblas_dnrm2(n, problem->q, 1);
+  vi->normVI = NV_nrm2(n, problem->q);
   vi->istheNormVIset = 1;
 
   gfc2d_as_vi->vi = vi;
@@ -86,8 +86,8 @@ void gfc2d_VI_ExtraGradient(GlobalFrictionContactProblem* problem, double* react
   free(z);
   free(Fz);
 
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
-  double norm_b = cblas_dnrm2(m, problem->b, 1);
+  double norm_q = NV_nrm2(n, problem->q);
+  double norm_b = NV_nrm2(m, problem->b);
 
   /* **** Criterium convergence **** */
   gfc2d_compute_error(problem, reaction, velocity, globalVelocity,

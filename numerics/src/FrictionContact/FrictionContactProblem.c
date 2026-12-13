@@ -377,7 +377,7 @@ void frictionContact_rescaling(FrictionContactProblem* problem, double alpha, do
   /* scaling of M */
   NM_scal(alpha * gamma * gamma, problem->M);
   /* scaling of q */
-  cblas_dscal(n, alpha * gamma, problem->q, 1);
+  NV_scal(n, alpha * gamma, problem->q);
 }
 
 int FrictionContactProblem_compute_contact_status_3d_bnrt(const double velocity[3],

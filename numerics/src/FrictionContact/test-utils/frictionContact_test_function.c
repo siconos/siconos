@@ -139,8 +139,8 @@ int frictionContact_test_function(TestCase* current) {
 
   clock_t t2 = clock();
 
-  printf("Norm velocity:  %12.8e\n", cblas_dnrm2(NC * dim, velocity, 1));
-  printf("Norm reaction:  %12.8e\n", cblas_dnrm2(NC * dim, reaction, 1));
+  printf("Norm velocity:  %12.8e\n", NV_nrm2(NC * dim, velocity));
+  printf("Norm reaction:  %12.8e\n", NV_nrm2(NC * dim, reaction));
 
   if (dim * NC >= print_size) {
     printf("First values (%i)\n", print_size);

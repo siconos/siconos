@@ -39,132 +39,49 @@
 extern "C" {
 #endif
 
-/** Screen display of the vector content stored as a double * array
-    \param m the vector to be displayed
-    \param n the size of the vector
- */
-void NV_display(const double* const m, int n);
+/** \name BLAS level 1 on contiguous arrays (stride 1)
+    The sizes are int, as everywhere in numerics: the conversion to the integer type of the
+    cblas interface (blasint, 64 bits in ILP64 builds) is done once here, so that the callers
+    need no cast. n <= 0 is allowed (nothing done, 0 returned). Strided or level 2/3
+    operations call cblas directly.
+    @{ */
+/** y = x (cblas_dcopy) */
+void NV_copy(int n, const double* x, double* y);
+/** y = a x + y (cblas_daxpy) */
+void NV_axpy(int n, double a, const double* x, double* y);
+/** x = a x (cblas_dscal) */
+void NV_scal(int n, double a, double* x);
+/** y = a x + b y: cblas_daxpby (MKL, OpenBLAS), catlas_daxpby (Accelerate), a loop with
+    other cblas (not in reference CBLAS). When b is 0, y is not read (NV_copy + NV_scal): a
+    scaled copy into an uninitialized y. */
+void NV_axpby(int n, double a, const double* x, double b, double* y);
+/** \return x^T y (cblas_ddot) */
+double NV_dot(int n, const double* x, const double* y);
+/** \return the Euclidean norm of x (cblas_dnrm2: no overflow) */
+double NV_nrm2(int n, const double* x);
+/** \return the index of the first entry of largest absolute value (cblas_idamax, 0 when n is
+    0) */
+int NV_iamax(int n, const double* x);
+/** @} */
 
-void NV_copy(const double* const vec, int vecSize, double* out);
-
-void NV_write_in_file_python(double* m, int nRow, FILE* file);
-
-/** Test if two vectors are equal up to a given tolerance
-    \param x the vector to be tested
-    \param y the vector to be tested
-    \param n the size of the vector
-    \param tol the tolerance
-    \return 1 is equal
- */
-bool NV_equal(double* x, double* y, int nRow, double tol);
-
-/** Insert the vector y into the vector x starting from position i
-    \param x the vector
-    \param size_x the size of the vector x
-    \param y the vector to be inserted
-    \param size_y the size of the vector y
-    \param i the position of insertion
+/** \name Operations built on BLAS
+    @{ */
+/** x[i:i+ySize] = y (NV_copy)
+    \param x the vector, of size xSize
+    \param xSize the size of x
+    \param y the vector to insert, of size ySize
+    \param ySize the size of y
+    \param i the position of the first inserted entry, i + ySize <= xSize
  */
 void NV_insert(double* x, const int xSize, const double* const y, const int ySize, int i);
 
-/** Put all elements of vector to the square (element by element)
-    \param vec is the vector
-    \param vecSize the size of the vector vec
-    \param out is the result power2 vector
- */
-void NV_power2(const double* const vec, const int vecSize, double* out);
-
-/** Sum all the elements in vector
-    \param vec is the vector
-    \param vecSize the size of the vector vec
-    \return sum of all the elements in vector
- */
-double NV_reduce(const double* const vec, const int vecSize);
-
-/** Element by element product of two vectors
-    \param vec1 is the vector
-    \param vec2 is the vector
-    \param vecSize the size of the vector vec
-    \param out is the result product vector
- */
-void NV_prod(const double* const vec1, const double* const vec2, const int vecSize,
-             double* out);
-
-/** Element by element division of two vectors
-    \param x is the vector
-    \param y is the vector
-    \param vecSize the size of the vector vec
-    \return product vector
- */
-double* NV_div(const double* const x, const double* const y, const int vecSize);
-
-/** Find a minimum value of vertor
-    \param vec is the vector
-    \param vecSize the size of the vector vec
-    \return a minimum value of vertor
- */
-double NV_min(const double* const vec, const int vecSize);
-
-/** Find a maximum value of vertor
-    \param vec is the vector
-    \param vecSize the size of the vector vec
-    \return a minimum value of vertor
- */
-double NV_max(const double* const vec, const int vecSize);
-
-/** Compute abs vector
-    \param vec is the vector
-    \param vecSize the size of the vector vec
-    \return elemet by element abs vector
- */
-double* NV_abs(const double* const vec, const int vecSize);
-
-/** Compute element by element by element sum
-    \param vec1 is the vector
-    \param vec2 is the vector
-    \param vecSize the size of the vector vec
-    \param out is the sum vector
- */
-void NV_add(const double* const vec1, const double* const vec2, const int vecSize,
-            double* out);
-
-/** Compute y = alpha * x + beta
-    \param x is the vector
-    \param vecSize the size of the vector vec
-    \param alpha is a scalar
-    \param beta is a scalar
-    \param out is y = alpha * x + beta
- */
-
-void NV_const_add(const double* const vec, const int vecSize, const double alpha,
-                  const double beta, double* out);
-
-/** Compute element by element by element subtraction
-    \param vec1 is the vector
-    \param vec2 is the vector
-    \param vecSize the size of the vector vec
-    \return subtract vector
- */
-
-void NV_sub(const double* const vec1, const double* const vec2, const int vecSize,
-            double* out);
-
-/** Find a L-inf norm of vertor ( max(abs(vec)) )
-    \param vec is the vector
-    \param vecSize the size of the vector vec
-    \return a minimum value of vertor
- */
-double NV_norm_inf(const double* const vec, const int vecSize);
-
-/** Find a L-2 norm of vertor ( sqrt(sum(vec^2)) )
-    \param vec is the vector
-    \param vecSize the size of the vector vec
-    \return a minimum value of vertor
- */
+/** \return the Euclidean norm of vec: same as NV_nrm2(vecSize, vec), kept for compatibility */
 double NV_norm_2(const double* const vec, const int vecSize);
 
-/** Compute the L-2 norm of each contiguous block of a vector.
- *
+/** \return the infinity norm max |vec_i| (NV_iamax), 0 when vecSize is 0 */
+double NV_norm_inf(const double* const vec, const int vecSize);
+
+/** Euclidean norm of each contiguous block of a vector (NV_nrm2)
  *  \param vec the input vector of length block_size * n_blocks
  *  \param block_size size of each block (e.g. 3 for a 3D cone)
  *  \param n_blocks number of blocks (e.g. number of contacts)
@@ -172,42 +89,68 @@ double NV_norm_2(const double* const vec, const int vecSize);
  */
 void NV_block_norm_2(const double* const vec, int block_size, int n_blocks, double* out);
 
-/** Compute the L-2 norm of each 3D cone (blocks of 3 components).
- *
+/** Euclidean norm of each 3D cone (blocks of 3 components)
  *  \param vec vector of length 3 * nc
  *  \param nc number of cones / contacts
  *  \param out pre-allocated array of length nc
  */
 void NV_cone_norms_3d(const double* const vec, int nc, double* out);
 
-/** Compute the tangential (L-2) norm of each 3D cone.
- *
- *  For each contact i, out[i] = sqrt(vec[3*i+1]^2 + vec[3*i+2]^2).
- *
+/** Tangential norm of each 3D cone: out[i] = |(vec[3i+1], vec[3i+2])|
  *  \param vec vector of length 3 * nc
  *  \param nc number of cones / contacts
  *  \param out pre-allocated array of length nc
  */
 void NV_cone_tangential_norms_3d(const double* const vec, int nc, double* out);
 
-/** Compute element by element square root
-    \param vec is the vector
-    \param vecSize is the size of the vector vec
-    \param out is the sqrt vector
- */
-void NV_sqrt(const double* const vec, const int vecSize, double* out);
-
-/**
- * Compute scalar product x x^T which is a matrix of rank 1.
- * \param vec1 is the vector
- * \param vec2 is the vector
- * \param vecSize is the size of the vector vec
- * \param out is the resut matrix of rank 1.
+/** Rank-one matrix out = vec1 vec2^T (cblas_dger when out is NM_DENSE, NM_entry otherwise)
+ *  \param vec1 the vector
+ *  \param vec2 the vector
+ *  \param vecSize the size of vec1 and vec2
+ *  \param out a vecSize x vecSize matrix, overwritten
  */
 void NV_dott(const double* const vec1, const double* const vec2, const int vecSize,
              NumericsMatrix* out);
+/** @} */
 
+/** \name Element-wise operations (copy + axpy in BLAS: two passes)
+    out may be one of the inputs.
+    @{ */
+/** out = vec1 + vec2 */
+void NV_add(const double* const vec1, const double* const vec2, const int vecSize,
+            double* out);
+
+/** out = vec1 - vec2 */
+void NV_sub(const double* const vec1, const double* const vec2, const int vecSize,
+            double* out);
+/** @} */
+
+/** \name Reductions
+    @{ */
+/** \return the largest entry (-DBL_MAX when vecSize is 0) */
+double NV_max(const double* const vec, const int vecSize);
+/** @} */
+
+/** \name Tests
+    @{ */
+/** \return true when |x_i - y_i| < tol for every i and x, y have NaN at the same places */
+bool NV_equal(double* x, double* y, int nRow, double tol);
+
+/** \return 1 when an entry is NaN, 0 otherwise */
 int NV_isnan(const double* const vec, const int vecSize);
+/** @} */
+
+/** \name Output
+    @{ */
+/** Print the vector on stdout
+    \param m the vector
+    \param n its size
+ */
+void NV_display(const double* const m, int n);
+
+/** Write the vector in file as python code (size = ..., data = [...]) */
+void NV_write_in_file_python(double* m, int nRow, FILE* file);
+/** @} */
 
 #if defined(__cplusplus)
 }

@@ -11,10 +11,11 @@
 
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
 #include "NumericsMatrix.h"                // for NM_gemv, NM_tgemv, Numeric...
-#include "SiconosBlas.h"                   // for cblas_dcopy
-#include "VariationalInequality.h"         // for VariationalInequality
-#include "friction_error_toolkit.h"        // for friction_error_toolkit_...
-#include "projection_soc.h"                // for soc_projection_3d
+#include "NumericsVector.h"
+#include "SiconosBlas.h"             // for cblas_dcopy
+#include "VariationalInequality.h"   // for VariationalInequality
+#include "friction_error_toolkit.h"  // for friction_error_toolkit_...
+#include "projection_soc.h"          // for soc_projection_3d
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
 #include "numerics_errors.h"
@@ -36,13 +37,13 @@ void Function_VI_GFC3D(void* self, int n_notused, double* x, double* F) {
   double* globalVelocity = &x[0];
   double* reaction = &x[n];
 
-  cblas_dcopy(n, gfc3d->q, 1, F, 1);
+  NV_copy(n, gfc3d->q, F);
   for (int i = 0; i < n; i++) F[i] *= -1.0; /* F= -q*/
 
   NM_gemv(1.0, gfc3d->M, globalVelocity, 1.0, F); /* F= M v -q */
   NM_gemv(-1.0, gfc3d->H, reaction, 1.0, F);      /* F= M v -q - Hr  */
 
-  /* cblas_dcopy(n , gfc3d->q , 1 , F, 1); */
+  /* NV_copy(n, gfc3d->q, F); */
 
   /* NM_gemv(-1.0, gfc3d->M, globalVelocity, 1.0, F); /\* F= M v -q *\/ */
   /* NM_gemv(1.0, gfc3d->H, reaction, 1.0, F); /\* F= M v -q - Hr  *\/ */
@@ -75,7 +76,7 @@ void Projection_VI_GFC3D(void* viIn, double* x, double* PX) {
   int m = gfc3d->numberOfContacts * nLocal;
   int n = gfc3d->M->size0;
   DEBUG_EXPR(NM_vector_display(x, n + m));
-  cblas_dcopy(n + m, x, 1, PX, 1);
+  NV_copy(n + m, x, PX);
 
   double* reaction = &PX[n];
 
@@ -117,7 +118,7 @@ void Function_VI_GFC2D(void* self, int n_notused, double* x, double* F) {
   double* globalVelocity = &x[0];
   double* reaction = &x[n];
 
-  cblas_dcopy(n, gfc2d->q, 1, F, 1);
+  NV_copy(n, gfc2d->q, F);
   for (int i = 0; i < n; i++) F[i] *= -1.0; /* F = -q */
 
   NM_gemv(1.0, gfc2d->M, globalVelocity, 1.0, F); /* F = M v - q */
@@ -147,7 +148,7 @@ void Projection_VI_GFC2D(void* viIn, double* x, double* PX) {
   int m = gfc2d->numberOfContacts * nLocal;
   int n = gfc2d->M->size0;
   DEBUG_EXPR(NM_vector_display(x, n + m));
-  cblas_dcopy(n + m, x, 1, PX, 1);
+  NV_copy(n + m, x, PX);
 
   double* reaction = &PX[n];
 

@@ -47,7 +47,7 @@ static int vi_compute_decent_dir_by_avi(void* problem, double* z, double* F,
   int local_info = 0;
   relay_avi_caoferris(relay_pb, descent_dir, F, &local_info, options->internalSolvers[0]);
 
-  cblas_daxpy(n, -1.0, z, 1, descent_dir, 1);
+  NV_axpy(n, -1.0, z, descent_dir);
 
   return local_info;
 

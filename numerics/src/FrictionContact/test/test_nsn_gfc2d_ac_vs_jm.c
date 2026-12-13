@@ -29,6 +29,7 @@
 #include "GlobalFrictionContactProblem.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "gfc2d_compute_error.h"
@@ -83,8 +84,8 @@ static GlobalFrictionContactProblem* build_problem(const Scenario* s) {
   problem->q[0] = s->v[0] - Hr[0];
   problem->q[1] = s->v[1] - Hr[1];
 
-  problem->norm_q = cblas_dnrm2(n, problem->q, 1);
-  problem->norm_b = cblas_dnrm2(dim * nc, problem->b, 1);
+  problem->norm_q = NV_nrm2(n, problem->q);
+  problem->norm_b = NV_nrm2(dim * nc, problem->b);
 
   return problem;
 }

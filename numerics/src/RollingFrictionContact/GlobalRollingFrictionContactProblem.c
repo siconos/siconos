@@ -273,7 +273,7 @@ int globalRollingFrictionContact_computeGlobalVelocity(
   int m = problem->H->size1;
 
   /* globalVelocity <- problem->q */
-  cblas_dcopy(n, problem->q, 1, globalVelocity, 1);
+  NV_copy(n, problem->q, globalVelocity);
 
   // We compute only if the problem has contacts
   if (m > 0) {
@@ -316,7 +316,7 @@ globalRollingFrictionContact_reformulation_RollingFrictionContact(
   localproblem->mu = fc3d->mu;
 
   localproblem->mu_r = NV_alloc(problem->numberOfContacts);
-  cblas_dcopy(problem->numberOfContacts, problem->mu_r, 1, localproblem->mu_r, 1);
+  NV_copy(problem->numberOfContacts, problem->mu_r, localproblem->mu_r);
 
   free(gfc3d);
   free(fc3d);

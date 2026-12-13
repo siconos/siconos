@@ -28,6 +28,7 @@
 #include "MixedProblems_options.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -174,9 +175,9 @@ static void test_single_block(const BlockCase* c, int storage) {
   int info = mixed_solve(problem, s, w, 1e-12, NULL);
 
   check(info_ref == 0 && info == 0, "both converged", 0.);
-  double d = dist(n, s, s_ref) / (1. + cblas_dnrm2(n, s_ref, 1));
+  double d = dist(n, s, s_ref) / (1. + NV_nrm2(n, s_ref));
   check(d < 1e-9, "same stress as plasticity_2d_driver (relative)", d);
-  double dw = dist(n, w, w_ref) / (1. + cblas_dnrm2(n, w_ref, 1));
+  double dw = dist(n, w, w_ref) / (1. + NV_nrm2(n, w_ref));
   check(dw < 1e-9, "same strain rate (in the coordinates of the problem)", dw);
   double error;
   double z_copy[18], w_copy[18];

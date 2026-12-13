@@ -24,6 +24,7 @@
 
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -130,7 +131,7 @@ static void test_footing(void) {
   double error;
   plasticity_2d_compute_error(problem, sigma1, w, 1e-12, NULL, 0., &error);
   check(error < 1e-10, "plasticity_2d_compute_error with cohesion", error);
-  double d0 = dist(n, sigma1, sigma0) / (1. + cblas_dnrm2(n, sigma0, 1));
+  double d0 = dist(n, sigma1, sigma0) / (1. + NV_nrm2(n, sigma0));
   check(d0 > 1e-6, "different from the solution without cohesion", d0);
 
   /* translated problem solved by hand: q~ = q - M a, then sigma = sigma~ - a */
@@ -144,7 +145,7 @@ static void test_footing(void) {
   for (int i = 0; i < n; i++) sigma2[i] = a[i];
   solve(translated, sigma2, w, 1e-12, 100000);
   for (int i = 0; i < n; i++) sigma2[i] -= a[i];
-  double d = dist(n, sigma1, sigma2) / (1. + cblas_dnrm2(n, sigma2, 1));
+  double d = dist(n, sigma1, sigma2) / (1. + NV_nrm2(n, sigma2));
   check(d < 1e-10, "same as the translated problem", d);
 
   free(a);

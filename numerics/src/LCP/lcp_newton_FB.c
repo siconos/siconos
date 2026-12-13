@@ -14,7 +14,8 @@
 #include "LinearComplementarityProblem.h"  // for LinearComplementarityProblem
 #include "Newton_methods.h"                // for functions_LSA, init_lsa_fu...
 #include "NumericsMatrix.h"                // for NumericsMatrix
-#include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dgemv
+#include "NumericsVector.h"
+#include "SiconosBlas.h"  // for cblas_dcopy, cblas_dgemv
 #include "SolverOptions.h"
 #include "lcp_cst.h"
 void FB_compute_F_lcp(void* data_opaque, double* z, double* w) {
@@ -23,8 +24,8 @@ void FB_compute_F_lcp(void* data_opaque, double* z, double* w) {
   LinearComplementarityProblem* data = (LinearComplementarityProblem*)data_opaque;
   assert(data->M);
   assert(data->M->dense);
-  unsigned int n = (unsigned int)data->size;
-  cblas_dcopy((blasint)n, data->q, 1, w, 1);
+  int n = data->size;
+  NV_copy(n, data->q, w);
   // Mz+q --> w
   cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)n, (blasint)n, 1.0, data->M->dense,
               (blasint)n, z, 1, 1.0, w, 1);
@@ -33,7 +34,7 @@ void FB_compute_F_lcp(void* data_opaque, double* z, double* w) {
 void FB_compute_H_lcp(void* data_opaque, double* z, double* w, double* workV1, double* workV2,
                       NumericsMatrix* H) {
   LinearComplementarityProblem* data = (LinearComplementarityProblem*)data_opaque;
-  unsigned int n = (unsigned int)data->size;
+  int n = data->size;
   assert(data->M);
 
   Jac_F_FB(0, (int)n, z, w, workV1, workV2, data->M, H);

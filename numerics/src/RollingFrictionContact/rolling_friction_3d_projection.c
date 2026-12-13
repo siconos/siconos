@@ -262,7 +262,7 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
     localerror_k = localerror;
 
     /* store the reaction at the beginning of the iteration */
-    /* cblas_dcopy(nLocal , reaction , 1 , reaction_k, 1); */
+    /* NV_copy(nLocal, reaction, reaction_k); */
     NV_memcpy(reaction_k, reaction_local, 5);
     /* reaction_k[0]=reaction[0]; */
     /* reaction_k[1]=reaction[1]; */
@@ -318,7 +318,7 @@ int rolling_friction_3d_projectionOnConeWithLocalIteration_solve(
       /* #endif */
       /* DEBUG_EXPR(NV_display(reaction,5);); */
       /* velocity <- q  */
-      /* cblas_dcopy(nLocal , qLocal , 1 , velocity, 1); */
+      /* NV_copy(nLocal, qLocal, velocity); */
       /* velocity <- q + M * reaction  */
       /* cblas_dgemv(CblasColMajor,CblasNoTrans, nLocal, nLocal, 1.0, MLocal, 3, reaction,
        * incx, 1.0, velocity, incy); */

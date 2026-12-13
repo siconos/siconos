@@ -12,6 +12,7 @@
 #include "VariationalInequality.h"                        // for Variational...
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
+#include "NumericsVector.h"
 #include "SiconosBlas.h"  // for cblas_dcopy
 #include "numerics_errors.h"
 #include "projection_soc.h"  // for projectionO...
@@ -27,7 +28,7 @@ void Function_VI_SOCLCP(void* self, int n_notused, double* x, double* F) {
 
   int n = soclcp->n;
 
-  cblas_dcopy(n, soclcp->q, 1, F, 1);
+  NV_copy(n, soclcp->q, F);
   NM_gemv(1.0, soclcp->M, x, 1.0, F);
 }
 
@@ -42,7 +43,7 @@ void Projection_VI_SOCLCP(void* viIn, double* x, double* PX) {
 
   int cone = 0;
   int n = soclcp->n;
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
   int dim;
   for (cone = 0; cone < soclcp->nc; ++cone) {
     dim = (int)(soclcp->coneIndex[cone + 1] - soclcp->coneIndex[cone]);

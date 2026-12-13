@@ -302,7 +302,7 @@ void SBM_gemv(int sizeX, int sizeY, double alpha,
   if (beta == 0.0)
     NV_memzero(y, sizeY);
   else
-    cblas_dscal(sizeY, beta, y, 1);
+    NV_scal(sizeY, beta, y);
 
   for (int currentRowNumber = 0; currentRowNumber < A->filled1 - 1; ++currentRowNumber) {
     /* Get dim. of the current block */
@@ -611,7 +611,7 @@ void SBM_add_without_allocation(const SparseBlockStructuredMatrix* A,
 
       blasint nm = (blocksize0 * blocksize1);
       DEBUG_PRINTF("gamma*C for block %d of size %dx%d\n", blockNum, blocksize0, blocksize1);
-      cblas_dscal(nm, gamma, C->block[blockNum], 1);
+      NV_scal(nm, gamma, C->block[blockNum]);
     }
 
     int jC = C->index1_data[currentRowNumber], jA = A->index1_data[currentRowNumber];
@@ -631,7 +631,7 @@ void SBM_add_without_allocation(const SparseBlockStructuredMatrix* A,
         if (C->index2_data[jC] != 0) blocksize1 -= C->blocksize1[C->index2_data[jC] - 1];
 
         blasint nm = (blocksize0 * blocksize1);
-        cblas_daxpy(nm, alpha, A->block[jA], 1, C->block[jC], 1);
+        NV_axpy(nm, alpha, A->block[jA], C->block[jC]);
         jA++;
       }
     }
@@ -651,7 +651,7 @@ void SBM_add_without_allocation(const SparseBlockStructuredMatrix* A,
         if (C->index2_data[jC] != 0) blocksize1 -= C->blocksize1[C->index2_data[jC] - 1];
 
         blasint nm = (blocksize0 * blocksize1);
-        cblas_daxpy(nm, beta, B->block[jB], 1, C->block[jC], 1);
+        NV_axpy(nm, beta, B->block[jB], C->block[jC]);
 
         jB++;
       }
@@ -678,7 +678,7 @@ void SBM_scal(double alpha, SparseBlockStructuredMatrix* A) {
 
       if (colNumber != 0) nbColumns -= A->blocksize1[colNumber - 1];
 
-      cblas_dscal((nbRows * nbColumns), alpha, A->block[blockNum], 1);
+      NV_scal((nbRows * nbColumns), alpha, A->block[blockNum]);
     }
   }
 
@@ -1301,7 +1301,7 @@ void SBM_row_prod(int sizeX, int sizeY, int currentRowNumber,
     }); */
 
   /* Set y to 0, if required */
-  if (init == 1) cblas_dscal(sizeY, 0.0, y, 1);
+  if (init == 1) NV_scal(sizeY, 0.0, y);
 
   /* Loop over all non-null blocks
      Works whatever the ordering order of the block is, in A->block
@@ -1374,7 +1374,7 @@ void SBM_row_prod_no_diag(int sizeX, int sizeY, int currentRowNumber,
     });*/
 
   /* Set y to 0, if required */
-  if (init == 1) cblas_dscal(sizeY, 0.0, y, 1);
+  if (init == 1) NV_scal(sizeY, 0.0, y);
 
   /* Loop over all non-null blocks. Works whatever the ordering order
      of the block is, in A->block, but it requires a set to 0 of all y

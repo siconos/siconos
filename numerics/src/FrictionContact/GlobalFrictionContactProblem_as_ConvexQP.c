@@ -9,8 +9,9 @@
 
 #include "ConvexQP.h"                      // for ConvexQP
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
-#include "SiconosBlas.h"                   // for cblas_dcopy
-#include "projection_soc.h"                // for soc_projection_3d
+#include "NumericsVector.h"
+#include "SiconosBlas.h"     // for cblas_dcopy
+#include "projection_soc.h"  // for soc_projection_3d
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
 #include "numerics_errors.h"
@@ -30,7 +31,7 @@ void Projection_ConvexQP_GFC3D_DualCone(void* cqpIn, double* x, double* PX) {
   int nLocal = gfc3d->dimension;
   int n = gfc3d->numberOfContacts * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
   for (contact = 0; contact < gfc3d->numberOfContacts; ++contact) {
     soc_projection_3d(&PX[contact * nLocal], 1.0 / gfc3d->mu[contact]);
   }

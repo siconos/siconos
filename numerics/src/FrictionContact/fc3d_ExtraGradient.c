@@ -101,10 +101,10 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
       ++iter;
 
       /* reactiontmp <- reaction  */
-      cblas_dcopy(n, reaction, 1, reactiontmp, 1);
+      NV_copy(n, reaction, reactiontmp);
 
       /* velocitytmp <- q  */
-      cblas_dcopy(n, q, 1, velocitytmp, 1);
+      NV_copy(n, q, velocitytmp);
 
       NM_gemv(alpha, M, reactiontmp, beta, velocitytmp);
       // projection for each contact
@@ -117,7 +117,7 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
         reactiontmp[pos + 2] -= rho * velocitytmp[pos + 2];
         soc_projection_3d(&reactiontmp[pos], mu[contact]);
       }
-      cblas_dcopy(n, q, 1, velocitytmp, 1);
+      NV_copy(n, q, velocitytmp);
       NM_gemv(alpha, M, reactiontmp, beta, velocitytmp);
       // projection for each contact
       for (contact = 0; contact < nc; ++contact) {
@@ -156,10 +156,10 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
       /* Store the error */
       error_k = error;
       /* store the reaction at the beginning of the iteration */
-      cblas_dcopy(n, reaction, 1, reaction_k, 1);
+      NV_copy(n, reaction, reaction_k);
 
       /* velocity_k <- q  */
-      cblas_dcopy(n, q, 1, velocity_k, 1);
+      NV_copy(n, q, velocity_k);
 
       /* velocity_k <- q + M * reaction_k  */
       beta = 1.0;
@@ -189,7 +189,7 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
 
         /* velocity <- q + M * reaction  */
         beta = 1.0;
-        cblas_dcopy(n, q, 1, velocity, 1);
+        NV_copy(n, q, velocity);
         NM_gemv(alpha, M, reaction, beta, velocity);
 
         /* velocitytmp <- velocity */
@@ -198,7 +198,7 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
           printf("reaction[%i]=%12.8e\t", i, reaction[i]);
           printf("velocity[%i]=F[%i]=%12.8e\n", i, i, velocity[i]);
         });
-        cblas_dcopy(n, velocity, 1, velocitytmp, 1);
+        NV_copy(n, velocity, velocitytmp);
         /* velocitytmp <- modified velocity - velocity_k   */
         for (contact = 0; contact < nc; ++contact) {
           int pos = contact * nLocal;
@@ -217,18 +217,18 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
         /*   velocity_k[pos] += mu[contact] * normUT; */
         /* } */
 
-        cblas_daxpy(n, -1.0, velocity_k, 1, velocitytmp, 1);
+        NV_axpy(n, -1.0, velocity_k, velocitytmp);
 
-        a1 = cblas_dnrm2(n, velocitytmp, 1);
+        a1 = NV_nrm2(n, velocitytmp);
         DEBUG_PRINTF("a1 = %12.8e\n", a1);
 
         /* reactiontmp <- reaction */
-        cblas_dcopy(n, reaction, 1, reactiontmp, 1);
+        NV_copy(n, reaction, reactiontmp);
 
         /* reactiontmp <- reaction - reaction_k   */
-        cblas_daxpy(n, -1.0, reaction_k, 1, reactiontmp, 1);
+        NV_axpy(n, -1.0, reaction_k, reactiontmp);
 
-        a2 = cblas_dnrm2(n, reactiontmp, 1);
+        a2 = NV_nrm2(n, reactiontmp);
         DEBUG_PRINTF("a2 = %12.8e\n", a2);
 
         success = (rho_k * a1 < L * a2) ? 1 : 0;
@@ -236,13 +236,13 @@ void fc3d_ExtraGradient(FrictionContactProblem* problem, double* reaction, doubl
         /* printf("rho_k = %12.8e\t", rho_k); */
         /* printf("a1 = %12.8e\t", a1); */
         /* printf("a2 = %12.8e\t", a2); */
-        /* printf("norm reaction = %12.8e\t",cblas_dnrm2(n, reaction, 1) ); */
+        /* printf("norm reaction = %12.8e\t",NV_nrm2(n, reaction) ); */
         /* printf("success = %i\n", success); */
 
         ls_iter++;
       }
       /* velocitytmp <- M* reaction* q  */
-      cblas_dcopy(n, q, 1, velocitytmp, 1);
+      NV_copy(n, q, velocitytmp);
       NM_gemv(alpha, M, reaction, beta, velocitytmp);
 
       // projection for each contact

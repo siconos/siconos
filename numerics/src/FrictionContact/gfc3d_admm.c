@@ -175,7 +175,7 @@ static inline void gfc3d_admm_compute_full_b(int nc, double* u, double* mu, doub
 
 {
   if (update_b) {
-    cblas_dcopy(3 * nc, b, 1, b_s, 1);
+    NV_copy(3 * nc, b, b_s);
     if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_UPDATE_S] ==
         SICONOS_FRICTION_3D_ADMM_UPDATE_S_YES) {
       NV_cone_tangential_norms_3d(u, nc, normUT_work);
@@ -233,8 +233,8 @@ static void gfc3d_print_problem_info(GlobalFrictionContactProblem* restrict prob
   int m = 3 * nc;
   double* q = problem->q;
   double* b = problem->b;
-  double norm_q = cblas_dnrm2(n, q, 1);
-  double norm_b = cblas_dnrm2(m, b, 1);
+  double norm_q = NV_nrm2(n, q);
+  double norm_b = NV_nrm2(m, b);
 
   if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_GET_PROBLEM_INFO] ==
       SICONOS_FRICTION_3D_ADMM_GET_PROBLEM_INFO_YES) {
@@ -300,8 +300,8 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
         (GlobalFrictionContactProblem_balancing_data*)problem->env;
     original_problem = data->original_problem;
     assert(original_problem);
-    original_problem->norm_b = cblas_dnrm2(m, original_problem->b, 1);
-    original_problem->norm_q = cblas_dnrm2(n, original_problem->q, 1);
+    original_problem->norm_b = NV_nrm2(m, original_problem->b);
+    original_problem->norm_q = NV_nrm2(n, original_problem->q);
   }
 
   double* q = problem->q;
@@ -406,7 +406,7 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
     P->sparse->origin = NSM_TRIPLET;
     mu = NV_alloc(nc);
     b = NV_alloc(m);
-    cblas_dcopy(m, problem->b, 1, b, 1);
+    NV_copy(m, problem->b, b);
 
     for (int contact = 0; contact < nc; ++contact) {
       int pos = contact * 3;
@@ -441,9 +441,9 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
 
   /* Solver initialization continues below */
 
-  double norm_q = cblas_dnrm2(n, q, 1);
+  double norm_q = NV_nrm2(n, q);
   problem->norm_q = norm_q;
-  double norm_b = cblas_dnrm2(m, b, 1);
+  double norm_b = NV_nrm2(m, b);
   problem->norm_b = norm_b;
 
   int internal_allocation = 0;
@@ -485,13 +485,13 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
   double* tmp_m = options->dWork;
   double* tmp_n = &options->dWork[m];
 
-  cblas_dscal(m, 1.0 / rho, reaction, 1);
+  NV_scal(m, 1.0 / rho, reaction);
 
-  cblas_dcopy(m, reaction, 1, reaction_k, 1);
-  cblas_dcopy(m, u, 1, u_k, 1);
+  NV_copy(m, reaction, reaction_k);
+  NV_copy(m, u, u_k);
 
-  cblas_dcopy(m, reaction, 1, reaction_hat, 1);
-  cblas_dcopy(m, u, 1, u_hat, 1);
+  NV_copy(m, reaction, reaction_hat);
+  NV_copy(m, u, u_hat);
 
   double rho_k = 0.0, rho_ratio = 0.0;
   double e_k = INFINITY, e, alpha, r, s, residual, r_scaled, s_scaled;
@@ -509,7 +509,7 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
   double* sliding_direction = data->sliding_direction;
   double* sliding_direction_old = data->sliding_direction_old;
   double* u_old = data->u_old;
-  if (with_full_Jacobian) cblas_dcopy(m, u, 1, u_old, 1);
+  if (with_full_Jacobian) NV_copy(m, u, u_old);
 
   NumericsMatrix* M = problem->M;
   NumericsMatrix* H = problem->H;
@@ -571,28 +571,28 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
         /*   normUT_current[contact] = sqrt(u[pos + 1] * u[pos + 1] + u[pos + 2] * u[pos + 2]);
          */
         /* } */
-        /* cblas_daxpy(nc, -1.0, normUT_current, 1, normUT_old, 1); */
-        /* delta_normUT = cblas_dnrm2(nc, normUT_old, 1); */
+        /* NV_axpy(nc, -1.0, normUT_current, normUT_old); */
+        /* delta_normUT = NV_nrm2(nc, normUT_old); */
         /* printf("delta_normUT = %8.4e\n", delta_normUT); */
-        /* printf("normUT = %8.4e\n", cblas_dnrm2(nc, normUT_current, 1)); */
+        /* printf("normUT = %8.4e\n", NV_nrm2(nc, normUT_current)); */
 
         /* test if we need to update H_full */
         compute_sliding_direction(nc, u, sliding_direction, normUT_work);
         compute_sliding_direction(nc, u_old, sliding_direction_old, normUT_work);
-        cblas_daxpy(2 * nc, -1.0, sliding_direction, 1, sliding_direction_old, 1);
-        double delta_sliding_direction = cblas_dnrm2(2 * nc, sliding_direction_old, 1);
+        NV_axpy(2 * nc, -1.0, sliding_direction, sliding_direction_old);
+        double delta_sliding_direction = NV_nrm2(2 * nc, sliding_direction_old);
         /* printf("delta_sliding_direction = %8.4e\n", delta_sliding_direction); */
-        /* printf("norm_sliding_direction = %8.4e\n", cblas_dnrm2(2*nc, sliding_direction, 1));
+        /* printf("norm_sliding_direction = %8.4e\n", NV_nrm2(2*nc, sliding_direction));
          */
 
         double criteria = 0.0;
-        if (cblas_dnrm2(2 * nc, sliding_direction, 1) > DBL_EPSILON)
-          criteria = fabs(delta_sliding_direction) / cblas_dnrm2(2 * nc, sliding_direction, 1);
+        if (NV_nrm2(2 * nc, sliding_direction) > DBL_EPSILON)
+          criteria = fabs(delta_sliding_direction) / NV_nrm2(2 * nc, sliding_direction);
 
         if (criteria > 1e-01) {
           /* printf("Recompute H_full\n"); */
           gfc3d_admm_compute_full_h(nc, u, mu, H, H_full, normUT_work);
-          cblas_dcopy(3 * nc, u, 1, u_old, 1);
+          NV_copy(3 * nc, u, u_old);
           has_full_H_changed = 1;
         } else {
           has_full_H_changed = 0;
@@ -616,22 +616,22 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
 
     /* compute the rhs */
     /* q --> v */
-    cblas_dcopy(n, q, 1, v, 1);
+    NV_copy(n, q, v);
 
     /* q +  rho H*( u -b + reaction_k) --> v */
-    cblas_dcopy(m, u_hat, 1, tmp_m, 1);
+    NV_copy(m, u_hat, tmp_m);
     gfc3d_admm_compute_full_b(nc, u_hat, mu, b, b_full, options, update_b, normUT_work);
-    cblas_daxpy(m, -1.0, b_full, 1, tmp_m, 1);
+    NV_axpy(m, -1.0, b_full, tmp_m);
     if (with_full_Jacobian) {
       NM_gemv(rho, H_full, tmp_m, 1.0, v);
       NM_gemv(rho, H, reaction_hat, 1.0, v);
     } else {
-      cblas_daxpy(m, 1.0, reaction_hat, 1, tmp_m, 1);
+      NV_axpy(m, 1.0, reaction_hat, tmp_m);
       NM_gemv(rho, H, tmp_m, 1.0, v);
     }
 
     /* Linear system solver */
-    /* cblas_dcopy(n , w_k , 1 , v, 1); */
+    /* NV_copy(n, w_k, v); */
     if (with_full_Jacobian) {
       /* W destroyed */
       // NM_gesv_expert(W,v,NM_KEEP_FACTORS);
@@ -647,8 +647,8 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
     /* H^T v_k - reaction_k + b */
     gfc3d_admm_compute_full_b(nc, u, mu, b, b_full, options, 0, normUT_work);
 
-    cblas_dcopy(m, b_full, 1, u, 1);
-    cblas_daxpy(m, -1.0, reaction_hat, 1, u, 1);
+    NV_copy(m, b_full, u);
+    NV_axpy(m, -1.0, reaction_hat, u);
     NM_gemv(1.0, Htrans, v, 1.0, u);
 
     DEBUG_PRINT("before projection");
@@ -660,7 +660,7 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
       soc_dual_projection_3d(&u[pos], mu[contact]);
     }
 
-    double norm_u = cblas_dnrm2(m, u, 1);
+    double norm_u = NV_nrm2(m, u);
     DEBUG_EXPR(NV_display(u, m));
 
     /*************************/
@@ -669,26 +669,26 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
 
     /* - H^T v_k + u_k -b_full ->  reaction (We use reaction for storing the residual for a
      * while) */
-    /* cblas_dscal(m, 0.0, reaction, 1);  */
+    /* NV_scal(m, 0.0, reaction);  */
     NM_gemv(-1.0, Htrans, v, 0.0, reaction);
-    double norm_HTv = cblas_dnrm2(m, reaction, 1);
+    double norm_HTv = NV_nrm2(m, reaction);
 
     gfc3d_admm_compute_full_b(nc, u, mu, b, b_full, options, 0, normUT_work);
-    norm_b_full = cblas_dnrm2(m, b_full, 1);
+    norm_b_full = NV_nrm2(m, b_full);
 
-    cblas_daxpy(m, -1.0, b_full, 1, reaction, 1);
-    cblas_daxpy(m, 1.0, u, 1, reaction, 1);
+    NV_axpy(m, -1.0, b_full, reaction);
+    NV_axpy(m, 1.0, u, reaction);
 
     /* compute primal residual */
-    r = cblas_dnrm2(m, reaction, 1); /* norm of the residual */
+    r = NV_nrm2(m, reaction); /* norm of the residual */
 
     /* compute the actual reaction */
     /* reaction_hat -  A v_k + u_k -b_full ->  reaction */
-    cblas_daxpy(m, 1.0, reaction_hat, 1, reaction, 1);
+    NV_axpy(m, 1.0, reaction_hat, reaction);
 
-    /* cblas_dscal(n, 0.0, tmp_n, 1); */
+    /* NV_scal(n, 0.0, tmp_n); */
     NM_gemv(1.0 * rho, H, reaction, 0.0, tmp_n);
-    double norm_rhoHr = cblas_dnrm2(n, tmp_n, 1);
+    double norm_rhoHr = NV_nrm2(n, tmp_n);
 
     /*********************************/
     /*  3 - Acceleration and restart */
@@ -698,20 +698,20 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
     DEBUG_EXPR(NV_display(u, m));
 
     /* Compute dual residual */
-    cblas_dcopy(m, u_hat, 1, tmp_m, 1);
-    cblas_daxpy(m, -1.0, u, 1, tmp_m, 1);
+    NV_copy(m, u_hat, tmp_m);
+    NV_axpy(m, -1.0, u, tmp_m);
 
-    /* cblas_dscal(n, 0.0, tmp_n, 1); */
-    double s_restart = rho * cblas_dnrm2(m, tmp_m, 1);
+    /* NV_scal(n, 0.0, tmp_n); */
+    double s_restart = rho * NV_nrm2(m, tmp_m);
 
     NM_gemv(1.0 * rho, H, tmp_m, 0.0, tmp_n);
-    s = cblas_dnrm2(n, tmp_n, 1);
+    s = NV_nrm2(n, tmp_n);
 
-    /* cblas_dcopy(m , u_k , 1 , tmp_m, 1); */
-    /* cblas_daxpy(m, -1.0, u, 1, tmp_m , 1); */
-    /* cblas_dscal(n, 0.0, tmp_n, 1); */
+    /* NV_copy(m, u_k, tmp_m); */
+    /* NV_axpy(m, -1.0, u, tmp_m); */
+    /* NV_scal(n, 0.0, tmp_n); */
     /* NM_gemv(1.0*rho, H, tmp_m, 1.0, tmp_n); */
-    /* double s_k = cblas_dnrm2(n , tmp_n , 1); */
+    /* double s_k = NV_nrm2(n, tmp_n); */
 
     /*  Compute full residual for restart */
     e = r * r + s * s;
@@ -731,14 +731,14 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
         tau = 0.5 * (1 + sqrt(1.0 + 4.0 * tau_k * tau_k));
         alpha = (tau_k - 1.0) / tau;
 
-        cblas_dcopy(m, u, 1, u_hat, 1);
-        cblas_dscal(m, 1 + alpha, u_hat, 1);
-        cblas_daxpy(m, -alpha, u_k, 1, u_hat, 1);
+        NV_copy(m, u, u_hat);
+        NV_scal(m, 1 + alpha, u_hat);
+        NV_axpy(m, -alpha, u_k, u_hat);
         DEBUG_EXPR(NV_display(u_hat, m));
 
-        cblas_dcopy(m, reaction, 1, reaction_hat, 1);
-        cblas_dscal(m, 1 + alpha, reaction_hat, 1);
-        cblas_daxpy(m, -alpha, reaction_k, 1, reaction_hat, 1);
+        NV_copy(m, reaction, reaction_hat);
+        NV_scal(m, 1 + alpha, reaction_hat);
+        NV_axpy(m, -alpha, reaction_k, reaction_hat);
         DEBUG_EXPR(NV_display(reaction_hat, m));
         DEBUG_PRINTF("Accelerate tau  = %e, \t tau_k  = %e \t alpha  = %e   \n", tau, tau_k,
                      alpha);
@@ -753,16 +753,16 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
         DEBUG_PRINTF("Restart tau_k  = %e \n", tau_k);
         numerics_printf_verbose(2, "Restart tau_k  = %e, e = %e\t, e_k = %e, e/e_k = %e\t",
                                 tau_k, e, e_k, e / e_k);
-        cblas_dcopy(m, reaction_k, 1, reaction_hat, 1);
-        cblas_dcopy(m, u_k, 1, u_hat, 1);
+        NV_copy(m, reaction_k, reaction_hat);
+        NV_copy(m, u_k, u_hat);
       }
     } else if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_ACCELERATION] ==
                SICONOS_FRICTION_3D_ADMM_NO_ACCELERATION) {
       tau_k = 1.0;
       e_k = e_k / eta;
       numerics_printf_verbose(2, "No acceleration tau_k  = %e  \n", tau_k);
-      cblas_dcopy(m, reaction_k, 1, reaction_hat, 1);
-      cblas_dcopy(m, u_k, 1, u_hat, 1);
+      NV_copy(m, reaction_k, reaction_hat);
+      NV_copy(m, u_k, u_hat);
     } else {
       *info = numerics_error(
           "gfc3d_admm",
@@ -809,12 +809,12 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
 
     DEBUG_PRINTF("rho =%e\t,rho_k =%e \n", rho, rho_k);
 
-    cblas_dscal(m, rho_ratio, reaction, 1);
-    cblas_dscal(m, rho_ratio, reaction_hat, 1);
+    NV_scal(m, rho_ratio, reaction);
+    NV_scal(m, rho_ratio, reaction_hat);
 
     /* Next step */
-    cblas_dcopy(m, reaction, 1, reaction_k, 1);
-    cblas_dcopy(m, u, 1, u_k, 1);
+    NV_copy(m, reaction, reaction_k);
+    NV_copy(m, u, u_k);
 
     /*********************************/
     /*  4 - Stopping criterium       */
@@ -861,7 +861,7 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
 
     if (stopping_criterion) {
       /* check the full criterion */
-      cblas_dscal(m, rho, reaction, 1);
+      NV_scal(m, rho, reaction);
 
       if (rescaling_cone) {
         for (int contact = 0; contact < nc; ++contact) {
@@ -922,7 +922,7 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
             reaction[pos] = reaction[pos] * problem->mu[contact] / cone_scaling;
           }
         }
-        cblas_dscal(m, 1.0 / rho, reaction, 1);
+        NV_scal(m, 1.0 / rho, reaction);
 
         if (rescaling_cone) {
           for (int contact = 0; contact < nc; ++contact) {
@@ -943,7 +943,7 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
   H_full = NM_free(H_full);
 
   if (iter == itermax) {
-    cblas_dscal(m, rho, reaction, 1);
+    NV_scal(m, rho, reaction);
     if (iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
       gfc3d_balancing_back_to_original_variables(problem, options, reaction, u, v);
       (*computeError)(original_problem, reaction, u, v, tolerance, options,
@@ -959,7 +959,7 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
         error);
   }
 
-  cblas_dcopy(m, u, 1, velocity, 1);
+  NV_copy(m, u, velocity);
 
   dparam[SICONOS_DPARAM_RESIDU] = error;
   iparam[SICONOS_IPARAM_ITER_DONE] = iter;

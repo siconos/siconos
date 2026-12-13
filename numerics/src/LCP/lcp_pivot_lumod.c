@@ -108,10 +108,10 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
    * system H x = driving_col. */
   double* mat = NV_calloc((dim + 4) * dim); /* XXX memory save */
   assert(problem->q);
-  cblas_dcopy((blasint)dim, problem->q, 1, get_q_tilde(mat, dim), 1);
+  NV_copy(dim, problem->q, get_q_tilde(mat, dim));
 
   if (cov_vec) {
-    cblas_dcopy((blasint)dim, cov_vec, 1, get_cov_vec(mat, dim), 1);
+    NV_copy(dim, cov_vec, get_cov_vec(mat, dim));
   } else {
     double* d = get_cov_vec(mat, dim);
     for (int i = 0; i < dim; ++i) d[i] = 1.;
@@ -265,16 +265,16 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
   {
     double* q = get_q_tilde(mat, dim);
     double theta = -q[block] / pivot;
-    cblas_daxpy((blasint)dim, theta, get_cov_vec(mat, dim), 1, q, 1);
+    NV_axpy(dim, theta, get_cov_vec(mat, dim), q);
     q[block] = theta;
 
     int block_row_indx = block * dim;
     for (int i = 0, j = 0; i < dim; ++i, j += dim) {
       if (j == block_row_indx) continue;
-      cblas_daxpy((blasint)dim, -get_cov_vec(mat, dim)[i] / pivot, &lexico_mat[block_row_indx],
-                  1, &lexico_mat[j], 1);
+      NV_axpy(dim, -get_cov_vec(mat, dim)[i] / pivot, &lexico_mat[block_row_indx],
+              &lexico_mat[j]);
     }
-    cblas_dscal((blasint)dim, -1. / pivot, &lexico_mat[block_row_indx], 1);
+    NV_scal(dim, -1. / pivot, &lexico_mat[block_row_indx]);
     DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_SMALL2_STR("lexico_mat", lexico_mat, dim, dim, dim,
                                                get_cov_vec(mat, dim));
   }
@@ -291,7 +291,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
         dim + BASIS_OFFSET) /* the leaving variable is w_i -> the driving variable is z_i */
     {
       drive = leaving + dim + BASIS_OFFSET;
-      cblas_dcopy((blasint)dim, &M[dim * (leaving - BASIS_OFFSET)], 1, driving_col, 1);
+      NV_copy(dim, &M[dim * (leaving - BASIS_OFFSET)], driving_col);
     } else if (leaving > dim + BASIS_OFFSET) /*  the leaving variable is z_i -> the driving
                                                 variable is w_i */
     {
@@ -315,7 +315,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
           dim + BASIS_OFFSET) /* the leaving variable is w_i -> the driving variable is z_i */
       {
         drive = leaving + dim + BASIS_OFFSET;
-        cblas_dcopy((blasint)dim, &M[dim * (leaving - BASIS_OFFSET)], 1, driving_col, 1);
+        NV_copy(dim, &M[dim * (leaving - BASIS_OFFSET)], driving_col);
       } else if (leaving > dim + BASIS_OFFSET) /*  the leaving variable is z_i -> the driving
                                                   variable is w_i */
       {

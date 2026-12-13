@@ -48,7 +48,7 @@ typedef struct {
 static void fc3d_compute_f(void* data_opaque, double* reaction, double* velocity) {
   FrictionContactProblem* problem = ((FC3D_Newton_data*)data_opaque)->problem;
   // velocity <- M*reaction + qfree
-  cblas_dcopy(problem->M->size1, problem->q, 1, velocity, 1);
+  NV_copy(problem->M->size1, problem->q, velocity);
   NM_gemv(1., problem->M, reaction, 1., velocity);
 }
 
@@ -143,7 +143,7 @@ void fc3d_nonsmooth_Newton_AlartCurnier_reformulated(FrictionContactProblem* pro
   for (size_t i = 0; i < problemSize; ++i) opaque_data.rho[i] = 1.;
   opaque_data.Ax = NV_calloc(_3problemSize);
   opaque_data.Bx = NV_calloc(_3problemSize);
-  opaque_data.normq = cblas_dnrm2((blasint)problemSize, problem->q, 1);
+  opaque_data.normq = NV_nrm2((int)problemSize, problem->q);
   opaque_data.AwpB_data_computed = false;
 
   functions_LSA functions_AC;

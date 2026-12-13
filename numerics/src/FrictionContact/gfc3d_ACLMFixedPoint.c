@@ -48,8 +48,8 @@ void gfc3d_ACLMFixedPoint(GlobalFrictionContactProblem* restrict problem,
   int itermax = iparam[SICONOS_IPARAM_MAX_ITER];
   /* Tolerance */
   double tolerance = dparam[SICONOS_DPARAM_TOL];
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
-  double norm_b = cblas_dnrm2(m, problem->b, 1);
+  double norm_q = NV_nrm2(n, problem->q);
+  double norm_b = NV_nrm2(m, problem->b);
 
   if (options->numberOfInternalSolvers < 1) {
     *info =
@@ -114,7 +114,7 @@ void gfc3d_ACLMFixedPoint(GlobalFrictionContactProblem* restrict problem,
     // internal solver for the regularized problem
 
     /* Compute the value of the initial value of b */
-    cblas_dcopy(m, problem->b, 1, cqp->b, 1);
+    NV_copy(m, problem->b, cqp->b);
     for (int ic = 0; ic < nc; ic++) {
       normUT = sqrt(velocity[ic * 3 + 1] * velocity[ic * 3 + 1] +
                     velocity[ic * 3 + 2] * velocity[ic * 3 + 2]);

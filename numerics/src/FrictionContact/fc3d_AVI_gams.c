@@ -641,7 +641,7 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
     /************************************************
      * (Re)compute the local velocities
      ************************************************/
-    cblas_dcopy(size, problem->q, 1, velocity, 1);
+    NV_copy(size, problem->q, velocity);
     NM_gemv(1., problem->M, reaction, 1., velocity);
 
     SN_logh5_vec_double(size, reaction, "reaction_proj", logger_s->group);
@@ -1039,8 +1039,8 @@ static int fc3d_avi_gams_base(FrictionContactProblem* problem, double* reaction,
     free(xtmp);
     free(xtmp2);
 
-    cblas_dcopy(size, reaction, 1, reaction_old, 1);
-    cblas_dcopy(size, velocity, 1, velocity_old, 1);
+    NV_copy(size, reaction, reaction_old);
+    NV_copy(size, velocity, velocity_old);
 
     total_residual = sqrt(total_residual);
     //    optSetDblStr(solverOptPtr, "expand_delta", fmax(1e-13, fmin(1e-10,

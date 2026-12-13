@@ -23,6 +23,7 @@
 #include "GlobalFrictionContactProblem.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "gfc2d_compute_error.h"
@@ -77,8 +78,8 @@ int main(int argc, char** argv) {
   problem->mu = (double*)malloc((size_t)nc * sizeof(double));
   problem->mu[0] = mu;
 
-  problem->norm_q = cblas_dnrm2(n, problem->q, 1);
-  problem->norm_b = cblas_dnrm2(dim * nc, problem->b, 1);
+  problem->norm_q = NV_nrm2(n, problem->q);
+  problem->norm_b = NV_nrm2(dim * nc, problem->b);
 
   /* Solution vectors */
   double* reaction = (double*)calloc((size_t)dim * nc, sizeof(double));

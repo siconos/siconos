@@ -75,7 +75,7 @@ void plotMerit(double* z, double psi_k, double descentCondition) {
   FILE* fp;
 
   (*sFphi)(sN, z, sphi_z, 0);
-  aux = cblas_dnrm2(sN, sphi_z, 1);
+  aux = NV_nrm2(sN, sphi_z);
   /* Computes merit function */
   aux = 0.5 * aux * aux;
   printf("plot psi_z %e\n", aux);
@@ -108,7 +108,7 @@ void plotMerit(double* z, double psi_k, double descentCondition) {
        * transpose(jacobianPhiMatrix).phiVector */
       cblas_dgemv(CblasColMajor, CblasTrans, sN, sN, 1.0, sjacobianPhi_z, sN, sphi_z, incx,
                   0.0, sgrad_psi_z, incx);
-      qp_tk = cblas_ddot(sN, sgrad_psi_z, 1, sdir_descent, 1);
+      qp_tk = NV_dot(sN, sgrad_psi_z, sdir_descent);
 
       merit_k = psi_k + m1 * aux * descentCondition;
 
@@ -214,7 +214,7 @@ int linesearch2_Armijo(int n, double* z, double psi_k, double descentCondition) 
        * transpose(jacobianPhiMatrix).phiVector */
       cblas_dgemv(CblasColMajor, CblasTrans, sN, sN, 1.0, sjacobianPhi_z, sN, sphi_z, incx,
                   0.0, sgrad_psi_zaux, incx);
-      qp_tk = cblas_ddot(sN, sgrad_psi_zaux, 1, sdir_descent, 1);
+      qp_tk = NV_dot(sN, sgrad_psi_zaux, sdir_descent);
 
       if (qp_tk > 0) {
         while (fabs(tkl - tkr) > tmin) {
@@ -228,7 +228,7 @@ int linesearch2_Armijo(int n, double* z, double psi_k, double descentCondition) 
            * transpose(jacobianPhiMatrix).phiVector */
           cblas_dgemv(CblasColMajor, CblasTrans, sN, sN, 1.0, sjacobianPhi_z, sN, sphi_z, incx,
                       0.0, sgrad_psi_zaux, incx);
-          qp_tk = cblas_ddot(sN, sgrad_psi_zaux, 1, sdir_descent, 1);
+          qp_tk = NV_dot(sN, sgrad_psi_zaux, sdir_descent);
           if (qp_tk > 0) {
             tkr = tkaux;
           } else {
@@ -290,7 +290,7 @@ int linesearch2_Armijo(int n, double* z, double psi_k, double descentCondition) 
  * transpose(jacobianPhiMatrix).phiVector *\/ */
 /*     cblas_dgemv(CblasColMajor,CblasTrans, sN, sN, 1.0, sjacobianPhi_z, sN, sphi_z, incx,
  * 0.0, sgrad_psi_z, incx); */
-/*     qp_tk = cblas_ddot(sN, sgrad_psi_z, 1, sdir_descent, 1); */
+/*     qp_tk = NV_dot(sN, sgrad_psi_z, sdir_descent); */
 /*     if (qp_tk <  m2 * qp_0 && q_tk < q_0 + m1 * tk * qp_0) */
 /*     { */
 /*       /\*too small*\/ */
@@ -443,7 +443,7 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
     /** Computes phi and its jacobian */
     if (sZsol) {
       for (ii = 0; ii < sN; ii++) szzaux[ii] = sZsol[ii] - z[ii];
-      printf("dist zzsol %.32e.\n", cblas_dnrm2(n, szzaux, 1));
+      printf("dist zzsol %.32e.\n", NV_nrm2(n, szzaux));
     }
 
     (*sFphi)(n, z, sphi_z, 0);
@@ -452,10 +452,10 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
      * transpose(jacobianPhiMatrix).phiVector */
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, sjacobianPhi_z, n, sphi_z, incx, 0.0,
                 sgrad_psi_z, incx);
-    norm_jacobian_psi_z = cblas_dnrm2(n, sgrad_psi_z, 1);
+    norm_jacobian_psi_z = NV_nrm2(n, sgrad_psi_z);
 
     /* Computes norm2(phi) */
-    normPhi_z = cblas_dnrm2(n, sphi_z, 1);
+    normPhi_z = NV_nrm2(n, sphi_z);
     /* Computes merit function */
     psi_z = 0.5 * normPhi_z * normPhi_z;
 
@@ -482,7 +482,7 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
         resls = 1;
         /*   if (NbLookingForANewZ % 10 ==1 && 0){
           printf("Try NonMonotomnelineSearch\n");
-          cblas_dcopy(n,sgrad_psi_z,1,sdir_descent,1);
+          NV_copy(n, sgrad_psi_z, sdir_descent);
           cblas_dscal( n , -1.0 ,sdir_descent,incx);
           NonMonotomnelineSearch( z,  phi, 10);
           continue;
@@ -496,10 +496,10 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
           printf("end\n");
           /*     gets(&c);*/
           (*sFphi)(n, sZsol, szaux, 0);
-          printf("value psi(zsol)=%e\n", cblas_dnrm2(n, szaux, 1));
+          printf("value psi(zsol)=%e\n", NV_nrm2(n, szaux));
           cblas_dcopy(n, sZsol, incx, szaux, incx);
-          cblas_daxpy(n, -1, z, 1, szaux, 1);
-          printf("dist to sol %e \n", cblas_dnrm2(n, szaux, 1));
+          NV_axpy(n, -1, z, szaux);
+          printf("dist to sol %e \n", NV_nrm2(n, szaux));
           for (ii = 0; ii < n; ii++) sdir_descent[ii] = sZsol[ii] - z[ii];
 
           aux = norm;
@@ -521,7 +521,7 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
             if (sZsol) {
               /* FOR DEBUG ONLY*/
               (*sFphi)(n, sZsol, sphi_zaux, 0);
-              norm = cblas_dnrm2(n, sphi_zaux, 1);
+              norm = NV_nrm2(n, sphi_zaux);
               printf("Norm of the sol %e.\n", norm);
 
               for (ii = 0; ii < n; ii++) sdir_descent[ii] = sZsol[ii] - z[ii];
@@ -530,13 +530,13 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
               for (ii = 0; ii < n; ii++) {
                 sdir_descent[ii] = 1.0 * rand();
               }
-              cblas_dscal(n, 1 / cblas_dnrm2(n, sdir_descent, 1), sdir_descent, incx);
+              cblas_dscal(n, 1 / NV_nrm2(n, sdir_descent), sdir_descent, incx);
               cblas_dscal(n, norm, sdir_descent, incx);
             }
             cblas_dcopy(n, z, incx, szaux, incx);
             // cblas_dscal(n,0.0,zaux,incx);
             /* zaux = z + dir */
-            cblas_daxpy(n, norm, sdir_descent, 1, szaux, 1);
+            NV_axpy(n, norm, sdir_descent, szaux);
             /* Computes the jacobian of the merit function, jacobian_psi_zaux =
              * transpose(jacobianPhi_zaux).phi_zaux */
             (*sFphi)(n, szaux, sphi_zaux, 0);
@@ -544,14 +544,14 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
 
             /* FOR DEBUG ONLY*/
             if (sZsol) {
-              aux = cblas_dnrm2(n, sphi_zaux, 1);
+              aux = NV_nrm2(n, sphi_zaux);
               printf("Norm of the sol is now %e.\n", aux);
               for (ii = 0; ii < n; ii++) printf("zsol %e zaux %e \n", sZsol[ii], szaux[ii]);
             }
 
             cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, sjacobianPhi_zaux, n, sphi_zaux,
                         incx, 0.0, sgrad_psi_zaux, incx);
-            cblas_dcopy(n, szaux, 1, szzaux, 1);
+            NV_copy(n, szaux, szzaux);
             cblas_daxpy(n, -1, z, incx, szzaux, incx);
             /*zzaux must be a descente direction.*/
             /*ie jacobian_psi_zaux.zzaux <0
@@ -559,10 +559,10 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
             /*cblas_dcopy(n,sdir,incx,sdir_descent,incx);
             plotMerit(z, phi);*/
 
-            aux = cblas_ddot(n, sgrad_psi_zaux, 1, szzaux, 1);
-            /*       aux1 = cblas_dnrm2(n,szzaux,1);
-            aux1 = cblas_dnrm2(n,sgrad_psi_zaux,1);*/
-            aux = aux / (cblas_dnrm2(n, szzaux, 1) * cblas_dnrm2(n, sgrad_psi_zaux, 1));
+            aux = NV_dot(n, sgrad_psi_zaux, szzaux);
+            /*       aux1 = NV_nrm2(n, szzaux);
+            aux1 = NV_nrm2(n, sgrad_psi_zaux);*/
+            aux = aux / (NV_nrm2(n, szzaux) * NV_nrm2(n, sgrad_psi_zaux));
             /*       printf("aux: %e\n",aux);*/
             if (aux < 0.1 * (j + 1)) {
               // zaux is the new point.
@@ -604,8 +604,8 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
     if (infoDGESV) {
       printf("DGEV error %d.\n", infoDGESV);
     }
-    cblas_dcopy(n, sphi_z, 1, sdir_descent, 1);
-    criterion = cblas_dnrm2(n, sdir_descent, 1);
+    NV_copy(n, sphi_z, sdir_descent);
+    criterion = NV_nrm2(n, sdir_descent);
     /*      printf("norm dir descent %e\n",criterion);*/
 
     /*printf("begin plot descent dir\n");
@@ -619,12 +619,12 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
           gets(&c);*/
 
     /*
-    norm = cblas_dnrm2(n,sdir_descent,1);
+    norm = NV_nrm2(n, sdir_descent);
     printf("norm desc %e \n",norm);
-    cblas_dscal( n , 1/norm , sdir_descent, 1);
+    NV_scal(n, 1/norm, sdir_descent);
     */
     /* descentCondition = jacobian_psi.dk */
-    descentCondition = cblas_ddot(n, sgrad_psi_z, 1, sdir_descent, 1);
+    descentCondition = NV_dot(n, sgrad_psi_z, sdir_descent);
 
     /* Criterion to be satisfied: error < -rho*norm(dk)^p */
     criterion = -rho * pow(criterion, p);
@@ -633,7 +633,7 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
     //    {
     //      printf("no a desc dir, get grad psy\n");
     /* dk = - jacobian_psi (remind that dk is saved in phi_z) */
-    //      cblas_dcopy(n, sgrad_psi_z, 1, sdir_descent, 1);
+    //      NV_copy(n, sgrad_psi_z, sdir_descent);
     //      cblas_dscal(n , -1.0 , sdir_descent, incx);
     /*DEBUG ONLY*/
     /*printf("begin plot new descent dir\n");
@@ -644,7 +644,7 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
     /*      coef=fabs(norm_jacobian_psi_z*norm_jacobian_psi_z/descentCondition);
     if (coef <1){
     cblas_dscal(n,coef,sdir_descent,incx);
-    printf("coef %e norm dir descent is now %e\n",coef,cblas_dnrm2(n,sdir_descent,1));
+    printf("coef %e norm dir descent is now %e\n",coef,NV_nrm2(n, sdir_descent));
     }*/
 
     /* Step-3 Line search: computes z_k+1 */
@@ -668,10 +668,10 @@ int nonSmoothNewtonNeigh(int n, double* z, NewtonFunctionPtr* phi,
 
     /*      lineSearch_Wolfe(z, descentCondition, phi,jacobianPhi);*/
     /*      if (niter>3){
-    printf("angle between prev dir %e.\n",acos(cblas_ddot(n, sdir_descent,  1, sPrevDirDescent,
-    1)/(cblas_dnrm2(n,sdir_descent,1)*cblas_dnrm2(n,sPrevDirDescent,1))));
+    printf("angle between prev dir %e.\n",acos(NV_dot(n, sdir_descent,
+    sPrevDirDescent)/(NV_nrm2(n, sdir_descent)*NV_nrm2(n, sPrevDirDescent))));
     }*/
-    cblas_dcopy(n, sdir_descent, 1, sPrevDirDescent, 1);
+    NV_copy(n, sdir_descent, sPrevDirDescent);
 
     /*      for (j=20;j<32;j++){
     if (z[j]<0)

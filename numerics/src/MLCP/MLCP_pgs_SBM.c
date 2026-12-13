@@ -55,7 +55,7 @@ static void mlcp_pgs_sbm_buildLocalProblem(int rowNumber,
      sum over all non-diagonal blocks, rowM being the current
      row of blocks of M
   */
-  cblas_dcopy(local_problem->size, &q[pos], 1, local_problem->q, 1);
+  NV_copy(local_problem->size, &q[pos], local_problem->q);
   SBM_row_prod_no_diag(blmat->blocksize0[blmat->blocknumber0 - 1], local_problem->size,
                        rowNumber, blmat, z, local_problem->q, 0);
 }
@@ -153,7 +153,7 @@ void mlcp_pgs_SBM(MixedLinearComplementarityProblem* problem, double* z, double*
     /* Loop over the rows of blocks in blmat */
     size_t solverid = 0;
     pos = 0;
-    /*       cblas_dcopy(problem->size,w,1,wBackup,1); */
+    /*       NV_copy(problem->size, w, wBackup); */
     for (rowNumber = 0; rowNumber < blmat->blocknumber0; ++rowNumber) {
       current_local_options = options[0].internalSolvers[solverid];
       /* Local problem formalization */
@@ -205,10 +205,10 @@ void mlcp_pgs_SBM(MixedLinearComplementarityProblem* problem, double* z, double*
       while (solverid < options->numberOfInternalSolvers - 1) solverid++;
     }
 
-    /*       cblas_dcopy(problem->size , problem->q , 1 , w , 1); */
+    /*       NV_copy(problem->size, problem->q, w); */
     /*       prod(problem->size,problem->size, 1.0, problem->M,z,1.0,w); */
-    /*       cblas_daxpy(problem->size, -1.0, w,1,wBackup, 1); */
-    /*       num = cblas_dnrm2(problem->size,wBackup,1); */
+    /*       NV_axpy(problem->size, -1.0, w, wBackup); */
+    /*       num = NV_nrm2(problem->size, wBackup); */
     /*       error = num*den; */
     /* Criterium convergence */
     hasNotConverged = mlcp_compute_error(problem, z, w, tolerance, &error);

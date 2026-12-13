@@ -11,11 +11,12 @@
 
 #include "FrictionContactProblem.h"  // for FrictionContactProblem, Splitted...
 #include "NumericsMatrix.h"          // for NM_gemv
-#include "SiconosBlas.h"             // for cblas_dcopy
-#include "SolverOptions.h"           // for SolverOptions
-#include "VariationalInequality.h"   // for VariationalInequality
-#include "projection_ball.h"         // for positive_cylinder_projection
-#include "projection_soc.h"          // for soc_projection_3d
+#include "NumericsVector.h"
+#include "SiconosBlas.h"            // for cblas_dcopy
+#include "SolverOptions.h"          // for SolverOptions
+#include "VariationalInequality.h"  // for VariationalInequality
+#include "projection_ball.h"        // for positive_cylinder_projection
+#include "projection_soc.h"         // for soc_projection_3d
 
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
@@ -31,7 +32,7 @@ void Function_VI_FC3D(void* self, int n_notused, double* x, double* F) {
   int nLocal = fc3d->dimension;
   int n = fc3d->numberOfContacts * fc3d->dimension;
 
-  cblas_dcopy(n, fc3d->q, 1, F, 1);
+  NV_copy(n, fc3d->q, F);
   NM_gemv(1.0, fc3d->M, x, 1.0, F);
 
   int contact = 0;
@@ -54,7 +55,7 @@ void Projection_VI_FC3D(void* viIn, double* x, double* PX) {
   int contact = 0;
   int nLocal = fc3d->dimension;
   int n = fc3d->numberOfContacts * nLocal;
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
   for (contact = 0; contact < fc3d->numberOfContacts; ++contact) {
     soc_projection_3d(&PX[contact * nLocal], fc3d->mu[contact]);
   }
@@ -69,7 +70,7 @@ void Function_VI_FC3D_Cylinder(void* self, int n_notused, double* x, double* F) 
 
   int n = fc3d->numberOfContacts * fc3d->dimension;
 
-  cblas_dcopy(n, fc3d->q, 1, F, 1);
+  NV_copy(n, fc3d->q, F);
   NM_gemv(1.0, fc3d->M, x, 1.0, F);
 }
 
@@ -85,7 +86,7 @@ void Projection_VI_FC3D_Cylinder(void* viIn, double* x, double* PX) {
   int contact = 0;
   int nLocal = fc3d->dimension;
   int n = fc3d->numberOfContacts * nLocal;
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
   for (contact = 0; contact < fc3d->numberOfContacts; ++contact) {
     positive_cylinder_projection(&PX[contact * nLocal], 3, options->dWork[contact]);
   }
@@ -102,7 +103,7 @@ void Function_VI_FC3D_Disk(void* self, int n_notused, double* x, double* F) {
 
   int n = 2 * fc3d->numberOfContacts;
 
-  cblas_dcopy(n, splitted_problem->q_t, 1, F, 1);
+  NV_copy(n, splitted_problem->q_t, F);
   NM_gemv(1.0, splitted_problem->M_tt, x, 1.0, F);
 }
 
@@ -118,7 +119,7 @@ void Projection_VI_FC3D_Disk(void* viIn, double* x, double* PX) {
   int nLocal = 2;
   int n = fc3d->numberOfContacts * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (int contact = 0; contact < fc3d->numberOfContacts; ++contact) {
     ball_projection(&PX[contact * nLocal], 2, options->dWork[contact]);

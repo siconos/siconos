@@ -186,7 +186,7 @@ static double calculate_light_error(double light_error_sum, size_t nc, double* r
                                     double* norm_r) {
   DEBUG_BEGIN("calculate_light_error(...)\n");
   double error = sqrt(light_error_sum);
-  *norm_r = cblas_dnrm2(to_blasint(nc) * 5, reaction, 1);
+  *norm_r = NV_nrm2(to_blasint(nc) * 5, reaction);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   DEBUG_PRINTF("error = %f\n", error);
   DEBUG_END("calculate_light_error(...)\n");
@@ -336,7 +336,7 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
   /* Tolerance */
   double tolerance = SOLVER_TOL(options);
   double local_tolerance_save = LOCAL_SOLVER_TOL(options->internalSolvers[0]);
-  double norm_q = cblas_dnrm2(to_blasint(nc * 5), problem->q, 1);
+  double norm_q = NV_nrm2(to_blasint(nc * 5), problem->q);
   double omega = dparam[SICONOS_FRICTION_3D_NSGS_RELAXATION_VALUE];
 
   double norm_r[] = {1e24};

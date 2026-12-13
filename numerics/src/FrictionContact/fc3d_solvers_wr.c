@@ -35,9 +35,9 @@ GlobalFrictionContactProblem* fc3d_expand_to_global_problem(FrictionContactProbl
   globalproblem->dimension = problem->dimension;
 
   globalproblem->mu = NV_alloc(m);
-  cblas_dcopy(nc, problem->mu, 1, globalproblem->mu, 1);
+  NV_copy(nc, problem->mu, globalproblem->mu);
   globalproblem->q = NV_alloc(m);
-  cblas_dcopy(m, problem->q, 1, globalproblem->q, 1);
+  NV_copy(m, problem->q, globalproblem->q);
   globalproblem->b = NV_calloc(m);
 
   NumericsMatrix* M = problem->M;

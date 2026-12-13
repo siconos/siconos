@@ -76,7 +76,7 @@ static double squared_norm_3(double localreaction[3]) {
 static double calculate_light_error(double light_error_sum, int nc, double* reaction,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
-  *norm_r = cblas_dnrm2((nc * 3), reaction, 1);
+  *norm_r = NV_nrm2((nc * 3), reaction);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   return error;
 }
@@ -550,7 +550,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   int itermax = SOLVER_MAX_ITER(options);
 
   /* Tolerance setup with unified tolerance manager */
-  double norm_q = cblas_dnrm2((blasint)(nc * 3), problem->q, 1);
+  double norm_q = NV_nrm2((nc * 3), problem->q);
   double omega = options->dparam[SICONOS_FRICTION_3D_NSGS_RELAXATION_VALUE];
 
   double norm_r[] = {1e24};

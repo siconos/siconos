@@ -32,6 +32,7 @@
 /* #define DEBUG_NOCOLOR */
 /* #define DEBUG_MESSAGES */
 /* #define DEBUG_STDOUT */
+#include "NumericsVector.h"
 #include "siconos_debug.h"  // for DEBUG_PRINTF, DEBUG_EXPR, DEBU...
 #ifdef DEBUG_MESSAGES
 #include "NumericsVector.h"
@@ -186,7 +187,7 @@ int plasticity_2d_projectionOnConeWithLocalIteration_solve(PlasticityProblem* lo
     localerror_k = localerror;
 
     /* store the stress at the beginning of the iteration */
-    /* cblas_dcopy(nLocal , stress_local , 1 , stress_k, 1); */
+    /* NV_copy(nLocal, stress_local, stress_k); */
 
     stress_k[0] = stress_local[0];
     stress_k[1] = stress_local[1];
@@ -219,7 +220,7 @@ int plasticity_2d_projectionOnConeWithLocalIteration_solve(PlasticityProblem* lo
       soc_projection_3d(&stress_local[0], eta_i);
 
       /* strainrate <- q  */
-      /* cblas_dcopy(nLocal , qLocal , 1 , strainrate, 1); */
+      /* NV_copy(nLocal, qLocal, strainrate); */
       /* strainrate <- q + M * stress_local  */
       /* cblas_dgemv(CblasColMajor,CblasNoTrans, nLocal, nLocal, 1.0, MLocal, 3, stress_local,
        * incx, 1.0, strainrate, incy); */

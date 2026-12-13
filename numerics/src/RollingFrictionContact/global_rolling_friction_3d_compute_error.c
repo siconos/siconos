@@ -78,10 +78,10 @@ int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem
   NumericsMatrix* H = problem->H;
   NumericsMatrix* M = problem->M;
 
-  double norm_r = cblas_dnrm2(nd, reaction, 1);
-  double norm_u = cblas_dnrm2(nd, velocity, 1);
-  double norm_q = cblas_dnrm2((blasint)m, problem->q, 1);  // = f
-  double norm_b = cblas_dnrm2(nd, problem->b, 1);          // = w
+  double norm_r = NV_nrm2(nd, reaction);
+  double norm_u = NV_nrm2(nd, velocity);
+  double norm_q = NV_nrm2((int)m, problem->q);  // = f
+  double norm_b = NV_nrm2(nd, problem->b);      // = w
 
   /* --- Relative primal residual = |-Mv + Hr + f|/max{|Mv|, |Hr|, |f|} --- */
   double* tmp_m_1 = NULL;

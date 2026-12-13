@@ -17,9 +17,10 @@
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
 #include "NonSmoothDrivers.h"              // for gfc3d_driver
 #include "NumericsFwd.h"                   // for SolverOptions, GlobalFrict...
-#include "SiconosBlas.h"                   // for cblas_dcopy, cblas_dscal
-#include "SolverOptions.h"                 // for SolverOptions, solver_opti...
-#include "gfc3d_Solvers.h"                 // for gfc3d_ACLMFixedPoint, gfc3...
+#include "NumericsVector.h"
+#include "SiconosBlas.h"    // for cblas_dcopy, cblas_dscal
+#include "SolverOptions.h"  // for SolverOptions, solver_opti...
+#include "gfc3d_Solvers.h"  // for gfc3d_ACLMFixedPoint, gfc3...
 #include "gfc3d_balancing.h"
 #include "gfc3d_compute_error.h"
 #include "gfc3d_ipm.h"
@@ -37,12 +38,12 @@ static int gfc3d_balancing_check_drift(GlobalFrictionContactProblem* balanced_pr
                                        double* velocity, double* globalVelocity,
                                        SolverOptions* options) {
   if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-    size_t nc = (size_t)problem->numberOfContacts;
-    size_t n = (size_t)problem->M->size0;
-    size_t m = 3 * nc;
+    int nc = problem->numberOfContacts;
+    int n = problem->M->size0;
+    int m = 3 * nc;
 
-    double norm_b = cblas_dnrm2((blasint)m, balanced_problem->b, 1);
-    double norm_q = cblas_dnrm2((blasint)n, balanced_problem->q, 1);
+    double norm_b = NV_nrm2(m, balanced_problem->b);
+    double norm_q = NV_nrm2(n, balanced_problem->q);
     double error_balancing = 1e24;
     double tolerance = options->dparam[SICONOS_DPARAM_TOL];
     gfc3d_compute_error(balanced_problem, reaction, velocity, globalVelocity, tolerance,
@@ -52,8 +53,8 @@ static int gfc3d_balancing_check_drift(GlobalFrictionContactProblem* balanced_pr
     gfc3d_balancing_back_to_original_variables(balanced_problem, options, reaction, velocity,
                                                globalVelocity);
 
-    norm_b = cblas_dnrm2((blasint)m, problem->b, 1);
-    norm_q = cblas_dnrm2((blasint)n, problem->q, 1);
+    norm_b = NV_nrm2(m, problem->b);
+    norm_q = NV_nrm2(n, problem->q);
     double error = 0.0;
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity, tolerance, options,
                         norm_q, norm_b, &error);
@@ -291,7 +292,7 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
 int gfc3d_checkTrivialCaseGlobal(int n, double* q, double* velocity, double* reaction,
                                  double* globalVelocity, SolverOptions* options) {
   /* norm of vector q */
-  /*   double qs = cblas_dnrm2( n , q , 1 ); */
+  /*   double qs = NV_nrm2(n, q); */
   /*   int i; */
   int info = -1;
   /*   if( qs <= DBL_EPSILON )  */

@@ -126,9 +126,9 @@ int fc2d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
   /* Explicit no-scaling request: preserve the historical FC2D error
      definition error / max(norm_r, norm_w, norm_q). */
   if (norm == SICONOS_FRICTION_2D_SCALING_NO) {
-    double norm_r = cblas_dnrm2(n, z, 1);
-    double norm_w = cblas_dnrm2(n, w, 1);
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
+    double norm_r = NV_nrm2(n, z);
+    double norm_w = NV_nrm2(n, w);
+    double norm_q = NV_nrm2(n, problem->q);
     double relative_scaling = fmax(norm_r, fmax(norm_w, norm_q));
     if (fabs(relative_scaling) > DBL_EPSILON) *error /= relative_scaling;
   }

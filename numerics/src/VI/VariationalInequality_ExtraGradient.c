@@ -86,10 +86,10 @@ static double compute_error(VariationalInequality* problem, double* z, double* w
                SICONOS_VI_ERROR_EVALUATION_LIGHT ||
            options->iparam[SICONOS_VI_IPARAM_ERROR_EVALUATION] ==
                SICONOS_VI_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL) {
-    /* cblas_dcopy(n , x , 1 , xtmp, 1); */
-    /* cblas_daxpy(n, -1.0, x_k , 1, xtmp , 1) ; */
+    /* NV_copy(n, x, xtmp); */
+    /* NV_axpy(n, -1.0, x_k, xtmp) ; */
     /* error = cblas_dnorm2(n,xtmp,1); */
-    double norm_z = cblas_dnrm2(problem->size, z, 1);
+    double norm_z = NV_nrm2(problem->size, z);
     error = norm_z_z_k;
     if (fabs(norm_z) > DBL_EPSILON) error /= norm_z;
   } else {
@@ -174,28 +174,28 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
       ++iter;
 
       /* xtmp <- x  */
-      cblas_dcopy(n, x, 1, xtmp, 1);
+      NV_copy(n, x, xtmp);
 
       /* wtmp <- F(xtmp) */
       problem->F(problem, n, xtmp, wtmp);
 
       /* xtmp <- xtmp - F(xtmp) */
-      cblas_daxpy(n, -1.0, wtmp, 1, xtmp, 1);
+      NV_axpy(n, -1.0, wtmp, xtmp);
 
       /* wtmp <-  ProjectionOnX(xtmp) */
       problem->ProjectionOnX(problem, xtmp, wtmp);
 
       /* x <- x - wtmp */
-      cblas_daxpy(n, -1.0, wtmp, 1, x, 1);
+      NV_axpy(n, -1.0, wtmp, x);
 
       /* x <-  ProjectionOnX(x) */
-      cblas_dcopy(n, xtmp, 1, x, 1);
+      NV_copy(n, xtmp, x);
 
       problem->ProjectionOnX(problem, xtmp, x);
 
       /* problem->F(problem,x,w); */
-      /* cblas_daxpy(n, -1.0, w , 1, x , 1) ; */
-      /* cblas_dcopy(n , x , 1 , xtmp, 1); */
+      /* NV_axpy(n, -1.0, w, x) ; */
+      /* NV_copy(n, x, xtmp); */
       /* problem->ProjectionOnX(problem,xtmp,x); */
 
       /* **** Criterium convergence **** */
@@ -203,9 +203,9 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
               SICONOS_VI_ERROR_EVALUATION_LIGHT ||
           options->iparam[SICONOS_VI_IPARAM_ERROR_EVALUATION] ==
               SICONOS_VI_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL) {
-        cblas_dcopy(n, xtmp, 1, x, 1);
-        cblas_daxpy(n, -1.0, x_k, 1, xtmp, 1);
-        light_error_sum = cblas_dnrm2(n, xtmp, 1);
+        NV_copy(n, xtmp, x);
+        NV_axpy(n, -1.0, x_k, xtmp);
+        light_error_sum = NV_nrm2(n, xtmp);
       }
       error = compute_error(problem, x, w, light_error_sum, tolerance, options);
       hasNotConverged =
@@ -233,7 +233,7 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
         DEBUG_EXPR_WE(error_k = error;);
 
         /* x_k <-- x store the x at the beginning of the iteration */
-        cblas_dcopy(n, x, 1, x_k, 1);
+        NV_copy(n, x, x_k);
         DEBUG_EXPR(NV_display(x_k, n););
         problem->F(problem, n, x, w_k);
 
@@ -247,10 +247,10 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
           /* else */ rho_k = rho_k * tau;
 
           /* x <- x_k  for the std approach*/
-          if (iparam[SICONOS_VI_IPARAM_ACTIVATE_UPDATE] == 0) cblas_dcopy(n, x_k, 1, x, 1);
+          if (iparam[SICONOS_VI_IPARAM_ACTIVATE_UPDATE] == 0) NV_copy(n, x_k, x);
 
           /* x <- x - rho_k*  w_k */
-          cblas_daxpy(n, -rho_k, w_k, 1, x, 1);
+          NV_axpy(n, -rho_k, w_k, x);
 
           /* xtmp <-  ProjectionOnX(x) */
           problem->ProjectionOnX(problem, x, xtmp);
@@ -261,23 +261,23 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
             printf("w[%i]=F[%i]=%12.8e\n", i, i, w[i]);
           });
           /* velocitytmp <- velocity */
-          /* cblas_dcopy(n, w, 1, wtmp , 1) ; */
+          /* NV_copy(n, w, wtmp) ; */
 
           /* velocity <- velocity - velocity_k   */
-          cblas_daxpy(n, -1.0, w_k, 1, w, 1);
+          NV_axpy(n, -1.0, w_k, w);
 
           /* a1 =  ||w - w_k|| */
-          a1 = cblas_dnrm2(n, w, 1);
+          a1 = NV_nrm2(n, w);
           DEBUG_PRINTF("a1 = %12.8e\n", a1);
 
           /* xtmp <- x */
-          cblas_dcopy(n, xtmp, 1, x, 1);
+          NV_copy(n, xtmp, x);
 
           /* xtmp <- x - x_k   */
-          cblas_daxpy(n, -1.0, x_k, 1, xtmp, 1);
+          NV_axpy(n, -1.0, x_k, xtmp);
 
           /* a2 =  || x - x_k || */
-          a2 = cblas_dnrm2(n, xtmp, 1);
+          a2 = NV_nrm2(n, xtmp);
           DEBUG_PRINTF("a2 = %12.8e\n", a2);
 
           DEBUG_PRINTF("test rho_k*a1 < L * a2 = %e < %e\n", rho_k * a1, L * a2);
@@ -286,23 +286,23 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
           /* printf("rho_k = %12.8e\t", rho_k); */
           /* printf("a1 = %12.8e\t", a1); */
           /* printf("a2 = %12.8e\t", a2); */
-          /* printf("norm x = %12.8e\t",cblas_dnrm2(n, x, 1) ); */
+          /* printf("norm x = %12.8e\t",NV_nrm2(n, x) ); */
           /* printf("success = %i\n", success); */
 
           ls_iter++;
         }
 
         /* velocitytmp <- q  */
-        /* cblas_dcopy(n , q , 1 , velocitytmp, 1); */
+        /* NV_copy(n, q, velocitytmp); */
         /* NM_gemv(alpha, M, reaction, beta, velocitytmp); */
 
         problem->F(problem, n, x, wtmp);
 
         /* x <- x - rho_k*  wtmp */
-        cblas_daxpy(n, -rho_k, wtmp, 1, x, 1);
+        NV_axpy(n, -rho_k, wtmp, x);
 
         /* wtmp <-  ProjectionOnX(xtmp) */
-        cblas_dcopy(n, x, 1, xtmp, 1);
+        NV_copy(n, x, xtmp);
         problem->ProjectionOnX(problem, xtmp, x);
 
         DEBUG_EXPR(NV_display(x, n););
@@ -336,7 +336,7 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
         DEBUG_EXPR_WE(error_k = error;);
 
         /* x_k <-- x store the x at the beginning of the iteration */
-        cblas_dcopy(n, x, 1, x_k, 1);
+        NV_copy(n, x, x_k);
 
         problem->F(problem, n, x, w_k);
 
@@ -350,10 +350,10 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
           /* else */ rho_k = rho_k * tau;
 
           /* x <- x_k  for the std approach*/
-          if (iparam[SICONOS_VI_IPARAM_ACTIVATE_UPDATE] == 0) cblas_dcopy(n, x_k, 1, x, 1);
+          if (iparam[SICONOS_VI_IPARAM_ACTIVATE_UPDATE] == 0) NV_copy(n, x_k, x);
 
           /* x <- x - rho_k*  w_k */
-          cblas_daxpy(n, -rho_k, w_k, 1, x, 1);
+          NV_axpy(n, -rho_k, w_k, x);
 
           /* xtmp <-  ProjectionOnX(x) */
           problem->ProjectionOnX(problem, x, xtmp);
@@ -364,21 +364,21 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
             printf("w[%i]=F[%i]=%12.8e\n", i, i, w[i]);
           });
           /* wtmp <- w */
-          /* cblas_dcopy(n, w, 1, wtmp , 1) ; */
+          /* NV_copy(n, w, wtmp) ; */
 
           /* w <- w - w_k   */
-          cblas_daxpy(n, -1.0, w_k, 1, w, 1);
+          NV_axpy(n, -1.0, w_k, w);
 
           /* xtmp <- x - x_k   */
-          cblas_dcopy(n, xtmp, 1, x, 1);
-          cblas_daxpy(n, -1.0, x_k, 1, xtmp, 1);
+          NV_copy(n, xtmp, x);
+          NV_axpy(n, -1.0, x_k, xtmp);
 
           /* a1 =  (w - w_k)^T(x - x_k) */
-          a1 = cblas_ddot(n, xtmp, 1, w, 1);
+          a1 = NV_dot(n, xtmp, w);
           DEBUG_PRINTF("a1 = %12.8e\n", a1);
 
           /* a2 =  || x - x_k || */
-          a2 = cblas_dnrm2(n, xtmp, 1);
+          a2 = NV_nrm2(n, xtmp);
           DEBUG_PRINTF("a2 = %12.8e\n", a2);
 
           DEBUG_PRINTF("test rho_k*a1 < L * a2 * a2 = %e < %e\n", rho_k * a1, L * a2 * a2);
@@ -387,23 +387,23 @@ void variationalInequality_ExtraGradient(VariationalInequality* problem, double*
           /* printf("rho_k = %12.8e\t", rho_k); */
           /* printf("a1 = %12.8e\t", a1); */
           /* printf("a2 = %12.8e\t", a2); */
-          /* printf("norm x = %12.8e\t",cblas_dnrm2(n, x, 1) ); */
+          /* printf("norm x = %12.8e\t",NV_nrm2(n, x) ); */
           /* printf("success = %i\n", success); */
 
           ls_iter++;
         }
 
         /* velocitytmp <- q  */
-        /* cblas_dcopy(n , q , 1 , velocitytmp, 1); */
+        /* NV_copy(n, q, velocitytmp); */
         /* NM_gemv(alpha, M, reaction, beta, velocitytmp); */
 
         problem->F(problem, n, x, wtmp);
 
         /* x <- x - rho_k*  wtmp */
-        cblas_daxpy(n, -rho_k, wtmp, 1, x, 1);
+        NV_axpy(n, -rho_k, wtmp, x);
 
         /* wtmp <-  ProjectionOnX(xtmp) */
-        cblas_dcopy(n, x, 1, xtmp, 1);
+        NV_copy(n, x, xtmp);
         problem->ProjectionOnX(problem, xtmp, x);
         DEBUG_EXPR_WE(for (int i = 0; i < 5; i++) {
           printf("x[%i]=%12.8e\t", i, x[i]);

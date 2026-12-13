@@ -119,7 +119,7 @@ typedef struct {
 static double nsn_natural_map(NSNData* d, const double* sigma, double* Phi, double* JP,
                               double* JPRG) {
   PlasticityProblem* problem = d->problem;
-  cblas_dcopy(d->n, problem->q, 1, d->w, 1);
+  NV_copy(d->n, problem->q, d->w);
   NM_gemv(1.0, d->M, (double*)sigma, 1.0, d->w);
   double norm2 = 0.0;
   for (int e = 0; e < d->nc; e++) {
@@ -352,7 +352,7 @@ static void nsn_project(NSNData* d, double* x) { nsn_project_problem(d->problem,
 
 /* f = 1/2 s^T M s + q^T s = 1/2 s^T (w + q), w = M s + q (left in d->w) */
 static double nsn_qp_objective(NSNData* d, const double* s) {
-  cblas_dcopy(d->n, d->problem->q, 1, d->w, 1);
+  NV_copy(d->n, d->problem->q, d->w);
   NM_gemv(1.0, d->M, (double*)s, 1.0, d->w);
   double f = 0.0;
   for (int i = 0; i < d->n; i++) f += 0.5 * s[i] * (d->w[i] + d->problem->q[i]);
@@ -500,7 +500,7 @@ static void nsn_solve(PlasticityProblem* problem, double* stress, double* strain
   double lm_coef = options->dparam[PLASTICITY_NSN_LM_COEF] > 0.0
                        ? options->dparam[PLASTICITY_NSN_LM_COEF]
                        : 1.0;
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
+  double norm_q = NV_nrm2(n, problem->q);
   const double armijo = 1e-4;
 
   /* Globalization (iparam[PLASTICITY_NSN_GLOBALIZATION]):

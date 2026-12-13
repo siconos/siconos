@@ -74,7 +74,7 @@ void fc3d_DeSaxceFixedPoint(FrictionContactProblem* problem, double* reaction,
   while ((iter < itermax) && (hasNotConverged > 0)) {
     ++iter;
     /* velocitytmp <- q  */
-    cblas_dcopy(n, q, 1, velocitytmp, 1);
+    NV_copy(n, q, velocitytmp);
 
     /* velocitytmp <- q + M * reaction  */
     beta = 1.0;

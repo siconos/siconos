@@ -664,9 +664,9 @@ int init_M_lemke_warm_start(int n, double* restrict u, double* restrict mat,
   DGETRS(LA_NOTRANS, n, 1, mat_basic, n, ipiv, d, n, &info);
 
   /* take the opposite of d and M, see matrix definition */
-  cblas_dscal(n, -1.0, q_bar, 1);
-  //  cblas_dscal(n, -1.0, d, 1);
-  //  cblas_dscal(n*n, -1.0, mat_nonbasic, 1);
+  NV_scal(n, -1.0, q_bar);
+  //  NV_scal(n, -1.0, d);
+  //  NV_scal(n*n, -1.0, mat_nonbasic);
 
   /* set the identity part in the matrix (for the lexicographic ordering) */
   memset(mat_basic, 0, sizeof(double) * (size_t)n * (size_t)n);
@@ -686,7 +686,7 @@ void do_pivot_driftless(double* mat, int dim, int dim2, int block, int drive) {
 
 #ifdef DEBUG_MESSAGES
   double* driving_col = NV_alloc(dim);
-  cblas_dcopy(dim, &mat[drive * dim], 1, driving_col, 1);
+  NV_copy(dim, &mat[drive * dim], driving_col);
 #endif
   /* Update column mat[block, :] */
   mat[block + drive * dim] = 1.; /* nm_rs = 1 */
@@ -858,7 +858,7 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
   double theta = q_tilde[block] / col_drive[block];
   DEBUG_PRINTF("theta = %e; pivot = %e\n", theta, col_drive[block]);
   DEBUG_PRINT_VEC(col_drive, n);
-  cblas_daxpy((blasint)n, -theta, col_drive, 1, q_tilde, 1);
+  NV_axpy(n, -theta, col_drive, q_tilde);
   q_tilde[block] = theta;
 
   /* Update the lexico_mat
@@ -868,10 +868,9 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
 
   for (int i = 0, j = 0; i < n; ++i, j += n) {
     if (j == block_row_indx) continue;
-    cblas_daxpy((blasint)n, -col_drive[i] / pivot, &lexico_mat[block_row_indx], 1,
-                &lexico_mat[j], 1);
+    NV_axpy(n, -col_drive[i] / pivot, &lexico_mat[block_row_indx], &lexico_mat[j]);
   }
-  cblas_dscal((blasint)n, 1. / pivot, &lexico_mat[block_row_indx], 1);
+  NV_scal(n, 1. / pivot, &lexico_mat[block_row_indx]);
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_SMALL2_STR("lexico_mat", lexico_mat, n, n, n, col_drive);
 }
 

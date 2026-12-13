@@ -105,7 +105,7 @@ void lcp_pgs_parallel(LinearComplementarityProblem* problem, double* z, double* 
   }
 
   /* 2-norm of q, to normalize error */
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
+  double norm_q = NV_nrm2(n, problem->q);
   if (fabs(norm_q) <= DBL_EPSILON) norm_q = 1.;
 
   /* I have to call this once here, otherwise
@@ -181,7 +181,7 @@ void lcp_pgs_parallel(LinearComplementarityProblem* problem, double* z, double* 
 
       if (current_global_flag == 0) stopping = 1;
 
-      cblas_dcopy(size_i, q + start_i, 1, t_right, 1);
+      NV_copy(size_i, q + start_i, t_right);
 
       /* Blocks after diagonal blocks */
       for (int j_g = rank + 1; j_g < g; j_g++) {
@@ -278,7 +278,7 @@ void lcp_pgs_parallel(LinearComplementarityProblem* problem, double* z, double* 
         /* CHECK IF W_i = Q_i + M_ij Z_j*/
         /* for (int i = 0; i < n; i++)
           printf("[%d] %e\n", rank, w[i] - cblas_ddot(n, &(M->dense[i]), n, old_z, 1) -
-        q[i]); cblas_dcopy(n, z, 1, old_z, 1); */
+        q[i]); NV_copy(n, z, old_z); */
 
         total_err = sqrt(total_err) / norm_q;
         // err /= norm_q;

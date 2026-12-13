@@ -28,6 +28,7 @@
 #include "CSparseMatrix.h"
 #include "GlobalPlasticityProblem.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "NumericsVerbose.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -65,19 +66,19 @@ static int check_global(GlobalPlasticityProblem* p, Solution* s, const char* lab
   double* Hz = (double*)calloc((size_t)n, sizeof(double));
   NM_gemv(1.0, p->H, s->z, 0.0, Hz);
   NM_gemv(1.0, p->W, s->x, 0.0, r);
-  double scale1 = cblas_dnrm2(n, r, 1) + cblas_dnrm2(n, p->q, 1) + cblas_dnrm2(n, Hz, 1);
-  cblas_daxpy(n, -1.0, p->q, 1, r, 1);
-  cblas_daxpy(n, -1.0, Hz, 1, r, 1);
-  double res1 = cblas_dnrm2(n, r, 1) / scale1;
+  double scale1 = NV_nrm2(n, r) + NV_nrm2(n, p->q) + NV_nrm2(n, Hz);
+  NV_axpy(n, -1.0, p->q, r);
+  NV_axpy(n, -1.0, Hz, r);
+  double res1 = NV_nrm2(n, r) / scale1;
   double* u = (double*)calloc((size_t)m, sizeof(double));
-  cblas_dcopy(m, p->b, 1, u, 1);
+  NV_copy(m, p->b, u);
   NM_tgemv(1.0, p->H, s->x, 1.0, u);
-  double scale2 = cblas_dnrm2(m, u, 1) + cblas_dnrm2(m, s->y, 1);
-  cblas_daxpy(m, -1.0, s->y, 1, u, 1);
-  double res2 = cblas_dnrm2(m, u, 1) / scale2;
+  double scale2 = NV_nrm2(m, u) + NV_nrm2(m, s->y);
+  NV_axpy(m, -1.0, s->y, u);
+  double res2 = NV_nrm2(m, u) / scale2;
   int plastic = 0;
   for (int e = 0; e < p->numberOfCones; e++)
-    if (cblas_dnrm2(3, s->z + 3 * e, 1) > 1e-10) plastic++;
+    if (NV_nrm2(3, s->z + 3 * e) > 1e-10) plastic++;
   free(r);
   free(Hz);
   free(u);
@@ -187,7 +188,7 @@ static int test_strip(void) {
   fail |= !(d < 1e-12);
 
   /* second call with another q (condensation kept) vs a new condensation */
-  cblas_dscal(s.n, 1.5, p2->q, 1);
+  NV_scal(s.n, 1.5, p2->q);
   fail |= solve(p2, &s2, PLASTICITY_2D_NSN, PLASTICITY_NSN_NEWTON_SYSTEM_AUTO,
                 "1.5 q, condensation kept");
   globalPlasticity_reset_condensation(p2);

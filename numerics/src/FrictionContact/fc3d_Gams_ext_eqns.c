@@ -23,6 +23,7 @@
 #include <math.h>
 
 #include "GlobalFrictionContactProblem.h"
+#include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "geheader.h"
 #include "gfc3d_Gams.h"
@@ -141,7 +142,7 @@ gefunc(int *icntr, double *x, double *func, double *d, msgcb_t msgcb)
     NumericsMatrix Mlu = ((GFC3D_Gams*) GFCP->env)->Mlu;
     double* rhs = ((GFC3D_Gams*) GFCP->env)->rhs;
     /* set rhs = Hr + f */
-    cblas_dcopy(n, func, 1, rhs, 1);
+    NV_copy(n, func, rhs);
 
 
 

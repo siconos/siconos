@@ -408,7 +408,7 @@ void newton_LSA(unsigned n, double* z, double* F, int* info, void* data,
     norm_F_merit = cblas_dnrm2((int)n, F_merit, incx);
     theta = 0.5 * norm_F_merit * norm_F_merit;
 
-    norm_JacThetaF_merit = cblas_dnrm2((int)n, JacThetaF_merit, 1);
+    norm_JacThetaF_merit = NV_nrm2((int)n, JacThetaF_merit);
     // Error Evaluation
 
     if (options->iparam[SICONOS_IPARAM_STOPPING_CRITERION] ==

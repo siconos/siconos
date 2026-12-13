@@ -128,7 +128,7 @@ static inline void accumulate_light_error_sum(double* light_error_sum, double lo
 static double calculate_light_error(double light_error_sum, int nc, double* reaction,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
-  *norm_r = cblas_dnrm2((int32_t)nc * 2, reaction, 1);
+  *norm_r = NV_nrm2((int32_t)nc * 2, reaction);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   return error;
 }
@@ -299,7 +299,7 @@ void fc2d_nsgs_graph_opti(FrictionContactProblem* problem, double* z, double* w,
   double tolerance = dparam[SICONOS_DPARAM_TOL];
 
   int nc = problem->numberOfContacts;
-  double norm_q = cblas_dnrm2((int32_t)nc * 2, problem->q, 1);
+  double norm_q = NV_nrm2((int32_t)nc * 2, problem->q);
   double norm_r[] = {INFINITY};
 
   /* Local problem initialization */

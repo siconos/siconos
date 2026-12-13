@@ -14,10 +14,11 @@
 #include "FrictionContactProblem_as_ConvexQP.h"  // for FrictionContactProbl...
 #include "FrictionContact_options.h"             //
 #include "NumericsFwd.h"                         // for ConvexQP, SolverOptions
-#include "SiconosBlas.h"                         // for cblas_dnrm2
-#include "SolverOptions.h"                       // for SolverOptions, SICON...
-#include "fc3d_Solvers.h"                        // for fc3d_ConvexQP_Projec...
-#include "fc3d_compute_error.h"                  // for fc3d_Tresca_compute_...
+#include "NumericsVector.h"
+#include "SiconosBlas.h"         // for cblas_dnrm2
+#include "SolverOptions.h"       // for SolverOptions, SICON...
+#include "fc3d_Solvers.h"        // for fc3d_ConvexQP_Projec...
+#include "fc3d_compute_error.h"  // for fc3d_Tresca_compute_...
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 
@@ -50,7 +51,7 @@ void fc3d_ConvexQP_ProjectedGradient_Cylinder(FrictionContactProblem* problem,
   cqp->size = n;
 
   /*set the norm of the ConvexQP to the norm of problem->q  */
-  double norm_q = cblas_dnrm2(nc * 3, problem->q, 1);
+  double norm_q = NV_nrm2(nc * 3, problem->q);
   cqp->normConvexQP = norm_q;
   cqp->istheNormConvexQPset = 1;
 

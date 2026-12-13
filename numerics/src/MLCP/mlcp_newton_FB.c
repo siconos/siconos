@@ -14,7 +14,8 @@
 #include "Newton_methods.h"     // for functions_LSA, init_l...
 #include "NumericsFwd.h"        // for MixedLinearComplement...
 #include "NumericsMatrix.h"     // IWYU pragma: keep
-#include "SiconosBlas.h"        // for cblas_dgemv, cblas_dcopy
+#include "NumericsVector.h"
+#include "SiconosBlas.h"  // for cblas_dgemv, cblas_dcopy
 #pragma GCC diagnostic ignored "-Wmissing-prototypes"
 
 static void FB_compute_F_mlcp(void* data_opaque, double* z, double* w) {
@@ -23,11 +24,11 @@ static void FB_compute_F_mlcp(void* data_opaque, double* z, double* w) {
   MixedLinearComplementarityProblem* problem = (MixedLinearComplementarityProblem*)data_opaque;
   assert(problem->M);
   assert(problem->M->dense);
-  unsigned int n = (unsigned int)problem->n;
-  unsigned int m = (unsigned int)problem->m;
+  int n = problem->n;
+  int m = problem->m;
   /* Problem in the form (M,q) */
   if (problem->isStorageType1) {
-    cblas_dcopy((blasint)n, problem->q, 1, w, 1);
+    NV_copy(n, problem->q, w);
     // Mz+q --> w
     cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)n, (blasint)n, 1.0, problem->M->dense,
                 (blasint)n, z, 1, 1.0, w, 1);
@@ -41,7 +42,7 @@ static void FB_compute_F_mlcp(void* data_opaque, double* z, double* w) {
     double* D = problem->D;
 
     /* Compute "equalities" part, we = Au + Cv + a - Must be equal to 0 */
-    cblas_dcopy((blasint)n, a, 1, w, 1);  //  we = w[0..n-1] <-- a
+    NV_copy(n, a, w);  //  we = w[0..n-1] <-- a
     cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)n, (blasint)n, 1.0, A, (blasint)n, z, 1,
                 1.0, w,
                 1);  // we <-- A*u + we
@@ -50,8 +51,8 @@ static void FB_compute_F_mlcp(void* data_opaque, double* z, double* w) {
                 1);  // we <-- C*v + we
 
     /* Computes part which corresponds to complementarity */
-    double* w_c = &w[n];                    // No copy!!
-    cblas_dcopy((blasint)m, b, 1, w_c, 1);  //  wi = w[n..m] <-- b
+    double* w_c = &w[n];  // No copy!!
+    NV_copy(m, b, w_c);   //  wi = w[n..m] <-- b
     cblas_dgemv(CblasColMajor, CblasNoTrans, (blasint)m, (blasint)n, 1.0, D, (blasint)n, z, 1,
                 1.0, w_c,
                 1);  // we <-- D*u + we

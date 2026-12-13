@@ -14,6 +14,7 @@
 #include "FrictionContactProblem.h"
 #include "FrictionContact_options.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "fc3d_compute_error.h"
@@ -280,7 +281,7 @@ int main(void) {
         apply_perturbation(r, u, (Perturbation)pert_i, rp, up);
 
         FrictionContactProblem* problem = make_identity_problem(rp, up);
-        double norm_q = cblas_dnrm2(3, problem->q, 1);
+        double norm_q = NV_nrm2(3, problem->q);
         double w[3];
 
         double errors[N_SCALINGS];
@@ -303,7 +304,7 @@ int main(void) {
            The tolerance is relaxed for large-magnitude states because the
            projection is evaluated in double precision. */
         if (pert_i == PERT_NONE) {
-          double scale = fmax(1.0, fmax(cblas_dnrm2(3, rp, 1), cblas_dnrm2(3, up, 1)));
+          double scale = fmax(1.0, fmax(NV_nrm2(3, rp), NV_nrm2(3, up)));
           double tol = 1e-10 * scale;
           for (int s = 0; s < N_SCALINGS; ++s) {
             if (errors[s] > tol) {
@@ -334,7 +335,7 @@ int main(void) {
 
         double q[3];
         for (int i = 0; i < 3; ++i) q[i] = up[i] - rp[i];
-        double norm_q = cblas_dnrm2(3, q, 1);
+        double norm_q = NV_nrm2(3, q);
 
         printf("| %-14s | %-8s | %-7s |", REGIME_NAMES[regime_i], MAGN_NAMES[magn_i],
                PERT_NAMES[pert_i]);

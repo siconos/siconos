@@ -277,7 +277,7 @@ int globalFrictionContact_computeGlobalVelocity(GlobalFrictionContactProblem* pr
   size_t m = to_size_t(problem->H->size1);
 
   /* globalVelocity <- problem->q */
-  cblas_dcopy(to_blasint(n), problem->q, 1, globalVelocity, 1);
+  NV_copy(to_blasint(n), problem->q, globalVelocity);
 
   // We add the reaction part only if the problem has contacts
   if (m > 0) {

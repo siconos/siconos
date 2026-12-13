@@ -12,7 +12,8 @@
 #include "NCP_cst.h"
 #include "Newton_methods.h"  // for functions_LSA, init_lsa...
 #include "NumericsFwd.h"     // for NonlinearComplementarit...
-#include "SiconosBlas.h"     // for cblas_dnrm2
+#include "NumericsVector.h"
+#include "SiconosBlas.h"  // for cblas_dnrm2
 #include "naming_conventions.h"
 #include "numerics_errors.h"
 #include "solver_registry.h"
@@ -39,7 +40,7 @@ void FB_compute_H_ncp(void* data_opaque, double* z, double* F, double* workV1, d
 void FB_compute_error_ncp(void* data_opaque, double* z, double* w, double* Jac_F_merit,
                           double tol, double* err) {
   NonlinearComplementarityProblem* data = (NonlinearComplementarityProblem*)data_opaque;
-  *err = cblas_dnrm2((blasint)data->n, Jac_F_merit, 1);
+  *err = NV_nrm2((int)data->n, Jac_F_merit);
 }
 
 void ncp_newton_FBLSA(NonlinearComplementarityProblem* problem, double* z, double* F,

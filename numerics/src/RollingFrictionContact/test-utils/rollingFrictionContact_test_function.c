@@ -43,8 +43,8 @@ int rollingFrictionContact_test_function(TestCase* current) {
     info = info == 0 ? !(isfinite(velocity[k]) && isfinite(reaction[k])) : info;
   }
 
-  printf("Norm velocity:  %12.8e\n", cblas_dnrm2(NC * dim, velocity, 1));
-  printf("Norm reaction:  %12.8e\n", cblas_dnrm2(NC * dim, reaction, 1));
+  printf("Norm velocity:  %12.8e\n", NV_nrm2(NC * dim, velocity));
+  printf("Norm reaction:  %12.8e\n", NV_nrm2(NC * dim, reaction));
   int print_size = 10;
   if (dim * NC >= print_size) {
     printf("First values (%i)\n", print_size);

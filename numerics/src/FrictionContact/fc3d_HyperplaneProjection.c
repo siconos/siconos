@@ -82,8 +82,8 @@ void fc3d_HyperplaneProjection(FrictionContactProblem* problem, double* reaction
   while ((iter < itermax) && (hasNotConverged > 0)) {
     ++iter;
 
-    cblas_dcopy(n, q, 1, velocitytmp, 1);
-    cblas_dcopy(n, reaction, 1, reactiontmp, 1);
+    NV_copy(n, q, velocitytmp);
+    NV_copy(n, reaction, reactiontmp);
 
     NM_gemv(1.0, M, reactiontmp, 1.0, velocitytmp);
 
@@ -109,22 +109,22 @@ void fc3d_HyperplaneProjection(FrictionContactProblem* problem, double* reaction
     double lhs = NAN;
     double rhs;
     // z_k-y_k
-    cblas_dcopy(n, reaction, 1, reactiontmp3, 1);
-    cblas_daxpy(n, -1.0, reactiontmp, 1, reactiontmp3, 1);
+    NV_copy(n, reaction, reactiontmp3);
+    NV_axpy(n, -1.0, reactiontmp, reactiontmp3);
 
     while (stopingcriteria && (i < lsitermax)) {
       i++;
-      cblas_dcopy(n, reactiontmp, 1, reactiontmp2, 1);
+      NV_copy(n, reactiontmp, reactiontmp2);
       alpha = 1.0 / (pow(2.0, i));
 #ifdef VERBOSE_DEBUG
       printf("alpha = %f\n", alpha);
 #endif
-      cblas_dscal(n, alpha, reactiontmp2, 1);
+      NV_scal(n, alpha, reactiontmp2);
       alpha = 1.0 - alpha;
 
-      cblas_daxpy(n, alpha, reaction, 1, reactiontmp2, 1);
+      NV_axpy(n, alpha, reaction, reactiontmp2);
 
-      cblas_dcopy(n, q, 1, velocitytmp, 1);
+      NV_copy(n, q, velocitytmp);
 
       NM_gemv(1.0, M, reactiontmp2, 1.0, velocitytmp);
 
@@ -136,8 +136,8 @@ void fc3d_HyperplaneProjection(FrictionContactProblem* problem, double* reaction
       /*       printf("\n"); */
       /*     } */
       /* #endif   */
-      lhs = cblas_ddot(n, velocitytmp, 1, reactiontmp3, 1);
-      rhs = cblas_dnrm2(n, reactiontmp3, 1);
+      lhs = NV_dot(n, velocitytmp, reactiontmp3);
+      rhs = NV_nrm2(n, reactiontmp3);
       rhs = sigma / rho * rhs * rhs;
       if (lhs >= rhs) stopingcriteria = 0;
 #ifdef VERBOSE_DEBUG
@@ -150,12 +150,12 @@ void fc3d_HyperplaneProjection(FrictionContactProblem* problem, double* reaction
 #endif
     }
 
-    double nonorm = cblas_dnrm2(n, velocitytmp, 1);
+    double nonorm = NV_nrm2(n, velocitytmp);
     double rhoequiv = lhs / (nonorm * nonorm);
 #ifdef VERBOSE_DEBUG
     printf("rho equiv = %f\n", rhoequiv);
 #endif
-    cblas_daxpy(n, -rhoequiv, velocitytmp, 1, reaction, 1);
+    NV_axpy(n, -rhoequiv, velocitytmp, reaction);
 
     // projection for each contact
     for (contact = 0; contact < nc; ++contact) {

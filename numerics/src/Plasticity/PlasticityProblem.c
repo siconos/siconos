@@ -585,7 +585,7 @@ void plasticity_rescaling(PlasticityProblem* problem, double alpha, double gamma
   /* scaling of M */
   NM_scal(alpha * gamma * gamma, problem->M);
   /* scaling of q */
-  cblas_dscal(n, alpha * gamma, problem->q, 1);
+  NV_scal(n, alpha * gamma, problem->q);
 }
 
 /* ============================================================================

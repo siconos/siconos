@@ -222,7 +222,7 @@ void JA_prod(const double* const vec1, const double* const vec2, const int vecSi
   int pos;
   for (int i = 0; i < varsCount; ++i) {
     pos = i * dimension;
-    out[pos] = cblas_ddot(dimension, vec1 + pos, 1, vec2 + pos, 1);
+    out[pos] = NV_dot(dimension, vec1 + pos, vec2 + pos);
     for (int j = 1; j < dimension; j++)
       out[pos + j] = vec1[pos] * vec2[pos + j] + vec2[pos] * vec1[pos + j];
   }
@@ -262,8 +262,7 @@ void JA_eigenvecs(const double* const vec, const int vecSize, const int varsCoun
     // xi_bar_norm = NV_norm_2(vec + pos + 1, dimension - 1);
     double xi_bar_norm = (double)dnrm2l(dimension - 1, vec + pos + 1);
     out[i][0] = 0.5;
-    // NV_const_add(vec + pos + 1, dimension - 1, 1. / (2 * xi_bar_norm + EPS), 0, out[i] + 1);
-    NV_const_add(vec + pos + 1, dimension - 1, 1. / (2 * xi_bar_norm), 0, out[i] + 1);
+    NV_axpby(dimension - 1, 1. / (2 * xi_bar_norm), vec + pos + 1, 0.0, out[i] + 1);
   }
 
   for (int i = 1; i < 2 * varsCount; i += 2) {
@@ -271,9 +270,7 @@ void JA_eigenvecs(const double* const vec, const int vecSize, const int varsCoun
     // xi_bar_norm = NV_norm_2(vec + pos + 1, dimension - 1);
     double xi_bar_norm = (double)dnrm2l(dimension - 1, vec + pos + 1);
     out[i][0] = 0.5;
-    // NV_const_add(vec + pos + 1, dimension - 1, - 1. / (2 * xi_bar_norm + EPS), 0, out[i] +
-    // 1);
-    NV_const_add(vec + pos + 1, dimension - 1, -1. / (2 * xi_bar_norm), 0, out[i] + 1);
+    NV_axpby(dimension - 1, -1. / (2 * xi_bar_norm), vec + pos + 1, 0.0, out[i] + 1);
   }
 }
 
@@ -284,8 +281,6 @@ void JA_sqrt(const double* const vec, const int vecSize, const int varsCount, do
   double** eigenvecs = (double**)malloc((size_t)(2 * varsCount) * sizeof(double*));
   for (int i = 0; i < 2 * varsCount; ++i) eigenvecs[i] = NV_calloc(dimension);
 
-  double* tmp_vec1 = NV_alloc(dimension);
-  double* tmp_vec2 = NV_alloc(dimension);
   double sqrt_eigenval1, sqrt_eigenval2;
 
   JA_eigenvals(vec, vecSize, varsCount, eigenvals);
@@ -297,16 +292,14 @@ void JA_sqrt(const double* const vec, const int vecSize, const int varsCount, do
     sqrt_eigenval1 = sqrt(eigenvals[i]);
     sqrt_eigenval2 = sqrt(eigenvals[i + 1]);
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
+    /* out = l1 e1 + l2 e2 */
+    NV_axpby(dimension, sqrt_eigenval1, eigenvecs[i], 0.0, out + pos);
+    NV_axpy(dimension, sqrt_eigenval2, eigenvecs[i + 1], out + pos);
   }
 
   free(eigenvals);
   for (int i = 0; i < 2 * varsCount; ++i) free(eigenvecs[i]);
   free(eigenvecs);
-  free(tmp_vec1);
-  free(tmp_vec2);
 }
 
 void JA_sqrt_inv(const double* const vec, const int vecSize, const int varsCount,
@@ -317,8 +310,6 @@ void JA_sqrt_inv(const double* const vec, const int vecSize, const int varsCount
   double** eigenvecs = (double**)malloc((size_t)(2 * varsCount) * sizeof(double*));
   for (int i = 0; i < 2 * varsCount; ++i) eigenvecs[i] = NV_calloc(dimension);
 
-  double* tmp_vec1 = NV_alloc(dimension);
-  double* tmp_vec2 = NV_alloc(dimension);
   double sqrt_eigenval1, sqrt_eigenval2;
 
   JA_eigenvals(vec, vecSize, varsCount, eigenvals);
@@ -331,16 +322,14 @@ void JA_sqrt_inv(const double* const vec, const int vecSize, const int varsCount
     sqrt_eigenval1 = 1. / sqrt(eigenvals[i]);
     sqrt_eigenval2 = 1. / sqrt(eigenvals[i + 1]);
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
+    /* out = l1 e1 + l2 e2 */
+    NV_axpby(dimension, sqrt_eigenval1, eigenvecs[i], 0.0, out + pos);
+    NV_axpy(dimension, sqrt_eigenval2, eigenvecs[i + 1], out + pos);
   }
 
   free(eigenvals);
   for (int i = 0; i < 2 * varsCount; ++i) free(eigenvecs[i]);
   free(eigenvecs);
-  free(tmp_vec1);
-  free(tmp_vec2);
 }
 
 void JA_power2(const double* const vec, const int vecSize, const int varsCount, double* out) {
@@ -350,8 +339,6 @@ void JA_power2(const double* const vec, const int vecSize, const int varsCount, 
   double** eigenvecs = (double**)malloc((size_t)(2 * varsCount) * sizeof(double*));
   for (int i = 0; i < 2 * varsCount; ++i) eigenvecs[i] = NV_calloc(dimension);
 
-  double* tmp_vec1 = NV_alloc(dimension);
-  double* tmp_vec2 = NV_alloc(dimension);
   double sqrt_eigenval1, sqrt_eigenval2;
 
   JA_eigenvals(vec, vecSize, varsCount, eigenvals);
@@ -361,16 +348,14 @@ void JA_power2(const double* const vec, const int vecSize, const int varsCount, 
     sqrt_eigenval1 = eigenvals[i] * eigenvals[i];
     sqrt_eigenval2 = eigenvals[i + 1] * eigenvals[i + 1];
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
+    /* out = l1 e1 + l2 e2 */
+    NV_axpby(dimension, sqrt_eigenval1, eigenvecs[i], 0.0, out + pos);
+    NV_axpy(dimension, sqrt_eigenval2, eigenvecs[i + 1], out + pos);
   }
 
   free(eigenvals);
   for (int i = 0; i < 2 * varsCount; ++i) free(eigenvecs[i]);
   free(eigenvecs);
-  free(tmp_vec1);
-  free(tmp_vec2);
 }
 
 void JA_inv(const double* const vec, const int vecSize, const int varsCount, double* out) {
@@ -380,8 +365,6 @@ void JA_inv(const double* const vec, const int vecSize, const int varsCount, dou
   double** eigenvecs = (double**)malloc((size_t)(2 * varsCount) * sizeof(double*));
   for (int i = 0; i < 2 * varsCount; ++i) eigenvecs[i] = NV_calloc(dimension);
 
-  double* tmp_vec1 = NV_alloc(dimension);
-  double* tmp_vec2 = NV_alloc(dimension);
   double sqrt_eigenval1, sqrt_eigenval2;
 
   JA_eigenvals(vec, vecSize, varsCount, eigenvals);
@@ -394,16 +377,14 @@ void JA_inv(const double* const vec, const int vecSize, const int varsCount, dou
     // eigenvals[i]; if (eigenvals[i+1] == 0.) sqrt_eigenval2 = 1. / 1e-20; else sqrt_eigenval2
     // = 1. / eigenvals[i+1];
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
+    /* out = l1 e1 + l2 e2 */
+    NV_axpby(dimension, sqrt_eigenval1, eigenvecs[i], 0.0, out + pos);
+    NV_axpy(dimension, sqrt_eigenval2, eigenvecs[i + 1], out + pos);
   }
 
   free(eigenvals);
   for (int i = 0; i < 2 * varsCount; ++i) free(eigenvecs[i]);
   free(eigenvecs);
-  free(tmp_vec1);
-  free(tmp_vec2);
 }
 
 void JA_det(const double* const vec, const int vecSize, const int varsCount, double* out) {
@@ -411,8 +392,7 @@ void JA_det(const double* const vec, const int vecSize, const int varsCount, dou
   int pos;
   for (int i = 0; i < varsCount; ++i) {
     pos = i * dimension;
-    out[i] =
-        vec[pos] * vec[pos] - cblas_ddot(dimension - 1, vec + pos + 1, 1, vec + pos + 1, 1);
+    out[i] = vec[pos] * vec[pos] - NV_dot(dimension - 1, vec + pos + 1, vec + pos + 1);
   }
 }
 
@@ -506,7 +486,7 @@ void Qx05y(const double* const x, const double* const y, const int vecSize,
     fx1 = (l1 * c1y + dx * c2y) / 2;
     fx2 = (dx * c1y + l2 * c2y) / 2;
     out[j] = (double)(fx1 + fx2) - (double)dx * y[j];
-    //    out[j] = cblas_ddot(dimension, x+j, 1, y+j, 1);
+    //    out[j] = NV_dot(dimension, x+j, y+j);
     for (int k = 0; k < dimension - 1;
          out[j + k + 1] = (double)(fx1 * xb[k] - fx2 * xb[k]) + (double)dx * y[j + k + 1],
              k++);
@@ -673,7 +653,7 @@ void Nesterov_Todd_vector(short T, const double* const x, const double* const y,
       break;
     }
     case 3: {
-      NV_copy(a, vecSize, p);
+      NV_copy(vecSize, a, p);
       break;
     }
     default: {
@@ -712,7 +692,7 @@ void Qxy(const double* const x, const double* const y, const int vecSize, const 
 
   for (int i = 0; i < varsCount; i++) {
     j = i * dimension;
-    xy = 2 * cblas_ddot(dimension, x + j, 1, y + j, 1);
+    xy = 2 * NV_dot(dimension, x + j, y + j);
     /* dx = x[j]*x[j]; */
     /* for (int k = 1; k < dimension; dx -= x[j+k]*x[j+k], k++); */
     nxb = dnrm2l(dimension - 1, x + j + 1);
@@ -975,7 +955,7 @@ NumericsMatrix* NTmatsqr(const double* const x, const double* const z, const int
     for (int j = 0; j < dimension; ++j) {
       t[j] = t[j] / (double)gamt;
     }
-    G->dense[0] = w2 * cblas_ddot(dimension, t, 1, t, 1);
+    G->dense[0] = w2 * NV_dot(dimension, t, t);
     for (int j = 1; j < dimension; ++j) {
       G->dense[j] = 2 * t[0] * t[j] * w2;
       G->dense[j * dimension] = G->dense[j];

@@ -11,6 +11,7 @@
 
 #include <assert.h>  // for assert
 
+#include "NumericsVector.h"
 #include "SiconosBlas.h"       // for cblas_daxpy, cblas_dcopy, cblas_ddot
 #include "SiconosSets.h"       // for project_on_set
 #include "numerics_verbose.h"  // for numerics_printf_verbose
@@ -50,15 +51,15 @@ double search_Armijo_standalone(int n, double* theta, double preRHS, search_data
                  ls_data->alpha_min);
 
     // desc_dir contains the direction d
-    cblas_dcopy(n, z, 1, zc, 1);
-    cblas_daxpy(n, alpha, desc_dir, 1, zc, 1);  //  z + alpha*d --> z
+    NV_copy(n, z, zc);
+    NV_axpy(n, alpha, desc_dir, zc);  //  z + alpha*d --> z
     if (arcsearch) {
       project_on_set(n, zc, set);
       /* we use F as a work vector here */
-      cblas_dcopy(n, z, 1, F, 1);
-      cblas_daxpy(n, -1.0, zc, 1, F, 1); /* F = z(0) - z(alpha) */
+      NV_copy(n, z, F);
+      NV_axpy(n, -1.0, zc, F); /* F = z(0) - z(alpha) */
       /* warning desc_dir = -JacMerit !*/
-      double dotprod = cblas_ddot(n, desc_dir, 1, F, 1);
+      double dotprod = NV_dot(n, desc_dir, F);
       if (dotprod > 0.0)
         RHS = ls_data->sigma * dotprod;
       else
@@ -83,7 +84,7 @@ double search_Armijo_standalone(int n, double* theta, double preRHS, search_data
     DEBUG_EXPR_WE(for (unsigned int i = 0; i < n;
                        ++i) { DEBUG_PRINTF("% 2.2e ", F_merit[i]); } DEBUG_PRINT("\n"));
 
-    theta_iter = 0.5 * cblas_ddot(n, F_merit, 1, F_merit, 1);
+    theta_iter = 0.5 * NV_dot(n, F_merit, F_merit);
 
     DEBUG_PRINTF("search_Armijo :: alpha %g\n", alpha);
     DEBUG_PRINTF("search_Armijo :: theta_iter %.*e ; theta_ref %.*e  \n", DECIMAL_DIG,

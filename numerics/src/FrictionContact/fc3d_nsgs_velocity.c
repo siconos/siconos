@@ -84,7 +84,7 @@ void fc3d_nsgs_velocity(FrictionContactProblem* problem, double* reaction, doubl
     /*   DGETRI(n,M->dense,n, ipiv,infoDGETRI ); */
     /*   assert(!infoDGETRI); */
     /*   double* qtmp = NV_alloc(n); */
-    /*   cblas_dcopy(n,  q, 1, qtmp, 1); */
+    /*   NV_copy(n, q, qtmp); */
     /*   cblas_dgemv(CblasColMajor,CblasNoTrans, n, n, -1.0, M->dense , n, qtmp,1,0.0,q, 1);
      */
     /*   free(ipiv); */

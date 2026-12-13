@@ -12,8 +12,9 @@
 #include <stdio.h>  // for NULL
 
 #include "NumericsMatrix.h"  // for NM_assert, NM_DENSE, NumericsMatrix
-#include "SiconosBlas.h"     // for cblas_dcopy, cblas_dscal, cblas_dgemv
-#include "assert.h"          // for assert
+#include "NumericsVector.h"
+#include "SiconosBlas.h"  // for cblas_dcopy, cblas_dscal, cblas_dgemv
+#include "assert.h"       // for assert
 #include "numerics_errors.h"
 
 /* Computation of  Fischer-Burmeister function, phi(z,F(z)) = sqrt(z*z + F(z)*F(z)) - z - F(z)
@@ -37,7 +38,7 @@ void jacobianPhi_FB(int size, double* restrict z, double* restrict F,
   assert(jacobianPhiMatrix);
 
   /* jacobianPhiMatrix is initialized with jacobianF */
-  cblas_dcopy(size * size, jacobianF, 1, jacobianPhiMatrix, 1);
+  NV_copy(size * size, jacobianF, jacobianPhiMatrix);
 
   double ri, ai, bi;
 
@@ -84,7 +85,7 @@ void jacobianPhi_Mixed_FB(int sizeEq, int sizeIneq, double* restrict z, double* 
   assert(jacobianPhiMatrix);
 
   /* jacobianPhiMatrix is initialized with jacobianF */
-  cblas_dcopy((sizeEq + sizeIneq) * (sizeEq + sizeIneq), jacobianF, 1, jacobianPhiMatrix, 1);
+  NV_copy((sizeEq + sizeIneq) * (sizeEq + sizeIneq), jacobianF, jacobianPhiMatrix);
 
   double ri, ai, bi;
 
@@ -122,7 +123,7 @@ void Jac_F_FB(int n1, int n2, double* restrict z, double* restrict F, double* re
   if (n1 > 0) {
     // printf("Jac_F_FB: the mixed case needs review and testing -- xhub\n");
     /* H is initialized with nabla_F */
-    cblas_dcopy((n2 + n1) * (n2 + n1), nabla_F_dense, 1, H_dense, 1);
+    NV_copy((n2 + n1) * (n2 + n1), nabla_F_dense, H_dense);
   }
   // constructing the set beta
   // Introduce a tolerance ? -- xhub

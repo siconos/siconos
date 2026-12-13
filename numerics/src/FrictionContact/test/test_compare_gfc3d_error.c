@@ -11,9 +11,10 @@
 #include "FrictionContact_options.h"
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
 #include "NonSmoothDrivers.h"              // for gfc3d_driver
-#include "SiconosBlas.h"                   // for cblas_dnrm2
-#include "SolverOptions.h"                 // for solver_options_create, ...
-#include "gfc3d_compute_error.h"           // for gfc3d_compute_error, ...
+#include "NumericsVector.h"
+#include "SiconosBlas.h"          // for cblas_dnrm2
+#include "SolverOptions.h"        // for solver_options_create, ...
+#include "gfc3d_compute_error.h"  // for gfc3d_compute_error, ...
 
 typedef struct {
   const char* label;
@@ -124,8 +125,8 @@ int main(void) {
       const int info = gfc3d_driver(problem, reaction, velocity, globalvelocity, options);
       const int iter = options->iparam[SICONOS_IPARAM_ITER_DONE];
 
-      const double norm_q = cblas_dnrm2(n, problem->q, 1);
-      const double norm_b = cblas_dnrm2(m, problem->b, 1);
+      const double norm_q = NV_nrm2(n, problem->q);
+      const double norm_b = NV_nrm2(m, problem->b);
 
       /* Standard error: use the default scaling (the option is left untouched). */
       double error_standard = 0.0;

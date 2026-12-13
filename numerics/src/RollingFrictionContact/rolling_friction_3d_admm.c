@@ -158,9 +158,9 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
 
     /* M = rescaled_problem->M; */
     /* q = rescaled_problem->q; */
-    /* norm_q = cblas_dnrm2(m, problem->q, 1); */
+    /* norm_q = NV_nrm2(m, problem->q); */
     /* printf("norm_q = %e\n", norm_q); */
-    /* norm_q = cblas_dnrm2(m, rescaled_problem->q, 1); */
+    /* norm_q = NV_nrm2(m, rescaled_problem->q); */
     /* printf("norm_q (rescaled) = %e\n", norm_q); */
     *info = numerics_error(" rolling_friction_3d_admm_symmetric", "rescaled not implemented");
     return;
@@ -202,13 +202,13 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
 
   double* q_s = data->q;
 
-  cblas_dcopy(m, reaction, 1, z_k, 1);
-  cblas_dcopy(m, reaction, 1, z_hat, 1);
+  NV_copy(m, reaction, z_k);
+  NV_copy(m, reaction, z_hat);
 
-  cblas_dscal(m, 1.0 / rho, velocity, 1);
-  cblas_dcopy(m, velocity, 1, xi, 1);
-  cblas_dcopy(m, velocity, 1, xi_k, 1);
-  cblas_dcopy(m, velocity, 1, xi_hat, 1);
+  NV_scal(m, 1.0 / rho, velocity);
+  NV_copy(m, velocity, xi);
+  NV_copy(m, velocity, xi_k);
+  NV_copy(m, velocity, xi_hat);
 
   int contact; /* Number of the current row of blocks in M */
 
@@ -235,13 +235,13 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
     /*  0 - Compute q(s)   */
     /********************/
 
-    cblas_dcopy(m, q, 1, q_s, 1);
+    NV_copy(m, q, q_s);
     DEBUG_EXPR(rolling_friction_3d_compute_error(problem, reaction, velocity, tolerance,
                                                  options, norm_q, &error););
     DEBUG_EXPR(NV_display(velocity, m););
     DEBUG_EXPR(NV_display(xi, m););
 
-    cblas_dcopy(m, q, 1, velocity, 1);
+    NV_copy(m, q, velocity);
     NM_gemv(1.0, M, reaction, 1.0, velocity);
 
     for (contact = 0; contact < nc; ++contact) {
@@ -263,13 +263,13 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
 
     /* compute the rhs */
     /* -q_s  --> reaction */
-    cblas_dcopy(m, q_s, 1, reaction, 1);
-    cblas_dscal(m, -1.0, reaction, 1);
+    NV_copy(m, q_s, reaction);
+    NV_scal(m, -1.0, reaction);
 
     /* -q_s - rho * (xi_hat - z_hat )--> reaction */
-    cblas_dcopy(m, xi_hat, 1, tmp, 1);
-    cblas_daxpy(m, -1.0, z_hat, 1, tmp, 1);
-    cblas_daxpy(m, -1.0 * rho, tmp, 1, reaction, 1);
+    NV_copy(m, xi_hat, tmp);
+    NV_axpy(m, -1.0, z_hat, tmp);
+    NV_axpy(m, -1.0 * rho, tmp, reaction);
 
     DEBUG_PRINT("rhs:");
     DEBUG_EXPR(NV_display(reaction, m));
@@ -285,8 +285,8 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
     /********************/
 
     /* reaction  + xi_hat  --> z */
-    cblas_dcopy(m, xi_hat, 1, z, 1);
-    cblas_daxpy(m, 1, reaction, 1, z, 1);
+    NV_copy(m, xi_hat, z);
+    NV_axpy(m, 1, reaction, z);
 
     DEBUG_PRINT("Before projection :");
     DEBUG_EXPR(NV_display(z, m));
@@ -303,14 +303,14 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
     /**********************/
 
     /* r - z --> residual  */
-    cblas_dcopy(m, reaction, 1, xi, 1);
-    cblas_daxpy(m, -1.0, z, 1, xi, 1);
-    r = cblas_dnrm2(m, xi, 1);
+    NV_copy(m, reaction, xi);
+    NV_axpy(m, -1.0, z, xi);
+    r = NV_nrm2(m, xi);
 
-    norm_r = cblas_dnrm2(m, reaction, 1);
-    norm_z = cblas_dnrm2(m, z, 1);
+    norm_r = NV_nrm2(m, reaction);
+    norm_z = NV_nrm2(m, z);
 
-    cblas_daxpy(m, 1.0, xi_hat, 1, xi, 1);
+    NV_axpy(m, 1.0, xi_hat, xi);
     DEBUG_PRINT("xi : ")
     DEBUG_EXPR(NV_display(xi, m));
 
@@ -319,11 +319,11 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
     /**********************/
     /* s = rho * (z_hat-z) */
 
-    cblas_dcopy(m, z_hat, 1, tmp, 1);
-    cblas_daxpy(m, -1, z, 1, tmp, 1);
+    NV_copy(m, z_hat, tmp);
+    NV_axpy(m, -1, z, tmp);
 
-    s = rho * cblas_dnrm2(m, tmp, 1);
-    double norm_rhoxi = rho * cblas_dnrm2(m, xi, 1);
+    s = rho * NV_nrm2(m, tmp);
+    double norm_rhoxi = rho * NV_nrm2(m, xi);
 
     e = r * r + s * s;
 
@@ -349,14 +349,14 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
         tau = 0.5 * (1 + sqrt(1.0 + 4.0 * tau_k * tau_k));
         alpha = (tau_k - 1.0) / tau;
 
-        cblas_dcopy(m, z, 1, z_hat, 1);
-        cblas_dscal(m, 1 + alpha, z_hat, 1);
-        cblas_daxpy(m, -alpha, z_k, 1, z_hat, 1);
+        NV_copy(m, z, z_hat);
+        NV_scal(m, 1 + alpha, z_hat);
+        NV_axpy(m, -alpha, z_k, z_hat);
         DEBUG_EXPR(NV_display(z_hat, m));
 
-        cblas_dcopy(m, xi, 1, xi_hat, 1);
-        cblas_dscal(m, 1 + alpha, xi_hat, 1);
-        cblas_daxpy(m, -alpha, xi_k, 1, xi_hat, 1);
+        NV_copy(m, xi, xi_hat);
+        NV_scal(m, 1 + alpha, xi_hat);
+        NV_axpy(m, -alpha, xi_k, xi_hat);
         DEBUG_EXPR(NV_display(xi_hat, m));
         DEBUG_PRINTF("Accelerate :tau  = %e, \t tau_k  = %e, \t alpha  = %e   \n", tau, tau_k,
                      alpha);
@@ -369,16 +369,16 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
         e_k = e_k / eta;
         DEBUG_PRINTF(" Restart tau_k  = %e  \n", tau_k);
         numerics_printf_verbose(2, " Restart tau_k  = %e", tau_k);
-        cblas_dcopy(m, xi_k, 1, xi_hat, 1);
-        cblas_dcopy(m, z_k, 1, z_hat, 1);
+        NV_copy(m, xi_k, xi_hat);
+        NV_copy(m, z_k, z_hat);
       }
     } else if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_ACCELERATION] ==
                SICONOS_FRICTION_3D_ADMM_NO_ACCELERATION) {
       tau_k = 1.0;
       e_k = e_k / eta;
       numerics_printf_verbose(2, "No acceleration and restart tau_k  = %e  \n", tau_k);
-      cblas_dcopy(m, xi_k, 1, xi_hat, 1);
-      cblas_dcopy(m, z_k, 1, z_hat, 1);
+      NV_copy(m, xi_k, xi_hat);
+      NV_copy(m, z_k, z_hat);
     } else {
       *info = numerics_error(
           "rolling_friction_3d_admm",
@@ -430,12 +430,12 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
 
     DEBUG_PRINTF("rho =%e\t,rho_k =%e \n", rho, rho_k);
 
-    cblas_dscal(m, rho_ratio, xi, 1);
-    cblas_dscal(m, rho_ratio, xi_hat, 1);
+    NV_scal(m, rho_ratio, xi);
+    NV_scal(m, rho_ratio, xi_hat);
 
     /* Next step */
-    cblas_dcopy(m, z, 1, z_k, 1);
-    cblas_dcopy(m, xi, 1, xi_k, 1);
+    NV_copy(m, z, z_k);
+    NV_copy(m, xi, xi_k);
 
     /*********************************/
     /*  4 - Stopping criterium       */
@@ -473,7 +473,7 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
       /* check the full criterion */
       if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] ==
           SICONOS_FRICTION_3D_RESCALING_SCALAR) {
-        norm_q = cblas_dnrm2(m, problem->q, 1);
+        norm_q = NV_nrm2(m, problem->q);
       }
       rolling_friction_3d_compute_error(problem, reaction, velocity, tolerance, options,
                                         norm_q, &error);
@@ -496,7 +496,7 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
                                 iter, error, tolerance);
         if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] ==
             SICONOS_FRICTION_3D_RESCALING_SCALAR) {
-          norm_q = cblas_dnrm2(m, rescaled_problem->q, 1);
+          norm_q = NV_nrm2(m, rescaled_problem->q);
         }
       }
     }
@@ -504,7 +504,7 @@ static void rolling_friction_3d_admm_symmetric(RollingFrictionContactProblem* re
   }
 
   if (iter == itermax) {
-    norm_q = cblas_dnrm2(m, problem->q, 1);
+    norm_q = NV_nrm2(m, problem->q);
     rolling_friction_3d_compute_error(problem, reaction, velocity, tolerance, options, norm_q,
                                       &error);
     if (error < dparam[SICONOS_DPARAM_TOL]) {
@@ -607,13 +607,13 @@ static void rolling_friction_3d_admm_asymmetric(
   NumericsMatrix* W = NM_new();
 
   /* /\* initialization *\/ */
-  /* cblas_dcopy(m , reaction , 1 , z_k, 1); */
-  /* cblas_dcopy(m , reaction , 1 , z_hat, 1); */
+  /* NV_copy(m, reaction, z_k); */
+  /* NV_copy(m, reaction, z_hat); */
 
-  /* cblas_dscal(m, 1.0/rho, velocity, 1); */
-  /* cblas_dcopy(m , velocity , 1 , xi, 1); */
-  /* cblas_dcopy(m , velocity , 1 , xi_k, 1); */
-  /* cblas_dcopy(m , velocity , 1 , xi_hat, 1); */
+  /* NV_scal(m, 1.0/rho, velocity); */
+  /* NV_copy(m, velocity, xi); */
+  /* NV_copy(m, velocity, xi_k); */
+  /* NV_copy(m, velocity, xi_hat); */
 
   int contact; /* Number of the current row of blocks in M */
 
@@ -644,12 +644,12 @@ static void rolling_friction_3d_admm_asymmetric(
     /*  0 - Compute q(s) and b(s)  */
     /*******************************/
 
-    cblas_dcopy(m, q, 1, q_s, 1);
+    NV_copy(m, q, q_s);
     DEBUG_EXPR(fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error););
     DEBUG_EXPR(NV_display(velocity, m););
     DEBUG_EXPR(NV_display(&xi[m], m););
 
-    cblas_dcopy(m, q, 1, velocity, 1);
+    NV_copy(m, q, velocity);
     NM_gemv(1.0, M, reaction, 1.0, velocity);
 
     for (contact = 0; contact < nc; ++contact) {
@@ -673,14 +673,14 @@ static void rolling_friction_3d_admm_asymmetric(
     /********************/
     /* compute the rhs */
     /* -q_s  --> reaction */
-    cblas_dcopy(m, q_s, 1, reaction, 1);
-    cblas_dscal(m, -1.0, reaction, 1);
+    NV_copy(m, q_s, reaction);
+    NV_scal(m, -1.0, reaction);
 
     /* -q_s - rho * A^T(xi_hat +b_s - z_hat )--> reaction */
 
-    cblas_dcopy(2 * m, xi_hat, 1, tmp2, 1);
-    cblas_daxpy(2 * m, 1.0, b_s, 1, tmp2, 1);
-    cblas_daxpy(2 * m, -1.0, z_hat, 1, tmp2, 1);
+    NV_copy(2 * m, xi_hat, tmp2);
+    NV_axpy(2 * m, 1.0, b_s, tmp2);
+    NV_axpy(2 * m, -1.0, z_hat, tmp2);
 
     NM_gemv(-1.0 * rho, Atrans, tmp2, 1.0, reaction);
 
@@ -698,8 +698,8 @@ static void rolling_friction_3d_admm_asymmetric(
     /********************/
 
     /* A * reaction  + b_s + xi_hat  --> z */
-    cblas_dcopy(2 * m, xi_hat, 1, z, 1);
-    cblas_daxpy(2 * m, 1.0, b_s, 1, z, 1);
+    NV_copy(2 * m, xi_hat, z);
+    NV_axpy(2 * m, 1.0, b_s, z);
     NM_gemv(1.0, A, reaction, 1.0, z);
 
     DEBUG_PRINT("Before projection :");
@@ -723,24 +723,24 @@ static void rolling_friction_3d_admm_asymmetric(
     /* A * r - z + b_s--> residual  */
     if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_RHO_STRATEGY] ==
         SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_SCALED_RESIDUAL_BALANCING) {
-      cblas_dscal(2 * m, 0.0, xi, 1);
+      NV_scal(2 * m, 0.0, xi);
       NM_gemv(1.0, A, reaction, 1.0, xi);
-      norm_Ar = cblas_dnrm2(m, xi, 1);
+      norm_Ar = NV_nrm2(m, xi);
 
-      cblas_daxpy(2 * m, 1.0, b_s, 1, xi, 1);
-      cblas_daxpy(2 * m, -1.0, z, 1, xi, 1);
+      NV_axpy(2 * m, 1.0, b_s, xi);
+      NV_axpy(2 * m, -1.0, z, xi);
 
-      norm_z = cblas_dnrm2(2 * m, z, 1);
-      norm_b_s = cblas_dnrm2(2 * m, b_s, 1);
+      norm_z = NV_nrm2(2 * m, z);
+      norm_b_s = NV_nrm2(2 * m, b_s);
     } else {
-      cblas_dcopy(2 * m, b_s, 1, xi, 1);
-      cblas_daxpy(2 * m, -1.0, z, 1, xi, 1);
+      NV_copy(2 * m, b_s, xi);
+      NV_axpy(2 * m, -1.0, z, xi);
       NM_gemv(1.0, A, reaction, 1.0, xi);
     }
 
-    r = cblas_dnrm2(2 * m, xi, 1);
+    r = NV_nrm2(2 * m, xi);
 
-    cblas_daxpy(2 * m, 1.0, xi_hat, 1, xi, 1);
+    NV_axpy(2 * m, 1.0, xi_hat, xi);
     DEBUG_EXPR(NV_display(xi, 2 * m));
 
     /**********************/
@@ -748,19 +748,19 @@ static void rolling_friction_3d_admm_asymmetric(
     /**********************/
     /* s = rho  A^T (z_hat-z) */
 
-    cblas_dcopy(2 * m, z_hat, 1, tmp2, 1);
-    cblas_daxpy(2 * m, -1.0, z, 1, tmp2, 1);
+    NV_copy(2 * m, z_hat, tmp2);
+    NV_axpy(2 * m, -1.0, z, tmp2);
 
-    cblas_dscal(m, 0.0, tmp, 1);
+    NV_scal(m, 0.0, tmp);
 
     NM_gemv(1.0 * rho, Atrans, tmp2, 1.0, tmp);
 
-    s = cblas_dnrm2(m, tmp, 1);
+    s = NV_nrm2(m, tmp);
     if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_RHO_STRATEGY] ==
         SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_SCALED_RESIDUAL_BALANCING) {
-      cblas_dscal(m, 0.0, tmp, 1);
+      NV_scal(m, 0.0, tmp);
       NM_gemv(1.0 * rho, Atrans, xi, 1.0, tmp);
-      norm_ATxi = cblas_dnrm2(m, tmp, 1);
+      norm_ATxi = NV_nrm2(m, tmp);
     }
     e = r * r + s * s;
 
@@ -781,14 +781,14 @@ static void rolling_friction_3d_admm_asymmetric(
         tau = 0.5 * (1 + sqrt(1.0 + 4.0 * tau_k * tau_k));
         alpha = (tau_k - 1.0) / tau;
 
-        cblas_dcopy(2 * m, z, 1, z_hat, 1);
-        cblas_dscal(2 * m, 1 + alpha, z_hat, 1);
-        cblas_daxpy(2 * m, -alpha, z_k, 1, z_hat, 1);
+        NV_copy(2 * m, z, z_hat);
+        NV_scal(2 * m, 1 + alpha, z_hat);
+        NV_axpy(2 * m, -alpha, z_k, z_hat);
         DEBUG_EXPR(NV_display(z_hat, 2 * m));
 
-        cblas_dcopy(2 * m, xi, 1, xi_hat, 1);
-        cblas_dscal(2 * m, 1 + alpha, xi_hat, 1);
-        cblas_daxpy(2 * m, -alpha, xi_k, 1, xi_hat, 1);
+        NV_copy(2 * m, xi, xi_hat);
+        NV_scal(2 * m, 1 + alpha, xi_hat);
+        NV_axpy(2 * m, -alpha, xi_k, xi_hat);
         DEBUG_EXPR(NV_display(xi_hat, 2 * m));
         DEBUG_PRINTF("Accelerate :tau  = %e, \t tau_k  = %e, \t alpha  = %e   \n", tau, tau_k,
                      alpha);
@@ -801,16 +801,16 @@ static void rolling_friction_3d_admm_asymmetric(
         e_k = e_k / eta;
         DEBUG_PRINTF("Restart tau_k  = %e  \n", tau_k);
         numerics_printf_verbose(2, "Restart tau_k  = %e", tau_k);
-        cblas_dcopy(2 * m, xi_k, 1, xi_hat, 1);
-        cblas_dcopy(2 * m, z_k, 1, z_hat, 1);
+        NV_copy(2 * m, xi_k, xi_hat);
+        NV_copy(2 * m, z_k, z_hat);
       }
     } else if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_ACCELERATION] ==
                SICONOS_FRICTION_3D_ADMM_NO_ACCELERATION) {
       tau_k = 1.0;
       e_k = e_k / eta;
       numerics_printf_verbose(2, "Restart tau_k  = %e  \n", tau_k);
-      cblas_dcopy(2 * m, xi_k, 1, xi_hat, 1);
-      cblas_dcopy(2 * m, z_k, 1, z_hat, 1);
+      NV_copy(2 * m, xi_k, xi_hat);
+      NV_copy(2 * m, z_k, z_hat);
     } else {
       *info = numerics_error(
           "rolling_friction_3d_admm",
@@ -863,12 +863,12 @@ static void rolling_friction_3d_admm_asymmetric(
     rho_ratio = rho_k / rho;
     DEBUG_PRINTF("rho =%e\t,rho_k =%e \n", rho, rho_k);
 
-    cblas_dscal(2 * m, rho_ratio, xi, 1);
-    cblas_dscal(2 * m, rho_ratio, xi_hat, 1);
+    NV_scal(2 * m, rho_ratio, xi);
+    NV_scal(2 * m, rho_ratio, xi_hat);
 
     /* Next step */
-    cblas_dcopy(2 * m, z, 1, z_k, 1);
-    cblas_dcopy(2 * m, xi, 1, xi_k, 1);
+    NV_copy(2 * m, z, z_k);
+    NV_copy(2 * m, xi, xi_k);
 
     /*********************************/
     /*  4 - Stopping criterium       */
@@ -976,7 +976,7 @@ void rolling_friction_3d_admm(RollingFrictionContactProblem* restrict problem,
 
   /* Solver initialization continues below */
 
-  double norm_q = cblas_dnrm2(m, problem->q, 1);
+  double norm_q = NV_nrm2(m, problem->q);
   if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_GET_PROBLEM_INFO] ==
       SICONOS_FRICTION_3D_ADMM_GET_PROBLEM_INFO_YES) {
     numerics_printf_verbose(1, "---- RFC3D - ADMM - Problem information");
@@ -1044,9 +1044,9 @@ void rolling_friction_3d_admm(RollingFrictionContactProblem* restrict problem,
 
   numerics_printf_verbose(1, "---- RFC3D - ADMM - Solution information");
   numerics_printf_verbose(1, "---- RFC3D - ADMM - norm of velocity = %e, norm of q = %e ",
-                          cblas_dnrm2(m, velocity, 1), norm_q);
-  numerics_printf_verbose(1, "---- RFC3D - ADMM - norm of reaction = %e",
-                          cblas_dnrm2(m, reaction, 1), norm_q);
+                          NV_nrm2(m, velocity), norm_q);
+  numerics_printf_verbose(1, "---- RFC3D - ADMM - norm of reaction = %e", NV_nrm2(m, reaction),
+                          norm_q);
 
   /***** Free memory *****/
   if (internal_allocation) {

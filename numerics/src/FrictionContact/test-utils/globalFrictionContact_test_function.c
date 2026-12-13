@@ -114,9 +114,9 @@ int globalFrictionContact_test_function(TestCase* current) {
 
   int print_size = 10;
 
-  printf("Norm velocity:  %12.8e\n", cblas_dnrm2(NC * dim, velocity, 1));
-  printf("Norm reaction:  %12.8e\n", cblas_dnrm2(NC * dim, reaction, 1));
-  printf("Norm GlobalVe:  %12.8e\n", cblas_dnrm2(n, globalvelocity, 1));
+  printf("Norm velocity:  %12.8e\n", NV_nrm2(NC * dim, velocity));
+  printf("Norm reaction:  %12.8e\n", NV_nrm2(NC * dim, reaction));
+  printf("Norm GlobalVe:  %12.8e\n", NV_nrm2(n, globalvelocity));
 
   if (dim * NC >= print_size) {
     printf("First values (%i)\n", print_size);

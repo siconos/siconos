@@ -185,8 +185,8 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
      variables and cohesion shift). */
   const double* q_ref = problem->q;
 
-  DEBUG_PRINTF("norm of the reaction %e\n", cblas_dnrm2(n, z, 1));
-  DEBUG_PRINTF("norm of the velocity %e\n", cblas_dnrm2(n, w, 1));
+  DEBUG_PRINTF("norm of the reaction %e\n", NV_nrm2(n, z));
+  DEBUG_PRINTF("norm of the velocity %e\n", NV_nrm2(n, w));
   DEBUG_PRINTF("norm of q = %12.8e\n", norm);
   /* DEBUG_EXPR(NV_display(problem->q,n);); */
   /* DEBUG_EXPR(NV_display(w,n);); */

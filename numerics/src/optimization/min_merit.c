@@ -10,8 +10,9 @@
 #include <stdio.h>  // for NULL
 
 #include "NumericsMatrix.h"  // for NumericsMatrix
-#include "SiconosBlas.h"     // for cblas_dcopy
-#include "assert.h"          // for assert
+#include "NumericsVector.h"
+#include "SiconosBlas.h"  // for cblas_dcopy
+#include "assert.h"       // for assert
 #include "numerics_errors.h"
 
 void F_min(int n1, int n2, double* restrict z, double* restrict F, double* restrict Fmin) {
@@ -35,7 +36,7 @@ void Jac_F_min(int n1, int n2, double* restrict z, double* restrict F,
   int n = n1 + n2;
   if (n1 > 0) {
     // printf("Jac_F_min: mixed case has to validated -- xhub\n");
-    cblas_dcopy(n * n, nabla_F_dense, 1, H_dense, 1);
+    NV_copy(n * n, nabla_F_dense, H_dense);
   }
   // Facchinei--Pang p. 660 and 661
   // i \in alpha if F_i > z_i

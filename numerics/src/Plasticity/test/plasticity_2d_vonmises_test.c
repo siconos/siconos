@@ -30,6 +30,7 @@
 
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -291,7 +292,7 @@ static void solve_file(const char* filename, int solver_id, int internal_solver_
   NumericsMatrix* Mnm = NM_create_with_data(NM_DENSE, n, n, Md);
   NM_to_dense(problem->M, Mnm);
   double res = vonmises_residual(nc, Md, problem->q, problem->model.von_mises->sigma_y, sigma);
-  double scale = 1. + cblas_dnrm2(n, sigma, 1);
+  double scale = 1. + NV_nrm2(n, sigma);
   printf("  %s, %s / %s: info = %d, iterations = %d, error = %.3e\n", filename,
          solver_options_id_to_name(solver_id),
          internal_solver_id ? solver_options_id_to_name(internal_solver_id) : "default", info,

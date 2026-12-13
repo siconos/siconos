@@ -16,6 +16,7 @@
 #include "NonSmoothNewton.h"  // for nonSmoothDirec...
 #include "NumericsFwd.h"      // for SolverOptions
 #include "NumericsMatrix.h"   // for NumericsMatrix
+#include "NumericsVector.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"  // for cblas_ddot
@@ -555,7 +556,7 @@ static int line_search_gp(PlasticityProblem* localproblem, computeNonsmoothFunct
 
   // Computation of q(t) and q'(t) for t =0
 
-  double q0 = 0.5 * cblas_ddot(3, F, 1, F, 1);
+  double q0 = 0.5 * NV_dot(3, F, F);
 
   double tmp[3] = {0., 0., 0.};
 
@@ -615,7 +616,7 @@ static int line_search_gp(PlasticityProblem* localproblem, computeNonsmoothFunct
 
     Function(tmp, velocity, eta, theta, rho, F, NULL, NULL);
 
-    double q = 0.5 * cblas_ddot(3, F, 1, F, 1);
+    double q = 0.5 * NV_dot(3, F, F);
 
     double slope = (q - q0) / alpha;
 

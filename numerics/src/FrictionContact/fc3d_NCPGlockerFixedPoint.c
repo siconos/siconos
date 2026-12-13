@@ -12,8 +12,9 @@
 #include <stdlib.h>  // for exit, EXIT_FAILURE
 
 #include "FrictionContact_options.h"
-#include "NCP_FixedP.h"         // for Fixe
-#include "NumericsFwd.h"        // for SolverOptions, FrictionContac...
+#include "NCP_FixedP.h"   // for Fixe
+#include "NumericsFwd.h"  // for SolverOptions, FrictionContac...
+#include "NumericsVector.h"
 #include "SiconosBlas.h"        // for cblas_dcopy
 #include "fc3d_2NCP_Glocker.h"  // for NCPGlocker_initialize, comput...
 #include "numerics_errors.h"
@@ -37,7 +38,7 @@ void F_Glocker_fixed_point(int sizeF, double* reaction, double* FVector, int up2
   */
 
   /* TMP COPY: review memory management for FGlocker ...*/
-  cblas_dcopy(sizeF, FGlocker, 1, FVector, 1);
+  NV_copy(sizeF, FGlocker, FVector);
   FGlocker = NULL;
 }
 

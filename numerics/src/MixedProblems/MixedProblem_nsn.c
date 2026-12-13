@@ -216,7 +216,7 @@ static void element_project(const Element* el, double y[3], double* J) {
  * 9 values per element, the dim x dim part used); returns ||Phi|| */
 static double nsn_natural_map(NSNData* d, const double* z, double* Phi, double* JP,
                               double* JPRG) {
-  cblas_dcopy(d->n, d->problem->q, 1, d->w, 1);
+  NV_copy(d->n, d->problem->q, d->w);
   NM_gemv(1.0, d->M, (double*)z, 1.0, d->w);
   double norm2 = 0.0;
   for (int e = 0; e < d->ne; e++) {
@@ -616,7 +616,7 @@ static void nsn_project(NSNData* d, double* x) {
 
 /* f = 1/2 z^T M z + q^T z (w = M z + q left in d->w) */
 static double nsn_qp_objective(NSNData* d, const double* s) {
-  cblas_dcopy(d->n, d->problem->q, 1, d->w, 1);
+  NV_copy(d->n, d->problem->q, d->w);
   NM_gemv(1.0, d->M, (double*)s, 1.0, d->w);
   double f = 0.0;
   for (int i = 0; i < d->n; i++) f += 0.5 * s[i] * (d->w[i] + d->problem->q[i]);

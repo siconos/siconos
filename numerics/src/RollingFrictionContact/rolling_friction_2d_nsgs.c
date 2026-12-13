@@ -189,7 +189,7 @@ static void accept_local_reaction_unconditionally(int contact, double* reaction,
 static double calculate_light_error(double light_error_sum, int nc, double* reaction) {
   DEBUG_BEGIN("calculate_light_error(...)\n");
   double error = sqrt(light_error_sum);
-  double norm_r = cblas_dnrm2((blasint)(nc * 3), reaction, 1);
+  double norm_r = NV_nrm2((nc * 3), reaction);
   if (fabs(norm_r) > DBL_EPSILON) error /= norm_r;
   DEBUG_PRINTF("error = %f\n", error);
   DEBUG_END("calculate_light_error(...)\n");
@@ -340,7 +340,7 @@ void rolling_friction_2d_nsgs(RollingFrictionContactProblem* problem, double* re
   /* Tolerance */
   double tolerance = SOLVER_TOL(options);
   double local_tolerance_save = LOCAL_SOLVER_TOL(options->internalSolvers[0]);
-  double norm_q = cblas_dnrm2((blasint)(nc * 3), problem->q, 1);
+  double norm_q = NV_nrm2((nc * 3), problem->q);
   double omega = dparam[SICONOS_FRICTION_3D_NSGS_RELAXATION_VALUE];
 
   RollingSolverPtr local_solver = NULL;

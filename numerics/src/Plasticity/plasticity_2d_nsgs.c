@@ -75,7 +75,7 @@ static double squared_norm_3(double localstress[3]) {
 static double calculate_light_error(double light_error_sum, size_t nc, double* stress,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
-  *norm_r = cblas_dnrm2((blasint)(nc * 3), stress, 1);
+  *norm_r = NV_nrm2((int)(nc * 3), stress);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   return error;
 }
@@ -510,7 +510,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
   double tolerance = SOLVER_TOL(options);
   SolverOptions* local_opts = options->internalSolvers[0];
   double local_tolerance_save = LOCAL_SOLVER_TOL(local_opts);
-  double norm_q = cblas_dnrm2((blasint)(nc * 3), problem->q, 1);
+  double norm_q = NV_nrm2((int)(nc * 3), problem->q);
   double omega = dparam[PLASTICITY_NSGS_RELAXATION_VALUE];
 
   double norm_r[] = {1e24};

@@ -122,7 +122,7 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
   int nb_blocks = problem_data->nb_blocks;
   int dim = toolkit->dimension;
 
-  double norm_q = cblas_dnrm2(nb_blocks * dim, problem_data->q, 1);
+  double norm_q = NV_nrm2(nb_blocks * dim, problem_data->q);
   double norm_z = 1e24;
   double prev_norm_z = 1e24;
 
@@ -222,7 +222,7 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
           var_z_local[d] = var_z[block * dim + d];
         }
       } else {
-        cblas_dcopy(dim, &var_z[block * dim], 1, var_z_local, 1);
+        NV_copy(dim, &var_z[block * dim], var_z_local);
       }
 
       /* Update local problem */
@@ -290,7 +290,7 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
             var_z[block * dim + d] = var_z_local[d];
           }
         } else {
-          cblas_dcopy(dim, var_z_local, 1, &var_z[block * dim], 1);
+          NV_copy(dim, var_z_local, &var_z[block * dim]);
         }
       }
       nsgs_timers.accept_local_time += nsgs_get_time() - t_start_accept;
@@ -299,7 +299,7 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
 
     /* Compute global error */
     prev_norm_z = norm_z;
-    norm_z = cblas_dnrm2(nb_blocks * dim, var_z, 1);
+    norm_z = NV_nrm2(nb_blocks * dim, var_z);
 
     double incremental_error = 0.0;
     if (toolkit->use_incremental_error) {

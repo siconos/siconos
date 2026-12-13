@@ -192,16 +192,16 @@ static void compute_system_residual(GlobalFrictionContactProblem* problem,
   const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   /* residual = 0 */
-  cblas_dscal((blasint)system_size, 0., residual, 1);
+  NV_scal(system_size, 0., residual);
 
   /* Dynamics residual: residual[0:n] = q - M*v + H*r */
-  cblas_dcopy((blasint)num_global_dofs, problem->q, 1, residual, 1);
+  NV_copy(num_global_dofs, problem->q, residual);
   NM_gemv(1., problem->H, reaction, 1, residual);
   NM_gemv(-1., problem->M, global_velocity, 1, residual);
 
   /* Kinematic residual: residual[n:n+m] = b - u + H^T*v */
-  cblas_daxpy((blasint)num_contact_dofs, -1., velocity, 1, residual + num_global_dofs, 1);
-  cblas_daxpy((blasint)num_contact_dofs, 1., problem->b, 1, residual + num_global_dofs, 1);
+  NV_axpy(num_contact_dofs, -1., velocity, residual + num_global_dofs);
+  NV_axpy(num_contact_dofs, 1., problem->b, residual + num_global_dofs);
   NM_tgemv(1., problem->H, global_velocity, 1, residual + num_global_dofs);
 
   /* Contact residual: residual[n+m:n+2m] = Phi_AC(u, r, rho) */
@@ -447,22 +447,20 @@ static int global_linesearch_goldstein_price(
   const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   /* Merit function at the current point: q(0) = 0.5 * ||residual||^2. */
-  const double merit_initial =
-      0.5 * cblas_ddot((blasint)system_size, residual, 1, residual, 1);
+  const double merit_initial = 0.5 * NV_dot(system_size, residual, residual);
 
   /* Directional derivative q'(0) = residual^T * J * direction. */
-  cblas_dscal((blasint)system_size, 0., trial_point, 1);
+  NV_scal(system_size, 0., trial_point);
   cs_gaxpy(jacobian_csc, search_direction, trial_point);
-  const double merit_derivative =
-      cblas_ddot((blasint)system_size, residual, 1, trial_point, 1);
+  const double merit_derivative = NV_dot(system_size, residual, trial_point);
 
   DEBUG_PRINTF("global_linesearch_GP: merit_derivative=%e\n", merit_derivative);
   DEBUG_PRINTF("global_linesearch_GP: merit_initial=%e\n", merit_initial);
 
   for (int ls_iter = 0; ls_iter < max_ls_iterations; ++ls_iter) {
     /* Build the trial point. */
-    cblas_dcopy((blasint)system_size, current_solution, 1, trial_point, 1);
-    cblas_daxpy((blasint)system_size, step_length[0], search_direction, 1, trial_point, 1);
+    NV_copy(system_size, current_solution, trial_point);
+    NV_axpy(system_size, step_length[0], search_direction, trial_point);
 
     /* Evaluate the residual at the trial point.  The trial point and the
      * residual must be stored in separate buffers because
@@ -477,8 +475,7 @@ static int global_linesearch_goldstein_price(
                             /* local velocity part of the trial point */
                             trial_point + problem->M->size0, rho, trial_residual);
 
-    const double merit_trial =
-        0.5 * cblas_ddot((blasint)system_size, trial_residual, 1, trial_residual, 1);
+    const double merit_trial = 0.5 * NV_dot(system_size, trial_residual, trial_residual);
     assert(merit_trial >= 0);
 
     const double slope = (merit_trial - merit_initial) / step_length[0];
@@ -711,8 +708,8 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   const int num_contact_dofs = problem->H->size1;
   const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
-  const double norm_q = cblas_dnrm2((blasint)num_global_dofs, problem->q, 1);
-  const double norm_b = cblas_dnrm2((blasint)num_contact_dofs, problem->b, 1);
+  const double norm_q = NV_nrm2(num_global_dofs, problem->q);
+  const double norm_b = NV_nrm2(num_contact_dofs, problem->b);
 
   /* The error function now uses the scaling selected in options->iparam
    * [SICONOS_FRICTION_3D_SCALING_NORM]. */
@@ -956,8 +953,8 @@ restart:
   friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity,
                                                   num_contact_dofs, velocity);
 
-  double norm_velocity = cblas_dnrm2((blasint)num_contact_dofs, velocity, 1);
-  double norm_reaction = cblas_dnrm2((blasint)num_contact_dofs, reaction, 1);
+  double norm_velocity = NV_nrm2(num_contact_dofs, velocity);
+  double norm_reaction = NV_nrm2(num_contact_dofs, reaction);
 
   if ((fabs(norm_velocity) < DBL_EPSILON) && (fabs(norm_reaction) < DBL_EPSILON)) {
     /* The provided initial guess gives a zero local velocity and reaction, which makes the
@@ -969,11 +966,11 @@ restart:
     if (info_lu == 0) {
       friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity,
                                                       num_contact_dofs, velocity);
-      norm_velocity = cblas_dnrm2((blasint)num_contact_dofs, velocity, 1);
+      norm_velocity = NV_nrm2(num_contact_dofs, velocity);
     }
   }
 
-  DEBUG_PRINTF("norm of velocity = %e\n", cblas_dnrm2(num_contact_dofs, velocity, 1));
+  DEBUG_PRINTF("norm of velocity = %e\n", NV_nrm2(num_contact_dofs, velocity));
   double linear_solver_residual = 0.0;
 
   DEBUG_EXPR(NV_display(globalVelocity, num_global_dofs););
@@ -1016,7 +1013,7 @@ restart:
     compute_system_residual(problem, compute_ac_fun_3x3, current_global_velocity,
                             current_reaction, current_velocity, rho, system_residual);
 
-    const double residual_norm = cblas_dnrm2((blasint)system_size, system_residual, 1);
+    const double residual_norm = NV_nrm2(system_size, system_residual);
 
     /* Evaluate the contact Jacobians A(x_k) and B(x_k).  The Alart--Curnier
      * function values are written to contact_ac_values; some underlying 3x3
@@ -1037,8 +1034,8 @@ restart:
                            &jac_B_sparse, jacobian_triplet, contact_block_start);
 
     /* Newton direction: newton_direction = -Psi(x_k). */
-    cblas_dcopy((blasint)system_size, system_residual, 1, newton_direction, 1);
-    cblas_dscal((blasint)system_size, -1., newton_direction, 1);
+    NV_copy(system_size, system_residual, newton_direction);
+    NV_scal(system_size, -1., newton_direction);
 
     /* Convert to compressed-column format.  The unregularized CSC view is
      * used by the Goldstein--Price line search. */
@@ -1068,8 +1065,8 @@ restart:
                               "%e, previous %e): Levenberg--Marquardt direction, info = %d",
                               iteration, residual_norm, previous_residual_norm, lm_info);
       if (lm_info != 0) {  // fall back to the Newton direction
-        cblas_dcopy((blasint)system_size, system_residual, 1, newton_direction, 1);
-        cblas_dscal((blasint)system_size, -1., newton_direction, 1);
+        NV_copy(system_size, system_residual, newton_direction);
+        NV_scal(system_size, -1., newton_direction);
       }
     }
     previous_residual_norm = residual_norm;
@@ -1086,8 +1083,7 @@ restart:
       NM_free(J_to_solve);
     }
 
-    DEBUG_PRINTF("norm of newton_direction = %e\n",
-                 cblas_dnrm2(system_size, newton_direction, 1));
+    DEBUG_PRINTF("norm of newton_direction = %e\n", NV_nrm2(system_size, newton_direction));
 
     if (linear_solver_info != 0) {
       numerics_printf_verbose(-1, "---- GFC3D - NSN_AC - linear solver failed, info = %d",
@@ -1115,7 +1111,7 @@ restart:
     if (verbose > 0) {
       cblas_dcopy_msan(system_size, system_residual, 1, linear_residual_workspace, 1);
       NM_gemv(1., nm_jacobian, newton_direction, 1., linear_residual_workspace);
-      linear_solver_residual = cblas_dnrm2((blasint)system_size, linear_residual_workspace, 1);
+      linear_solver_residual = NV_nrm2(system_size, linear_residual_workspace);
       numerics_printf_verbose(1,
                               "---- GFC3D - NSN_AC iteration %d, linear_solver_residual = %g ",
                               iteration, linear_solver_residual);
@@ -1162,10 +1158,9 @@ restart:
     }
 
     /* Update the iterate: x_{k+1} = x_k + alpha * d_k. */
-    cblas_daxpy((blasint)system_size, step_length, newton_direction, 1, current_solution, 1);
+    NV_axpy(system_size, step_length, newton_direction, current_solution);
 
-    DEBUG_PRINTF("norm of the solution  = %e\n",
-                 cblas_dnrm2(system_size, current_solution, 1));
+    DEBUG_PRINTF("norm of the solution  = %e\n", NV_nrm2(system_size, current_solution));
     DEBUG_EXPR(NV_display(current_global_velocity, num_global_dofs););
     DEBUG_EXPR(NV_display(current_velocity, num_contact_dofs););
     DEBUG_EXPR(NV_display(current_reaction, num_contact_dofs););

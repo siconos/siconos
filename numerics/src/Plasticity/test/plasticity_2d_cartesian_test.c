@@ -29,6 +29,7 @@
 
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -258,11 +259,11 @@ static void test_random(int drucker_prager, PlasticityStressCoordinates c, int s
   double s_expected[12], w_expected[12];
   cone_to_cartesian_stress(c, nc, sc, s_expected);
   cone_to_cartesian_strainrate(c, nc, wc, w_expected);
-  check(dist(n, s, s_expected) < 1e-12 * (1. + cblas_dnrm2(n, s, 1)),
+  check(dist(n, s, s_expected) < 1e-12 * (1. + NV_nrm2(n, s)),
         "Cartesian stress = cone solution mapped back", dist(n, s, s_expected));
-  check(dist(n, w, w_expected) < 1e-12 * (1. + cblas_dnrm2(n, w, 1)),
+  check(dist(n, w, w_expected) < 1e-12 * (1. + NV_nrm2(n, w)),
         "Cartesian strain rate = cone solution mapped back", dist(n, w, w_expected));
-  double power_c = cblas_ddot(n, sc, 1, wc, 1), power_s = cblas_ddot(n, s, 1, w, 1);
+  double power_c = NV_dot(n, sc, wc), power_s = NV_dot(n, s, w);
   check(fabs(power_c - power_s) < 1e-13 * (1. + fabs(power_c)), "power s.w_s = sigma.w",
         fabs(power_c - power_s));
   double error;
@@ -314,7 +315,7 @@ static void test_footing(void) {
   int info1 = solve(cartesian, s, w, 1e-12, 100000, 1);
   check(info0 == 0 && info1 == 0, "both converged", 0.);
   cone_to_cartesian_stress(c, nc, sc, s_expected);
-  double d = dist(n, s, s_expected) / (1. + cblas_dnrm2(n, s_expected, 1));
+  double d = dist(n, s, s_expected) / (1. + NV_nrm2(n, s_expected));
   check(d < 1e-8, "Cartesian solution = cone solution mapped back (relative)", d);
   double error;
   plasticity_2d_compute_error(cartesian, s, w, 1e-10, NULL, 0., &error);

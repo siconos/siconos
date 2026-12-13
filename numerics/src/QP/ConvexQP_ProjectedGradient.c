@@ -45,7 +45,7 @@ void convexQP_ProjectedGradient(ConvexQP* problem, double* z, double* w, int* in
   int n = problem->size;
 
   if (!problem->istheNormConvexQPset) {
-    problem->normConvexQP = cblas_dnrm2(n, problem->q, 1);
+    problem->normConvexQP = NV_nrm2(n, problem->q);
     DEBUG_PRINTF("problem->norm ConvexQP= %12.8e\n", problem->normConvexQP);
     problem->istheNormConvexQPset = 1;
   }
@@ -101,15 +101,15 @@ void convexQP_ProjectedGradient(ConvexQP* problem, double* z, double* w, int* in
       ++iter;
 
       /* q --> w */
-      cblas_dcopy(n, q, 1, w, 1);
+      NV_copy(n, q, w);
 
       /* M z + q --> w */
       NM_gemv(alpha, M, z, beta, w);
 
       /* projection for each contact of z - rho * w  */
-      cblas_daxpy(n, minusrho, w, 1, z, 1);
+      NV_axpy(n, minusrho, w, z);
 
-      cblas_dcopy(n, z, 1, z_tmp, 1);
+      NV_copy(n, z, z_tmp);
       problem->ProjectionOnC(problem, z_tmp, z);
 
       /* **** Criterium convergence **** */
@@ -150,23 +150,23 @@ void convexQP_ProjectedGradient(ConvexQP* problem, double* z, double* w, int* in
     int ls_iter = 0;
     // verbose=2;
 
-    cblas_dcopy(n, z, 1, z_tmp, 1);
+    NV_copy(n, z, z_tmp);
     problem->ProjectionOnC(problem, z_tmp, z);
 
     /* store the old z */
-    cblas_dcopy(n, z, 1, z_k, 1);
+    NV_copy(n, z, z_k);
 
     /* q --> velocity_k */
-    cblas_dcopy(n, q, 1, w_k, 1);
+    NV_copy(n, q, w_k);
     /* M r + q --> velocity_k */
     NM_gemv(1.0, M, z, 1.0, w_k);
 
     /* Compute the value fo the cost function (we use w as tmp) */
     /* w_k --> w */
-    cblas_dcopy(n, w_k, 1, w, 1);
+    NV_copy(n, w_k, w);
     /* M z + 2* q --> w */
-    cblas_daxpy(n, 1.0, q, 1, w, 1);
-    theta_k = 0.5 * cblas_ddot(n, z, 1, w, 1);
+    NV_axpy(n, 1.0, q, w);
+    theta_k = 0.5 * NV_dot(n, z, w);
 
     while ((iter < itermax) && (hasNotConverged > 0)) {
       rho = rho_k;
@@ -180,30 +180,30 @@ void convexQP_ProjectedGradient(ConvexQP* problem, double* z, double* w, int* in
 
         // Compute the new trial reaction
         // r = P_D(r_k - rho v_k)
-        cblas_dcopy(n, z_k, 1, z, 1);
-        cblas_daxpy(n, -1.0 * rho, w_k, 1, z, 1);
+        NV_copy(n, z_k, z);
+        NV_axpy(n, -1.0 * rho, w_k, z);
 
-        cblas_dcopy(n, z, 1, z_tmp, 1);
+        NV_copy(n, z, z_tmp);
         problem->ProjectionOnC(problem, z_tmp, z);
 
         //  Compute the new value of the cost function (we use velocity as tmp)
         /* q --> w */
-        cblas_dcopy(n, q, 1, w, 1);
+        NV_copy(n, q, w);
 
-        cblas_daxpy(n, 1.0, q, 1, w, 1);
+        NV_axpy(n, 1.0, q, w);
         NM_gemv(1.0, M, z, 1.0, w);
 
         /* M r + 2*q --> w */
         // NM_gemv(1.0, M, z, 2.0, w);
 
         /* theta = 0.5 R^T M r + r^T q */
-        theta = 0.5 * cblas_ddot(n, w, 1, z, 1);
+        theta = 0.5 * NV_dot(n, w, z);
 
         // Compute direction d_k = z - z_k
-        cblas_dcopy(n, z, 1, direction, 1);
-        cblas_daxpy(n, -1, z_k, 1, direction, 1);
+        NV_copy(n, z, direction);
+        NV_axpy(n, -1, z_k, direction);
 
-        correction = mu * cblas_ddot(n, w_k, 1, direction, 1);
+        correction = mu * NV_dot(n, w_k, direction);
         criterion = theta - theta_k - correction;
         if (verbose > 1)
           printf("theta = %e\t theta_k = %e\t  correction = %e\t criterion = %e\n", theta,
@@ -213,17 +213,17 @@ void convexQP_ProjectedGradient(ConvexQP* problem, double* z, double* w, int* in
         if (rho < rhomin) break;
       }
       /* store the old z */
-      cblas_dcopy(n, z, 1, z_k, 1);
+      NV_copy(n, z, z_k);
       /* Compute the value fo the cost function (we use w as tmp) */
       /* q --> velocity_k */
-      cblas_dcopy(n, q, 1, w_k, 1);
+      NV_copy(n, q, w_k);
       /* M r + q --> velocity_k */
       NM_gemv(1.0, M, z, 1.0, w_k);
       /* w_k --> w */
-      cblas_dcopy(n, w_k, 1, w, 1);
+      NV_copy(n, w_k, w);
       /* M z + 2* q --> w */
-      cblas_daxpy(n, 1.0, q, 1, w, 1);
-      theta_k = 0.5 * cblas_ddot(n, z, 1, w, 1);
+      NV_axpy(n, 1.0, q, w);
+      theta_k = 0.5 * NV_dot(n, z, w);
       rho = rho / tau;
       /* **** Criterium convergence **** */
       convexQP_compute_error_reduced(problem, z, w, tolerance, options, norm_q, &error);

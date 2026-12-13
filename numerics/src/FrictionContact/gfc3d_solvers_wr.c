@@ -83,8 +83,8 @@ void gfc3d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -132,8 +132,8 @@ void gfc3d_admm_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -181,8 +181,8 @@ void gfc3d_nonsmooth_Newton_AlartCurnier_wr(GlobalFrictionContactProblem* proble
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -235,8 +235,8 @@ void gfc3d_nonsmooth_Newton_AlartCurnier_reformulated_wr(GlobalFrictionContactPr
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -279,8 +279,8 @@ void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* react
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -327,8 +327,8 @@ void gfc3d_proximal_wr(GlobalFrictionContactProblem* problem, double* reaction,
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -375,8 +375,8 @@ void gfc3d_DeSaxceFixedPoint_wr(GlobalFrictionContactProblem* problem, double* r
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -422,8 +422,8 @@ void gfc3d_TrescaFixedPoint_wr(GlobalFrictionContactProblem* problem, double* re
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
@@ -467,8 +467,8 @@ void gfc3d_ipm_snm_wr(GlobalFrictionContactProblem* problem, double* reaction,
     /* Dimension of the problem */
     int m = 3 * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,

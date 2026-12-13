@@ -112,7 +112,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
   }
 
   double* reactionold = NV_alloc(n);
-  cblas_dcopy((blasint)n, reaction, 1, reactionold, 1);
+  NV_copy((int)n, reaction, reactionold);
 
   internalSolverPtr internalsolver = 0;
   options->iparam[SICONOS_FRICTION_3D_PROXIMAL_IPARAM_CUMULATIVE_ITER_DONE] = 0;
@@ -168,9 +168,9 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;
 
-      cblas_dcopy((blasint)n, reaction, 1, reactionold, 1);
+      NV_copy((int)n, reaction, reactionold);
       /* add proximal regularization on q */
-      cblas_daxpy((blasint)n, -alpha, reactionold, 1, problem->q, 1);
+      NV_axpy((int)n, -alpha, reactionold, problem->q);
 
       /* add proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, alpha) == NUMERICS_OK);
@@ -198,7 +198,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
       /* **** Criterium convergence **** */
 
       /* substract proximal regularization on q */
-      cblas_daxpy((blasint)n, alpha, reactionold, 1, problem->q, 1);
+      NV_axpy((int)n, alpha, reactionold, problem->q);
       /* substract proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, -alpha) == NUMERICS_OK);
 
@@ -290,12 +290,12 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
                               "---- FC3D - PROXIMAL - | %3d | %14.7e | %7.3e | alpha = %8.1e",
                               iter, error, tolerance, alpha);
 
-      cblas_dcopy((blasint)n, reaction, 1, reactionold, 1);
+      NV_copy((int)n, reaction, reactionold);
       //      errorold = error;
 
       /* add proximal regularization on q */
 
-      cblas_daxpy((blasint)n, -alpha, reactionold, 1, problem->q, 1);
+      NV_axpy((int)n, -alpha, reactionold, problem->q);
 
       /* add proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, alpha) == NUMERICS_OK);
@@ -311,7 +311,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
       /* **** Criterium convergence **** */
 
       /* substract proximal regularization on q */
-      cblas_daxpy((blasint)n, alpha, reactionold, 1, problem->q, 1);
+      NV_axpy((int)n, alpha, reactionold, problem->q);
       /* substract proximal regularization on M */
       CHECK_RETURN(NM_add_to_diag3(M, -alpha) == NUMERICS_OK);
       fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error);
@@ -320,7 +320,7 @@ void fc3d_proximal(FrictionContactProblem* problem, double* reaction, double* ve
         numerics_printf_verbose(1, "---- FC3D - PROXIMAL - internalsolver no convergence");
         /* if (error >= errorold ) */
         /*   { */
-        /*     cblas_dcopy(n, reactionold, 1, reaction, 1); */
+        /*     NV_copy(n, reactionold, reaction); */
         /*   } */
       }
       int iter_internalsolver = internalsolver_options->iparam[SICONOS_IPARAM_ITER_DONE];

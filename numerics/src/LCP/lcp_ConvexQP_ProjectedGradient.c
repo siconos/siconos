@@ -14,8 +14,9 @@
 #include "LinearComplementarityProblem.h"              // for LinearCompleme...
 #include "LinearComplementarityProblem_as_ConvexQP.h"  // for LinearCompleme...
 #include "NumericsFwd.h"                               // for ConvexQP, Line...
-#include "SiconosBlas.h"                               // for cblas_dnrm2
-#include "SolverOptions.h"                             // for SolverOptions
+#include "NumericsVector.h"
+#include "SiconosBlas.h"    // for cblas_dnrm2
+#include "SolverOptions.h"  // for SolverOptions
 #include "lcp_cst.h"
 #include "numerics_verbose.h"
 
@@ -43,7 +44,7 @@ void lcp_ConvexQP_ProjectedGradient(LinearComplementarityProblem* problem, doubl
   cqp->size = n;
 
   /*set the norm of the ConvexQP to the norm of problem->q  */
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
+  double norm_q = NV_nrm2(n, problem->q);
   cqp->normConvexQP = norm_q;
   cqp->istheNormConvexQPset = 1;
 

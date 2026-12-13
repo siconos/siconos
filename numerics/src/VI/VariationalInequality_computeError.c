@@ -45,7 +45,7 @@ int variationalInequality_computeError(VariationalInequality* problem, double* z
       ztmp[i] = 0.0;
     }
     problem->F(problem, n, ztmp, w);
-    problem->normVI = cblas_dnrm2(n, w, 1);
+    problem->normVI = NV_nrm2(n, w);
     DEBUG_PRINTF("problem->normVI = %12.8e\n", problem->normVI);
     problem->istheNormVIset = 1;
   }
@@ -55,12 +55,12 @@ int variationalInequality_computeError(VariationalInequality* problem, double* z
 
   problem->F(problem, n, z, w);
 
-  cblas_dcopy(n, z, 1, ztmp, 1);
-  cblas_daxpy(n, -1.0, w, 1, ztmp, 1);
+  NV_copy(n, z, ztmp);
+  NV_axpy(n, -1.0, w, ztmp);
 
   problem->ProjectionOnX(problem, ztmp, wtmp);
 
-  cblas_daxpy(n, -1.0, z, 1, wtmp, 1);
+  NV_axpy(n, -1.0, z, wtmp);
   *error = cblas_dnrm2(n, wtmp, incx);
 
   /* Computes error */
@@ -130,19 +130,19 @@ int variationalInequality_computeError_wait(
 
   *error = 0.;
   double *ztmp = NV_alloc(n);
-  cblas_dcopy(n , z , 1 , ztmp, 1);
+  NV_copy(n, z, ztmp);
 
   problem->F(problem,ztmp,w);
   double norm_q = cblas_dnrm2(n , w , incx);
 
 
-  cblas_daxpy(n, -1.0, w , 1, ztmp , 1) ;
+  NV_axpy(n, -1.0, w, ztmp) ;
 
   problem->ProjectionOnX(problem,ztmp,w);
 
-  cblas_dcopy(n , z , 1 , ztmp, 1);
+  NV_copy(n, z, ztmp);
 
-  cblas_daxpy(n, -1.0, w , 1, ztmp , 1) ;
+  NV_axpy(n, -1.0, w, ztmp) ;
 
   *error = cblas_dnrm2(n , ztmp , incx);
   free(ztmp);

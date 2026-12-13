@@ -87,8 +87,8 @@ static int mixedProblem_block_natural_map(const MixedProblemBlock* block, const 
       for (int i = 0; i < 3; i++) vref[3 * e + i] = fabs(vMz[i]) + fabs(vq[i]);
     }
   } else {
-    cblas_dcopy(d * ne, z, 1, r, 1);
-    cblas_dcopy(d * ne, w, 1, v, 1);
+    NV_copy(d * ne, z, r);
+    NV_copy(d * ne, w, v);
   }
   switch (block->model_type) {
     case MIXED_MODEL_FRICTION_2D: {
@@ -146,7 +146,7 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
   double* w_ref = buffer + 3 * n;
   double* Mz = change ? buffer + 5 * n : NULL;
   NM_gemv(1.0, problem->M, z, 1.0, w_ref);
-  if (change) cblas_dcopy(n, w_ref, 1, Mz, 1);
+  if (change) NV_copy(n, w_ref, Mz);
   natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
   /* Scaled natural-map error on the product of the sets of the blocks (natural_map_error.h).

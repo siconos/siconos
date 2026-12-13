@@ -45,7 +45,7 @@ int Fixe(int n, double* z, int* iparam, double* dparam) {
     // printf(" ============= Fixed Point Iteration ============= %i\n",niter);
     for (i = 0; i < n; ++i) compute_Z_Glocker_fixed_point(i, www);
 
-    terminationCriterion = cblas_dnrm2(n, www, 1);
+    terminationCriterion = NV_nrm2(n, www);
     // printf(" error = %14.7e\n", terminationCriterion);
     if (verbose > 0) {
       printf("Non Smooth Newton, iteration number %i, error equal to %14.7e .\n", niter,

@@ -8,12 +8,13 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for free, malloc
 
-#include "ConvexQP.h"                       // for ConvexQP
-#include "ConvexQP_Solvers.h"               // for convexQP_VI_solver
-#include "ConvexQP_as_VI.h"                 // for ConvexQP_as_VI, Function_...
-#include "ConvexQP_computeError.h"          // for convexQP_compute_error_re...
-#include "ConvexQP_cst.h"                   // for SICONOS_CONVEXQP_VI_EG
-#include "NumericsFwd.h"                    // for SolverOptions, Variationa...
+#include "ConvexQP.h"               // for ConvexQP
+#include "ConvexQP_Solvers.h"       // for convexQP_VI_solver
+#include "ConvexQP_as_VI.h"         // for ConvexQP_as_VI, Function_...
+#include "ConvexQP_computeError.h"  // for convexQP_compute_error_re...
+#include "ConvexQP_cst.h"           // for SICONOS_CONVEXQP_VI_EG
+#include "NumericsFwd.h"            // for SolverOptions, Variationa...
+#include "NumericsVector.h"
 #include "SiconosBlas.h"                    // for cblas_dnrm2
 #include "SolverOptions.h"                  // for SolverOptions, SICONOS_DP...
 #include "VariationalInequality.h"          // for VariationalInequality
@@ -52,7 +53,7 @@ void convexQP_VI_solver(ConvexQP* problem, double* z, double* w, int* info,
   vi->size = n;
 
   /*set the norm of the VI to the norm of problem->q  */
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
+  double norm_q = NV_nrm2(n, problem->q);
   vi->normVI = norm_q;
   vi->istheNormVIset = 1;
 

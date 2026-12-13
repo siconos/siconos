@@ -8,9 +8,10 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for free, malloc
 
-#include "FrictionContactProblem.h"         // for FrictionContactProblem
-#include "FrictionContactProblem_as_VI.h"   // for FrictionContactProblem_as_VI
-#include "NumericsFwd.h"                    // for VariationalInequality
+#include "FrictionContactProblem.h"        // for FrictionContactProblem
+#include "FrictionContactProblem_as_VI.h"  // for FrictionContactProblem_as_VI
+#include "NumericsFwd.h"                   // for VariationalInequality
+#include "NumericsVector.h"
 #include "SiconosBlas.h"                    // for cblas_dnrm2
 #include "SolverOptions.h"                  // for SolverOptions, SICONOS_DP...
 #include "VI_cst.h"                         // for SICONOS_VI_FPP
@@ -45,7 +46,7 @@ void fc3d_VI_FixedPointProjection(FrictionContactProblem* problem, double* react
   vi->size = n;
 
   /*set the norm of the VI to the norm of problem->q  */
-  double norm_q = cblas_dnrm2(nc * 3, problem->q, 1);
+  double norm_q = NV_nrm2(nc * 3, problem->q);
   vi->normVI = norm_q;
   vi->istheNormVIset = 1;
 
@@ -96,7 +97,7 @@ void fc3d_VI_FixedPointProjection_Cylinder(FrictionContactProblem* problem, doub
   vi->size = n;
 
   /*set the norm of the VI to the norm of problem->q  */
-  double norm_q = cblas_dnrm2(nc * 3, problem->q, 1);
+  double norm_q = NV_nrm2(nc * 3, problem->q);
   vi->normVI = norm_q;
   vi->istheNormVIset = 1;
 

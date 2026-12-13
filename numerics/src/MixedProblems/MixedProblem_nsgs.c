@@ -633,7 +633,7 @@ void mixedProblem_NSGS(MixedProblem* problem, double* z, double* w, int* info,
 
   /* w = M z + q (and the full error, unless only the light error is asked for) */
   if (error_evaluation == SICONOS_MIXED_ERROR_EVALUATION_LIGHT) {
-    cblas_dcopy(total_dim, problem->q, 1, w, 1);
+    NV_copy(total_dim, problem->q, w);
     NM_gemv(1.0, problem->M, z, 1.0, w);
   } else {
     mixedProblem_compute_error(problem, z, w, tolerance, options, &error);

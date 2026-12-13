@@ -33,7 +33,7 @@ int mixedProblem_test_function(TestCase* current) {
   clock_t t2 = clock();
   for (int k = 0; k < n; ++k) info = info == 0 ? !(isfinite(z[k]) && isfinite(w[k])) : info;
 
-  printf("Norm z: %12.8e, norm w: %12.8e\n", cblas_dnrm2(n, z, 1), cblas_dnrm2(n, w, 1));
+  printf("Norm z: %12.8e, norm w: %12.8e\n", NV_nrm2(n, z), NV_nrm2(n, w));
   printf("test %s, residual = %9.2e, info = %d, nb iter = %i\n", info ? "failure" : "success",
          current->options->dparam[SICONOS_DPARAM_RESIDU], info,
          current->options->iparam[SICONOS_IPARAM_ITER_DONE]);

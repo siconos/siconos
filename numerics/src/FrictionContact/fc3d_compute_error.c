@@ -115,8 +115,8 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
   NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
   natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
-  DEBUG_PRINTF("norm of the reaction %e\n", cblas_dnrm2(n, z, 1));
-  DEBUG_PRINTF("norm of the velocity %e\n", cblas_dnrm2(n, w, 1));
+  DEBUG_PRINTF("norm of the reaction %e\n", NV_nrm2(n, z));
+  DEBUG_PRINTF("norm of the velocity %e\n", NV_nrm2(n, w));
 
   const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
                                            SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,

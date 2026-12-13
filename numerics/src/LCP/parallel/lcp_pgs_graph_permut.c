@@ -80,7 +80,7 @@ void lcp_pgs_graph_permut(LinearComplementarityProblem* problem, double* z, doub
   }
 
   /* 2-norm of q, to normalize error */
-  double norm_q = cblas_dnrm2(n, q, 1);
+  double norm_q = NV_nrm2(n, q);
   if (fabs(norm_q) <= DBL_EPSILON) norm_q = 1.;
 
   /* Solver variables */

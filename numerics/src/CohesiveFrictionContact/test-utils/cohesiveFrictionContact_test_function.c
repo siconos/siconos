@@ -44,8 +44,8 @@ int cohesiveFrictionContact_test_function(TestCase* current) {
     info = info == 0 ? !(isfinite(velocity[k]) && isfinite(reaction[k])) : info;
   }
 
-  printf("Norm velocity:  %12.8e\n", cblas_dnrm2(n, velocity, 1));
-  printf("Norm reaction:  %12.8e\n", cblas_dnrm2(n, reaction, 1));
+  printf("Norm velocity:  %12.8e\n", NV_nrm2(n, velocity));
+  printf("Norm reaction:  %12.8e\n", NV_nrm2(n, reaction));
 
   int print_size = n < 10 ? n : 10;
   printf("First values (%i)\n", print_size);

@@ -24,7 +24,8 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for exit, EXIT_FAILURE
 
-#include "NumericsFwd.h"    // for GlobalFrictionContactProblem, SolverOptions
+#include "NumericsFwd.h"  // for GlobalFrictionContactProblem, SolverOptions
+#include "NumericsVector.h"
 #include "gfc3d_Solvers.h"  // for gfc3d_AVI_gams_path, gfc3d_AVI_gams_pathvi
 
 #ifdef HAVE_GAMS_C_API
@@ -185,7 +186,7 @@ static int gfc3d_avi_gams_base(GlobalFrictionContactProblem* problem, double* re
 
   cs_fkeep(NM_csc(Htmat), &sn_rm_normal_part_on_h, NULL);
 
-  cblas_dcopy(size, problem->b, 1, reaction, 1);
+  NV_copy(size, problem->b, reaction);
   for (unsigned i = 0; i < size; i += 3) {
     reaction[i] = 0.;
   }

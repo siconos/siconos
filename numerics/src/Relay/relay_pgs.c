@@ -67,7 +67,7 @@ void relay_pgs(RelayProblem* problem, double* z, double* w, int* info,
     ++iter;
 
     /* Initialization of w with q */
-    cblas_dcopy(n, q, 1, w, 1);
+    NV_copy(n, q, w);
 
     for (i = 0; i < n; ++i) {
       z[i] = 0.0;

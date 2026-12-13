@@ -150,7 +150,7 @@ void lcp_nsgs_SBM(LinearComplementarityProblem* problem, double* z, double* w, i
 
     /* Loop over the rows of blocks in blmat */
     pos = 0;
-    /*       cblas_dcopy(problem->size,w,1,wBackup,1); */
+    /*       NV_copy(problem->size, w, wBackup); */
     for (rowNumber = 0; rowNumber < blmat->blocknumber0; ++rowNumber) {
       current_local_options = options[0].internalSolvers[solverid];
       /* Local problem formalization */
@@ -183,10 +183,10 @@ void lcp_nsgs_SBM(LinearComplementarityProblem* problem, double* z, double* w, i
       while (solverid < options->numberOfInternalSolvers - 1) solverid++;
     }
 
-    /*       cblas_dcopy(problem->size , problem->q , 1 , w , 1); */
+    /*       NV_copy(problem->size, problem->q, w); */
     /*       prod(problem->size,problem->size, 1.0, problem->M,z,1.0,w); */
-    /*       cblas_daxpy(problem->size, -1.0, w,1,wBackup, 1); */
-    /*       num = cblas_dnrm2(problem->size,wBackup,1); */
+    /*       NV_axpy(problem->size, -1.0, w, wBackup); */
+    /*       num = NV_nrm2(problem->size, wBackup); */
     /*       error = num*den; */
     /* Criterium convergence */
     hasNotConverged = lcp_compute_error(problem, z, w, tolerance, &error);

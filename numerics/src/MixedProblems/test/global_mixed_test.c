@@ -30,6 +30,7 @@
 #include "MixedProblems_options.h"
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "NumericsVerbose.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -89,23 +90,23 @@ static int check_global(GlobalMixedProblem* p, Solution* s, const char* label) {
   NM_gemv(1.0, pp->H, s->z + mk, 0.0, Hz);
   if (mk > 0) NM_gemv(1.0, p->Hk, s->z, 1.0, Hz);
   NM_gemv(1.0, pp->W, s->x, 0.0, r);
-  double scale1 = cblas_dnrm2(n, r, 1) + cblas_dnrm2(n, pp->q, 1) + cblas_dnrm2(n, Hz, 1);
-  cblas_daxpy(n, -1.0, pp->q, 1, r, 1);
-  cblas_daxpy(n, -1.0, Hz, 1, r, 1);
-  double res1 = cblas_dnrm2(n, r, 1) / scale1;
+  double scale1 = NV_nrm2(n, r) + NV_nrm2(n, pp->q) + NV_nrm2(n, Hz);
+  NV_axpy(n, -1.0, pp->q, r);
+  NV_axpy(n, -1.0, Hz, r);
+  double res1 = NV_nrm2(n, r) / scale1;
   double* u = (double*)calloc((size_t)m, sizeof(double));
   if (mk > 0) {
-    cblas_dcopy(mk, p->bk, 1, u, 1);
+    NV_copy(mk, p->bk, u);
     NM_tgemv(1.0, p->Hk, s->x, 1.0, u);
   }
-  cblas_dcopy(m - mk, pp->b, 1, u + mk, 1);
+  NV_copy(m - mk, pp->b, u + mk);
   NM_tgemv(1.0, pp->H, s->x, 1.0, u + mk);
-  double scale2 = cblas_dnrm2(m, u, 1) + cblas_dnrm2(m, s->y, 1);
-  cblas_daxpy(m, -1.0, s->y, 1, u, 1);
-  double res2 = cblas_dnrm2(m, u, 1) / scale2;
+  double scale2 = NV_nrm2(m, u) + NV_nrm2(m, s->y);
+  NV_axpy(m, -1.0, s->y, u);
+  double res2 = NV_nrm2(m, u) / scale2;
   int plastic = 0, active = 0;
   for (int e = 0; e < pp->numberOfCones; e++)
-    if (cblas_dnrm2(3, s->z + mk + 3 * e, 1) > 1e-10) plastic++;
+    if (NV_nrm2(3, s->z + mk + 3 * e) > 1e-10) plastic++;
   for (int c = 0; c < p->numberOfContacts; c++)
     if (fabs(s->z[c * p->contactDimension]) > 0.0) active++;
   free(r);

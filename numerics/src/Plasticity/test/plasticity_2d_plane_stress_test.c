@@ -28,6 +28,7 @@
 
 #include "NonSmoothDrivers.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -260,7 +261,7 @@ static void test_manufactured(PlasticityStressCoordinates coords, int storage, i
          options->iparam[SICONOS_IPARAM_ITER_DONE], options->dparam[SICONOS_DPARAM_RESIDU]);
   solver_options_delete(options);
   check(info == 0, "converged", 0.);
-  double d = dist(n, s, s_exact) / cblas_dnrm2(n, s_exact, 1);
+  double d = dist(n, s, s_exact) / NV_nrm2(n, s_exact);
   check(d < 1e-11, "solution = manufactured stress (relative)", d);
   double max_f = 0.;
   for (int e = 0; e < NC; e++) {
@@ -300,7 +301,7 @@ static void test_change_of_variables(void) {
   double T[9], Tinv[9];
   plasticity_2d_change_of_variables(problem, T, Tinv);
   plasticity_2d_block_map(T, 0, NC, y, s);
-  double d = dist(n, s, s_exact) / cblas_dnrm2(n, s_exact, 1);
+  double d = dist(n, s, s_exact) / NV_nrm2(n, s_exact);
   check(info == 0 && d < 1e-11, "s = T y", d);
   int on_ball = 0;
   for (int e = 0; e < NC; e++)

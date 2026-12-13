@@ -90,7 +90,7 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   if (!velocity_ref) return numerics_error("gfc2d_compute_error", "bad alloc");
   friction_error_toolkit_local_velocity_with_reference(problem->H, problem->b, globalVelocity,
                                                        m, velocity, velocity_ref);
-  DEBUG_PRINTF("norm of velocity %e\n", cblas_dnrm2(m, velocity, 1));
+  DEBUG_PRINTF("norm of velocity %e\n", NV_nrm2(m, velocity));
 
   double error_complementarity = 0.0;
   if (nc > 0) {

@@ -74,12 +74,12 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;
       /** xtmp <-- x (x_k) */
-      cblas_dcopy(n, x, 1, xtmp, 1);
+      NV_copy(n, x, xtmp);
 
       /* xtmp (y_k)= P_X(x_k-tau F(x_k)) */
       problem->F(problem, n, xtmp, wtmp);
-      cblas_daxpy(n, -tau, wtmp, 1, xtmp, 1);
-      cblas_dcopy(n, xtmp, 1, xtmp2, 1);
+      NV_axpy(n, -tau, wtmp, xtmp);
+      NV_copy(n, xtmp, xtmp2);
       problem->ProjectionOnX(problem, xtmp2, xtmp);
 
       // Armijo line search
@@ -90,9 +90,9 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
       double lhs = NAN;
       double rhs;
       // xtmp3 = z_k-y_k
-      cblas_dcopy(n, x, 1, xtmp3, 1);
-      cblas_daxpy(n, -1.0, xtmp, 1, xtmp3, 1);
-      rhs = cblas_dnrm2(n, xtmp3, 1);
+      NV_copy(n, x, xtmp3);
+      NV_axpy(n, -1.0, xtmp, xtmp3);
+      rhs = NV_nrm2(n, xtmp3);
       rhs = sigma / tau * rhs * rhs;
       DEBUG_EXPR_WE(for (int i = 0; i < n; i++) {
         printf("(y_k) xtmp[%i]=%6.4e\t", i, xtmp[i]);
@@ -103,9 +103,9 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
         /* xtmp2 = alpha * y_k + (1-alpha) x_k */
         alpha = 1.0 / (pow(2.0, ls_iter));
         DEBUG_PRINTF("alpha = %6.4e\n", alpha);
-        cblas_dcopy(n, xtmp, 1, xtmp2, 1);
-        cblas_dscal(n, alpha, xtmp2, 1);
-        cblas_daxpy(n, 1.0 - alpha, x, 1, xtmp2, 1);
+        NV_copy(n, xtmp, xtmp2);
+        NV_scal(n, alpha, xtmp2);
+        NV_axpy(n, 1.0 - alpha, x, xtmp2);
 
         /* wtmp =  */
 
@@ -114,7 +114,7 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
           printf("(z_k) xtmp2[%i]=%6.4e\n", i, xtmp2[i]);
           printf("F(z_k) wtmp[%i]=%6.4e\n", i, wtmp[i]);
         });
-        lhs = cblas_ddot(n, wtmp, 1, xtmp3, 1);
+        lhs = NV_dot(n, wtmp, xtmp3);
 
         if (lhs >= rhs) stopingcriteria = 0;
 
@@ -126,12 +126,12 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
             ls_iter, lhs, rhs, alpha, sigma, tau);
       }
 
-      cblas_dcopy(n, x, 1, xtmp3, 1);
-      cblas_daxpy(n, -1.0, xtmp2, 1, xtmp3, 1);
-      DEBUG_PRINTF("norm(x-x_k) = %6.4e\n", cblas_dnrm2(n, xtmp3, 1));
-      lhs = cblas_ddot(n, wtmp, 1, xtmp3, 1);
+      NV_copy(n, x, xtmp3);
+      NV_axpy(n, -1.0, xtmp2, xtmp3);
+      DEBUG_PRINTF("norm(x-x_k) = %6.4e\n", NV_nrm2(n, xtmp3));
+      lhs = NV_dot(n, wtmp, xtmp3);
 
-      double nonorm = cblas_dnrm2(n, wtmp, 1);
+      double nonorm = NV_nrm2(n, wtmp);
       double rhoequiv = lhs / (nonorm * nonorm);
 
       /* rhoequiv =1.0;  */
@@ -139,9 +139,9 @@ void variationalInequality_HyperplaneProjection(VariationalInequality* problem, 
       DEBUG_PRINTF("lhs = %6.4e\n", lhs);
       DEBUG_PRINTF("rho equiv = %6.4e\n", rhoequiv);
 
-      cblas_daxpy(n, -rhoequiv, wtmp, 1, x, 1);
+      NV_axpy(n, -rhoequiv, wtmp, x);
 
-      cblas_dcopy(n, x, 1, xtmp, 1);
+      NV_copy(n, x, xtmp);
       problem->ProjectionOnX(problem, xtmp, x);
 
       /* **** Criterium convergence **** */

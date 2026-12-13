@@ -127,7 +127,7 @@ int fc3d_Panagiotopoulos_FixedPoint(FrictionContactProblem* problem, double* rea
     tangent_cqp->size = to_int(nc * 2);
 
     /*set the norm of the VI to the norm of problem->q  */
-    double norm_q_t = cblas_dnrm2(to_blasint(nc * 2), splitted_problem->q_t, 1);
+    double norm_q_t = NV_nrm2(to_blasint(nc * 2), splitted_problem->q_t);
     tangent_cqp->normConvexQP = norm_q_t;
     tangent_cqp->istheNormConvexQPset = 1;
 
@@ -185,7 +185,7 @@ int fc3d_Panagiotopoulos_FixedPoint(FrictionContactProblem* problem, double* rea
     /* ----------------- */
 
     /* compute the rhs of the normal problem */
-    cblas_dcopy(to_blasint(nc), splitted_problem->q_n, 1, normal_lcp_problem->q, 1);
+    NV_copy(to_blasint(nc), splitted_problem->q_n, normal_lcp_problem->q);
     NM_gemv(1.0, splitted_problem->M_nt, r_t, 1.0, normal_lcp_problem->q);
 
     (*internalsolver_normal)(normal_lcp_problem, r_n, velocity, info,
@@ -207,7 +207,7 @@ int fc3d_Panagiotopoulos_FixedPoint(FrictionContactProblem* problem, double* rea
 
       fc3d_set_internalsolver_tolerance((int)nc, options, internalsolver_options[1], error);
       /* compute the rhs of the tangent problem */
-      cblas_dcopy(to_blasint(2 * nc), splitted_problem->q_t, 1, tangent_cqp->q, 1);
+      NV_copy(to_blasint(2 * nc), splitted_problem->q_t, tangent_cqp->q);
       NM_gemv(1.0, splitted_problem->M_tn, r_n, 1.0, tangent_cqp->q);
 
       /* Compute the value of the initial value friction threshold*/
@@ -215,7 +215,7 @@ int fc3d_Panagiotopoulos_FixedPoint(FrictionContactProblem* problem, double* rea
         mu[ic] = fmax(0.0, problem->mu[ic] * reaction[ic * 3]);
 
       /* if (verbose>0) */
-      /*   printf("norm of mu = %10.5e \n", cblas_dnrm2(nc , mu , 1)); */
+      /*   printf("norm of mu = %10.5e \n", NV_nrm2(nc, mu)); */
       fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error);
 
       (*internalsolver_tangent)(tangent_cqp, r_t, velocity, info, internalsolver_options[1]);

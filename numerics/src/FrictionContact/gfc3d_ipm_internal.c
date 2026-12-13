@@ -64,16 +64,16 @@ void primalResidual_s(const double* velocity, NumericsMatrix* H, const double* g
   double rn;
 
   NM_gemv(-1.0, H, globalVelocity, 0.0, out);
-  rn = cblas_dnrm2(blas_nd, out, 1);
-  cblas_daxpy(blas_nd, 1.0, velocity, 1, out, 1);
-  cblas_daxpy(blas_nd, -1.0, w, 1, out, 1);
+  rn = NV_nrm2(blas_nd, out);
+  NV_axpy(blas_nd, 1.0, velocity, out);
+  NV_axpy(blas_nd, -1.0, w, out);
 
   for (int i = 0; i < nd; i += 3) out[i] -= s[i / 3];
 
-  rn = fmax(rn, cblas_dnrm2(blas_nd, velocity, 1));
-  rn = fmax(rn, cblas_dnrm2(blas_nd, w, 1));
-  rn = fmax(rn, cblas_dnrm2(blas_nd / 3, s, 1));
-  *rnorm = (rn > tol ? cblas_dnrm2(blas_nd, out, 1) : cblas_dnrm2(blas_nd, out, 1));
+  rn = fmax(rn, NV_nrm2(blas_nd, velocity));
+  rn = fmax(rn, NV_nrm2(blas_nd, w));
+  rn = fmax(rn, NV_nrm2(blas_nd / 3, s));
+  *rnorm = (rn > tol ? NV_nrm2(blas_nd, out) : NV_nrm2(blas_nd, out));
 }
 
 void primalResidual_s_type(const double* velocity, NumericsMatrix* H,
@@ -85,8 +85,8 @@ void primalResidual_s_type(const double* velocity, NumericsMatrix* H,
 
   NM_gemv(-1.0, H, globalVelocity, 0.0, out);
   rn = NV_norm_type(nd, out, type);
-  cblas_daxpy(blas_nd, 1.0, velocity, 1, out, 1);
-  cblas_daxpy(blas_nd, -1.0, w, 1, out, 1);
+  NV_axpy(blas_nd, 1.0, velocity, out);
+  NV_axpy(blas_nd, -1.0, w, out);
 
   for (int i = 0; i < nd; i += 3) out[i] -= s[i / 3];
 

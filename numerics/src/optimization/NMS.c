@@ -52,9 +52,9 @@ int NMS(NMS_data* data_NMS, void* data, functions_LSA* functions, double* restri
   /* see if we can do a d_step */
   if (data_NMS->n < data_NMS->n_max) {
     /* compute the norm of the increment */
-    cblas_dcopy(n, z_N, 1, workV1, 1);
-    cblas_daxpy(n, -1.0, z, 1, workV1, 1);
-    double dist = cblas_dnrm2(n, workV1, 1);
+    NV_copy(n, z_N, workV1);
+    NV_axpy(n, -1.0, z, workV1);
+    double dist = NV_nrm2(n, workV1);
 
     if (force_d_step_merit_check ||
         (dist <= data_NMS->delta * (1.0 + check_ratio))) /* try a d_step */
@@ -69,7 +69,7 @@ int NMS(NMS_data* data_NMS, void* data, functions_LSA* functions, double* restri
       /* Compute the variation of the merit function */
       functions->compute_F(data, z_N, F);
       functions->compute_F_merit(data, z_N, F, F_merit);
-      theta_iter = .5 * cblas_ddot(n, F_merit, 1, F_merit, 1);
+      theta_iter = .5 * NV_dot(n, F_merit, F_merit);
 
       /* check if the merit value does not increase too much */
       if (force_d_step_merit_check ||
@@ -79,7 +79,7 @@ int NMS(NMS_data* data_NMS, void* data, functions_LSA* functions, double* restri
         /* we accept the step */
         data_NMS->n++;
         data_NMS->delta *= data_NMS->delta_var;
-        double dotprod = cblas_ddot(n, JacThetaF_merit, 1, workV1, 1);
+        double dotprod = NV_dot(n, JacThetaF_merit, workV1);
 
         int criterion =
             check_nmd_criterion(theta_iter, data_NMS->ref_merit, data_NMS->sigma, dotprod);
@@ -106,15 +106,15 @@ int NMS(NMS_data* data_NMS, void* data, functions_LSA* functions, double* restri
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, H, n, F_merit, 1, 0.0, JacThetaF_merit,
                 1);
     /* compute d = z - z_N */
-    cblas_dcopy(n, z, 1, workV1, 1);
-    cblas_daxpy(n, -1.0, z_N, 1, workV1, 1);
+    NV_copy(n, z, workV1);
+    NV_axpy(n, -1.0, z_N, workV1);
 
     /* compute the new merit value */
     functions->compute_F(data, z_N, F);
     functions->compute_F_merit(data, z_N, F, F_merit);
-    theta_iter = .5 * cblas_ddot(n, F_merit, 1, F_merit, 1);
+    theta_iter = .5 * NV_dot(n, F_merit, F_merit);
 
-    double dotprod = cblas_ddot(n, JacThetaF_merit, 1, workV1, 1);
+    double dotprod = NV_dot(n, JacThetaF_merit, workV1);
 
     int criterion =
         check_nmd_criterion(theta_iter, data_NMS->ref_merit, data_NMS->sigma, dotprod);
@@ -144,10 +144,10 @@ watchdog_step:
       cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, H, n, F_merit, 1, 0.0, JacThetaF_merit,
                   1);
       /* compute d = z_c(T_k) - z_c(0) */
-      cblas_dcopy(n, NMS_checkpoint_T(data_NMS, (unsigned int)n), 1, workV1, 1);
-      cblas_daxpy(n, -1.0, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1, workV1, 1);
+      NV_copy(n, NMS_checkpoint_T(data_NMS, (unsigned int)n), workV1);
+      NV_axpy(n, -1.0, NMS_checkpoint_0(data_NMS, (unsigned int)n), workV1);
 
-      dotprod = cblas_ddot(n, JacThetaF_merit, 1, workV1, 1);
+      dotprod = NV_dot(n, JacThetaF_merit, workV1);
       ref_merit = data_NMS->ref_merit;
       if (dotprod < 0.0) /* check condition on <JacThetaF_merit, z_c(0) - z_c(T_k)>*/
       {
@@ -165,8 +165,8 @@ watchdog_step:
       if (alpha_watchdog > data_NMS->alpha_min_watchdog) {
         /* successful line search */
         /* XXX this is not needed. we could get it from ls_data->zc */
-        cblas_dcopy(n, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1, z_N, 1);
-        cblas_daxpy(n, alpha_watchdog, workV1, 1, z_N, 1);  //  z_N + tau*d --> z_N
+        NV_copy(n, NMS_checkpoint_0(data_NMS, (unsigned int)n), z_N);
+        NV_axpy(n, alpha_watchdog, workV1, z_N);  //  z_N + tau*d --> z_N
         theta_iter = ref_merit; /* on output ref_merit contains the current value of theta*/
         DEBUG_PRINTF("NMS :: successful watchdog_step: alpha = %2.2e; theta_iter = %2.2e\n",
                      alpha_watchdog, theta_iter);
@@ -199,15 +199,15 @@ watchdog_step:
     case LINESEARCH:
       /* workV1 is the same vector as the desc_dir used in the search */
       /* compute d = z_b(0) - JacThetaF_merit and project it onto the set*/
-      cblas_dcopy(n, NMS_bestpoint(data_NMS, (unsigned int)n), 1, workV1, 1);
-      cblas_daxpy(n, -1.0, JacThetaF_merit, 1, workV1, 1);
+      NV_copy(n, NMS_bestpoint(data_NMS, (unsigned int)n), workV1);
+      NV_axpy(n, -1.0, JacThetaF_merit, workV1);
 
       /* compute d_B = proj_B(d) */
       project_on_set(n, workV1, data_NMS->set);
       /* compute d_B - z_b(0) */
-      cblas_daxpy(n, -1.0, NMS_bestpoint(data_NMS, (unsigned int)n), 1, workV1, 1);
+      NV_axpy(n, -1.0, NMS_bestpoint(data_NMS, (unsigned int)n), workV1);
       /* compute <JacThetaF_merit, d_B - z_b(0)> */
-      dotprod = cblas_ddot(n, JacThetaF_merit, 1, workV1, 1);
+      dotprod = NV_dot(n, JacThetaF_merit, workV1);
 
       /* check is reversed because we compute the <JacThetaF_merit, d_B - z_b(0)> */
       if (dotprod > 0.0) /* check condition on <JacThetaF_merit, z_b(0) - z_b(T_k)>*/
@@ -234,8 +234,8 @@ watchdog_step:
             "NMS :: projected_gradient_step succeed: alpha = %2.2e; theta_iter = %2.2e\n",
             alpha_projected_gradient, theta_iter);
         /** \todo check sign here */
-        cblas_dcopy(n, NMS_bestpoint(data_NMS, (unsigned int)n), 1, z_N, 1);
-        cblas_daxpy(n, alpha_projected_gradient, workV1, 1, z_N, 1);  //  z_N + tau*d --> z_N
+        NV_copy(n, NMS_bestpoint(data_NMS, (unsigned int)n), z_N);
+        NV_axpy(n, alpha_projected_gradient, workV1, z_N);  //  z_N + tau*d --> z_N
         goto update_checkpoint;
       } else {
         DEBUG_PRINTF("NMS :: projected_gradient_step unsuccessful: alpha = %2.2e\n",
@@ -246,8 +246,8 @@ watchdog_step:
     case ARCSEARCH:
       /* workV1 is the same vector as the desc_dir used in the search */
       /* desc_dir = -JacThetaF_merit */
-      cblas_dcopy(n, JacThetaF_merit, 1, workV1, 1);
-      cblas_dscal(n, -1.0, workV1, 1);
+      NV_copy(n, JacThetaF_merit, workV1);
+      NV_scal(n, -1.0, workV1);
       /* preRHS is not useful here */
       data_NMS->ls_data->z = NMS_bestpoint(data_NMS, (unsigned int)n);
       data_NMS->ls_data->alpha0 = 1.0;
@@ -263,8 +263,8 @@ watchdog_step:
             "NMS :: projected_gradient_step succeed: alpha = %2.2e; theta_iter = %2.2e\n",
             alpha_projected_gradient, theta_iter);
         /** \todo check sign here */
-        cblas_dcopy(n, NMS_bestpoint(data_NMS, (unsigned int)n), 1, z_N, 1);
-        cblas_daxpy(n, alpha_projected_gradient, workV1, 1, z_N, 1);  //  z_N + tau*d --> z_N
+        NV_copy(n, NMS_bestpoint(data_NMS, (unsigned int)n), z_N);
+        NV_axpy(n, alpha_projected_gradient, workV1, z_N);  //  z_N + tau*d --> z_N
         goto update_checkpoint;
       } else {
         DEBUG_PRINTF("NMS :: projected_gradient_step unsuccessful: alpha = %2.2e\n",
@@ -283,8 +283,8 @@ update_checkpoint:
   /* save the new checkpoint */
   DEBUG_PRINTF("NMS :: updating checkpoint : theta_iter = %e; ref_merit = %e\n", theta_iter,
                data_NMS->ref_merit);
-  cblas_dcopy(n, z, 1, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1);
-  cblas_dcopy(n, z_N, 1, NMS_checkpoint_T(data_NMS, (unsigned int)n), 1);
+  NV_copy(n, z, NMS_checkpoint_0(data_NMS, (unsigned int)n));
+  NV_copy(n, z_N, NMS_checkpoint_T(data_NMS, (unsigned int)n));
 
   /* reinit some NMS  variables */
   data_NMS->n = 0;
@@ -300,8 +300,8 @@ update_checkpoint:
   if (theta_iter <= data_NMS->merit_bestpoint) {
     /* save z_c(0) as bestpoint */
     /** \todo check if z_c(T) is really not needed */
-    cblas_dcopy(n, NMS_checkpoint_0(data_NMS, (unsigned int)n), 1,
-                NMS_bestpoint(data_NMS, (unsigned int)n), 1);
+    NV_copy(n, NMS_checkpoint_0(data_NMS, (unsigned int)n),
+            NMS_bestpoint(data_NMS, (unsigned int)n));
     /* update merit value and delta*/
     DEBUG_PRINTF("NMS :: updating bestpoint : theta_iter = %e; merit_bestpoint = %e\n",
                  theta_iter, data_NMS->merit_bestpoint);
@@ -313,7 +313,7 @@ accept_z_N:
   DEBUG_PRINT("z_N z_0\n");
   DEBUG_EXPR_WE(for (unsigned i = 0; i < n; ++i) { DEBUG_PRINTF("%e %e\n", z_N[i], z[i]); });
 
-  cblas_dcopy(n, z_N, 1, z, 1);
+  NV_copy(n, z_N, z);
 
   return 0;
 }

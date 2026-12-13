@@ -81,11 +81,11 @@ static int mlcp_enum_solve_svd(int dim, double* A, double* b) {
       tmp[i] = 0.0;
       if (S[i] > threshold) {
         rank++;
-        tmp[i] = cblas_ddot(dim, U + i * dim, 1, b, 1) / S[i];  // (U^T b)_i / s_i
+        tmp[i] = NV_dot(dim, U + i * dim, b) / S[i];  // (U^T b)_i / s_i
       }
     }
     for (int j = 0; j < dim; j++)  // x = V tmp
-      b[j] = cblas_ddot(dim, VT + j * dim, 1, tmp, 1);
+      b[j] = NV_dot(dim, VT + j * dim, tmp);
     numerics_printf_verbose(1, "mlcp_enum: singular system solved by SVD, rank %d / %d", rank,
                             dim);
   }
@@ -213,7 +213,7 @@ static void mlcp_enum_block(MixedLinearComplementarityProblem* problem, double* 
           if (cc) continue;
 
           if (n_row > npm) {
-            double residual = cblas_dnrm2(n_row - npm, q_linear_system + npm, 1);
+            double residual = NV_nrm2(n_row - npm, q_linear_system + npm);
 
             if (residual > tol || isnan(residual) || isinf(residual)) {
               numerics_printf_verbose(
@@ -391,7 +391,7 @@ void mlcp_enum(MixedLinearComplementarityProblem* problem, double* z, double* w,
           if (cc) continue;
 
           if (n_row > npm) {
-            double residual = cblas_dnrm2(n_row - npm, q_linear_system + npm, 1);
+            double residual = NV_nrm2(n_row - npm, q_linear_system + npm);
 
             if (residual > tol || isnan(residual) || isinf(residual)) {
               numerics_printf_verbose(

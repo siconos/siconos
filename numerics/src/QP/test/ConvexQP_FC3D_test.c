@@ -13,10 +13,11 @@
 #include "ConvexQP_cst.h"            // for SICONOS_CONVEXQP_ADMM_IPARAM_ACC...
 #include "FrictionContactProblem.h"  // for FrictionContactProblem, friction...
 #include "NumericsFwd.h"             // for FrictionContactProblem, ConvexQP
-#include "SiconosBlas.h"             // for cblas_dcopy
-#include "SolverOptions.h"           // for SolverOptions, solver_options_de...
-#include "numerics_verbose.h"        // for verbose
-#include "projection_soc.h"          // for soc_projection_3d
+#include "NumericsVector.h"
+#include "SiconosBlas.h"       // for cblas_dcopy
+#include "SolverOptions.h"     // for SolverOptions, solver_options_de...
+#include "numerics_verbose.h"  // for verbose
+#include "projection_soc.h"    // for soc_projection_3d
 
 typedef struct {
   ConvexQP* cqp;
@@ -34,7 +35,7 @@ static void PXtest_0(void* cqpIn, double* x, double* PX) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (contact = 0; contact < nc; ++contact) {
     int pos = contact * nLocal;
@@ -103,7 +104,7 @@ static void PXtest_1(void* cqpIn, double* x, double* PX) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (contact = 0; contact < nc; ++contact) {
     int pos = contact * nLocal;
@@ -191,7 +192,7 @@ static void PXtest_2(void* cqpIn, double* x, double* PX) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (contact = 0; contact < nc; ++contact) {
     int pos = contact * nLocal;
@@ -281,7 +282,7 @@ static void PXtest_3(void* cqpIn, double* x, double* PX) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (contact = 0; contact < nc; ++contact) {
     int pos = contact * nLocal;

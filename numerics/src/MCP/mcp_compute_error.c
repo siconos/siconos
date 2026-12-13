@@ -12,7 +12,8 @@
 #include "MCP_Solvers.h"                  // for mcp_compute_error, mcp_old_...
 #include "MixedComplementarityProblem.h"  // for MixedComplementarityProblem
 #include "NumericsFwd.h"                  // for MixedComplementarityProblem
-#include "SiconosBlas.h"                  // for cblas_dnrm2
+#include "NumericsVector.h"
+#include "SiconosBlas.h"  // for cblas_dnrm2
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for numerics_error
 
@@ -31,7 +32,7 @@ int mcp_compute_error(MixedComplementarityProblem* problem, double* z, double* w
   lcp_compute_error_only((int)((unsigned int)problem->n2), z + problem->n1, w + problem->n1,
                          error);
   /* add the error of the equality constraints */
-  *error += cblas_dnrm2(problem->n1, w, 1);
+  *error += NV_nrm2(problem->n1, w);
 
   /* int incx = 1, incy = 1; */
   /* unsigned int n = problem->size; */
@@ -59,7 +60,7 @@ int mcp_old_compute_error(MixedComplementarityProblem_old* problem, double* z, d
   lcp_compute_error_only((int)((unsigned int)problem->sizeInequalities),
                          z + problem->sizeEqualities, w + problem->sizeEqualities, error);
   /* add the error of the equality constraints */
-  *error += cblas_dnrm2(problem->sizeEqualities, w, 1);
+  *error += NV_nrm2(problem->sizeEqualities, w);
 
   /* int incx = 1, incy = 1; */
   /* unsigned int n = problem->size; */

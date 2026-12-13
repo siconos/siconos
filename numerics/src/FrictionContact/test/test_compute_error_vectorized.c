@@ -15,6 +15,7 @@
 #include "FrictionContact_options.h"
 #include "GlobalFrictionContactProblem.h"
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "fc3d_compute_error.h"
@@ -189,7 +190,7 @@ static int test_fc3d_compute_error_scaling(void) {
 
   double* work = (double*)malloc(nc * sizeof(double));
   double* tmp = (double*)malloc(n * sizeof(double));
-  double norm_q = cblas_dnrm2(n, r, 1);
+  double norm_q = NV_nrm2(n, r);
 
   int norms[] = {SICONOS_FRICTION_3D_SCALING_NO, SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
                  SICONOS_FRICTION_3D_SCALING_CONE, SICONOS_FRICTION_3D_SCALING_CONE_MU,
@@ -276,7 +277,7 @@ static int test_fc3d_compute_error(void) {
   options.dparam[SICONOS_FRICTION_3D_SCALING_ALPHA] = 1.0;
 
   double error = 0.0;
-  double norm_q = cblas_dnrm2(n, problem->q, 1);
+  double norm_q = NV_nrm2(n, problem->q);
   int err_info = fc3d_compute_error(problem, z, w, 1e-10, &options, &error);
 
   /* reference: the complementarity kernel (checked against the scalar formula in
@@ -370,13 +371,13 @@ static int test_gfc3d_compute_error(void) {
   double* tmp_1 = (double*)malloc(n * sizeof(double));
   memcpy(tmp_1, problem->q, n * sizeof(double));
   NM_gemv(1.0, problem->H, reaction, 0.0, tmp);
-  double norm_Hr = cblas_dnrm2(n, tmp, 1);
-  cblas_daxpy(n, 1.0, tmp, 1, tmp_1, 1);
+  double norm_Hr = NV_nrm2(n, tmp);
+  NV_axpy(n, 1.0, tmp, tmp_1);
   NM_gemv(-1.0, problem->M, globalVelocity, 0.0, tmp);
-  double norm_Mv = cblas_dnrm2(n, tmp, 1);
-  cblas_daxpy(n, 1.0, tmp, 1, tmp_1, 1);
-  double err_dyn = cblas_dnrm2(n, tmp_1, 1);
-  double relative_scaling = max_abs(cblas_dnrm2(n, problem->q, 1), max_abs(norm_Mv, norm_Hr));
+  double norm_Mv = NV_nrm2(n, tmp);
+  NV_axpy(n, 1.0, tmp, tmp_1);
+  double err_dyn = NV_nrm2(n, tmp_1);
+  double relative_scaling = max_abs(NV_nrm2(n, problem->q), max_abs(norm_Mv, norm_Hr));
   if (relative_scaling > DBL_EPSILON) err_dyn /= relative_scaling;
 
   /* complementarity: kernel with the reference |H^T v| + |b| = |v| + |b| of u and the balance
@@ -405,9 +406,9 @@ static int test_gfc3d_compute_error(void) {
   memcpy(velocity, problem->b, m * sizeof(double));
   NM_tgemv(1, problem->H, globalVelocity, 1.0, velocity);
   double error = 0.0;
-  int err_info = gfc3d_compute_error(problem, reaction, velocity, globalVelocity, 1e-10,
-                                     options, cblas_dnrm2(n, problem->q, 1),
-                                     cblas_dnrm2(m, problem->b, 1), &error);
+  int err_info =
+      gfc3d_compute_error(problem, reaction, velocity, globalVelocity, 1e-10, options,
+                          NV_nrm2(n, problem->q), NV_nrm2(m, problem->b), &error);
 
   double rd = rel_diff(error, error_ref);
   printf("gfc3d_compute_error (CONE_MU_PER_CONE_MAX) rel diff = %e (info=%d)\n", rd, err_info);
@@ -484,7 +485,7 @@ static int test_scaling_invariance(void) {
   for (int in = 0; in < nnorms; ++in) {
     for (int is = 0; is < nscopes; ++is) {
       for (int ir = 0; ir < nreductions; ++ir) {
-        double norm_q = cblas_dnrm2(n, r, 1);
+        double norm_q = NV_nrm2(n, r);
         double err_base = fc3d_compute_complementarity_error(
             nc, r, u, NULL, NULL, mu,
             &(NaturalMapErrorScaling){norms[in], scopes[is], reductions[ir], 2.0,

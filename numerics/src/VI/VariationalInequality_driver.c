@@ -9,8 +9,9 @@
 #include <math.h>    // for fmin
 #include <stdio.h>   // for printf, fprintf, NULL
 
-#include "NonSmoothDrivers.h"                    // for variationalInequalit...
-#include "NumericsFwd.h"                         // for VariationalInequality
+#include "NonSmoothDrivers.h"  // for variationalInequalit...
+#include "NumericsFwd.h"       // for VariationalInequality
+#include "NumericsVector.h"
 #include "SiconosBlas.h"                         // for cblas_dnrm2, cblas_d...
 #include "SiconosSets.h"                         // for project_on_set
 #include "SolverOptions.h"                       // for SolverOptions, solve...
@@ -97,17 +98,17 @@ int checkTrivialCase_vi(VariationalInequality* problem, double* x, double* w,
   if (problem->ProjectionOnX) {
     problem->ProjectionOnX(problem, x, w);
   } else {
-    cblas_dcopy(problem->size, x, 1, w, 1);
+    NV_copy(problem->size, x, w);
     project_on_set(problem->size, w, problem->set);
   }
-  cblas_daxpy(n, -1.0, x, 1, w, 1);
-  double nnorm = cblas_dnrm2(n, w, 1);
+  NV_axpy(n, -1.0, x, w);
+  double nnorm = NV_nrm2(n, w);
   DEBUG_PRINTF("checkTrivialCase_vi, nnorm = %6.4e\n", nnorm);
 
   if (nnorm > fmin(options->dparam[SICONOS_DPARAM_TOL], 1e-12)) return 1;
 
   problem->F(problem, n, x, w);
-  nnorm = cblas_dnrm2(n, w, 1);
+  nnorm = NV_nrm2(n, w);
   DEBUG_PRINTF("checkTrivialCase_vi, nnorm = %6.4e\n", nnorm);
 
   if (nnorm > fmin(options->dparam[SICONOS_DPARAM_TOL], 1e-12)) return 1;

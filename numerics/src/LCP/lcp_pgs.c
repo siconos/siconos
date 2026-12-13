@@ -54,7 +54,7 @@ void lcp_pgs(LinearComplementarityProblem* problem, double* z, double* w, int* i
   options->dparam[SICONOS_DPARAM_RESIDU] = 0.0;
 
   if (verbose > 0) {
-    qs = cblas_dnrm2(n, q, 1);
+    qs = NV_nrm2(n, q);
     printf("===== Starting of LCP solving with Projected Gauss-Seidel algorithm.\n");
     printf("\n ||q||= %g \n", qs);
     printf("itermax = %d \n", itermax);
@@ -87,7 +87,7 @@ void lcp_pgs(LinearComplementarityProblem* problem, double* z, double* w, int* i
     ++iter;
 
     /* Initialization of w with q */
-    cblas_dcopy(n, q, 1, w, 1);
+    NV_copy(n, q, w);
 
     for (i = 0; i < n; ++i) {
       // z[i] = 0.0;

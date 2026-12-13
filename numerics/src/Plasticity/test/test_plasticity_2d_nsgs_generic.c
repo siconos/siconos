@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "NumericsVector.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
 #include "SiconosBlas.h"
@@ -46,10 +47,10 @@ int main(int argc, char** argv) {
   int n = nc * dim;
 
   /* Allocate solution vectors */
-  double* stress_legacy = (double*)calloc(n, sizeof(double));
-  double* strain_legacy = (double*)calloc(n, sizeof(double));
-  double* stress_generic = (double*)calloc(n, sizeof(double));
-  double* strain_generic = (double*)calloc(n, sizeof(double));
+  double* stress_legacy = NV_calloc(n);
+  double* strain_legacy = NV_calloc(n);
+  double* stress_generic = NV_calloc(n);
+  double* strain_generic = NV_calloc(n);
 
   /* ========================================
    * Test 1: Legacy NSGS
@@ -70,7 +71,7 @@ int main(int argc, char** argv) {
   printf("  Info: %d (%s)\n", info_legacy, info_legacy == 0 ? "converged" : "failed");
   printf("  Iterations: %d\n", options_legacy->iparam[SICONOS_IPARAM_ITER_DONE]);
   printf("  Residual: %e\n", options_legacy->dparam[SICONOS_DPARAM_RESIDU]);
-  printf("  Stress norm: %e\n", cblas_dnrm2(n, stress_legacy, 1));
+  printf("  Stress norm: %e\n", NV_nrm2(n, stress_legacy));
 
   /* ========================================
    * Test 2: Generic NSGS
@@ -92,7 +93,7 @@ int main(int argc, char** argv) {
   printf("  Info: %d (%s)\n", info_generic, info_generic == 0 ? "converged" : "failed");
   printf("  Iterations: %d\n", options_generic->iparam[SICONOS_IPARAM_ITER_DONE]);
   printf("  Residual: %e\n", options_generic->dparam[SICONOS_DPARAM_RESIDU]);
-  printf("  Stress norm: %e\n", cblas_dnrm2(n, stress_generic, 1));
+  printf("  Stress norm: %e\n", NV_nrm2(n, stress_generic));
 
   /* ========================================
    * Compare results
@@ -110,7 +111,7 @@ int main(int argc, char** argv) {
   printf("  ||stress_legacy - stress_generic|| = %e\n", diff_norm);
 
   /* Relative difference */
-  double legacy_norm = cblas_dnrm2(n, stress_legacy, 1);
+  double legacy_norm = NV_nrm2(n, stress_legacy);
   double rel_diff = (legacy_norm > 0) ? diff_norm / legacy_norm : diff_norm;
   printf("  Relative difference = %e\n", rel_diff);
 

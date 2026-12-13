@@ -12,11 +12,12 @@
 #include "FrictionContactProblem.h"        // for FrictionContactProblem
 #include "GlobalFrictionContactProblem.h"  // for GlobalFrictionContactProblem
 #include "NumericsFwd.h"                   // for NumericsMatrix
-#include "SiconosBlas.h"                   // for cblas_dnrm2
-#include "SolverOptions.h"                 // for SICONOS_DPARAM_TOL
-#include "fc2d_Solvers.h"                  // for fc2d_nsgs, fc2d_nsgs_set_default
-#include "gfc2d_Solvers.h"                 // for gfc2d_nsgs_wr
-#include "gfc2d_compute_error.h"           // for gfc2d_compute_error
+#include "NumericsVector.h"
+#include "SiconosBlas.h"          // for cblas_dnrm2
+#include "SolverOptions.h"        // for SICONOS_DPARAM_TOL
+#include "fc2d_Solvers.h"         // for fc2d_nsgs, fc2d_nsgs_set_default
+#include "gfc2d_Solvers.h"        // for gfc2d_nsgs_wr
+#include "gfc2d_compute_error.h"  // for gfc2d_compute_error
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 /* Solver registration system */
@@ -59,8 +60,8 @@ void gfc2d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     /* Dimension of the problem */
     int m = problem->dimension * nc;
     int n = problem->M->size0;
-    double norm_q = cblas_dnrm2(n, problem->q, 1);
-    double norm_b = cblas_dnrm2(m, problem->b, 1);
+    double norm_q = NV_nrm2(n, problem->q);
+    double norm_b = NV_nrm2(m, problem->b);
     double error;
 
     gfc2d_compute_error(problem, reaction, velocity, globalVelocity,

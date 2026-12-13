@@ -13,6 +13,7 @@
  */
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"
 #include "SiconosBlas.h"  // for cblas_dcopy, cblas_dnrm2, cblas_daxpy
 #include "natural_map_error.h"  // for natural_map_error_affine_terms  // for NumericsMatrix, NM_gemv, NM_tgemv
 #include "sanitizer.h"  // for cblas_dcopy_msan
@@ -30,7 +31,7 @@
 static inline void friction_error_toolkit_recompute_local_velocity(
     NumericsMatrix* H, const double* b, const double* globalVelocity, int m,
     double* velocity) {
-  cblas_dcopy(m, b, 1, velocity, 1);
+  NV_copy(m, b, velocity);
   NM_tgemv(1, H, globalVelocity, 1.0, velocity);
 }
 
@@ -81,20 +82,20 @@ static inline double friction_error_toolkit_global_primal_residual(
 
   if (has_reaction) {
     NM_gemv(1.0, H, reaction, 0.0, work);
-    const double nHr = cblas_dnrm2(ni, work, 1);
-    cblas_daxpy(ni, 1.0, work, 1, rhs, 1);
+    const double nHr = NV_nrm2(ni, work);
+    NV_axpy(ni, 1.0, work, rhs);
     if (norm_Hr) *norm_Hr = nHr;
   } else {
     if (norm_Hr) *norm_Hr = 0.0;
   }
 
   NM_gemv(-1.0, M, globalVelocity, 0.0, work);
-  const double nMv = cblas_dnrm2(ni, work, 1);
-  cblas_daxpy(ni, 1.0, work, 1, rhs, 1);
+  const double nMv = NV_nrm2(ni, work);
+  NV_axpy(ni, 1.0, work, rhs);
 
   if (norm_Mv) *norm_Mv = nMv;
 
-  return cblas_dnrm2(ni, rhs, 1);
+  return NV_nrm2(ni, rhs);
 }
 
 /** Compute the global dual residual for a global friction contact problem.
@@ -119,14 +120,14 @@ static inline double friction_error_toolkit_global_dual_residual(
   cblas_dcopy_msan(mi, b, 1, rhs, 1);
 
   NM_tgemv(1, H, globalVelocity, 0.0, work);
-  const double nHtv = cblas_dnrm2(mi, work, 1);
-  cblas_daxpy(mi, 1.0, work, 1, rhs, 1);
+  const double nHtv = NV_nrm2(mi, work);
+  NV_axpy(mi, 1.0, work, rhs);
 
-  cblas_daxpy(mi, -1.0, velocity, 1, rhs, 1);
+  NV_axpy(mi, -1.0, velocity, rhs);
 
   if (norm_Htv) *norm_Htv = nHtv;
 
-  return cblas_dnrm2(mi, rhs, 1);
+  return NV_nrm2(mi, rhs);
 }
 
 #endif /* FRICTION_ERROR_TOOLKIT_H */

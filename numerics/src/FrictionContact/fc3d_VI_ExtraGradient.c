@@ -8,9 +8,10 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for free, malloc
 
-#include "FrictionContactProblem.h"         // for FrictionContactProblem
-#include "FrictionContactProblem_as_VI.h"   // for FrictionContactProblem_as_VI
-#include "NumericsFwd.h"                    // for VariationalInequality
+#include "FrictionContactProblem.h"        // for FrictionContactProblem
+#include "FrictionContactProblem_as_VI.h"  // for FrictionContactProblem_as_VI
+#include "NumericsFwd.h"                   // for VariationalInequality
+#include "NumericsVector.h"
 #include "SiconosBlas.h"                    // for cblas_dnrm2
 #include "SolverOptions.h"                  // for SolverOptions, SICONOS_DP...
 #include "VariationalInequality.h"          // for VariationalInequality
@@ -44,7 +45,7 @@ void fc3d_VI_ExtraGradient(FrictionContactProblem* problem, double* reaction, do
   vi->size = n;
 
   /*Set the norm of the VI to the norm of problem->q  */
-  vi->normVI = cblas_dnrm2(n, problem->q, 1);
+  vi->normVI = NV_nrm2(n, problem->q);
   vi->istheNormVIset = 1;
 
   fc3d_as_vi->vi = vi;

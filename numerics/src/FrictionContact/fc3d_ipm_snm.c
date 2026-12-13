@@ -41,15 +41,15 @@ static void primal_residual_s_for_local_friction(const double* velocity,
   const blasint blasnd = nd;
 
   NM_gemv(1.0, W, reaction, 0.0, out);
-  rn = cblas_dnrm2(blasnd, out, 1);
-  cblas_daxpy(blasnd, 1.0, q, 1, out, 1);
-  cblas_daxpy(blasnd, -1.0, velocity, 1, out, 1);
+  rn = NV_nrm2(blasnd, out);
+  NV_axpy(blasnd, 1.0, q, out);
+  NV_axpy(blasnd, -1.0, velocity, out);
 
   for (int i = 0; i < nd; i += 3) out[i] += s[i / 3];
-  rn = fmax(rn, cblas_dnrm2(blasnd, velocity, 1));
-  rn = fmax(rn, cblas_dnrm2(blasnd, q, 1));
-  rn = fmax(rn, cblas_dnrm2(blasnd / 3, s, 1));
-  *rnorm = (rn > tol ? cblas_dnrm2(blasnd, out, 1) : cblas_dnrm2(blasnd, out, 1));
+  rn = fmax(rn, NV_nrm2(blasnd, velocity));
+  rn = fmax(rn, NV_nrm2(blasnd, q));
+  rn = fmax(rn, NV_nrm2(blasnd / 3, s));
+  *rnorm = (rn > tol ? NV_nrm2(blasnd, out) : NV_nrm2(blasnd, out));
 }
 
 /* --------------------------- Interior-point method implementation
@@ -493,15 +493,15 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
                                                &pinfeas, tol);
           JA_prod(velocity, reaction, nd, n, complemConstraint);
 
-          cblas_dcopy(blasnd, primalConstraint, 1, rhs, 1);
-          cblas_dcopy(blasnd, complemConstraint, 1, rhs + nd, 1);
-          cblas_dcopy(blas_n, fixpConstraint, 1, rhs + 2 * nd, 1);
+          NV_copy(blasnd, primalConstraint, rhs);
+          NV_copy(blasnd, complemConstraint, rhs + nd);
+          NV_copy(blas_n, fixpConstraint, rhs + 2 * nd);
 
-          cblas_dscal(size_blas, -1.0, rhs, 1);
-          cblas_dcopy(size_blas, rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
+          NV_scal(size_blas, -1.0, rhs);
+          NV_copy(size_blas, rhs, rhs_2);  // rhs_2 = old rhs
 
           double* rhs_tmp = NV_calloc(size_sol);
-          cblas_dcopy(size_blas, rhs_2, 1, rhs_tmp, 1);
+          NV_copy(size_blas, rhs_2, rhs_tmp);
           for (int k = 0; k < size_sol; sol[k] = 0., k++);  // reset sol
 
           int max_refine = 1;
@@ -510,14 +510,14 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
             max_refine = 10;
 
           for (int itr = 0; itr < max_refine; itr++) {
-            NM_LU_solve(Jmat, rhs_tmp, 1);  // rhs_tmp = d = solution of J*d = rhs
-            cblas_daxpy(size_blas, 1.0, rhs_tmp, 1, sol, 1);  // sol = x_+ = x + d
-            cblas_dcopy(size_blas, rhs_2, 1, rhs_tmp, 1);     // rhs_tmp = old rhs = b
-            NM_gemv(-1.0, Jmat, sol, 1.0, rhs_tmp);           // rhs_tmp = b - J*x_+
-            // printf("refinement iterations = %i %8.2e\n",itr, cblas_dnrm2(2*nd, rhs_tmp, 1));
-            if (cblas_dnrm2(size_blas, rhs_tmp, 1) <= 1e-14) {
-              // printf("\nrefinement iterations = %d %8.2e\n", itr + 1, cblas_dnrm2(2 * nd +
-              // n, rhs_tmp, 1));
+            NM_LU_solve(Jmat, rhs_tmp, 1);           // rhs_tmp = d = solution of J*d = rhs
+            NV_axpy(size_blas, 1.0, rhs_tmp, sol);   // sol = x_+ = x + d
+            NV_copy(size_blas, rhs_2, rhs_tmp);      // rhs_tmp = old rhs = b
+            NM_gemv(-1.0, Jmat, sol, 1.0, rhs_tmp);  // rhs_tmp = b - J*x_+
+            // printf("refinement iterations = %i %8.2e\n",itr, NV_nrm2(2*nd, rhs_tmp));
+            if (NV_nrm2(size_blas, rhs_tmp) <= 1e-14) {
+              // printf("\nrefinement iterations = %d %8.2e\n", itr + 1, NV_nrm2(2 * nd +
+              // n, rhs_tmp));
               break;
             }
           }
@@ -526,9 +526,9 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
             rhs_tmp = NULL;
           }
 
-          cblas_dcopy(blasnd, sol, 1, d_reaction, 1);
-          cblas_dcopy(blasnd, sol + nd, 1, d_velocity, 1);
-          cblas_dcopy(blas_n, sol + 2 * nd, 1, d_s, 1);
+          NV_copy(blasnd, sol, d_reaction);
+          NV_copy(blasnd, sol + nd, d_velocity);
+          NV_copy(blas_n, sol + 2 * nd, d_s);
 
           alpha_primal = getStepLength(velocity, d_velocity, nd, n, 1.);
           alpha_dual = getStepLength(reaction, d_reaction, nd, n, 1.);
@@ -541,24 +541,24 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
           gmm = gmmp1 + gmmp2 * alpha_primal;
 
           /* ----- Corrector step of Mehrotra ----- */
-          cblas_dcopy(blasnd, velocity, 1, u_plus_du, 1);
-          cblas_dcopy(blasnd, reaction, 1, r_plus_dr, 1);
-          cblas_daxpy(blasnd, alpha_primal, d_velocity, 1, u_plus_du, 1);
-          cblas_daxpy(blasnd, alpha_dual, d_reaction, 1, r_plus_dr, 1);
+          NV_copy(blasnd, velocity, u_plus_du);
+          NV_copy(blasnd, reaction, r_plus_dr);
+          NV_axpy(blasnd, alpha_primal, d_velocity, u_plus_du);
+          NV_axpy(blasnd, alpha_dual, d_reaction, r_plus_dr);
 
-          barr_param = cblas_ddot(blasnd, velocity, 1, reaction, 1) / (double)n;
-          barr_param_a = cblas_ddot(blasnd, u_plus_du, 1, r_plus_dr, 1) / (double)n;
+          barr_param = NV_dot(blasnd, velocity, reaction) / (double)n;
+          barr_param_a = NV_dot(blasnd, u_plus_du, r_plus_dr) / (double)n;
           e = barr_param > sgmp1 ? fmax(1.0, sgmp2 * pow(alpha_primal, 2)) : sgmp3;
           // e = 3.;
           sigma = fmin(1.0, pow(barr_param_a / barr_param, e));
           // sigma = 0.4;
 
-          cblas_dcopy(size_blas, rhs_2, 1, rhs, 1);  // Get back value for rhs
+          NV_copy(size_blas, rhs_2, rhs);  // Get back value for rhs
           JA_prod(d_velocity, d_reaction, nd, n, dudr_jprod);
-          cblas_daxpy(blasnd, -1.0, dudr_jprod, 1, rhs + nd, 1);
+          NV_axpy(blasnd, -1.0, dudr_jprod, rhs + nd);
           for (int k = 0; k < nd; rhs[nd + k] += 2 * sigma * barr_param, k += d);
 
-          cblas_dcopy(size_blas, rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
+          NV_copy(size_blas, rhs, rhs_2);  // rhs_2 = old rhs
           // printf("\n barr_param_a = %e, e = %e, sigma = %e, gmm 1st = %e, ", barr_param_a,
           // e, sigma, gmm);
         }
@@ -572,19 +572,19 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
             for (int k = 0; k < nd; complemConstraint[k] -= 2 * barr_param, k += d);
           }
 
-          cblas_dcopy(blasnd, primalConstraint, 1, rhs, 1);
-          cblas_dcopy(blasnd, complemConstraint, 1, rhs + nd, 1);
-          cblas_dcopy(blas_n, fixpConstraint, 1, rhs + 2 * nd, 1);
+          NV_copy(blasnd, primalConstraint, rhs);
+          NV_copy(blasnd, complemConstraint, rhs + nd);
+          NV_copy(blas_n, fixpConstraint, rhs + 2 * nd);
 
-          cblas_dscal(size_blas, -1.0, rhs, 1);
-          cblas_dcopy(size_blas, rhs, 1, rhs_2, 1);  // rhs_2 = old rhs
+          NV_scal(size_blas, -1.0, rhs);
+          NV_copy(size_blas, rhs, rhs_2);  // rhs_2 = old rhs
         }
 
         // SOLVE
         // NM_LU_solve(J, rhs, 1);
 
         double* rhs_tmp = NV_calloc(size_sol);
-        cblas_dcopy(size_blas, rhs_2, 1, rhs_tmp, 1);
+        NV_copy(size_blas, rhs_2, rhs_tmp);
         for (int k = 0; k < size_sol; sol[k] = 0., k++);  // reset sol
 
         int max_refine = 1;
@@ -593,14 +593,14 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
           max_refine = 10;
 
         for (int itr = 0; itr < max_refine; itr++) {
-          NM_LU_solve(Jmat, rhs_tmp, 1);  // rhs_tmp = d = solution of J*d = rhs
-          cblas_daxpy(size_blas, 1.0, rhs_tmp, 1, sol, 1);  // sol = x_+ = x + d
-          cblas_dcopy(size_blas, rhs_2, 1, rhs_tmp, 1);     // rhs_tmp = old rhs = b
-          NM_gemv(-1.0, Jmat, sol, 1.0, rhs_tmp);           // rhs_tmp = b - J*x_+
-          // printf("refinement iterations = %i %8.2e\n",itr, cblas_dnrm2(2*nd, rhs_tmp, 1));
-          if (cblas_dnrm2(size_blas, rhs_tmp, 1) <= 1e-14) {
-            // printf("\nrefinement iterations = %d %8.2e\n",itr+1, cblas_dnrm2(2*nd+n,
-            // rhs_tmp, 1));
+          NM_LU_solve(Jmat, rhs_tmp, 1);           // rhs_tmp = d = solution of J*d = rhs
+          NV_axpy(size_blas, 1.0, rhs_tmp, sol);   // sol = x_+ = x + d
+          NV_copy(size_blas, rhs_2, rhs_tmp);      // rhs_tmp = old rhs = b
+          NM_gemv(-1.0, Jmat, sol, 1.0, rhs_tmp);  // rhs_tmp = b - J*x_+
+          // printf("refinement iterations = %i %8.2e\n",itr, NV_nrm2(2*nd, rhs_tmp));
+          if (NV_nrm2(size_blas, rhs_tmp) <= 1e-14) {
+            // printf("\nrefinement iterations = %d %8.2e\n",itr+1, NV_nrm2(2*nd+n, //
+            // rhs_tmp));
             if (rhs_tmp) {
               free(rhs_tmp);
               rhs_tmp = NULL;
@@ -613,7 +613,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
           rhs_tmp = NULL;
         }
 
-        // cblas_dcopy(2*nd+n, rhs, 1, sol, 1);
+        // NV_copy(2*nd+n, rhs, sol);
         // if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
         // SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES)
         // {
@@ -625,13 +625,13 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
 
         NM_gemv(1.0, Jmat, sol, -1.0, rhs_2);
 
-        LS_norm_p = cblas_dnrm2(blasnd, rhs_2, 1);
-        LS_norm_c = cblas_dnrm2(blasnd, rhs_2 + nd, 1);
-        LS_norm_f = cblas_dnrm2(blas_n, rhs_2 + 2 * nd, 1);
+        LS_norm_p = NV_nrm2(blasnd, rhs_2);
+        LS_norm_c = NV_nrm2(blasnd, rhs_2 + nd);
+        LS_norm_f = NV_nrm2(blas_n, rhs_2 + 2 * nd);
 
-        cblas_dcopy(blasnd, sol, 1, d_reaction, 1);
-        cblas_dcopy(blasnd, sol + nd, 1, d_velocity, 1);
-        cblas_dcopy(blas_n, sol + 2 * nd, 1, d_s, 1);
+        NV_copy(blasnd, sol, d_reaction);
+        NV_copy(blasnd, sol + nd, d_velocity);
+        NV_copy(blas_n, sol + 2 * nd, d_s);
 
         if (Jmat) Jmat = NM_free(Jmat);
 
@@ -675,9 +675,9 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
     // printIteresProbMatlabFile(iteration, pinfeas, dinfeas, udotr, diff_fixp, d, n, m,
     // iterates);
 
-    cblas_daxpy(blasnd, alpha_primal, d_velocity, 1, velocity, 1);
-    cblas_daxpy(blasnd, alpha_dual, d_reaction, 1, reaction, 1);
-    cblas_daxpy(blas_n, alpha_primal, d_s, 1, s, 1);
+    NV_axpy(blasnd, alpha_primal, d_velocity, velocity);
+    NV_axpy(blasnd, alpha_dual, d_reaction, reaction);
+    NV_axpy(blas_n, alpha_primal, d_s, s);
     if (NV_isnan(velocity, nd) | NV_isnan(reaction, nd) | NV_isnan(s, n)) {
       hasNotConverged = 2;
       break;
@@ -689,11 +689,11 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
     // for(int i=0; i<nd; i+=d)
     // {
     // if (s[i/d] < 0) printf("\ns[%i] = %8.20e,\t|ub[%i]| = %8.20e\n", i/d, s[i/d], i/d,
-    // cblas_dnrm2(2, velocity+i+1,1)); printf("\ns[%i] = %8.20e,\t|ub[%i]| = %8.20e\n",
-    // i/d, s[i/d], i/d, cblas_dnrm2(2, velocity+i+1,1)); printf("s[%i] = %e,\t|ub[%i]| =
-    // %e, \ts-ub = %e\n", i/d, s[i/d], i/d, cblas_dnrm2(2, velocity+i+1,1),
-    // s[i/d]-cblas_dnrm2(2, velocity+i+1,1)); if (s[i/d] < 0) s[i/d] = cblas_dnrm2(2,
-    // velocity+i+1,1); s[i/d] = cblas_dnrm2(2, velocity+i+1,1);
+    // NV_nrm2(2, velocity+i+1)); printf("\ns[%i] = %8.20e,\t|ub[%i]| = %8.20e\n",
+    // i/d, s[i/d], i/d, NV_nrm2(2, velocity+i+1)); printf("s[%i] = %e,\t|ub[%i]| =
+    // %e, \ts-ub = %e\n", i/d, s[i/d], i/d, NV_nrm2(2, velocity+i+1),
+    // s[i/d]-NV_nrm2(2, velocity+i+1)); if (s[i/d] < 0) s[i/d] = NV_nrm2(2, // velocity+i+1);
+    // s[i/d] = NV_nrm2(2, velocity+i+1);
     // }
     // printf("\n");
     // }
@@ -708,7 +708,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
                                          &pinfeas, tol);
     // complem =
     complemResidualNorm(velocity, reaction, nd, n);
-    udotr = cblas_ddot(blasnd, velocity, 1, reaction, 1) / (double)n;
+    udotr = NV_dot(blasnd, velocity, reaction) / (double)n;
 
     JA_prod(velocity, reaction, nd, n, complemConstraint);
     max_uor_2mu = 0.0;
@@ -723,24 +723,24 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
         complemConstraint[k] -= 2 * barr_param;
       }
 
-      tmp_uor_2mu = cblas_dnrm2(3, complemConstraint + k, 1);
+      tmp_uor_2mu = NV_nrm2(3, complemConstraint + k);
 
       if (tmp_uor_2mu > max_uor_2mu) max_uor_2mu = tmp_uor_2mu;
     }
 
-    uor_mu = cblas_dnrm2(blasnd, complemConstraint, 1);
+    uor_mu = NV_nrm2(blasnd, complemConstraint);
 
     diff_fixp = 0.;
     for (int i = 0; i < nd; i += d) {
-      diff_fixp += (s[i / d] - cblas_dnrm2(2, velocity + i + 1, 1)) *
-                   (s[i / d] - cblas_dnrm2(2, velocity + i + 1, 1));
+      diff_fixp += (s[i / d] - NV_nrm2(2, velocity + i + 1)) *
+                   (s[i / d] - NV_nrm2(2, velocity + i + 1));
     }
     // diff_fixp = sqrt(diff_fixp);
 
     // for (int i = 0; i<nd; i+=d)
     // {
-    //   printf("s[%i] = %8.20e,\t |ub[%i]| = %8.20e\n", i/d, s[i/d], i/d, cblas_dnrm2(2,
-    //   velocity+i+1, 1));
+    //   printf("s[%i] = %8.20e,\t |ub[%i]| = %8.20e\n", i/d, s[i/d], i/d, NV_nrm2(2, //
+    //   velocity+i+1));
     // }
     // printf("\n");
 
@@ -759,9 +759,9 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
               "%.1e;\n",
               iteration, pinfeas, diff_fixp, uor_mu, 2. * max_uor_2mu, 4. * barr_param, udotr,
               projerr, barr_param, alpha_primal,
-              fabs(d_velocity[cblas_idamax(blasnd, d_velocity, 1)]),
-              fabs(d_reaction[cblas_idamax(blasnd, d_reaction, 1)]),
-              fabs(d_s[cblas_idamax(blas_n, d_s, 1)]), LS_norm_p, LS_norm_c, LS_norm_f);
+              fabs(d_velocity[NV_iamax(blasnd, d_velocity)]),
+              fabs(d_reaction[NV_iamax(blasnd, d_reaction)]), fabs(d_s[NV_iamax(blas_n, d_s)]),
+              LS_norm_p, LS_norm_c, LS_norm_f);
 
       if (iterates_2) {
         // printIteresProbMatlabFile(iteration, globalVelocity, velocity, reaction, s,
@@ -782,7 +782,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
 
         fprintf(iterates_2, "ub(%3i,:) = [", iteration + 1);
         for (int i = 0; i < n; i++) {
-          fprintf(iterates_2, "%8.20e, ", cblas_dnrm2(2, velocity + i * d + 1, 1));
+          fprintf(iterates_2, "%8.20e, ", NV_nrm2(2, velocity + i * d + 1));
         }
         fprintf(iterates_2, "];\n");
       }
@@ -794,10 +794,9 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
                             "%.1e | %.1e | %.1e | %.1e | %.1e |",
                             iteration, fws, pinfeas, diff_fixp, uor_mu, 2. * max_uor_2mu,
                             4. * barr_param, udotr, projerr, barr_param, alpha_primal,
-                            fabs(d_velocity[cblas_idamax(blasnd, d_velocity, 1)]),
-                            fabs(d_reaction[cblas_idamax(blasnd, d_reaction, 1)]),
-                            fabs(d_s[cblas_idamax(blas_n, d_s, 1)]), LS_norm_p, LS_norm_c,
-                            LS_norm_f);
+                            fabs(d_velocity[NV_iamax(blasnd, d_velocity)]),
+                            fabs(d_reaction[NV_iamax(blasnd, d_reaction)]),
+                            fabs(d_s[NV_iamax(blas_n, d_s)]), LS_norm_p, LS_norm_c, LS_norm_f);
 
     if (totalresidual <= tol) {
       // numerics_printf_verbose(-1, "| %3i%c| %.1e | %.1e | %.1e | %.1e | %.1e | %.1e |
@@ -814,7 +813,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
 
       double unitur;
       for (int i = 0; i < n; i++) {
-        unitur = cblas_ddot(3, velocity + 3 * i, 1, reaction + 3 * i, 1);
+        unitur = NV_dot(3, velocity + 3 * i, reaction + 3 * i);
         if (unitur < 0) printf("UR NEGATIF %9.2e\n", unitur);
       }
 
@@ -902,10 +901,10 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
 
   /* ----- return to original variables ------ */
   NM_gemv(1.0, P_mu_inv, velocity, 0.0, data->tmp_point->t_velocity);
-  cblas_dcopy(blasnd, data->tmp_point->t_velocity, 1, velocity, 1);
+  NV_copy(blasnd, data->tmp_point->t_velocity, velocity);
 
   NM_gemv(1.0, P_mu, reaction, 0.0, data->tmp_point->t_reaction);
-  cblas_dcopy(blasnd, data->tmp_point->t_reaction, 1, reaction, 1);
+  NV_copy(blasnd, data->tmp_point->t_reaction, reaction);
 
   options->dparam[SICONOS_DPARAM_RESIDU] = totalresidual;
   options->iparam[SICONOS_IPARAM_ITER_DONE] = iteration;

@@ -21,6 +21,7 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "NumericsVector.h"
 #include "SiconosBlas.h"
 
 /** Compute incremental (light) error
@@ -74,10 +75,10 @@ static inline double error_compute_incremental_blas(const double* z_new, const d
     diff[i] = z_new[i] - z_old[i];
   }
 
-  double error = cblas_dnrm2((int32_t)dim, diff, 1);
+  double error = NV_nrm2((int32_t)dim, diff);
 
   if (normalize) {
-    double norm = cblas_dnrm2((int32_t)dim, z_new, 1);
+    double norm = NV_nrm2((int32_t)dim, z_new);
     if (norm > DBL_EPSILON) {
       error /= norm;
     }
@@ -160,7 +161,7 @@ static inline double error_incr_squared_sum(const double* z_new, const double* z
 static inline double error_incr_finalize(double squared_sum, unsigned int dim,
                                          const double* z_full) {
   double error = sqrt(squared_sum);
-  double norm = cblas_dnrm2((int32_t)dim, z_full, 1);
+  double norm = NV_nrm2((int32_t)dim, z_full);
 
   if (norm > DBL_EPSILON) {
     error /= norm;

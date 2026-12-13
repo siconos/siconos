@@ -12,6 +12,7 @@
 #include "SolverOptions.h"           // for SolverOptions
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
+#include "NumericsVector.h"
 #include "SiconosBlas.h"  // for cblas_dcopy
 #include "numerics_errors.h"
 #include "projection_ball.h"  // for positive_cylinder_projection
@@ -28,7 +29,7 @@ void Projection_ConvexQP_FC3D_Cylinder(void* cqpIn, double* x, double* PX) {
   int contact = 0;
   int nLocal = fc3d->dimension;
   int n = fc3d->numberOfContacts * nLocal;
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
   for (contact = 0; contact < fc3d->numberOfContacts; ++contact) {
     positive_cylinder_projection(&PX[contact * nLocal], 3, options->dWork[contact]);
   }
@@ -46,7 +47,7 @@ void Projection_ConvexQP_FC3D_Disk(void* cqpIn, double* x, double* PX) {
   int nLocal = 2;
   int n = fc3d->numberOfContacts * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (int contact = 0; contact < fc3d->numberOfContacts; ++contact) {
     ball_projection(&PX[contact * nLocal], 2, options->dWork[contact]);

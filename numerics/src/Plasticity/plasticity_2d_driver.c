@@ -243,9 +243,9 @@ int plasticity_2d_driver(PlasticityProblem* problem, double* stress, double* str
   double* cohesion = problem->model.drucker_prager->cohesion;
   double* q_shifted = NV_alloc(n);
   /* q~ = q - M a, sigma~ = sigma + a */
-  cblas_dcopy(n, q, 1, q_shifted, 1);
+  NV_copy(n, q, q_shifted);
   NM_gemv(-1.0, problem->M, shift, 1.0, q_shifted);
-  cblas_daxpy(n, 1.0, shift, 1, stress, 1);
+  NV_axpy(n, 1.0, shift, stress);
   problem->q = q_shifted;
   problem->model.drucker_prager->cohesion = NULL; /* the solvers see the problem without
                                                      cohesion (error computation included) */
@@ -254,7 +254,7 @@ int plasticity_2d_driver(PlasticityProblem* problem, double* stress, double* str
 
   problem->q = q;
   problem->model.drucker_prager->cohesion = cohesion;
-  cblas_daxpy(n, -1.0, shift, 1, stress, 1);
+  NV_axpy(n, -1.0, shift, stress);
   free(q_shifted);
   free(shift);
   return info;

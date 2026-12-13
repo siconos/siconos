@@ -13,8 +13,9 @@
 #include "MCP_Solvers.h"        // for mcp_compute_error, mcp_newt...
 #include "MCP_cst.h"
 #include "Newton_methods.h"  // for functions_LSA, init_lsa_fun...
-#include "SiconosBlas.h"     // for cblas_dnrm2
-#include "SolverOptions.h"   // for SolverOptions, SICONOS_DPAR...
+#include "NumericsVector.h"
+#include "SiconosBlas.h"    // for cblas_dnrm2
+#include "SolverOptions.h"  // for SolverOptions, SICONOS_DPAR...
 #include "naming_conventions.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
@@ -39,8 +40,8 @@ void FB_compute_H_mcp(void* data_opaque, double* z, double* Fmcp, double* workV1
 void FB_compute_error_mcp(void* data_opaque, double* z, double* w, double* Jac_F_merit,
                           double tol, double* err) {
   MixedComplementarityProblem* data = (MixedComplementarityProblem*)data_opaque;
-  unsigned int n = (unsigned int)(data->n1 + data->n2);
-  err[0] = cblas_dnrm2((blasint)n, Jac_F_merit, 1);
+  int n = data->n1 + data->n2;
+  err[0] = NV_nrm2(n, Jac_F_merit);
 
   /* If we want to control the convergence of the Newton solver up to the mcp criterion for
      computing error */

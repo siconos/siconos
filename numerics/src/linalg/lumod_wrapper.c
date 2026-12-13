@@ -177,7 +177,7 @@ int SN_lumod_dense_solve(SN_lumod_dense_data* restrict lumod_data, double* restr
    * Note that in practice, we need this only when the driving variable is not
    * in the basis used for factorisation*/
   if (col_tilde) {
-    cblas_dcopy(n_la, x, 1, col_tilde, 1);
+    NV_copy(n_la, x, col_tilde);
   }
   lapack_int k_la = k;
   if (k > 0) {
@@ -196,7 +196,7 @@ int SN_lumod_dense_solve(SN_lumod_dense_data* restrict lumod_data, double* restr
     DEBUG_PRINT_VEC_STR("Uk^T x1", lumod_data->y, k);
 
     /* XXX: hack */
-    if (cblas_ddot(k_la, lumod_data->y, 1, lumod_data->y, 1) < k * TOL_BLU) {
+    if (NV_dot(k_la, lumod_data->y, lumod_data->y) < k * TOL_BLU) {
       goto exit_SN_lumod_dense_solve;
     }
     /* Step 2.b Solve C x2 = Uk^T x1 using the LU factors of C*/
@@ -251,14 +251,14 @@ int SN_lumod_factorize(SN_lumod_dense_data* restrict lumod_data, int* restrict b
       int z_indx = var - n - 1;
       assert(var >= n + 1);
       assert(var - n - 1 < n);
-      cblas_dcopy(n_la, &Mlcp[z_indx * n], 1, &H[j], 1);
+      NV_copy(n_la, &Mlcp[z_indx * n], &H[j]);
     } else if (var < n) {
       int w_indx = var;
       NV_memzero(&H[j], n);
       H[j + w_indx] = -1.;
     } else /* we have the auxiliary variable  */
     {
-      cblas_dcopy(n_la, covering_vector, 1, &H[j], 1);
+      NV_copy(n_la, covering_vector, &H[j]);
     }
   }
   DEBUG_PRINT("\n");
@@ -320,7 +320,7 @@ void SN_lumod_add_row_col(SN_lumod_dense_data* restrict lumod_data, int leaving_
 
   /* Now update Yk and Uk */
   DEBUG_PRINT_VEC_STR("new col", col, n);
-  cblas_dcopy((blasint)n, col, 1, &lumod_data->Yk[k * n], 1);
+  NV_copy(n, col, &lumod_data->Yk[k * n]);
   lumod_data->Uk[leaving_indx_in_H + n * k] = 1.;
 
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_STR("L_C after expansion", lumod_data->L_C, k + 1, maxmod,
@@ -335,7 +335,7 @@ void SN_lumod_add_row_col(SN_lumod_dense_data* restrict lumod_data, int leaving_
 
   /* costly check */
   DEBUG_EXPR_WE(for (int i = 0; i < k * n; i += n)
-                    assert(cblas_ddot(n, &lumod_data->Uk[i], 1, &lumod_data->Uk[i], 1) == 1));
+                    assert(NV_dot(n, &lumod_data->Uk[i], &lumod_data->Uk[i]) == 1));
 }
 
 void SN_lumod_replace_col(SN_lumod_dense_data* restrict lumod_data, int index_col,
@@ -354,7 +354,7 @@ void SN_lumod_replace_col(SN_lumod_dense_data* restrict lumod_data, int index_co
 
   /* Update a column of Yk */
   DEBUG_PRINT_MAT_STR("Yk before replacement", lumod_data->Yk, n, k);
-  cblas_dcopy((blasint)n, col, 1, &lumod_data->Yk[index_col * n], 1);
+  NV_copy(n, col, &lumod_data->Yk[index_col * n]);
   DEBUG_PRINT_MAT_STR("Yk after replacement", lumod_data->Yk, n, k);
 
   /* Update of Ck: the new column has to be in z = Uk^T col */
@@ -415,8 +415,7 @@ void SN_lumod_delete_row_col(SN_lumod_dense_data* restrict lumod_data, int index
   DEBUG_PRINT_MAT_STR("Uk before deletion", lumod_data->Uk, n, k);
   if ((index_row + 1) != k) {
     assert(index_row < k);
-    cblas_dcopy((blasint)n, &lumod_data->Uk[(k - 1) * n], 1, &lumod_data->Uk[(index_row)*n],
-                1);
+    NV_copy(n, &lumod_data->Uk[(k - 1) * n], &lumod_data->Uk[(index_row)*n]);
   }
   NV_memzero(&lumod_data->Uk[(k - 1) * n], n);
   DEBUG_PRINT_MAT_STR("Uk after deletion", lumod_data->Uk, n, k - 1);
@@ -435,8 +434,7 @@ void SN_lumod_delete_row_col(SN_lumod_dense_data* restrict lumod_data, int index
     }*/
   if ((index_col + 1) != k) {
     assert(index_col < k);
-    cblas_dcopy((blasint)n, &lumod_data->Yk[(k - 1) * n], 1, &lumod_data->Yk[index_col * n],
-                1);
+    NV_copy(n, &lumod_data->Yk[(k - 1) * n], &lumod_data->Yk[index_col * n]);
   }
   DEBUG_PRINT_MAT_STR("Yk after deletion", lumod_data->Yk, n, k - 1);
 

@@ -12,6 +12,7 @@
 #include "VariationalInequality.h"  // for VariationalInequality
 /* #define DEBUG_STDOUT */
 /* #define DEBUG_MESSAGES */
+#include "NumericsVector.h"
 #include "SiconosBlas.h"  // for cblas_dcopy
 #include "numerics_errors.h"
 #include "siconos_debug.h"  // for DEBUG_PRINT
@@ -24,7 +25,7 @@ void Function_VI_CQP(void* self, int n_notused, double* x, double* F) {
 
   int n = cqp->size;
 
-  cblas_dcopy(n, cqp->q, 1, F, 1);
+  NV_copy(n, cqp->q, F);
   NM_gemv(1.0, cqp->M, x, 1.0, F);
 }
 

@@ -9,8 +9,9 @@
 
 #include <assert.h>
 
-#include "FrictionContact_options.h"    // for SICONOS_FRICTION_3D_NCP...
-#include "NCP_Solvers.h"                // for ncp_path
+#include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_NCP...
+#include "NCP_Solvers.h"              // for ncp_path
+#include "NumericsVector.h"
 #include "SiconosBlas.h"                // for cblas_dcopy
 #include "SolverOptions.h"              // IWYU pragma: keep
 #include "fc3d_2NCP_Glocker.h"          // for computeFGlocker, NCPGlo...
@@ -35,7 +36,7 @@ static void f_glocker_path(void* env, int sizeF, double* reaction, double* FVect
   */
 
   /* TMP COPY: review memory management for FGlocker ...*/
-  cblas_dcopy(sizeF, FGlocker, 1, FVector, 1);
+  NV_copy(sizeF, FGlocker, FVector);
   FGlocker = NULL;
 }
 

@@ -19,9 +19,10 @@
 #include <math.h>   // for sqrt, cos, sin
 #include <stdio.h>  // for printf, NULL
 
-#include "FrictionContactProblem.h"    // for FrictionContactProblem
-#include "NumericsFwd.h"               // for FrictionContactProblem, Numeri...
-#include "NumericsMatrix.h"            // for NumericsMatrix, RawNumericsMatrix
+#include "FrictionContactProblem.h"  // for FrictionContactProblem
+#include "NumericsFwd.h"             // for FrictionContactProblem, Numeri...
+#include "NumericsMatrix.h"          // for NumericsMatrix, RawNumericsMatrix
+#include "NumericsVector.h"
 #include "SiconosBlas.h"               // for cblas_dcopy, cblas_dgemv, Cbla...
 #include "SparseBlockMatrix.h"         // for SBM_diagonal_block_index, Spar...
 #include "fc3d_local_problem_tools.h"  // for fc3d_local_problem_compute_q
@@ -176,7 +177,7 @@ int NCPGlocker_fillMLocal(FrictionContactProblem* problem,
   } else if (storageType == NM_SPARSE_BLOCK) {
     int diagPos = SBM_diagonal_block_index(MGlobal->sparse_block, contact);
     localproblem->M->dense = MGlobal->sparse_block->block[diagPos];
-    /*     cblas_dcopy(9, MGlobal->sparse_block->block[diagPos], 1,localproblem->M->dense , 1);
+    /*     NV_copy(9, MGlobal->sparse_block->block[diagPos], localproblem->M->dense);
      */
   } else
     return numerics_error("fc3d2NCP_Glocker::NCPGlocker_fillMLocal() -",
@@ -286,7 +287,7 @@ static void computeJacobianGGlocker(void) {
   /* row 1 */
 
   // === jacobianFGlocker = MGlocker + jacobian_r g(r) ===
-  cblas_dcopy(Gsize * Gsize, MGlocker, 1, jacobianFGlocker, 1);
+  NV_copy(Gsize * Gsize, MGlocker, jacobianFGlocker);
 
   double muR0 = 4. * mu_i * reactionGlocker[0];
   jacobianFGlocker[1] -= 4. * mu_i * reactionGlocker[4];

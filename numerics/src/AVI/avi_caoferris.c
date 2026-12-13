@@ -107,7 +107,7 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
   }
   assert(indx_B_A_T == n && "there were not enough active constraints");
   DEBUG_PRINT_VEC_STR("K_A", d_vec, n);
-  cblas_dcopy((blasint)(n * n), problem->M->dense, 1, copyA, 1);
+  NV_copy((n * n), problem->M->dense, copyA);
 
   DEBUG_PRINT_MAT(B_A_T, n, n);
   DEBUG_PRINT_MAT(B_I_T, n, n_I);
@@ -181,7 +181,7 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
 
   /* q[0:n] = 2 B_A_T^{-1} A B_A^{-1}b_A  + B_A_T{-1} q_{AVI} */
   /*  XXX about the + or -: we do not follow the convention of Cao & Ferris */
-  cblas_daxpy((blasint)n, 1.0, a_bar, 1, lcplike_pb.q, 1);
+  NV_axpy(n, 1.0, a_bar, lcplike_pb.q);
   DEBUG_PRINT("final q\n");
   DEBUG_PRINT_VEC(lcplike_pb.q, nrows);
 
@@ -195,11 +195,11 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
 
   /* copy the B_A_T^{-1} B_I_T (twice) and set the lower-left part to 0*/
   for (int i = 0, j = 0, k = 0; i < n_I; ++i, j += n_I, k += nrows) {
-    cblas_dcopy((blasint)n, &copyA[n * i], 1, &upper_right_mat[k],
-                1); /* copy into the right location B_A_T^{-1} M B_A^{-1} */
-    cblas_dcopy((blasint)n_I, &B_I_T[j], 1, &upper_left_mat[k],
-                1); /* copy B_A_T^{-1}*B_I_T to the upper-right block */
-    cblas_dscal((blasint)n, -1.0, &upper_left_mat[k], 1); /* take the opposite of the matrix */
+    NV_copy(n, &copyA[n * i],
+            &upper_right_mat[k]); /* copy into the right location B_A_T^{-1} M B_A^{-1} */
+    NV_copy(n_I, &B_I_T[j],
+            &upper_left_mat[k]);          /* copy B_A_T^{-1}*B_I_T to the upper-right block */
+    NV_scal(n, -1.0, &upper_left_mat[k]); /* take the opposite of the matrix */
     cblas_dcopy((blasint)n_I, &B_I_T[j], 1, &lower_right_mat[i],
                 (blasint)nrows);           /*  copy B_IB_A^{-1} to the lower-left block */
     NV_memzero(&lower_left_mat[k], (n_I)); /* set the lower-left block to 0 */
@@ -211,7 +211,7 @@ int avi_caoferris(AffineVariationalInequalities* problem, double* z, double* w,
 
   /* Save K_A */
   double* K_A = a_bar;
-  cblas_dcopy((blasint)n, d_vec, 1, K_A, 1);
+  NV_copy(n, d_vec, K_A);
   DEBUG_PRINT_VEC(K_A, n);
   /* We put -1 because we directly copy it in stage 3 */
   for (int i = 0; i < n; ++i) d_vec[i] = -1.0;

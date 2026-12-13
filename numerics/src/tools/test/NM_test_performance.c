@@ -74,7 +74,7 @@ static double test_NM_row_prod_no_diag3(NumericsMatrix* A, int number_of_prod) {
     }
   }
   clock_t t2 = clock();
-  printf("norm of result = %e\n", cblas_dnrm2(n, q, 1));
+  printf("norm of result = %e\n", NV_nrm2(n, q));
 
   (void)printf("time (s) : %lf \n", (double)(t2 - t1) / (double)clk_tck);
 
@@ -121,7 +121,7 @@ static double test_NM_prod_mv_3x3(NumericsMatrix* A, int number_of_prod) {
 
   clock_t t2 = clock();
   (void)printf("time (s) : %lf \n", (double)(t2 - t1) / (double)clk_tck);
-  // printf("norm of result = %e\n",cblas_dnrm2(n,q,1) );
+  // printf("norm of result = %e\n",NV_nrm2(n, q) );
   free(reaction);
   free(q);
 

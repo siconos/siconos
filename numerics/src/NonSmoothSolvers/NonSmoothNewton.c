@@ -133,10 +133,10 @@ int nonSmoothNewton(int n, double* z, NewtonFunctionPtr* phi, NewtonFunctionPtr*
                 0.0, gradient_psi, incx);
     DEBUG_PRINTF("norm 1 of jacobianPhiMatrix = %e\n", NM_norm_1(H));
 
-    norm_gradient_psi = cblas_dnrm2(n, gradient_psi, 1);
+    norm_gradient_psi = NV_nrm2(n, gradient_psi);
 
     /* Computes norm2(phi) */
-    normPhi = cblas_dnrm2(n, phiVector, 1);
+    normPhi = NV_nrm2(n, phiVector);
     DEBUG_PRINTF("norm of phiVector = %e\n", normPhi)
 
     /* Computes merit function */
@@ -165,10 +165,10 @@ int nonSmoothNewton(int n, double* z, NewtonFunctionPtr* phi, NewtonFunctionPtr*
     DGESV(n, 1, jacobianPhiMatrix, n, ipiv, phiVector, n, &infoDGESV);
 
     /* descentCondition = gradient_psi^T dk */
-    descentCondition = cblas_ddot(n, gradient_psi, 1, phiVector, 1);
+    descentCondition = NV_dot(n, gradient_psi, phiVector);
 
     /* Criterion to be satisfied: error < -rho*norm(dk)^p */
-    criterion = cblas_dnrm2(n, phiVector, 1);
+    criterion = NV_nrm2(n, phiVector);
     criterion = -rho * pow(criterion, p);
 
     DEBUG_PRINTF("descentcondition = %e\n", descentCondition);
@@ -178,7 +178,7 @@ int nonSmoothNewton(int n, double* z, NewtonFunctionPtr* phi, NewtonFunctionPtr*
       /* If the linear system is not solved correctly or the descent condition
        * is not satisfied, we fall back to the gradient for the descent direction
        * dk = - gradient_psi (remind that dk is saved in phiVector) */
-      cblas_dcopy(n, gradient_psi, 1, phiVector, 1);
+      NV_copy(n, gradient_psi, phiVector);
       cblas_dscal(n, -1.0, phiVector, incx);
     }
 
@@ -261,10 +261,10 @@ int nonSmoothDirectNewton(int n, double* z, NewtonFunctionPtr* phi,
      * transpose(jacobianPhiMatrix).phiVector */
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, 1.0, jacobianPhiMatrix, n, phiVector, incx,
                 0.0, gradient_psi, incx);
-    norm_gradient_psi = cblas_dnrm2(n, gradient_psi, 1);
+    norm_gradient_psi = NV_nrm2(n, gradient_psi);
 
     /* Computes norm2(phi) */
-    // normPhi = cblas_dnrm2(n, phiVector, 1);
+    // normPhi = NV_nrm2(n, phiVector);
     /* Computes merit function */
     // psi = 0.5 * normPhi * normPhi;
 
@@ -281,7 +281,7 @@ int nonSmoothDirectNewton(int n, double* z, NewtonFunctionPtr* phi,
 
     double tk = -1;
 
-    cblas_daxpy(n, tk, phiVector, 1, z, 1);
+    NV_axpy(n, tk, phiVector, z);
 
     numerics_printf(
         "Non Smooth Newton: iteration number %i, norm of the merit function = %14.7e .", niter,

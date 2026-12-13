@@ -13,11 +13,12 @@
 #include "NonSmoothDrivers.h"        // for variationalInequality_driver
 #include "NumericsFwd.h"             // for VariationalInequality, FrictionC...
 #include "NumericsMatrix.h"          // for NM_gemv
-#include "SiconosBlas.h"             // for cblas_dcopy
-#include "SolverOptions.h"           // for solver_options_delete, solver_opt...
-#include "VI_cst.h"                  // for SICONOS_VI_EG, SICONOS_VI_FPP
-#include "VariationalInequality.h"   // for VariationalInequality, variation...
-#include "projection_soc.h"          // for soc_projection_3d
+#include "NumericsVector.h"
+#include "SiconosBlas.h"            // for cblas_dcopy
+#include "SolverOptions.h"          // for solver_options_delete, solver_opt...
+#include "VI_cst.h"                 // for SICONOS_VI_EG, SICONOS_VI_FPP
+#include "VariationalInequality.h"  // for VariationalInequality, variation...
+#include "projection_soc.h"         // for soc_projection_3d
 
 #pragma GCC diagnostic ignored "-Wmissing-prototypes"
 
@@ -36,7 +37,7 @@ static void Ftest_0(void* self, int n_unused, double* x, double* F) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, fc3d->q, 1, F, 1);
+  NV_copy(n, fc3d->q, F);
   NM_gemv(1.0, fc3d->M, x, 1.0, F);
   int contact = 0;
 
@@ -58,7 +59,7 @@ static void PXtest_0(void* viIn, double* x, double* PX) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (contact = 0; contact < nc; ++contact) {
     int pos = contact * nLocal;
@@ -125,7 +126,7 @@ static void Ftest_1(void* self, int n_unused, double* x, double* F) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, fc3d->q, 1, F, 1);
+  NV_copy(n, fc3d->q, F);
   NM_gemv(1.0, fc3d->M, x, 1.0, F);
   int contact = 0;
 
@@ -147,7 +148,7 @@ static void PXtest_1(void* viIn, double* x, double* PX) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (contact = 0; contact < nc; ++contact) {
     int pos = contact * nLocal;
@@ -213,7 +214,7 @@ static void Ftest_2(void* self, int n_unused, double* x, double* F) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, fc3d->q, 1, F, 1);
+  NV_copy(n, fc3d->q, F);
   NM_gemv(1.0, fc3d->M, x, 1.0, F);
   int contact = 0;
 
@@ -235,7 +236,7 @@ static void PXtest_2(void* viIn, double* x, double* PX) {
   int nLocal = fc3d->dimension;
   int n = nc * nLocal;
 
-  cblas_dcopy(n, x, 1, PX, 1);
+  NV_copy(n, x, PX);
 
   for (contact = 0; contact < nc; ++contact) {
     int pos = contact * nLocal;

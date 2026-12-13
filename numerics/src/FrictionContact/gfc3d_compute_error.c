@@ -58,8 +58,8 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
 
   DEBUG_PRINTF("norm_b = %12.8e\n", norm_b);
   DEBUG_PRINTF("norm_q = %12.8e\n", norm_q);
-  DEBUG_PRINTF("norm of reaction %e\n", cblas_dnrm2(m, reaction, 1));
-  DEBUG_PRINTF("norm of global velocity  %e\n", cblas_dnrm2(n, globalVelocity, 1));
+  DEBUG_PRINTF("norm of reaction %e\n", NV_nrm2(m, reaction));
+  DEBUG_PRINTF("norm of global velocity  %e\n", NV_nrm2(n, globalVelocity));
 
   /* DEBUG_EXPR(NV_display(globalVelocity,n)); */
   /* DEBUG_EXPR(NV_display(reaction,m)); */
@@ -108,7 +108,7 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   if (!velocity_ref) return numerics_error("gfc3d_compute_error", "bad alloc");
   friction_error_toolkit_local_velocity_with_reference(H, problem->b, globalVelocity, m,
                                                        velocity, velocity_ref);
-  DEBUG_PRINTF("norm of velocity %e\n", cblas_dnrm2(m, velocity, 1));
+  DEBUG_PRINTF("norm of velocity %e\n", NV_nrm2(m, velocity));
 
   const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
                                            SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
@@ -164,9 +164,9 @@ int gfc3d_compute_error_r(GlobalFrictionContactProblem* problem, double* reactio
 
   DEBUG_PRINTF("norm_b = %12.8e\n", norm_b);
   DEBUG_PRINTF("norm_q = %12.8e\n", norm_q);
-  double norm_r = cblas_dnrm2(m, reaction, 1);
-  DEBUG_PRINTF("norm of reaction %e\n", cblas_dnrm2(m, reaction, 1));
-  DEBUG_PRINTF("norm of global velocity  %e\n", cblas_dnrm2(n, globalVelocity, 1));
+  double norm_r = NV_nrm2(m, reaction);
+  DEBUG_PRINTF("norm of reaction %e\n", NV_nrm2(m, reaction));
+  DEBUG_PRINTF("norm of global velocity  %e\n", NV_nrm2(n, globalVelocity));
 
   /* DEBUG_EXPR(NV_display(globalVelocity,n)); */
   /* DEBUG_EXPR(NV_display(reaction,m)); */
@@ -191,20 +191,20 @@ int gfc3d_compute_error_r(GlobalFrictionContactProblem* problem, double* reactio
   // {
   //   NM_gemv(1.0, H, reaction, 0.0, tmp);
   // }
-  // double norm_Hr = cblas_dnrm2(n,tmp,1);
+  // double norm_Hr = NV_nrm2(n, tmp);
   // DEBUG_PRINTF("norm of H r %e\n", norm_Hr);
 
-  // cblas_daxpy(n, 1.0, tmp, 1, tmp_1, 1);
+  // NV_axpy(n, 1.0, tmp, tmp_1);
 
   // NM_gemv(-1.0, M, globalVelocity, 0.0, tmp);
-  // double norm_Mv = cblas_dnrm2(n,tmp,1);
+  // double norm_Mv = NV_nrm2(n, tmp);
   // DEBUG_PRINTF("norm of M v %e\n", norm_Mv);
 
-  // cblas_daxpy(n, 1.0, tmp, 1, tmp_1, 1);
+  // NV_axpy(n, 1.0, tmp, tmp_1);
 
   double relative_scaling;
   *error = 0;
-  // *error = cblas_dnrm2(n,tmp_1,1);
+  // *error = NV_nrm2(n, tmp_1);
   // DEBUG_PRINTF("absolute error  of -M v + H R + q = %e\n", *error);
   // if(fabs(relative_scaling) > MIN_RELATIVE_SCALING)
   //   *error = *error/relative_scaling;
@@ -223,7 +223,7 @@ int gfc3d_compute_error_r(GlobalFrictionContactProblem* problem, double* reactio
   /* the error in the equation u = H^T v +b is then accurate at the machine precision */
 
   friction_error_toolkit_recompute_local_velocity(H, problem->b, globalVelocity, m, velocity);
-  double norm_u = cblas_dnrm2(m, velocity, 1);
+  double norm_u = NV_nrm2(m, velocity);
   DEBUG_PRINTF("norm of velocity %e\n", norm_u);
 
   double worktmp[3];
@@ -246,7 +246,7 @@ int gfc3d_compute_error_r(GlobalFrictionContactProblem* problem, double* reactio
   }
 
   friction_error_toolkit_recompute_local_velocity(H, problem->b, tmp, m, tmp_1);
-  double norm_q_local = cblas_dnrm2(m, tmp_1, 1);
+  double norm_q_local = NV_nrm2(m, tmp_1);
 
   // relative_scaling = fmax(norm_u, norm_r);
   relative_scaling = fmax(fmax(norm_u, norm_r), norm_q_local);
@@ -343,9 +343,9 @@ int gfc3d_compute_error_convex(GlobalFrictionContactProblem* problem, double* re
 
   DEBUG_PRINTF("norm_b = %12.8e\n", norm_b);
   DEBUG_PRINTF("norm_q = %12.8e\n", norm_q);
-  double norm_r = cblas_dnrm2(m, reaction, 1);
-  DEBUG_PRINTF("norm of reaction %e\n", cblas_dnrm2(m, reaction, 1));
-  DEBUG_PRINTF("norm of global velocity  %e\n", cblas_dnrm2(n, globalVelocity, 1));
+  double norm_r = NV_nrm2(m, reaction);
+  DEBUG_PRINTF("norm of reaction %e\n", NV_nrm2(m, reaction));
+  DEBUG_PRINTF("norm of global velocity  %e\n", NV_nrm2(n, globalVelocity));
 
   /* DEBUG_EXPR(NV_display(globalVelocity,n)); */
   /* DEBUG_EXPR(NV_display(reaction,m)); */
@@ -390,26 +390,26 @@ int gfc3d_compute_error_convex(GlobalFrictionContactProblem* problem, double* re
   /* we re-compute local velocity */
   /* the error in the equation u = H^T v +b is then accurate at the machine precision */
 
-  /* cblas_dcopy(m, problem->b, 1, velocity, 1); */
+  /* NV_copy(m, problem->b, velocity); */
   /* NM_tgemv(1, H, globalVelocity, 1.0, velocity); */
-  /* double norm_u = cblas_dnrm2(m,velocity,1); */
+  /* double norm_u = NV_nrm2(m, velocity); */
   /* DEBUG_PRINTF("norm of velocity %e\n", norm_u); */
 
   /* computation of the relative feasibility error = relative norm of the primal residual*/
   /* |H*v+w-u|/max{|H*v|, |w|, |u|}*/
   double* primal_residual = tmp;
   NM_tgemv(1, H, globalVelocity, 0.0, primal_residual);
-  double norm_Hv = cblas_dnrm2(m, primal_residual, 1);
+  double norm_Hv = NV_nrm2(m, primal_residual);
   DEBUG_PRINTF(" norm_Hv  =  %e\n", norm_Hv);
 
-  cblas_daxpy(m, 1.0, problem->b, 1, primal_residual, 1);
-  cblas_daxpy(m, -1.0, velocity, 1, primal_residual, 1);
-  double norm_w = cblas_dnrm2(m, problem->b, 1);
-  double norm_u = cblas_dnrm2(m, velocity, 1);
+  NV_axpy(m, 1.0, problem->b, primal_residual);
+  NV_axpy(m, -1.0, velocity, primal_residual);
+  double norm_w = NV_nrm2(m, problem->b);
+  double norm_u = NV_nrm2(m, velocity);
   DEBUG_PRINTF(" norm_u  = %e, norm_b  = %e\n", norm_u, norm_b);
 
   relative_scaling = fmax(norm_Hv, fmax(norm_w, norm_u));
-  double norm_primal_residual = cblas_dnrm2(m, primal_residual, 1);
+  double norm_primal_residual = NV_nrm2(m, primal_residual);
 
   DEBUG_PRINTF(" norm primal_residual  = %e\n", norm_primal_residual);
   DEBUG_PRINTF(" relative scaling   = %e\n", relative_scaling);
@@ -429,7 +429,7 @@ int gfc3d_compute_error_convex(GlobalFrictionContactProblem* problem, double* re
 
   error_complementarity = sqrt(error_complementarity);
 
-  //  error_complementarity = cblas_ddot(m, velocity, 1, reaction, 1)/m;
+  //  error_complementarity = NV_dot(m, velocity, reaction)/m;
 
   DEBUG_PRINTF("absolute error in complementarity= %e\n", error_complementarity);
 

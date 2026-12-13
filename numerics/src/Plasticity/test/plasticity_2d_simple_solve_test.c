@@ -10,6 +10,7 @@
 #include <stdlib.h>
 
 #include "NonSmoothDrivers.h"
+#include "NumericsVector.h"
 #include "NumericsVerbose.h"
 #include "PlasticityProblem.h"
 #include "Plasticity_options.h"
@@ -39,8 +40,8 @@ static int test_unit(char* filename, SolverOptions* options) {
   int info = plasticity_2d_driver(problem, stress, plastic_strain_rate, options);
 
   int print_size = 10;
-  printf("Norm velocity:  %12.8e\n", cblas_dnrm2(NC * dim, plastic_strain_rate, 1));
-  printf("Norm stress:  %12.8e\n", cblas_dnrm2(NC * dim, stress, 1));
+  printf("Norm velocity:  %12.8e\n", NV_nrm2(NC * dim, plastic_strain_rate));
+  printf("Norm stress:  %12.8e\n", NV_nrm2(NC * dim, stress));
 
   if (dim * NC >= print_size) {
     printf("First values (%i)\n", print_size);

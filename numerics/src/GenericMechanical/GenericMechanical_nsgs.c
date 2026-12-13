@@ -110,7 +110,7 @@ static int gmp_lcp_compute_error(GMP_LocalProblem* local, const double* reaction
   (void)tolerance;
   double localError = 0.;
   lcp_compute_error_only((int)local->size, reaction, velocity, &localError);
-  localError = localError / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
+  localError = localError / (1 + NV_nrm2((int)local->size, local->q_local));
   if (localError > *error) *error = localError;
   return 0;
 }
@@ -133,7 +133,7 @@ static int gmp_relay_compute_error(GMP_LocalProblem* local, const double* reacti
   double localError = 0.;
   relay_compute_error((RelayProblem*)local->problem, reaction, velocity, tolerance,
                       &localError);
-  localError = localError / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
+  localError = localError / (1 + NV_nrm2((int)local->size, local->q_local));
   if (localError > *error) *error = localError;
   return 0;
 }
@@ -162,7 +162,7 @@ static int gmp_fc3d_compute_error(GMP_LocalProblem* local, const double* reactio
   double worktmp[3];
   fc3d_unitary_compute_and_add_error(reaction, velocity, fcProblem->mu[0], &localError,
                                      worktmp);
-  localError = sqrt(localError) / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
+  localError = sqrt(localError) / (1 + NV_nrm2((int)local->size, local->q_local));
   if (localError > *error) *error = localError;
   return 0;
 }
@@ -191,7 +191,7 @@ static int gmp_fc2d_compute_error(GMP_LocalProblem* local, const double* reactio
   double worktmp[2];
   fc2d_unitary_compute_and_add_error(reaction, velocity, fcProblem->mu[0], &localError,
                                      worktmp);
-  localError = sqrt(localError) / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
+  localError = sqrt(localError) / (1 + NV_nrm2((int)local->size, local->q_local));
   if (localError > *error) *error = localError;
   return 0;
 }

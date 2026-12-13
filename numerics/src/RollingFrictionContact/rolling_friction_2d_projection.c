@@ -225,13 +225,13 @@ static int rolling_friction_2d_check_trivial_solution(unsigned int contact, unsi
   /*                           + M[i + 4 * 5] * reaction[4]; */
   /* /\* NV_display(tmp,5) *\/ */
   /* DEBUG_EXPR(NV_display(reaction,5);); */
-  /* if (cblas_dnrm2(5, tmp, 1) >= 1e-10) */
+  /* if (NV_nrm2(5, tmp) >= 1e-10) */
   /* { */
   /*   NM_dense_display(M, 5,5,5); */
   /*   NM_dense_display(MLocal_LU, 5,5,5); */
   /* } */
 
-  /* assert(cblas_dnrm2(5, tmp, 1) < 1e-10); */
+  /* assert(NV_nrm2(5, tmp) < 1e-10); */
   double normT = fabs(reaction[1]);
   double normMT = fabs(reaction[2]);
 
@@ -329,7 +329,7 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
     localerror_k = localerror;
 
     /* store the reaction at the beginning of the iteration */
-    /* cblas_dcopy(nLocal , reaction , 1 , reaction_k, 1); */
+    /* NV_copy(nLocal, reaction, reaction_k); */
     NV_memcpy(reaction_k, reaction, 3);
     /* reaction_k[0]=reaction[0]; */
     /* reaction_k[1]=reaction[1]; */
@@ -381,7 +381,7 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
       /* #endif */
       /* DEBUG_EXPR(NV_display(reaction,5);); */
       /* velocity <- q  */
-      /* cblas_dcopy(nLocal , qLocal , 1 , velocity, 1); */
+      /* NV_copy(nLocal, qLocal, velocity); */
       /* velocity <- q + M * reaction  */
       /* cblas_dgemv(CblasColMajor,CblasNoTrans, nLocal, nLocal, 1.0, MLocal, 3, reaction,
        * incx, 1.0, velocity, incy); */

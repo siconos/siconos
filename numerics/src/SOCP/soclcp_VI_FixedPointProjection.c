@@ -8,7 +8,8 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for free
 
-#include "NumericsFwd.h"                                        // for Varia...
+#include "NumericsFwd.h"  // for Varia...
+#include "NumericsVector.h"
 #include "SOCLCP_Solvers.h"                                     // for soclc...
 #include "SecondOrderConeLinearComplementarityProblem.h"        // for Secon...
 #include "SecondOrderConeLinearComplementarityProblem_as_VI.h"  // for Secon...
@@ -44,7 +45,7 @@ void soclcp_VI_FixedPointProjection(SecondOrderConeLinearComplementarityProblem*
   vi->size = n;
 
   /*set the norm of the VI to the norm of problem->q  */
-  vi->normVI = cblas_dnrm2(n, problem->q, 1);
+  vi->normVI = NV_nrm2(n, problem->q);
   vi->istheNormVIset = 1;
 
   soclcp_as_vi->vi = vi;

@@ -16,9 +16,10 @@
 #include <stdlib.h>  // for free, malloc, calloc
 #include <time.h>
 
-#include "CSparseMatrix.h"               // for CSparseMatrix_spfree_on_stack
-#include "NumericsFwd.h"                 // for NumericsMatrix, SparseBlockS...
-#include "NumericsMatrix.h"              // for NumericsMatrix, NM_clear, NM_...
+#include "CSparseMatrix.h"   // for CSparseMatrix_spfree_on_stack
+#include "NumericsFwd.h"     // for NumericsMatrix, SparseBlockS...
+#include "NumericsMatrix.h"  // for NumericsMatrix, NM_clear, NM_...
+#include "NumericsVector.h"
 #include "SiconosBlas.h"                 // for cblas_daxpy, cblas_dgemm
 #include "SparseBlockMatrix.h"           // for SBM_clear, SBM_new_from_file
 #include "numericsMatrixTestFunction.h"  // for SBM_dense_equal, test_matrix_2
@@ -45,9 +46,9 @@ static int SBM_add_test1(double tol, double alpha, double beta) {
 
   double* C_dense = (double*)malloc(nm * sizeof(double));
 
-  cblas_dscal(nm, 0.0, C_dense, 1);
-  cblas_daxpy(nm, alpha, M_dense, 1, C_dense, 1);
-  cblas_daxpy(nm, beta, M_dense, 1, C_dense, 1);
+  NV_scal(nm, 0.0, C_dense);
+  NV_axpy(nm, alpha, M_dense, C_dense);
+  NV_axpy(nm, beta, M_dense, C_dense);
 
   info = SBM_dense_equal(C, C_dense, tol);
   SBM_free(C, SBM_FREE_ALL);
@@ -86,11 +87,11 @@ static int SBM_add_test2(double tol, double alpha, double beta) {
 
   double* C2_dense = (double*)malloc(nm * sizeof(double));
 
-  cblas_dscal(nm, 0.0, C2_dense, 1);
+  NV_scal(nm, 0.0, C2_dense);
 
-  cblas_daxpy(nm, alpha, M2_dense, 1, C2_dense, 1);
+  NV_axpy(nm, alpha, M2_dense, C2_dense);
 
-  cblas_daxpy(nm, beta, M10_dense, 1, C2_dense, 1);
+  NV_axpy(nm, beta, M10_dense, C2_dense);
 
   DEBUG_EXPR(NM_dense_display(C2_dense, n, m, n));
   info = SBM_dense_equal(C2, C2_dense, tol);
@@ -98,9 +99,9 @@ static int SBM_add_test2(double tol, double alpha, double beta) {
 
   double* C3_dense = (double*)malloc(nm * sizeof(double));
 
-  cblas_dscal(nm, 0.0, C3_dense, 1);
-  cblas_daxpy(nm, alpha, M10_dense, 1, C3_dense, 1);
-  cblas_daxpy(nm, beta, M2_dense, 1, C3_dense, 1);
+  NV_scal(nm, 0.0, C3_dense);
+  NV_axpy(nm, alpha, M10_dense, C3_dense);
+  NV_axpy(nm, beta, M2_dense, C3_dense);
   DEBUG_EXPR(NM_dense_display(C3_dense, n, m, n));
 
   info = SBM_dense_equal(C3, C3_dense, tol);
