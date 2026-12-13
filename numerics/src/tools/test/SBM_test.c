@@ -1235,8 +1235,30 @@ int SBM_entry_all(void) {
   return info;
 }
 
+/* SBM_nnz: the stored elements, i.e. the nzmax of the sparse conversion */
+static int SBM_nnz_test(void) {
+  int info = 0;
+  const char* files[2] = {"data/SBM1.dat", "data/SBM2.dat"};
+  for (int f = 0; f < 2; f++) {
+    FILE* file = fopen(files[f], "r");
+    SparseBlockStructuredMatrix* M = SBM_new_from_file(file);
+    fclose(file);
+    CSparseMatrix sparseMat;
+    if (SBM_to_sparse_init_memory(M, &sparseMat)) return 1;
+    const size_t nnz = SBM_nnz(M);
+    printf("SBM_nnz_test %s: SBM_nnz = %zu, nzmax = %ld\n", files[f], nnz,
+           (long)sparseMat.nzmax);
+    if (nnz != (size_t)sparseMat.nzmax || nnz == 0) info = 1;
+    CSparseMatrix_spfree_on_stack(&sparseMat);
+    SBM_free(M, SBM_FREE_ALL);
+  }
+  return info;
+}
+
 int main() {
   int info = SBM_add_test_all();
+
+  info += SBM_nnz_test();
 
   info += SBM_entry_all();
 

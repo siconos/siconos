@@ -255,26 +255,17 @@ static sparse_matrix_iterator sparseMatrixBegin(const CSparseMatrix* const spars
 static int sparseMatrixNext(sparse_matrix_iterator* it);
 
 size_t SBM_nnz(SparseBlockStructuredMatrix* A) {
+  /* number of stored elements: the sum of the sizes of the blocks */
   size_t nnz = 0;
-  /* Column (block) position of the current block*/
-  int colNumber;
-  /* Number of rows/columns of the current block */
-  int nbRows, nbColumns = 0;
-  for (int currentRowNumber = 0; currentRowNumber < A->filled1 - 1; ++currentRowNumber) {
-    /* Get dim. of the current block */
-    nbRows = A->blocksize0[currentRowNumber];
-    if (currentRowNumber != 0) nbRows -= A->blocksize0[currentRowNumber - 1];
-    for (int blockNum = A->index1_data[currentRowNumber];
-         blockNum < A->index1_data[currentRowNumber + 1]; ++blockNum) {
+  for (int row = 0; row < A->filled1 - 1; ++row) {
+    const int nbRows = A->blocksize0[row] - (row ? A->blocksize0[row - 1] : 0);
+    for (int blockNum = A->index1_data[row]; blockNum < A->index1_data[row + 1]; ++blockNum) {
       assert(blockNum < A->filled2);
-      colNumber = A->index2_data[blockNum];
-      if (colNumber != 0) {
-        nbColumns -= A->blocksize1[colNumber - 1];
-        nnz += (size_t)(nbRows * nbColumns);
-      }
+      const int col = A->index2_data[blockNum];
+      const int nbColumns = A->blocksize1[col] - (col ? A->blocksize1[col - 1] : 0);
+      nnz += (size_t)nbRows * (size_t)nbColumns;
     }
   }
-
   return nnz;
 }
 

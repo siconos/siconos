@@ -276,7 +276,8 @@ void SBM_clear(SparseBlockStructuredMatrix* blmat, SBMFreeLevel level);
  */
 SparseBlockStructuredMatrix* SBM_free(SparseBlockStructuredMatrix* sbm, SBMFreeLevel level);
 
-/** @brief number of non-null elements in the matrix
+/** @brief number of stored elements in the matrix: the sum of the sizes of the non-null
+ *  blocks (zeros inside a block are counted)
  *
  *  @param A input matrix
  */
