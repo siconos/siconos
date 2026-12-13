@@ -818,19 +818,17 @@ int color_graph_block(size_t nc, NumericsMatrix* M, size_t* n_colors, size_t** s
       size_t nnz = 0;  // Number of non zero blocks
 
       // Number of rows and columns in each block
-      unsigned int* nb_row_blocks =
-          (unsigned int*)malloc(sbm->blocknumber0 * sizeof(unsigned int));
-      unsigned int* nb_col_blocks =
-          (unsigned int*)malloc(sbm->blocknumber1 * sizeof(unsigned int));
-      unsigned int tmp = 0;
+      int* nb_row_blocks = NA_alloc(sbm->blocknumber0);
+      int* nb_col_blocks = NA_alloc(sbm->blocknumber1);
+      int tmp = 0;
 
-      for (unsigned int i = 0; i < sbm->blocknumber0; i++) {
+      for (int i = 0; i < sbm->blocknumber0; i++) {
         nb_row_blocks[i] = sbm->blocksize0[i] - tmp;
         tmp = sbm->blocksize0[i];
       }
 
       tmp = 0;
-      for (unsigned int i = 0; i < sbm->blocknumber1; i++) {
+      for (int i = 0; i < sbm->blocknumber1; i++) {
         nb_col_blocks[i] = sbm->blocksize1[i] - tmp;
         tmp = sbm->blocksize1[i];
       }
@@ -841,11 +839,11 @@ int color_graph_block(size_t nc, NumericsMatrix* M, size_t* n_colors, size_t** s
       unsigned int j_start_block;
 
       // Iterate through lines of blocks
-      for (unsigned int row_block_number = 0; row_block_number < sbm->blocknumber0;
+      for (int row_block_number = 0; row_block_number < sbm->blocknumber0;
            row_block_number++) {
         nb_row_block = nb_row_blocks[row_block_number];
         // Iterate through blocks of a line of blocks
-        for (size_t block_number = sbm->index1_data[row_block_number];
+        for (int block_number = sbm->index1_data[row_block_number];
              block_number < sbm->index1_data[row_block_number + 1]; block_number++) {
           nb_col_block = nb_col_blocks[sbm->index2_data[block_number]];
           if (block_is_full_of_zeros(sbm->block[block_number], nb_row_block, nb_col_block,
@@ -862,12 +860,12 @@ int color_graph_block(size_t nc, NumericsMatrix* M, size_t* n_colors, size_t** s
       Mp[0] = 0;
       size_t current_index = 0;
 
-      for (unsigned int row_block_number = 0; row_block_number < sbm->blocknumber0;
+      for (int row_block_number = 0; row_block_number < sbm->blocknumber0;
            row_block_number++) {
         nb_row_block = nb_row_blocks[row_block_number];
         Mp[row_block_number + 1] = Mp[row_block_number];
         // Iterate through blocks of a line of blocks
-        for (size_t block_number = sbm->index1_data[row_block_number];
+        for (int block_number = sbm->index1_data[row_block_number];
              block_number < sbm->index1_data[row_block_number + 1]; block_number++) {
           nb_col_block = nb_col_blocks[sbm->index2_data[block_number]];
           j_start_block = sbm->blocksize1[sbm->index2_data[block_number]] - nb_col_block;
@@ -1174,19 +1172,17 @@ int color_graph_block_permut(size_t nc, NumericsMatrix* M, size_t* n_colors,
       size_t nnz = 0;  // Number of non zero blocks
 
       // Number of rows and columns in each block
-      unsigned int* nb_row_blocks =
-          (unsigned int*)malloc(sbm->blocknumber0 * sizeof(unsigned int));
-      unsigned int* nb_col_blocks =
-          (unsigned int*)malloc(sbm->blocknumber1 * sizeof(unsigned int));
-      unsigned int tmp = 0;
+      int* nb_row_blocks = NA_alloc(sbm->blocknumber0);
+      int* nb_col_blocks = NA_alloc(sbm->blocknumber1);
+      int tmp = 0;
 
-      for (unsigned int i = 0; i < sbm->blocknumber0; i++) {
+      for (int i = 0; i < sbm->blocknumber0; i++) {
         nb_row_blocks[i] = sbm->blocksize0[i] - tmp;
         tmp = sbm->blocksize0[i];
       }
 
       tmp = 0;
-      for (unsigned int i = 0; i < sbm->blocknumber1; i++) {
+      for (int i = 0; i < sbm->blocknumber1; i++) {
         nb_col_blocks[i] = sbm->blocksize1[i] - tmp;
         tmp = sbm->blocksize1[i];
       }
@@ -1197,11 +1193,11 @@ int color_graph_block_permut(size_t nc, NumericsMatrix* M, size_t* n_colors,
       unsigned int j_start_block;
 
       // Iterate through lines of blocks
-      for (unsigned int row_block_number = 0; row_block_number < sbm->blocknumber0;
+      for (int row_block_number = 0; row_block_number < sbm->blocknumber0;
            row_block_number++) {
         nb_row_block = nb_row_blocks[row_block_number];
         // Iterate through blocks of a line of blocks
-        for (size_t block_number = sbm->index1_data[row_block_number];
+        for (int block_number = sbm->index1_data[row_block_number];
              block_number < sbm->index1_data[row_block_number + 1]; block_number++) {
           nb_col_block = nb_col_blocks[sbm->index2_data[block_number]];
 
@@ -1219,12 +1215,12 @@ int color_graph_block_permut(size_t nc, NumericsMatrix* M, size_t* n_colors,
       Mp[0] = 0;
       size_t current_index = 0;
 
-      for (unsigned int row_block_number = 0; row_block_number < sbm->blocknumber0;
+      for (int row_block_number = 0; row_block_number < sbm->blocknumber0;
            row_block_number++) {
         nb_row_block = nb_row_blocks[row_block_number];
         Mp[row_block_number + 1] = Mp[row_block_number];
         // Iterate through blocks of a line of blocks
-        for (size_t block_number = sbm->index1_data[row_block_number];
+        for (int block_number = sbm->index1_data[row_block_number];
              block_number < sbm->index1_data[row_block_number + 1]; block_number++) {
           nb_col_block = nb_col_blocks[sbm->index2_data[block_number]];
           j_start_block = sbm->blocksize1[sbm->index2_data[block_number]] - nb_col_block;
@@ -1624,19 +1620,17 @@ int color_graph_block_permut_equitable(size_t nc, NumericsMatrix* M, size_t* n_c
       size_t nnz = 0;  // Number of non zero blocks
 
       // Number of rows and columns in each block
-      unsigned int* nb_row_blocks =
-          (unsigned int*)malloc(sbm->blocknumber0 * sizeof(unsigned int));
-      unsigned int* nb_col_blocks =
-          (unsigned int*)malloc(sbm->blocknumber1 * sizeof(unsigned int));
-      unsigned int tmp = 0;
+      int* nb_row_blocks = NA_alloc(sbm->blocknumber0);
+      int* nb_col_blocks = NA_alloc(sbm->blocknumber1);
+      int tmp = 0;
 
-      for (unsigned int i = 0; i < sbm->blocknumber0; i++) {
+      for (int i = 0; i < sbm->blocknumber0; i++) {
         nb_row_blocks[i] = sbm->blocksize0[i] - tmp;
         tmp = sbm->blocksize0[i];
       }
 
       tmp = 0;
-      for (unsigned int i = 0; i < sbm->blocknumber1; i++) {
+      for (int i = 0; i < sbm->blocknumber1; i++) {
         nb_col_blocks[i] = sbm->blocksize1[i] - tmp;
         tmp = sbm->blocksize1[i];
       }
@@ -1647,11 +1641,11 @@ int color_graph_block_permut_equitable(size_t nc, NumericsMatrix* M, size_t* n_c
       unsigned int j_start_block;
 
       // Iterate through lines of blocks
-      for (unsigned int row_block_number = 0; row_block_number < sbm->blocknumber0;
+      for (int row_block_number = 0; row_block_number < sbm->blocknumber0;
            row_block_number++) {
         nb_row_block = nb_row_blocks[row_block_number];
         // Iterate through blocks of a line of blocks
-        for (size_t block_number = sbm->index1_data[row_block_number];
+        for (int block_number = sbm->index1_data[row_block_number];
              block_number < sbm->index1_data[row_block_number + 1]; block_number++) {
           nb_col_block = nb_col_blocks[sbm->index2_data[block_number]];
 
@@ -1669,12 +1663,12 @@ int color_graph_block_permut_equitable(size_t nc, NumericsMatrix* M, size_t* n_c
       Mp[0] = 0;
       size_t current_index = 0;
 
-      for (unsigned int row_block_number = 0; row_block_number < sbm->blocknumber0;
+      for (int row_block_number = 0; row_block_number < sbm->blocknumber0;
            row_block_number++) {
         nb_row_block = nb_row_blocks[row_block_number];
         Mp[row_block_number + 1] = Mp[row_block_number];
         // Iterate through blocks of a line of blocks
-        for (size_t block_number = sbm->index1_data[row_block_number];
+        for (int block_number = sbm->index1_data[row_block_number];
              block_number < sbm->index1_data[row_block_number + 1]; block_number++) {
           nb_col_block = nb_col_blocks[sbm->index2_data[block_number]];
           j_start_block = sbm->blocksize1[sbm->index2_data[block_number]] - nb_col_block;

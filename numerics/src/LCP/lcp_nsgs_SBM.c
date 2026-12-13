@@ -37,7 +37,7 @@ void lcp_nsgs_SBM_buildLocalProblem(int rowNumber, SparseBlockStructuredMatrix* 
   assert(blmat->blocksize0[rowNumber] > 0);
 
   /* Position in vector blmat->block of the required diagonal block */
-  unsigned int diagPos = (unsigned int)SBM_diagonal_block_index(blmat, (size_t)rowNumber);
+  int diagPos = SBM_diagonal_block_index(blmat, rowNumber);
   /* Gets diagonal block = MLocal  */
   local_problem->M->dense = blmat->block[diagPos];
   local_problem->size = (int)blmat->blocksize0[rowNumber];
@@ -56,8 +56,8 @@ void lcp_nsgs_SBM_buildLocalProblem(int rowNumber, SparseBlockStructuredMatrix* 
      row of blocks of M
   */
   cblas_dcopy_msan(local_problem->size, &q[pos], 1, local_problem->q, 1);
-  SBM_row_prod_no_diag((int)blmat->blocksize0[blmat->blocknumber0 - 1], local_problem->size,
-                       (size_t)rowNumber, blmat, z, local_problem->q, 0);
+  SBM_row_prod_no_diag(blmat->blocksize0[blmat->blocknumber0 - 1], local_problem->size,
+                       rowNumber, blmat, z, local_problem->q, 0);
   DEBUG_EXPR(NM_display(local_problem->M););
   DEBUG_EXPR(NV_display(local_problem->q, 2););
 }
@@ -112,14 +112,14 @@ void lcp_nsgs_SBM(LinearComplementarityProblem* problem, double* z, double* w, i
    */
   int blsizemax = (int)blmat->blocksize0[0];
   int k;
-  for (unsigned int i = 1; i < blmat->blocknumber0; i++) {
+  for (int i = 1; i < blmat->blocknumber0; i++) {
     k = (int)(blmat->blocksize0[i] - blmat->blocksize0[i - 1]);
     if (k > blsizemax) blsizemax = k;
   }
   local_problem->q = NV_alloc(blsizemax);
 
   /* Current row (of blocks) number */
-  unsigned int rowNumber;
+  int rowNumber;
 
   /*****  Gauss-Seidel iterations *****/
   int iter = 0;      /* Current iteration number */

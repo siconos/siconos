@@ -237,34 +237,34 @@ int createSplittedFrictionContactProblem(FrictionContactProblem* problem,
   switch (storageType) {
     case NM_SPARSE_BLOCK: {
       DEBUG_PRINT("NM_SPARSE_BLOCK case\n");
-      size_t row_components_nn[1] = {0};
-      size_t row_components_size_nn = 1;
-      size_t col_components_nn[1] = {0};
-      size_t col_components_size_nn = 1;
+      int row_components_nn[1] = {0};
+      int row_components_size_nn = 1;
+      int col_components_nn[1] = {0};
+      int col_components_size_nn = 1;
       SBM_extract_component_3x3(M->sparse_block, M_nn->sparse_block, row_components_nn,
                                 row_components_size_nn, col_components_nn,
                                 col_components_size_nn);
 
-      size_t row_components_nt[1] = {0};
-      size_t row_components_size_nt = 1;
-      size_t col_components_nt[2] = {1, 2};
-      size_t col_components_size_nt = 2;
+      int row_components_nt[1] = {0};
+      int row_components_size_nt = 1;
+      int col_components_nt[2] = {1, 2};
+      int col_components_size_nt = 2;
       SBM_extract_component_3x3(M->sparse_block, M_nt->sparse_block, row_components_nt,
                                 row_components_size_nt, col_components_nt,
                                 col_components_size_nt);
 
-      size_t row_components_tn[2] = {1, 2};
-      size_t row_components_size_tn = 2;
-      size_t col_components_tn[1] = {0};
-      size_t col_components_size_tn = 1;
+      int row_components_tn[2] = {1, 2};
+      int row_components_size_tn = 2;
+      int col_components_tn[1] = {0};
+      int col_components_size_tn = 1;
       SBM_extract_component_3x3(M->sparse_block, M_tn->sparse_block, row_components_tn,
                                 row_components_size_tn, col_components_tn,
                                 col_components_size_tn);
 
-      size_t row_components_tt[2] = {1, 2};
-      size_t row_components_size_tt = 2;
-      size_t col_components_tt[2] = {1, 2};
-      size_t col_components_size_tt = 2;
+      int row_components_tt[2] = {1, 2};
+      int row_components_size_tt = 2;
+      int col_components_tt[2] = {1, 2};
+      int col_components_size_tt = 2;
       SBM_extract_component_3x3(M->sparse_block, M_tt->sparse_block, row_components_tt,
                                 row_components_size_tt, col_components_tt,
                                 col_components_size_tt);

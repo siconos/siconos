@@ -118,20 +118,20 @@ static void compute_sparse_block_awpb(double* A, NumericsMatrix* W, double* B,
   }
 
   assert(W->size0 >= 3);
-  assert((size_t)W->size0 / 3 >= Wb->filled1 - 1);
+  assert(W->size0 / 3 >= Wb->filled1 - 1);
 
   double Ai[9], Bi[9], tmp[9];
 
   /* rows and blocks of the sparse block structure (size_t indices) */
   int ip9 = 0;
-  for (size_t row = 0; row < Wb->filled1 - 1; ++row, ip9 += 9) {
+  for (int row = 0; row < Wb->filled1 - 1; ++row, ip9 += 9) {
     assert(ip9 < 3 * W->size0 - 8);
 
     extract3x3(3, ip9, 0, A, Ai);
     extract3x3(3, ip9, 0, B, Bi);
 
-    for (size_t blockn = Wb->index1_data[row]; blockn < Wb->index1_data[row + 1]; ++blockn) {
-      size_t col = Wb->index2_data[blockn];
+    for (int blockn = Wb->index1_data[row]; blockn < Wb->index1_data[row + 1]; ++blockn) {
+      int col = Wb->index2_data[blockn];
 
       mm3x3(Ai, Wb->block[blockn], tmp);
       if (col == row) add3x3(Bi, tmp);

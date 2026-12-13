@@ -517,10 +517,9 @@ double* mixedProblem_extract_diag_block(NumericsMatrix* M, int elem, int row, in
    * partition of M->sparse_block must be that of the elements: rows [row, row + dim)) */
   if (M->storageType == NM_SPARSE && M->sparse_block) {
     SparseBlockStructuredMatrix* D = M->sparse_block;
-    if ((size_t)elem < D->blocknumber0 && D->blocksize0 &&
-        D->blocksize0[elem] == (size_t)(row + dim) &&
-        (elem == 0 ? row == 0 : D->blocksize0[elem - 1] == (size_t)row))
-      return D->block[SBM_diagonal_block_index(D, (size_t)elem)];
+    if (elem < D->blocknumber0 && D->blocksize0 && D->blocksize0[elem] == (row + dim) &&
+        (elem == 0 ? row == 0 : D->blocksize0[elem - 1] == row))
+      return D->block[SBM_diagonal_block_index(D, elem)];
   }
   double* B = buffer;
   int same_size = (row == dim * elem);

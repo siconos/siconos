@@ -154,7 +154,7 @@ void fc3d_projectionWithDiagonalization_update(int contact,
     /* qLocal += rowMB * reaction
        with rowMB the row of blocks of MGlobal which corresponds to the current contact
     */
-    SBM_row_prod(n, 3, (size_t)contact, MGlobal->sparse_block, reaction, qLocal, 0);
+    SBM_row_prod(n, 3, contact, MGlobal->sparse_block, reaction, qLocal, 0);
     // Substract diagonal term
     qLocal[0] -= MLocal[0] * reaction[in];
     qLocal[1] -= MLocal[4] * reaction[it];

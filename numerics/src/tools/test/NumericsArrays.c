@@ -17,11 +17,11 @@
 static int NumericsArrays_merge_test0() {
   int info = 0;
   int n1 = 3;
-  size_t arr1[] = {0, 1, 2};
+  int arr1[] = {0, 1, 2};
   int n2 = 3;
-  size_t arr2[] = {0, 1, 2};
+  int arr2[] = {0, 1, 2};
   int n3 = 6;
-  size_t arr3[] = {99, 99, 99, 99, 99, 99};
+  int arr3[] = {99, 99, 99, 99, 99, 99};
 
   NA_merge_sorted_arrays(arr1, arr2, n1, n2, arr3);
   NA_display(arr3, n3);
@@ -41,11 +41,11 @@ static int NumericsArrays_merge_test0() {
 static int NumericsArrays_merge_test1() {
   int info = 0;
   int n1 = 3;
-  size_t arr1[] = {1, 1, 1};
+  int arr1[] = {1, 1, 1};
   int n2 = 3;
-  size_t arr2[] = {1, 1, 1};
+  int arr2[] = {1, 1, 1};
   int n3 = 6;
-  size_t arr3[] = {99, 99, 99, 99, 99, 99};
+  int arr3[] = {99, 99, 99, 99, 99, 99};
 
   NA_merge_sorted_arrays(arr1, arr2, n1, n2, arr3);
   NA_display(arr3, n3);

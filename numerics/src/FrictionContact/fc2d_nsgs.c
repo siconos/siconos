@@ -39,10 +39,10 @@ static SparseBlockCoordinateMatrix* fc3d_extract_diagonal_blocks(
   int nc = problem->numberOfContacts;
 
   SparseBlockCoordinateMatrix* sbcm = SBCM_new();
-  sbcm->blocknumber0 = (size_t)nc;
-  sbcm->blocknumber1 = (size_t)nc;
+  sbcm->blocknumber0 = nc;
+  sbcm->blocknumber1 = nc;
   int nbblocks = nc;
-  sbcm->nbblocks = (size_t)nc;
+  sbcm->nbblocks = nc;
   /* sbcm->row = (int *)  malloc(sizeof(int)*   nbblocks); */
   /* sbcm->column = (int *)  malloc(sizeof(int)*  nbblocks); */
   /* for(int i = 0; i < sbcm->nbblocks; ++i) */
@@ -217,9 +217,8 @@ static int determine_convergence_with_full_final(FrictionContactProblem* problem
 }
 static double* fc2d_nsgs_compute_local_problem_determinant(
     SparseBlockCoordinateMatrix* diagonal_blocks) {
-  double* diagonal_block_determinant =
-      (double*)calloc(sizeof(double), diagonal_blocks->blocknumber0);
-  for (int contact = 0; contact < (int)diagonal_blocks->blocknumber0; ++contact) {
+  double* diagonal_block_determinant = NV_calloc(diagonal_blocks->blocknumber0);
+  for (int contact = 0; contact < diagonal_blocks->blocknumber0; ++contact) {
     double* block = diagonal_blocks->block[contact];
     diagonal_block_determinant[contact] = block[0] * block[3] - block[1] * block[2];
     if (diagonal_block_determinant[contact] < DBL_EPSILON) {

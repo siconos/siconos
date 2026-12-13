@@ -116,9 +116,9 @@ static NumericsMatrix* block_diagonal(const double* A, int n) {
 }
 
 static int sbm_blocks_multiple_of_3(const SparseBlockStructuredMatrix* B) {
-  for (size_t i = 0; i < B->blocknumber0; i++)
+  for (int i = 0; i < B->blocknumber0; i++)
     if (B->blocksize0[i] % 3) return 0;
-  for (size_t j = 0; j < B->blocknumber1; j++)
+  for (int j = 0; j < B->blocknumber1; j++)
     if (B->blocksize1[j] % 3) return 0;
   return 1;
 }
@@ -134,12 +134,12 @@ static NumericsMatrix* matrix_transform(const double* A, const double* B, Numeri
     NumericsMatrix* Mc = NM_copy(M);
     SparseBlockStructuredMatrix* S = Mc->sparse_block;
     /* blocksize0/1 are cumulated sizes */
-    for (size_t bi = 0; bi < S->filled1 - 1; bi++) {
-      size_t rows = S->blocksize0[bi] - (bi ? S->blocksize0[bi - 1] : 0);
-      for (size_t k = S->index1_data[bi]; k < S->index1_data[bi + 1]; k++) {
-        size_t bj = S->index2_data[k];
-        size_t cols = S->blocksize1[bj] - (bj ? S->blocksize1[bj - 1] : 0);
-        transform_dense(A, B, S->block[k], rows, cols);
+    for (int bi = 0; bi < S->filled1 - 1; bi++) {
+      int rows = S->blocksize0[bi] - (bi ? S->blocksize0[bi - 1] : 0);
+      for (int k = S->index1_data[bi]; k < S->index1_data[bi + 1]; k++) {
+        int bj = S->index2_data[k];
+        int cols = S->blocksize1[bj] - (bj ? S->blocksize1[bj - 1] : 0);
+        transform_dense(A, B, S->block[k], (size_t)rows, (size_t)cols);
       }
     }
     return Mc;

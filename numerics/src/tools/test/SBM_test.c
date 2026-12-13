@@ -227,40 +227,40 @@ int SBM_extract_component_3x3_all(void) {
   fclose(file);
   SBM_print(M);
   SparseBlockStructuredMatrix* N = SBM_new();
-  size_t row_components[1] = {0};
-  size_t row_components_size = 1;
-  size_t col_components[1] = {0};
-  size_t col_components_size = 1;
+  int row_components[1] = {0};
+  int row_components_size = 1;
+  int col_components[1] = {0};
+  int col_components_size = 1;
   SBM_extract_component_3x3(M, N, row_components, row_components_size, col_components,
                             col_components_size);
   SBM_print(N);
 
   SparseBlockStructuredMatrix* T = SBM_new();
-  size_t row_components_T[2] = {1, 2};
-  size_t row_components_size_T = 2;
-  size_t col_components_T[2] = {1, 2};
-  size_t col_components_size_T = 2;
+  int row_components_T[2] = {1, 2};
+  int row_components_size_T = 2;
+  int col_components_T[2] = {1, 2};
+  int col_components_size_T = 2;
   SBM_extract_component_3x3(M, T, row_components_T, row_components_size_T, col_components_T,
                             col_components_size_T);
   SBM_print(T);
   SBM_free(T, SBM_FREE_ALL);
   SparseBlockStructuredMatrix* NT = SBM_new();
-  size_t row_components_NT[2] = {0};
-  size_t row_components_size_NT = 1;
+  int row_components_NT[2] = {0};
+  int row_components_size_NT = 1;
 
-  size_t col_components_NT[2] = {1, 2};
-  size_t col_components_size_NT = 2;
+  int col_components_NT[2] = {1, 2};
+  int col_components_size_NT = 2;
   SBM_extract_component_3x3(M, NT, row_components_NT, row_components_size_NT,
                             col_components_NT, col_components_size_NT);
   SBM_print(NT);
   SBM_free(NT, SBM_FREE_ALL);
 
   SparseBlockStructuredMatrix* TN = SBM_new();
-  size_t row_components_TN[2] = {1, 2};
-  size_t row_components_size_TN = 2;
+  int row_components_TN[2] = {1, 2};
+  int row_components_size_TN = 2;
 
-  size_t col_components_TN[2] = {0};
-  size_t col_components_size_TN = 1;
+  int col_components_TN[2] = {0};
+  int col_components_size_TN = 1;
   SBM_extract_component_3x3(M, TN, row_components_TN, row_components_size_TN,
                             col_components_TN, col_components_size_TN);
   SBM_print(TN);

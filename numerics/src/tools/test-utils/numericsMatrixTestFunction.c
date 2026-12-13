@@ -68,7 +68,7 @@ NumericsMatrix* test_matrix_2() {
   SBM->blocknumber0 = 3;
   SBM->blocknumber1 = SBM->blocknumber0;
 
-  SBM->blocksize0 = (size_t*)malloc(3 * sizeof(size_t));
+  SBM->blocksize0 = NA_alloc(3);
   SBM->blocksize0[0] = 4;
   SBM->blocksize0[1] = 6;
   SBM->blocksize0[2] = 8;
@@ -77,13 +77,13 @@ NumericsMatrix* test_matrix_2() {
   SBM->filled1 = 4;
   SBM->filled2 = SBM->nbblocks;
 
-  SBM->index1_data = (size_t*)malloc((SBM->filled1) * sizeof(size_t));
+  SBM->index1_data = NA_alloc(SBM->filled1);
   SBM->index1_data[0] = 0;
   SBM->index1_data[1] = 2;
   SBM->index1_data[2] = 4;
   SBM->index1_data[3] = 6;
 
-  SBM->index2_data = (size_t*)malloc((SBM->filled2) * sizeof(size_t));
+  SBM->index2_data = NA_alloc(SBM->filled2);
   SBM->index2_data[0] = 0;
   SBM->index2_data[1] = 1;
   SBM->index2_data[2] = 1;
@@ -91,7 +91,7 @@ NumericsMatrix* test_matrix_2() {
   SBM->index2_data[4] = 0;
   SBM->index2_data[5] = 2;
 
-  SBM->block = (double**)malloc(SBM->nbblocks * sizeof(*(SBM->block)));
+  SBM->block = (double**)malloc((size_t)SBM->nbblocks * sizeof(*(SBM->block)));
   double block0[16] = {1, 2, 0, 5, 2, 1, 0, 0, 0, 0, 1, -1, 4, 0, -1, 6};
   double block1[8] = {3, 4, 0, 0, -1, 1, 0, 6};
   double block2[4] = {1, 0, 0, 2};
@@ -130,29 +130,29 @@ NumericsMatrix* test_matrix_4() {
   SBM4->nbblocks = 2;
   SBM4->blocknumber0 = 3;
 
-  SBM4->blocksize0 = (size_t*)malloc(SBM4->blocknumber0 * sizeof(size_t));
+  SBM4->blocksize0 = NA_alloc(SBM4->blocknumber0);
   SBM4->blocksize0[0] = 4;
   SBM4->blocksize0[1] = 6;
   SBM4->blocksize0[2] = 8;
 
   SBM4->blocknumber1 = 1;
-  SBM4->blocksize1 = (size_t*)malloc(SBM4->blocknumber1 * sizeof(size_t));
+  SBM4->blocksize1 = NA_alloc(SBM4->blocknumber1);
   SBM4->blocksize1[0] = 4;
 
   SBM4->filled1 = 4;
   SBM4->filled2 = SBM4->nbblocks;
 
-  SBM4->index1_data = (size_t*)malloc((SBM4->filled1) * sizeof(size_t));
+  SBM4->index1_data = NA_alloc(SBM4->filled1);
   SBM4->index1_data[0] = 0;
   SBM4->index1_data[1] = 1;
   SBM4->index1_data[2] = 1;
   SBM4->index1_data[3] = 2;
 
-  SBM4->index2_data = (size_t*)malloc((SBM4->filled2) * sizeof(size_t));
+  SBM4->index2_data = NA_alloc(SBM4->filled2);
   SBM4->index2_data[0] = 0;
   SBM4->index2_data[1] = 0;
 
-  SBM4->block = (double**)malloc(SBM4->nbblocks * sizeof(*(SBM4->block)));
+  SBM4->block = (double**)malloc((size_t)SBM4->nbblocks * sizeof(*(SBM4->block)));
   double block00[16] = {1, 2, 0, 5, 2, 1, 0, 0, 0, 0, 1, -1, 4, 0, -1, 6};
   double block40[8] = {0, 0, 0, 0, 2, 2, 1, 2};
   SBM4->block[0] = NV_alloc(16);
@@ -221,7 +221,7 @@ NumericsMatrix* test_matrix_10() {
   SBM->blocknumber0 = 3;
   SBM->blocknumber1 = SBM->blocknumber0;
 
-  SBM->blocksize0 = (size_t*)malloc(3 * sizeof(size_t));
+  SBM->blocksize0 = NA_alloc(3);
   SBM->blocksize0[0] = 4;
   SBM->blocksize0[1] = 6;
   SBM->blocksize0[2] = 8;
@@ -230,19 +230,19 @@ NumericsMatrix* test_matrix_10() {
   SBM->filled1 = 4;
   SBM->filled2 = SBM->nbblocks;
 
-  SBM->index1_data = (size_t*)malloc((SBM->filled1) * sizeof(size_t));
+  SBM->index1_data = NA_alloc(SBM->filled1);
   SBM->index1_data[0] = 0;
   SBM->index1_data[1] = 1;
   SBM->index1_data[2] = 2;
   SBM->index1_data[3] = 4;
 
-  SBM->index2_data = (size_t*)malloc((SBM->filled2) * sizeof(size_t));
+  SBM->index2_data = NA_alloc(SBM->filled2);
   SBM->index2_data[0] = 0;
   SBM->index2_data[1] = 2;
   SBM->index2_data[2] = 0;
   SBM->index2_data[3] = 2;
 
-  SBM->block = (double**)malloc(SBM->nbblocks * sizeof(*(SBM->block)));
+  SBM->block = (double**)malloc((size_t)SBM->nbblocks * sizeof(*(SBM->block)));
   double block0[16] = {1, 2, 0, 5, 2, 1, 0, 0, 0, 0, 1, -1, 4, 0, -1, 6};
   /* double block1[8] = {3, 4, 0, 0, -1, 1, 0, 6}; */
   /* double block2[4] = {1, 0, 0, 2}; */
@@ -283,7 +283,7 @@ NumericsMatrix* test_matrix_20() {
   SBM->blocknumber0 = 3;
   SBM->blocknumber1 = SBM->blocknumber0;
 
-  SBM->blocksize0 = (size_t*)malloc(3 * sizeof(size_t));
+  SBM->blocksize0 = NA_alloc(3);
   SBM->blocksize0[0] = 4;
   SBM->blocksize0[1] = 6;
   SBM->blocksize0[2] = 8;
@@ -292,13 +292,13 @@ NumericsMatrix* test_matrix_20() {
   SBM->filled1 = 4;
   SBM->filled2 = SBM->nbblocks;
 
-  SBM->index1_data = (size_t*)malloc((SBM->filled1) * sizeof(size_t));
+  SBM->index1_data = NA_alloc(SBM->filled1);
   SBM->index1_data[0] = 0;
   SBM->index1_data[1] = 3;
   SBM->index1_data[2] = 6;
   SBM->index1_data[3] = 9;
 
-  SBM->index2_data = (size_t*)malloc((SBM->filled2) * sizeof(size_t));
+  SBM->index2_data = NA_alloc(SBM->filled2);
   SBM->index2_data[0] = 0;
   SBM->index2_data[1] = 1;
   SBM->index2_data[2] = 2;
@@ -309,16 +309,16 @@ NumericsMatrix* test_matrix_20() {
   SBM->index2_data[7] = 1;
   SBM->index2_data[8] = 2;
 
-  SBM->block = (double**)malloc(SBM->nbblocks * sizeof(*(SBM->block)));
+  SBM->block = (double**)malloc((size_t)SBM->nbblocks * sizeof(*(SBM->block)));
 
-  for (size_t currentRowNumber = 0; currentRowNumber < SBM->filled1 - 1; ++currentRowNumber) {
-    for (size_t blockNum = SBM->index1_data[currentRowNumber];
+  for (int currentRowNumber = 0; currentRowNumber < SBM->filled1 - 1; ++currentRowNumber) {
+    for (int blockNum = SBM->index1_data[currentRowNumber];
          blockNum < SBM->index1_data[currentRowNumber + 1]; ++blockNum) {
-      size_t blocksize0 = SBM->blocksize0[currentRowNumber];
+      int blocksize0 = SBM->blocksize0[currentRowNumber];
       if (currentRowNumber != 0) blocksize0 -= SBM->blocksize0[currentRowNumber - 1];
 
-      size_t colNumber = SBM->index2_data[blockNum];
-      size_t blocksize1 = SBM->blocksize1[colNumber];
+      int colNumber = SBM->index2_data[blockNum];
+      int blocksize1 = SBM->blocksize1[colNumber];
       if (colNumber != 0) blocksize1 -= SBM->blocksize1[colNumber - 1];
 
       SBM->block[blockNum] = NV_calloc(blocksize0 * blocksize1);
@@ -399,15 +399,15 @@ int test_build_first_4_NM(NumericsMatrix** MM) {
 int test_SBM_row_to_dense(SparseBlockStructuredMatrix* M) {
   double* denseRes =
       NV_alloc(M->blocksize0[M->blocknumber0 - 1] * M->blocksize1[M->blocknumber1 - 1]);
-  size_t curRow = 0;
-  size_t nbCol = M->blocksize1[M->blocknumber1 - 1];
-  for (size_t i = 0; i < M->blocknumber0; i++) {
-    size_t lLin = 0;
-    size_t nbBlockRow = M->blocksize0[i] - curRow;
+  int curRow = 0;
+  int nbCol = M->blocksize1[M->blocknumber1 - 1];
+  for (int i = 0; i < M->blocknumber0; i++) {
+    int lLin = 0;
+    int nbBlockRow = M->blocksize0[i] - curRow;
     SBM_row_to_dense(M, i, denseRes, 0, nbBlockRow);
-    for (size_t lin = curRow; lin < M->blocksize0[i]; lin++) {
-      size_t lCol = 0;
-      for (size_t col = 0; col < nbCol; col++) {
+    for (int lin = curRow; lin < M->blocksize0[i]; lin++) {
+      int lCol = 0;
+      for (int col = 0; col < nbCol; col++) {
         if (fabs(SBM_get_value(M, lin, col) - denseRes[lLin + lCol * (nbBlockRow)]) > 10e-12) {
           free(denseRes);
           return 1;
@@ -419,7 +419,7 @@ int test_SBM_row_to_dense(SparseBlockStructuredMatrix* M) {
     curRow = M->blocksize0[i];
   }
   curRow = 0;
-  for (size_t i = 0; i < M->blocknumber0; i++) {
+  for (int i = 0; i < M->blocknumber0; i++) {
     //    int lLin=0;
     //    int nbBlockRow=M->blocksize0[i]-curRow;
     SBM_row_to_dense(M, i, denseRes, curRow, M->blocksize0[M->blocknumber0 - 1]);
@@ -430,8 +430,8 @@ int test_SBM_row_to_dense(SparseBlockStructuredMatrix* M) {
       NV_alloc(M->blocksize0[M->blocknumber0 - 1] * M->blocksize1[M->blocknumber1 - 1]);
 
   SBM_to_dense(M, denseRes2);
-  for (size_t n = 0;
-       n < M->blocksize0[M->blocknumber0 - 1] * M->blocksize1[M->blocknumber1 - 1]; n++)
+  for (int n = 0; n < M->blocksize0[M->blocknumber0 - 1] * M->blocksize1[M->blocknumber1 - 1];
+       n++)
     if (fabs(denseRes2[n] - denseRes[n]) > 10e-12) {
       free(denseRes);
       free(denseRes2);
@@ -446,17 +446,17 @@ int test_SBM_row_to_dense(SparseBlockStructuredMatrix* M) {
 int test_SBM_row_permutation(SparseBlockStructuredMatrix* input) {
   SparseBlockStructuredMatrix MRes;
   SBM_null(&MRes);
-  size_t nbRow = input->blocknumber0;
-  size_t* rowBlockIndex = (size_t*)malloc(nbRow * sizeof(size_t));
-  size_t* mark = (size_t*)malloc(nbRow * sizeof(size_t));
-  for (size_t i = 0; i < nbRow; i++) {
+  int nbRow = input->blocknumber0;
+  int* rowBlockIndex = NA_alloc(nbRow);
+  int* mark = NA_alloc(nbRow);
+  for (int i = 0; i < nbRow; i++) {
     mark[i] = 0;
   }
   int info = 0;
-  for (size_t i = 0; i < nbRow; i++) {
-    int candidate = (int)((size_t)rand() % nbRow);
-    while (mark[candidate]) candidate = (int)((size_t)rand() % nbRow);
-    rowBlockIndex[i] = (size_t)candidate;
+  for (int i = 0; i < nbRow; i++) {
+    int candidate = rand() % nbRow;
+    while (mark[candidate]) candidate = rand() % nbRow;
+    rowBlockIndex[i] = candidate;
     mark[candidate] = 1;
   }
   SBM_row_permutation(rowBlockIndex, input, &MRes);
@@ -466,11 +466,11 @@ int test_SBM_row_permutation(SparseBlockStructuredMatrix* input) {
   SBM_to_dense(&MRes, denseMRes);
   double* denseM = NV_alloc(input->blocksize0[input->blocknumber0 - 1] *
                             input->blocksize1[input->blocknumber1 - 1]);
-  size_t curRow = 0;
-  size_t nbRowInM = input->blocksize0[input->blocknumber0 - 1];
-  for (size_t i = 0; i < nbRow; i++) {
-    size_t rowInM = rowBlockIndex[i];
-    size_t nbRow = 0;
+  int curRow = 0;
+  int nbRowInM = input->blocksize0[input->blocknumber0 - 1];
+  for (int i = 0; i < nbRow; i++) {
+    int rowInM = rowBlockIndex[i];
+    int nbRow = 0;
     if (rowInM)
       nbRow = input->blocksize0[rowInM] - input->blocksize0[rowInM - 1];
     else
@@ -478,8 +478,8 @@ int test_SBM_row_permutation(SparseBlockStructuredMatrix* input) {
     SBM_row_to_dense(input, rowInM, denseM, curRow, nbRowInM);
     curRow += nbRow;
   }
-  for (size_t n = 0; n < input->blocksize0[input->blocknumber0 - 1] *
-                             input->blocksize1[input->blocknumber1 - 1];
+  for (int n = 0; n < input->blocksize0[input->blocknumber0 - 1] *
+                          input->blocksize1[input->blocknumber1 - 1];
        n++)
     if (fabs(denseMRes[n] - denseM[n]) > 10e-12) {
       info = 1;
@@ -500,13 +500,13 @@ int test_SBM_column_permutation(SparseBlockStructuredMatrix* M) {
   SparseBlockStructuredMatrix MRes;
   SBM_null(&MRes);
   int nbCol = M->blocknumber1;
-  size_t* colBlockIndex = (size_t*)malloc((size_t)nbCol * sizeof(size_t));
-  int* mark = (int*)malloc((size_t)nbCol * sizeof(int));
+  int* colBlockIndex = NA_alloc(nbCol);
+  int* mark = NA_alloc(nbCol);
   for (int i = 0; i < nbCol; i++) mark[i] = 0;
   for (int i = 0; i < nbCol; i++) {
     int candidate = rand() % nbCol;
     while (mark[candidate]) candidate = rand() % nbCol;
-    colBlockIndex[i] = (size_t)candidate;
+    colBlockIndex[i] = candidate;
     mark[candidate] = 1;
   }
   SBM_column_permutation(colBlockIndex, M, &MRes);

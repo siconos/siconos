@@ -13,8 +13,8 @@
 
 #include <assert.h>  // for assert
 
+#include "NumericsArrays.h"  // for NA_alloc
 #include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
-#include "safe_casts.h"
 #ifndef __cplusplus
 #include <stdbool.h>  // for true
 #endif
@@ -87,13 +87,13 @@ void gmp_reduced_convert_solution(GenericMechanicalProblem* problem, double* rea
                                   double* Vreduced) {
   GMP_LocalProblem* local = 0;
   local = problem->firstLocal;
-  size_t local_size = 0;
+  int local_size = 0;
   while (local) {
-    local_size = to_size_t((int)local->size);
+    local_size = (int)local->size;
     switch (local->type) {
       case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
         NV_memcpy(reaction, Re, local_size);
-        for (size_t i = 0; i < local_size; i++) velocity[i] = 0.0;
+        for (int i = 0; i < local_size; i++) velocity[i] = 0.0;
         Re += local_size;
         break;
       }
@@ -129,12 +129,12 @@ void gmp_reduced_convert_solution(GenericMechanicalProblem* problem, double* rea
  *  \return a new GenericMechanicalProblem, or NULL on allocation failure
  */
 static GenericMechanicalProblem* gmp_build_reduced_gs_problem(
-    GenericMechanicalProblem* problem, size_t equality_size) {
+    GenericMechanicalProblem* problem, int equality_size) {
   GenericMechanicalProblem* reduced = genericMechanicalProblem_new();
   if (!reduced) return NULL;
 
   if (equality_size) {
-    if (!gmp_add(reduced, SICONOS_NUMERICS_PROBLEM_EQUALITY, equality_size)) {
+    if (!gmp_add(reduced, SICONOS_NUMERICS_PROBLEM_EQUALITY, (size_t)equality_size)) {
       genericMechanicalProblem_free(reduced, GMP_FREE_GMP);
       return NULL;
     }
@@ -143,8 +143,7 @@ static GenericMechanicalProblem* gmp_build_reduced_gs_problem(
   GMP_LocalProblem* local = problem->firstLocal;
   while (local) {
     if (local->type != SICONOS_NUMERICS_PROBLEM_EQUALITY) {
-      void* prb = gmp_add(reduced, (SICONOS_NUMERICS_PROBLEM_TYPE)local->type,
-                          to_size_t((int)local->size));
+      void* prb = gmp_add(reduced, (SICONOS_NUMERICS_PROBLEM_TYPE)local->type, local->size);
       if (!prb) {
         genericMechanicalProblem_free(reduced, GMP_FREE_GMP);
         return NULL;
@@ -159,18 +158,18 @@ static GenericMechanicalProblem* gmp_build_reduced_gs_problem(
   return reduced;
 }
 
-static void _GMPReducedGetSizes(GenericMechanicalProblem* problem, size_t* Me_size,
-                                size_t* Mi_size) {
+static void _GMPReducedGetSizes(GenericMechanicalProblem* problem, int* Me_size,
+                                int* Mi_size) {
   GMP_LocalProblem* local = 0;
   (*Me_size) = 0;
   (*Mi_size) = 0;
   local = problem->firstLocal;
   while (local) {
     if (local->type == SICONOS_NUMERICS_PROBLEM_EQUALITY) {
-      (*Me_size) += to_size_t((int)local->size);
+      (*Me_size) += (int)local->size;
       ;
     } else {
-      (*Mi_size) += to_size_t((int)local->size);
+      (*Mi_size) += (int)local->size;
     }
     local = local->next;
   }
@@ -190,7 +189,7 @@ static void _GMPReducedGetSizes(GenericMechanicalProblem* problem, size_t* Me_si
  *  \param[out] Mi_Size number of inequality rows
  */
 static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double* Mi,
-                           double* Qe, double* Qi, size_t* Me_Size, size_t* Mi_Size) {
+                           double* Qe, double* Qi, int* Me_Size, int* Mi_Size) {
   assert(problem->M->storageType == NM_SPARSE_BLOCK);
   SparseBlockStructuredMatrix* m = problem->M->sparse_block;
   DEBUG_EXPR_WE({
@@ -200,23 +199,23 @@ static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double
       fclose(file);
     }
   });
-  size_t local_size = 0;
-  size_t numberOfBlockColumns = m->blocknumber1;
-  size_t* newIndexOfCol = (size_t*)malloc(numberOfBlockColumns * sizeof(size_t));
+  int local_size = 0;
+  int numberOfBlockColumns = m->blocknumber1;
+  int* newIndexOfCol = NA_alloc(numberOfBlockColumns);
   if (!newIndexOfCol) {
     numerics_error_log("buildReducedGMP", "memory allocation failed");
     return 1;
   }
 
   /*Me building*/
-  size_t MeRow = 0;
-  size_t MiRow = 0;
+  int MeRow = 0;
+  int MiRow = 0;
 
   /**size of Me */
   GMP_LocalProblem* local = 0;
-  size_t numberOfEqualityBlockRows = 0;
-  size_t numberOfInequalityBlockRows = 0;
-  size_t blockRowIndex = 0;
+  int numberOfEqualityBlockRows = 0;
+  int numberOfInequalityBlockRows = 0;
+  int blockRowIndex = 0;
   local = problem->firstLocal;
   while (local) {
     if (blockRowIndex)
@@ -235,9 +234,9 @@ static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double
     blockRowIndex++;
   }
   blockRowIndex = 0;
-  size_t equalityRowIndex = 0;
-  size_t inequalityRowIndex = 0;
-  size_t rowIndex = 0;
+  int equalityRowIndex = 0;
+  int inequalityRowIndex = 0;
+  int rowIndex = 0;
   local = problem->firstLocal;
   while (local) {
     if (local->type == SICONOS_NUMERICS_PROBLEM_EQUALITY) {
@@ -251,7 +250,7 @@ static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double
     local = local->next;
   }
   DEBUG_PRINTF("buildReducedGMP equality row index=%i. inequality row index=%i\n",
-               (int)equalityRowIndex, (int)inequalityRowIndex);
+               equalityRowIndex, inequalityRowIndex);
 
   /*building of the permutation matrices*/
   SparseBlockStructuredMatrix* Maux = SBM_new();
@@ -273,17 +272,17 @@ static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double
   *Mi_Size = MiRow;
 
   /** copy rows into Me and Mi */
-  size_t currentPosition = 0;
-  for (size_t blockRowIndex = 0; blockRowIndex < numberOfEqualityBlockRows; blockRowIndex++) {
+  int currentPosition = 0;
+  for (int blockRowIndex = 0; blockRowIndex < numberOfEqualityBlockRows; blockRowIndex++) {
     SBM_row_to_dense(Morder, blockRowIndex, Me, currentPosition, MeRow);
     currentPosition = Morder->blocksize1[blockRowIndex];
   }
   currentPosition = 0;
-  size_t firtMiLine = 0;
+  int firtMiLine = 0;
   if (numberOfInequalityBlockRows > 0)
     firtMiLine = Morder->blocksize1[numberOfEqualityBlockRows];
 
-  for (size_t blockRowIndex = numberOfEqualityBlockRows;
+  for (int blockRowIndex = numberOfEqualityBlockRows;
        blockRowIndex < numberOfEqualityBlockRows + numberOfInequalityBlockRows;
        blockRowIndex++) {
     currentPosition = Morder->blocksize1[blockRowIndex] - firtMiLine;
@@ -325,7 +324,7 @@ static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double
     currentBlockIndex++;
   }
   DEBUG_EXPR_WE({
-    size_t numberOfColumns = MeRow + MiRow;
+    int numberOfColumns = MeRow + MiRow;
     DEBUG_PRINT("The Me matrix is:\n");
     DEBUG_PRINT_MAT_STR("Me", Me, (unsigned)MeRow, (unsigned)numberOfColumns);
     DEBUG_PRINT_MAT_STR("Qe", Qe, (unsigned)MeRow, 1);
@@ -351,10 +350,10 @@ static int buildReducedGMP(GenericMechanicalProblem* problem, double* Me, double
  *  \param[out] Mi_size number of inequality rows
  */
 static int _GMPReducedEquality(GenericMechanicalProblem* problem, double* reducedProb,
-                               double* Qreduced, size_t* Me_size, size_t* Mi_size) {
+                               double* Qreduced, int* Me_size, int* Mi_size) {
   SparseBlockStructuredMatrix* m = problem->M->sparse_block;
-  size_t numberOfRows = m->blocksize0[m->blocknumber0 - 1];
-  size_t numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
+  int numberOfRows = m->blocksize0[m->blocknumber0 - 1];
+  int numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
 
   _GMPReducedGetSizes(problem, Me_size, Mi_size);
   if (*Me_size == 0) {
@@ -388,16 +387,16 @@ static int _GMPReducedEquality(GenericMechanicalProblem* problem, double* reduce
     FILE* file = fopen("buildReduced2GMP_output.txt", "w");
     DEBUG_PRINT("GMP2Reducedsolve\n");
     if (file) {
-      printDenseMatrix("Me1", file, Me1, (int)(*Me_size), (int)(*Me_size));
-      printDenseMatrix("Me2", file, Me2, (int)(*Me_size), (int)(*Mi_size));
-      printDenseMatrix("Mi1", file, Mi1, (int)(*Mi_size), (int)(*Me_size));
-      printDenseMatrix("Mi2", file, Mi2, (int)(*Mi_size), (int)(*Mi_size));
-      printDenseMatrix("Qe", file, Qreduced, (int)(*Me_size), 1);
-      printDenseMatrix("Qi", file, Qi, (int)(*Mi_size), 1);
+      printDenseMatrix("Me1", file, Me1, *Me_size, *Me_size);
+      printDenseMatrix("Me2", file, Me2, *Me_size, *Mi_size);
+      printDenseMatrix("Mi1", file, Mi1, *Mi_size, *Me_size);
+      printDenseMatrix("Mi2", file, Mi2, *Mi_size, *Mi_size);
+      printDenseMatrix("Qe", file, Qreduced, *Me_size, 1);
+      printDenseMatrix("Qi", file, Qi, *Mi_size, 1);
       fclose(file);
     }
   });
-  for (size_t columnIndex = 0; columnIndex < numberOfColumns; columnIndex++) {
+  for (int columnIndex = 0; columnIndex < numberOfColumns; columnIndex++) {
     if (*Me_size)
       NV_memcpy(reducedProb + columnIndex * numberOfRows, Me + columnIndex * (*Me_size),
                 *Me_size);
@@ -426,11 +425,11 @@ static int _GMPReducedEquality(GenericMechanicalProblem* problem, double* reduce
 void gmp_reduced_equality_solve(GenericMechanicalProblem* problem, double* reaction,
                                 double* velocity, int* info, SolverOptions* options) {
   SparseBlockStructuredMatrix* m = problem->M->sparse_block;
-  size_t numberOfRows = m->blocksize0[m->blocknumber0 - 1];
-  size_t numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
+  int numberOfRows = m->blocksize0[m->blocknumber0 - 1];
+  int numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
 
-  size_t Me_size = 0;
-  size_t Mi_size = 0;
+  int Me_size = 0;
+  int Mi_size = 0;
   double* reducedProb = NULL;
   double* Qreduced = NULL;
   double* Rreduced = NULL;
@@ -466,11 +465,11 @@ void gmp_reduced_equality_solve(GenericMechanicalProblem* problem, double* react
 
   /* Copy initial guesses for the reduced problem. */
   GMP_LocalProblem* local = problem->firstLocal;
-  size_t currentPosition = 0;
-  size_t equalityPosition = 0;
-  size_t inequalityPosition = Me_size;
+  int currentPosition = 0;
+  int equalityPosition = 0;
+  int inequalityPosition = Me_size;
   while (local) {
-    size_t local_size = to_size_t((int)local->size);
+    int local_size = (int)local->size;
     switch (local->type) {
       case SICONOS_NUMERICS_PROBLEM_EQUALITY: {
         NV_memcpy(Vreduced + equalityPosition, velocity + currentPosition, local_size);
@@ -498,8 +497,8 @@ void gmp_reduced_equality_solve(GenericMechanicalProblem* problem, double* react
   numM.storageType = NM_DENSE;
   numM.dense = reducedProb;
   numM.sparse_block = NULL;
-  numM.size0 = to_int(numberOfRows);
-  numM.size1 = to_int(numberOfColumns);
+  numM.size0 = numberOfRows;
+  numM.size1 = numberOfColumns;
   _pnumerics_GMP->M = &numM;
   _pnumerics_GMP->q = Qreduced;
   gmp_gauss_seidel(_pnumerics_GMP, Rreduced, Vreduced, info, options);
@@ -542,11 +541,11 @@ cleanup:
 void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, double* velocity,
                        int* info, SolverOptions* options) {
   SparseBlockStructuredMatrix* m = problem->M->sparse_block;
-  size_t numberOfRows = m->blocksize0[m->blocknumber0 - 1];
-  size_t numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
+  int numberOfRows = m->blocksize0[m->blocknumber0 - 1];
+  int numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
 
-  size_t Mesize = 0;
-  size_t Misize = 0;
+  int Mesize = 0;
+  int Misize = 0;
   double* Me = NULL;
   double* Qe = NULL;
   double* Mi = NULL;
@@ -580,8 +579,8 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
     goto cleanup;
   }
 
-  const size_t Me_size = Mesize;
-  const size_t Mi_size = Misize;
+  const int Me_size = Mesize;
+  const int Mi_size = Misize;
 
   pseudoInvMe1 = NV_alloc(Me_size * Me_size);
   reducedProb = NV_alloc(Mi_size * Mi_size);
@@ -599,7 +598,7 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
   double* Me2 = Me + Me_size * Me_size;
 
   NV_memcpy(pseudoInvMe1, Me, Me_size * Me_size);
-  pinv(pseudoInvMe1, to_int(Me_size), to_int(Me_size), 1e-16);
+  pinv(pseudoInvMe1, Me_size, Me_size, 1e-16);
   NV_memcpy(reducedProb, Mi2, Mi_size * Mi_size);
 
   DEBUG_EXPR_WE({
@@ -617,8 +616,8 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
     }
   });
 
-  blasint mesize = to_blasint(Me_size);
-  blasint misize = to_blasint(Mi_size);
+  blasint mesize = Me_size;
+  blasint misize = Mi_size;
   cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, misize, mesize, mesize, -1.0, Mi1,
               misize, pseudoInvMe1, mesize, 0.0, Mi1pseudoInvMe1, misize);
   DEBUG_EXPR_WE({
@@ -663,7 +662,7 @@ void gmp_reduced_solve(GenericMechanicalProblem* problem, double* reaction, doub
   numM.storageType = NM_DENSE;
   numM.dense = reducedProb;
   numM.sparse_block = NULL;
-  numM.size0 = to_int(Mi_size);
+  numM.size0 = Mi_size;
   numM.size1 = numM.size0;
   _pnumerics_GMP->M = &numM;
   _pnumerics_GMP->q = Qi;
@@ -741,13 +740,12 @@ cleanup:
  *  \param[out] info solver status (0 on success)
  *  \param[in,out] options solver options
  */
-static void gmp_as_mlcp_lcp(double* reducedProb, double* Qreduced, size_t Mi_size,
+static void gmp_as_mlcp_lcp(double* reducedProb, double* Qreduced, int Mi_size,
                             double* reaction, double* velocity, int* info) {
   LinearComplementarityProblem aLCP;
   SolverOptions* aLcpOptions = solver_options_create(SICONOS_LCP_ENUM);
-  NumericsMatrix* M =
-      NM_create_with_data(NM_DENSE, to_int(Mi_size), to_int(Mi_size), reducedProb);
-  aLCP.size = to_int(Mi_size);
+  NumericsMatrix* M = NM_create_with_data(NM_DENSE, Mi_size, Mi_size, reducedProb);
+  aLCP.size = Mi_size;
   aLCP.q = Qreduced;
   aLCP.M = M;
   lcp_enum_init(&aLCP, aLcpOptions, 1);
@@ -758,23 +756,22 @@ static void gmp_as_mlcp_lcp(double* reducedProb, double* Qreduced, size_t Mi_siz
   solver_options_delete(aLcpOptions);
 }
 
-static void gmp_as_mlcp_linear_system(double* reducedProb, double* Qreduced, size_t Me_size,
+static void gmp_as_mlcp_linear_system(double* reducedProb, double* Qreduced, int Me_size,
                                       double* reaction, int* info) {
-  for (size_t i = 0; i < (size_t)Me_size; ++i) reaction[i] = -Qreduced[i];
-  NumericsMatrix* M =
-      NM_create_with_data(NM_DENSE, to_int(Me_size), to_int(Me_size), reducedProb);
+  for (int i = 0; i < Me_size; ++i) reaction[i] = -Qreduced[i];
+  NumericsMatrix* M = NM_create_with_data(NM_DENSE, Me_size, Me_size, reducedProb);
   *info = NM_LU_solve(M, reaction, 1);
   M->dense = NULL; /* reducedProb is owned by the caller, do not free it. */
   NM_free(M);
 }
 
-static void gmp_as_mlcp_mlcp(double* reducedProb, double* Qreduced, size_t Me_size,
-                             size_t Mi_size, double* reaction, double* velocity, int* info,
+static void gmp_as_mlcp_mlcp(double* reducedProb, double* Qreduced, int Me_size, int Mi_size,
+                             double* reaction, double* velocity, int* info,
                              SolverOptions* options) {
   MixedLinearComplementarityProblem aMLCP;
   SolverOptions* aMlcpOptions = solver_options_create(SICONOS_MLCP_ENUM);
-  aMLCP.n = to_int(Me_size);
-  aMLCP.m = to_int(Mi_size);
+  aMLCP.n = Me_size;
+  aMLCP.m = Mi_size;
   aMLCP.blocksRows = NULL;
   aMLCP.blocksIsComp = NULL;
   aMLCP.isStorageType1 = 1;
@@ -787,8 +784,8 @@ static void gmp_as_mlcp_mlcp(double* reducedProb, double* Qreduced, size_t Me_si
   aMLCP.b = NULL;
   aMLCP.q = Qreduced;
 
-  NumericsMatrix* M = NM_create_with_data(NM_DENSE, to_int(Mi_size + Me_size),
-                                          to_int(Mi_size + Me_size), reducedProb);
+  NumericsMatrix* M =
+      NM_create_with_data(NM_DENSE, (Mi_size + Me_size), (Mi_size + Me_size), reducedProb);
   aMLCP.M = M;
 
   mlcp_driver_init(&aMLCP, aMlcpOptions);
@@ -819,12 +816,12 @@ void gmp_as_mlcp(GenericMechanicalProblem* problem, double* reaction, double* ve
     }
     local = local->next;
   }
-  size_t Me_size;
-  size_t Mi_size;
+  int Me_size;
+  int Mi_size;
 
   SparseBlockStructuredMatrix* m = problem->M->sparse_block;
-  size_t numberOfRows = m->blocksize0[m->blocknumber0 - 1];
-  size_t numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
+  int numberOfRows = m->blocksize0[m->blocknumber0 - 1];
+  int numberOfColumns = m->blocksize1[m->blocknumber1 - 1];
 
   double* reducedProb = NV_alloc(numberOfRows * numberOfColumns);
   double* Qreduced = NV_alloc(numberOfRows);

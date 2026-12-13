@@ -273,7 +273,7 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim, con
     if (aligned) {
       for (int i = 0; i < nblocks; i++) {
         const int size = (int)B->blocksize0[i] - ((i == 0) ? 0 : (int)B->blocksize0[i - 1]);
-        const double* Bi = B->block[SBM_diagonal_block_index(M->sparse_block, (size_t)i)];
+        const double* Bi = B->block[SBM_diagonal_block_index(M->sparse_block, i)];
         double n2 = 0.0;
         for (int k = 0; k < size * size; k++) n2 += Bi[k] * Bi[k];
         rho[i] = (n2 > 0.0) ? 1.0 / sqrt(n2) : 1.0;

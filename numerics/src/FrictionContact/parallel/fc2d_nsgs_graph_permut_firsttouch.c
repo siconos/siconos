@@ -47,7 +47,7 @@ static double* fc2d_extract_diagonal_blocks(FrictionContactProblem* problem) {
   int diagPos;
 
   for (int i = 0; i < nc; ++i) {
-    diagPos = (int)SBM_diagonal_block_index(problem->M->sparse_block, i);
+    diagPos = SBM_diagonal_block_index(problem->M->sparse_block, i);
     block = problem->M->sparse_block->block[diagPos];
     for (int j = 0; j < 4; j++) sbcm[i * 4 + j] = block[j];
   }
@@ -61,8 +61,8 @@ static void* fc2d_free_diagonal_blocks(double* sbcm) {
 
 static void fc2d_nsgs_build_local_problem_parallel(
     int contact, size_t local_contact, FrictionContactProblem* problem,
-    double* blocks_contiguous, double* diagonal_blocks, size_t* index1_data,
-    size_t* index2_data, LinearComplementarityProblem* local_problem, double* reaction) {
+    double* blocks_contiguous, double* diagonal_blocks, int* index1_data, int* index2_data,
+    LinearComplementarityProblem* local_problem, double* reaction) {
   // NM_extract_diag_block2(problem->M, contact, &local_problem->M->dense);
   local_problem->M->dense = &diagonal_blocks[4 * local_contact];
 
@@ -74,7 +74,7 @@ static void fc2d_nsgs_build_local_problem_parallel(
 
   size_t colNumber;
 
-  for (size_t blockNum = index1_data[local_contact]; blockNum < index1_data[local_contact + 1];
+  for (int blockNum = index1_data[local_contact]; blockNum < index1_data[local_contact + 1];
        ++blockNum) {
     colNumber = index2_data[blockNum];
     if (colNumber != contact) {
@@ -392,8 +392,8 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
   double error = INFINITY; /* Current error */
   int has_not_converged = 1;
 
-  size_t* index1_data = NULL;
-  size_t* index2_data = NULL;
+  int* index1_data = NULL;
+  int* index2_data = NULL;
 
   int* freeze_contacts = NULL;
 
@@ -609,7 +609,7 @@ void fc2d_nsgs_graph_permut_firsttouch(FrictionContactProblem* problem, double* 
               problem->M->sparse_block->index1_data[global_contact + 1] -
               problem->M->sparse_block->index1_data[global_contact];
           // Copy all blocks for this contact
-          for (size_t blockNum = problem->M->sparse_block->index1_data[global_contact];
+          for (int blockNum = problem->M->sparse_block->index1_data[global_contact];
                blockNum < problem->M->sparse_block->index1_data[global_contact + 1];
                blockNum++) {
             NV_memcpy(&blocks[4 * j], problem->M->sparse_block->block[blockNum], 4);

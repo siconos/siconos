@@ -158,25 +158,25 @@ static NumericsMatrix* transform_matrix(const MixedTransform* t, NumericsMatrix*
     for (int r = 0; r < n && aligned; r++) {
       if (!t->Te[r]) continue;
       int found_row = 0, found_col = 0;
-      for (size_t bi = 0; bi < S->blocknumber0; bi++) {
-        size_t start = bi ? S->blocksize0[bi - 1] : 0;
-        if (start == (size_t)r && S->blocksize0[bi] - start == 3) found_row = 1;
+      for (int bi = 0; bi < S->blocknumber0; bi++) {
+        int start = bi ? S->blocksize0[bi - 1] : 0;
+        if (start == r && S->blocksize0[bi] - start == 3) found_row = 1;
       }
-      for (size_t bj = 0; bj < S->blocknumber1; bj++) {
-        size_t start = bj ? S->blocksize1[bj - 1] : 0;
-        if (start == (size_t)r && S->blocksize1[bj] - start == 3) found_col = 1;
+      for (int bj = 0; bj < S->blocknumber1; bj++) {
+        int start = bj ? S->blocksize1[bj - 1] : 0;
+        if (start == r && S->blocksize1[bj] - start == 3) found_col = 1;
       }
       aligned = found_row && found_col;
     }
     if (aligned) {
       NumericsMatrix* My = NM_copy(M);
       SparseBlockStructuredMatrix* Sy = My->sparse_block;
-      for (size_t bi = 0; bi < Sy->filled1 - 1; bi++) {
-        size_t r0 = bi ? Sy->blocksize0[bi - 1] : 0;
+      for (int bi = 0; bi < Sy->filled1 - 1; bi++) {
+        int r0 = bi ? Sy->blocksize0[bi - 1] : 0;
         int rows = (int)(Sy->blocksize0[bi] - r0);
-        for (size_t k = Sy->index1_data[bi]; k < Sy->index1_data[bi + 1]; k++) {
-          size_t bj = Sy->index2_data[k];
-          size_t c0 = bj ? Sy->blocksize1[bj - 1] : 0;
+        for (int k = Sy->index1_data[bi]; k < Sy->index1_data[bi + 1]; k++) {
+          int bj = Sy->index2_data[k];
+          int c0 = bj ? Sy->blocksize1[bj - 1] : 0;
           int cols = (int)(Sy->blocksize1[bj] - c0);
           if (t->Te[r0]) left_apply(t->Te[r0], Sy->block[k], rows, cols);
           if (t->Te[c0]) right_apply(t->Te[c0], Sy->block[k], rows, rows);

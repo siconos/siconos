@@ -215,9 +215,9 @@ GenericMechanicalProblem* genericMechanical_newFromFile(FILE* file) {
   }
 
   GenericMechanicalProblem* problem = genericMechanicalProblem_new();
-  size_t nsubProb = 0;
+  int nsubProb = 0;
   int prbType = 0;
-  size_t global_offset, local_size;
+  int global_offset, local_size;
   void* prb;
 
   problem->M = NM_new_from_file(file);
@@ -233,11 +233,11 @@ GenericMechanicalProblem* genericMechanical_newFromFile(FILE* file) {
   }
   nsubProb = m->filled1 - 1;
   global_offset = 0;
-  for (size_t blockIndex = 0; blockIndex < nsubProb; blockIndex++) {
+  for (int blockIndex = 0; blockIndex < nsubProb; blockIndex++) {
     if (blockIndex) global_offset = m->blocksize0[blockIndex - 1];
     local_size = m->blocksize0[blockIndex] - global_offset;
     check_io(fscanf(file, "%d\n", &prbType));
-    prb = gmp_add(problem, (SICONOS_NUMERICS_PROBLEM_TYPE)prbType, local_size);
+    prb = gmp_add(problem, (SICONOS_NUMERICS_PROBLEM_TYPE)prbType, (size_t)local_size);
     if (prbType == SICONOS_NUMERICS_PROBLEM_FC3D) {
       check_io(fscanf(file, "%lf ", ((FrictionContactProblem*)prb)->mu));
     }

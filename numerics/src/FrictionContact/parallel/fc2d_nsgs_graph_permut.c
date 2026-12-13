@@ -47,7 +47,7 @@ static double* fc2d_extract_diagonal_blocks(FrictionContactProblem* problem) {
   int diagPos;
 
   for (int i = 0; i < nc; ++i) {
-    diagPos = (int)SBM_diagonal_block_index(problem->M->sparse_block, i);
+    diagPos = SBM_diagonal_block_index(problem->M->sparse_block, i);
     block = problem->M->sparse_block->block[diagPos];
     for (int j = 0; j < 4; j++) sbcm[i * 4 + j] = block[j];
   }
@@ -61,7 +61,7 @@ static void* fc2d_free_diagonal_blocks(double* sbcm) {
 
 static void fc2d_nsgs_build_local_problem_parallel(
     int contact, FrictionContactProblem* problem, double* blocks_contiguous,
-    double* diagonal_blocks, size_t* index1_data, size_t* index2_data,
+    double* diagonal_blocks, int* index1_data, int* index2_data,
     LinearComplementarityProblem* local_problem, double* reaction) {
   // NM_extract_diag_block2(problem->M, contact, &local_problem->M->dense);
   local_problem->M->dense = &diagonal_blocks[4 * contact];
@@ -74,8 +74,7 @@ static void fc2d_nsgs_build_local_problem_parallel(
 
   size_t colNumber;
 
-  for (size_t blockNum = index1_data[contact]; blockNum < index1_data[contact + 1];
-       ++blockNum) {
+  for (int blockNum = index1_data[contact]; blockNum < index1_data[contact + 1]; ++blockNum) {
     colNumber = index2_data[blockNum];
     if (colNumber != contact) {
       mvp2x2(&blocks_contiguous[blockNum * 4], &reaction[2 * colNumber], local_problem->q);
@@ -392,8 +391,8 @@ void fc2d_nsgs_graph_permut(FrictionContactProblem* problem, double* z, double* 
   double error = INFINITY; /* Current error */
   int has_not_converged = 1;
 
-  size_t* index1_data = NULL;
-  size_t* index2_data = NULL;
+  int* index1_data = NULL;
+  int* index2_data = NULL;
 
   int* freeze_contacts = NULL;
 
@@ -432,11 +431,11 @@ void fc2d_nsgs_graph_permut(FrictionContactProblem* problem, double* z, double* 
       local_problem->q = NV_alloc(2);
 
       // Copy matrix info for each thread
-      index1_data = (size_t*)malloc((nc + 1) * sizeof(size_t));
-      index2_data = (size_t*)malloc(problem->M->sparse_block->nbblocks * sizeof(size_t));
-      memcpy(index1_data, problem->M->sparse_block->index1_data, (nc + 1) * sizeof(size_t));
-      memcpy(index2_data, problem->M->sparse_block->index2_data,
-             problem->M->sparse_block->nbblocks * sizeof(size_t));
+      index1_data = NA_alloc(nc + 1);
+      index2_data = NA_alloc(problem->M->sparse_block->nbblocks);
+      NA_memcpy(index1_data, problem->M->sparse_block->index1_data, nc + 1);
+      NA_memcpy(index2_data, problem->M->sparse_block->index2_data,
+                problem->M->sparse_block->nbblocks);
 
       double* blocks_contiguous_local = NV_alloc(problem->M->sparse_block->nbblocks * 4);
       NV_memcpy(blocks_contiguous_local, blocks_contiguous,
@@ -585,11 +584,11 @@ void fc2d_nsgs_graph_permut(FrictionContactProblem* problem, double* z, double* 
       local_problem->q = NV_alloc(2);
 
       // Copy matrix info for each thread
-      index1_data = (size_t*)malloc((nc + 1) * sizeof(size_t));
-      index2_data = (size_t*)malloc(problem->M->sparse_block->nbblocks * sizeof(size_t));
-      memcpy(index1_data, problem->M->sparse_block->index1_data, (nc + 1) * sizeof(size_t));
-      memcpy(index2_data, problem->M->sparse_block->index2_data,
-             problem->M->sparse_block->nbblocks * sizeof(size_t));
+      index1_data = NA_alloc(nc + 1);
+      index2_data = NA_alloc(problem->M->sparse_block->nbblocks);
+      NA_memcpy(index1_data, problem->M->sparse_block->index1_data, nc + 1);
+      NA_memcpy(index2_data, problem->M->sparse_block->index2_data,
+                problem->M->sparse_block->nbblocks);
 
       double* blocks_contiguous_local = NV_alloc(problem->M->sparse_block->nbblocks * 4);
       NV_memcpy(blocks_contiguous_local, blocks_contiguous,

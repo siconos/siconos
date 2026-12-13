@@ -174,7 +174,7 @@ int NCPGlocker_fillMLocal(FrictionContactProblem* problem,
     MLocal[7] = MM[inc + it];
     MLocal[8] = MM[inc + is];
   } else if (storageType == NM_SPARSE_BLOCK) {
-    int diagPos = (int)SBM_diagonal_block_index(MGlobal->sparse_block, (size_t)contact);
+    int diagPos = SBM_diagonal_block_index(MGlobal->sparse_block, contact);
     localproblem->M->dense = MGlobal->sparse_block->block[diagPos];
     /*     cblas_dcopy(9, MGlobal->sparse_block->block[diagPos], 1,localproblem->M->dense , 1);
      */

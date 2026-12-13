@@ -22,6 +22,7 @@
 #include "MixedProblem_nsn.h"
 #include "MixedProblems_options.h"
 #include "NonSmoothDrivers.h"
+#include "NumericsArrays.h"        // for NA_alloc
 #include "NumericsSparseMatrix.h"  // for NSM_extract_block
 #include "NumericsVector.h"        // for NV_alloc, NV_memcpy...
 #include "SolverOptions.h"
@@ -104,29 +105,29 @@ SparseBlockStructuredMatrix* mixedProblem_extract_diagonal_blocks(MixedProblem* 
   }
   if (ne == 0) return NULL;
   SparseBlockStructuredMatrix* D = SBM_new();
-  D->nbblocks = (size_t)ne;
-  D->blocknumber0 = D->blocknumber1 = (size_t)ne;
-  D->blocksize0 = (size_t*)malloc((size_t)ne * sizeof(size_t));
+  D->nbblocks = ne;
+  D->blocknumber0 = D->blocknumber1 = ne;
+  D->blocksize0 = NA_alloc(ne);
   D->blocksize1 = D->blocksize0; /* square blocks (freed once by SBM_free) */
-  D->filled1 = (size_t)ne + 1;
-  D->filled2 = (size_t)ne;
-  D->index1_data = (size_t*)malloc(((size_t)ne + 1) * sizeof(size_t));
-  D->index2_data = (size_t*)malloc((size_t)ne * sizeof(size_t));
-  D->diagonal_blocks = (size_t*)malloc((size_t)ne * sizeof(size_t));
+  D->filled1 = ne + 1;
+  D->filled2 = ne;
+  D->index1_data = NA_alloc(ne + 1);
+  D->index2_data = NA_alloc(ne);
+  D->diagonal_blocks = NA_alloc(ne);
   D->block = (double**)malloc((size_t)ne * sizeof(double*));
   for (int b = 0, e = 0; b < problem->num_blocks; b++) {
     const MixedProblemBlock* block = &problem->blocks[b];
     const int d = block->dimension;
     for (int k = 0; k < block->num_elements; k++, e++) {
       const int row = block->start_index + k * d;
-      D->blocksize0[e] = (size_t)(row + d);
-      D->index1_data[e] = (size_t)e;
-      D->index2_data[e] = (size_t)e;
-      D->diagonal_blocks[e] = (size_t)e;
+      D->blocksize0[e] = row + d;
+      D->index1_data[e] = e;
+      D->index2_data[e] = e;
+      D->diagonal_blocks[e] = e;
       D->block[e] = NV_alloc(d * d);
       NSM_extract_block(M, D->block[e], row, row, d, d);
     }
   }
-  D->index1_data[ne] = (size_t)ne;
+  D->index1_data[ne] = ne;
   return D;
 }

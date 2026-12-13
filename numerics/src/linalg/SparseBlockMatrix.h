@@ -11,6 +11,7 @@
 #include <stdio.h>  // for size_t, FILE
 
 #include "CSparseMatrix.h"  // for CSparseMatrix
+#include "NumericsArrays.h"  // IWYU pragma: export - NA_alloc for the int arrays of the structure
 #include "NumericsDataVersion.h"
 #include "NumericsFwd.h"  // for SparseBlockStructuredMatrix, SparseBlockC...
 
@@ -69,40 +70,40 @@
 */
 struct SparseBlockStructuredMatrix {
   /** The number of non null blocks */
-  size_t nbblocks;
+  int nbblocks;
 
   /**  List of non-null blocks. block[i] = the double values of block i in Fortran storage */
   double** block;
 
   /** the number of rows of blocks */
-  size_t blocknumber0;
+  int blocknumber0;
 
   /** the number of columns of blocks */
-  size_t blocknumber1;
+  int blocknumber1;
 
   /** the vector of cumulated row sizes of blocks. blocksize0[i] = blocksize0[i-1] +
    ni, ni being the number of rows of blocks at block-row i*/
-  size_t* blocksize0;
+  int* blocksize0;
 
   /** the vector of cumulated column sizes of blocks. blocksize1[i] = blocksize1[i-1] + ni,
    ni being the number of columns of blocks at block-col i */
-  size_t* blocksize1;
+  int* blocksize1;
 
   /** the index of the last non empty line (of blocks) + 1 */
-  size_t filled1;
+  int filled1;
 
   /** the size of index2_data that corresponds to the number of non null blocks*/
-  size_t filled2;
+  int filled2;
 
   /** vector of size "number of lines of blocks" + 1. index1_data[i] = position in
    * index2_data/block of the first non-null block of the line i */
-  size_t* index1_data;
+  int* index1_data;
 
   /** vector of size number of blocks. index2_data[j] = column index of block[j] */
-  size_t* index2_data;
+  int* index2_data;
 
   /** the indices of the diagonal blocks */
-  size_t* diagonal_blocks;
+  int* diagonal_blocks;
 
   /** version of storage */
   NumericsDataVersion version;
@@ -115,28 +116,28 @@ struct SparseBlockStructuredMatrix {
  */
 struct SparseBlockCoordinateMatrix {
   /** number of blocks */
-  size_t nbblocks;
+  int nbblocks;
 
   /** number of rows */
-  size_t blocknumber0;
+  int blocknumber0;
 
   /** number of columns */
-  size_t blocknumber1;
+  int blocknumber1;
 
   /** block pointers */
   double** block;
 
   /** cumulative number of rows in blocks */
-  size_t* blocksize0;
+  int* blocksize0;
 
   /** cumulative number of columns in blocks */
-  size_t* blocksize1;
+  int* blocksize1;
 
   /** row indices */
-  size_t* row;
+  int* row;
 
   /** column indices */
-  size_t* column;
+  int* column;
 };
 
 struct SparseBlockStructuredMatrixPred {
@@ -156,13 +157,13 @@ struct SparseBlockStructuredMatrixPred {
 
 struct SBM_index_by_column {
   /* the index of the last non empty line + 1 */
-  size_t filled3;
+  int filled3;
   /* the size of index2_data that corresponds of the number of non null blocks*/
-  size_t filled4;
+  int filled4;
 
-  size_t* index3_data;
-  size_t* index4_data;
-  size_t* blockMap;
+  int* index3_data;
+  int* index4_data;
+  int* blockMap;
 };
 
 #if defined(__cplusplus)
@@ -394,7 +395,7 @@ void SBM_scal(double alpha, SparseBlockStructuredMatrix* A);
    \param[in,out] y the resulting vector
    \param[in] init = 0 for y += Ax, =1 for y = Ax
 */
-void SBM_row_prod(int sizeX, int sizeY, size_t currentRowNumber,
+void SBM_row_prod(int sizeX, int sizeY, int currentRowNumber,
                   const SparseBlockStructuredMatrix* const A, const double* const x, double* y,
                   int init);
 
@@ -410,7 +411,7 @@ void SBM_row_prod(int sizeX, int sizeY, size_t currentRowNumber,
    \param[in,out] y the resulting vector
    \param[in] init = 0 for y += Ax, =1 for y = Ax
 */
-void SBM_row_prod_no_diag(int sizeX, int sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag(int sizeX, int sizeY, int currentRowNumber,
                           const SparseBlockStructuredMatrix* const A, const double* const x,
                           double* y, int init);
 
@@ -425,20 +426,20 @@ void SBM_row_prod_no_diag(int sizeX, int sizeY, size_t currentRowNumber,
    \param[in] x the vector to be multiplied
    \param[in,out] y the resulting vector
 */
-void SBM_row_prod_no_diag_3x3(int sizeX, int sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_3x3(int sizeX, int sizeY, int currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y);
-void SBM_row_prod_no_diag_2x2(int sizeX, int sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_2x2(int sizeX, int sizeY, int currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y);
-void SBM_row_prod_no_diag_1x1(int sizeX, int sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_1x1(int sizeX, int sizeY, int currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y);
 
 void SBM_extract_component_3x3(const SparseBlockStructuredMatrix* const A,
-                               SparseBlockStructuredMatrix* B, size_t* row_components,
-                               size_t row_components_size, size_t* col_components,
-                               size_t col_components_size);
+                               SparseBlockStructuredMatrix* B, int* row_components,
+                               int row_components_size, int* col_components,
+                               int col_components_size);
 
 /**
     Screen display of the matrix content
@@ -511,7 +512,7 @@ void SBM_clear_pred(SparseBlockStructuredMatrixPred* blmatpred);
     \param M the SparseBlockStructuredMatrix matrix
     \return the indices for all the rows
 */
-size_t* SBM_compute_diagonal_block_indices(SparseBlockStructuredMatrix* const M);
+int* SBM_compute_diagonal_block_indices(SparseBlockStructuredMatrix* const M);
 
 /**
     Find index of the diagonal block in a row
@@ -520,7 +521,7 @@ size_t* SBM_compute_diagonal_block_indices(SparseBlockStructuredMatrix* const M)
     \param row the row of the required block
     \return pos the position of the block
 */
-size_t SBM_diagonal_block_index(SparseBlockStructuredMatrix* const M, size_t row);
+int SBM_diagonal_block_index(SparseBlockStructuredMatrix* const M, int row);
 
 /**
     insert an entry into a SparseBlockStructuredMatrix.
@@ -623,8 +624,8 @@ int SBM_to_sparse_init_memory(const SparseBlockStructuredMatrix* const A,
    The number of line copied is contained in M.
 
  */
-void SBM_row_to_dense(const SparseBlockStructuredMatrix* const A, size_t row, double* denseMat,
-                      size_t rowPos, size_t rowNb);
+void SBM_row_to_dense(const SparseBlockStructuredMatrix* const A, int row, double* denseMat,
+                      int rowPos, int rowNb);
 
 /**
 
@@ -635,8 +636,7 @@ void SBM_row_to_dense(const SparseBlockStructuredMatrix* const A, size_t row, do
    Warning: in the end, A and C share their blocks (pointer links). C must be freed
    using SBM_free(..., SBM_FREE_KEEP_BLOCKS).
 */
-void SBM_row_permutation(const size_t* const rowIndex,
-                         const SparseBlockStructuredMatrix* const A,
+void SBM_row_permutation(const int* const rowIndex, const SparseBlockStructuredMatrix* const A,
                          SparseBlockStructuredMatrix* C);
 
 /**
@@ -647,7 +647,7 @@ void SBM_row_permutation(const size_t* const rowIndex,
    The memory allocation for its menber is done inside.
    NB : The blocks are not copied.
 */
-void SBM_column_permutation(size_t* colIndex, SparseBlockStructuredMatrix* A,
+void SBM_column_permutation(int* colIndex, SparseBlockStructuredMatrix* A,
                             SparseBlockStructuredMatrix* C);
 /** set all matrix fields to "0"
  *
@@ -702,10 +702,12 @@ SparseBlockCoordinateMatrix* SBCM_free(SparseBlockCoordinateMatrix* sbm, SBMFree
    \param[in] m the number of rows
    \param[in] n the number of colums
    \param[in] nbblocks the number of blocks
-   \param[in] row a pointer to row of each block
-   \param[in] column a pointer to column of each block
+   \param[in] row a pointer to row of each block (numbered from 1, copied)
+   \param[in] column a pointer to column of each block (numbered from 1, copied)
    \param[in] block a pointer to each block
    \return a pointer to a SparseBlockCoordinateMatrix structure
+
+   The arguments are size_t: interface of the LMGC90 driver (fc3d_LmgcDriver).
 */
 SparseBlockCoordinateMatrix* SBCM_new_3x3(size_t m, size_t n, size_t nbblocks, size_t* row,
                                           size_t* column, double* block);
@@ -754,14 +756,14 @@ int SBM_from_dense(int blocksize, int n, int m, const double* const denseMat,
                    SparseBlockStructuredMatrix* A);
 
 /** Same as SBM_row_permutation, but copies blocks */
-void SBM_row_permutation_copy(size_t* rowIndex, SparseBlockStructuredMatrix* A,
+void SBM_row_permutation_copy(int* rowIndex, SparseBlockStructuredMatrix* A,
                               SparseBlockStructuredMatrix* C);
 
 /** Same as SBM_row_prod_no_diag_2x2 but allows to choose which column is ignored.
  * Useful when permutation.
  */
-void SBM_row_prod_no_diag_2x2_permut(int sizeX, int sizeY, size_t currentRowNumber,
-                                     size_t ignoredCol,
+void SBM_row_prod_no_diag_2x2_permut(int sizeX, int sizeY, int currentRowNumber,
+                                     int ignoredCol,
                                      const SparseBlockStructuredMatrix* const A,
                                      double* const x, double* y);
 

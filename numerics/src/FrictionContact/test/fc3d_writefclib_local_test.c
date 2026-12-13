@@ -78,13 +78,13 @@ static int write_test_fclib(char* filename) {
   info += !(problem_from_file->M->sparse_block->filled1 == problem1->M->sparse_block->filled1);
   info += !(problem_from_file->M->sparse_block->filled2 == problem1->M->sparse_block->filled2);
 
-  for(size_t i = 0; i<problem_from_file->M->sparse_block->filled1; i++)
+  for(int i = 0; i<problem_from_file->M->sparse_block->filled1; i++)
   {
     info += !(problem_from_file->M->sparse_block->index1_data[i] ==
   problem1->M->sparse_block->index1_data[i]);
   }
 
-  for(size_t i = 0; i<problem_from_file->M->sparse_block->filled2; i++)
+  for(int i = 0; i<problem_from_file->M->sparse_block->filled2; i++)
   {
     info += !(problem_from_file->M->sparse_block->index2_data[i] ==
   problem1->M->sparse_block->index2_data[i]);

@@ -13,10 +13,25 @@
 */
 
 #include <stddef.h>  // for size_t
+#include <stdlib.h>  // for malloc, calloc
+#include <string.h>  // for memcpy
 #ifdef __cplusplus
 #undef restrict
 #define restrict __restrict
 #endif
+
+/** \name Arrays of n int
+    Same as NV_alloc, NV_calloc, NV_memcpy (NumericsVector.h) for int arrays: n may have
+    any integer type and must be non-negative, the conversion to a size in bytes is done once
+    here.
+    @{ */
+/** malloc of n int (not initialized) */
+#define NA_alloc(n) ((int*)malloc((size_t)(n) * sizeof(int)))
+/** calloc of n int (set to 0) */
+#define NA_calloc(n) ((int*)calloc((size_t)(n), sizeof(int)))
+/** copy of n int from src to dst (memcpy: no overlap) */
+#define NA_memcpy(dst, src, n) memcpy((dst), (src), (size_t)(n) * sizeof(int))
+/** @} */
 
 #if defined(__cplusplus)
 extern "C" {
@@ -33,18 +48,25 @@ void NA_diffns(int* na, int* a, int* nb, int* b, int* nc, int* c);
 /** */
 void NA_sortsn_(int* ddl_i, int* sort, int* n);
 
-size_t NA_rm_duplicate(size_t* arr, size_t len);
+/** remove the duplicates of arr (order not kept), return the new length */
+int NA_rm_duplicate(int* arr, int len);
 
-void NA_sort_bubble(size_t* arr, size_t len);
+/** sort arr in increasing order (bubble sort: short arrays) */
+void NA_sort_bubble(int* arr, int len);
 
-void NA_merge_sorted_arrays(size_t* arr1, size_t* arr2, size_t n1, size_t n2, size_t* arr3);
+/** merge the sorted arrays arr1 (n1) and arr2 (n2) into arr3 (n1 + n2) */
+void NA_merge_sorted_arrays(int* arr1, int* arr2, int n1, int n2, int* arr3);
 
-size_t NA_merge_and_sort_sorted_arrays(size_t* arr1, size_t* arr2, size_t n1, size_t n2,
-                                       size_t* arr3);
-void NA_display(size_t* arr1, size_t n1);
+/** merge arr1 (n1) and arr2 (n2) into arr3, sorted and without duplicates; return the
+ * length of arr3 */
+int NA_merge_and_sort_sorted_arrays(int* arr1, int* arr2, int n1, int n2, int* arr3);
 
-size_t NA_max(size_t* arr, size_t len);
-size_t NA_min(size_t* arr, size_t len);
+void NA_display(int* arr1, int n1);
+
+/** maximum of arr (INT_MIN if len == 0) */
+int NA_max(int* arr, int len);
+/** minimum of arr (INT_MAX if len == 0) */
+int NA_min(int* arr, int len);
 /* swap two indices */
 void int_swap(int* a, int* b);
 /** shuffle an array of n indices (rand()) */
