@@ -142,15 +142,15 @@
  * \param array member
  * \param an archive
  */
-#define SERIALIZE_C_ARRAY(DIM, STRUCT, ARRAY, ARCHIVE)                                   \
-  if (Archive::is_loading::value) {                                                      \
-    STRUCT.ARRAY =                                                                       \
-        (BOOST_TYPEOF(STRUCT.ARRAY))malloc(DIM * sizeof(BOOST_TYPEOF(*(STRUCT.ARRAY)))); \
-  };                                                                                     \
-  {                                                                                      \
-    boost_ser_array<BOOST_TYPEOF(*(STRUCT.ARRAY))> wrapper =                             \
-        boost::serialization::make_array(STRUCT.ARRAY, DIM);                             \
-    ARCHIVE& boost::serialization::make_nvp(BOOST_PP_STRINGIZE(ARRAY), wrapper);         \
+#define SERIALIZE_C_ARRAY(DIM, STRUCT, ARRAY, ARCHIVE)                                        \
+  if (Archive::is_loading::value) {                                                           \
+    STRUCT.ARRAY = (BOOST_TYPEOF(STRUCT.ARRAY))malloc((size_t)(DIM) *                         \
+                                                      sizeof(BOOST_TYPEOF(*(STRUCT.ARRAY)))); \
+  };                                                                                          \
+  {                                                                                           \
+    boost_ser_array<BOOST_TYPEOF(*(STRUCT.ARRAY))> wrapper =                                  \
+        boost::serialization::make_array(STRUCT.ARRAY, (size_t)(DIM));                        \
+    ARCHIVE& boost::serialization::make_nvp(BOOST_PP_STRINGIZE(ARRAY), wrapper);              \
   }
 
 #endif

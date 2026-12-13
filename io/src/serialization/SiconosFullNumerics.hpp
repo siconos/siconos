@@ -9,6 +9,7 @@
 #define SiconosFullNumerics_hpp
 
 #ifdef WITH_SERIALIZATION
+#include "NumericsVector.h"  // for NV_alloc
 #include "Register.hpp"
 #include "SolverOptions.h"
 
@@ -89,22 +90,19 @@ template <class Archive>
 void siconos_io(Archive& ar, SparseBlockStructuredMatrix& v, unsigned int version) {
   SERIALIZE(v, (nbblocks)(blocknumber0)(blocknumber1)(filled1)(filled2), ar);
   if (Archive::is_loading::value) {
-    v.block = (double**)malloc(v.nbblocks * sizeof(double*));
-    v.blocksize1 = (unsigned int*)malloc(v.blocknumber1 * sizeof(unsigned int));
-    v.blocksize0 = (unsigned int*)malloc(v.blocknumber0 * sizeof(unsigned int));
+    v.block = (double**)malloc((size_t)v.nbblocks * sizeof(double*));
+    // SERIALIZE_C_ARRAY allocates the arrays when loading
     SERIALIZE_C_ARRAY(v.blocknumber1, v, blocksize1, ar);
     SERIALIZE_C_ARRAY(v.blocknumber0, v, blocksize0, ar);
     int diagonalblocknumber = v.blocknumber1 + ((v.blocknumber0 - v.blocknumber1) &
                                                 -(v.blocknumber0 < v.blocknumber1));
-    for (unsigned int i = 0; i < diagonalblocknumber; ++i) {
-      unsigned int size0 = v.blocksize0[i];
+    for (int i = 0; i < diagonalblocknumber; ++i) {
+      int size0 = v.blocksize0[i];
       if (i != 0) size0 -= v.blocksize0[i - 1];
-      unsigned int size1 = v.blocksize1[i];
+      int size1 = v.blocksize1[i];
       if (i != 0) size1 -= v.blocksize1[i - 1];
-      v.block[i] = (double*)malloc(size0 * size1 * sizeof(double));
+      v.block[i] = NV_alloc(size0 * size1);
     }
-    v.index1_data = (size_t*)malloc(v.filled1 * sizeof(size_t));
-    v.index2_data = (size_t*)malloc(v.filled2 * sizeof(size_t));
   } else {
     SERIALIZE_C_ARRAY(v.blocknumber1, v, blocksize1, ar);
     SERIALIZE_C_ARRAY(v.blocknumber0, v, blocksize0, ar);
@@ -113,16 +111,16 @@ void siconos_io(Archive& ar, SparseBlockStructuredMatrix& v, unsigned int versio
   int diagonalblocknumber = v.blocknumber1 + ((v.blocknumber0 - v.blocknumber1) &
                                               -(v.blocknumber0 < v.blocknumber1));
 
-  for (unsigned int i = 0; i < v.nbblocks; ++i) {
+  for (int i = 0; i < v.nbblocks; ++i) {
     ar& ::boost::serialization::make_nvp("block", (long&)v.block[i]);
   }
 
-  for (unsigned int i = 0; i < diagonalblocknumber; ++i) {
-    unsigned int size0 = v.blocksize0[i];
+  for (int i = 0; i < diagonalblocknumber; ++i) {
+    int size0 = v.blocksize0[i];
     if (i != 0) size0 -= v.blocksize0[i - 1];
-    unsigned int size1 = v.blocksize1[i];
+    int size1 = v.blocksize1[i];
     if (i != 0) size1 -= v.blocksize1[i - 1];
-    for (unsigned int k = 0; k < size0 * size1; ++k) {
+    for (int k = 0; k < size0 * size1; ++k) {
       ar& ::boost::serialization::make_nvp("item", v.block[i][k]);
     }
   }
@@ -137,7 +135,7 @@ void siconos_io(Archive& ar, NumericsMatrix& v, unsigned int version) {
   SERIALIZE(v, (storageType)(size0)(size1), ar);
   if (v.storageType == 0) {
     if (Archive::is_loading::value) {
-      v.dense = (double*)malloc(v.size0 * v.size1 * sizeof(double));
+      v.dense = NV_alloc(v.size0 * v.size1);
       v.sparse_block = nullptr;
       v.sparse = nullptr;
       v.internalData = nullptr;
