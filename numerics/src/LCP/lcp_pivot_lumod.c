@@ -38,17 +38,17 @@
 
 #define BASIS_OFFSET 1
 
-DEBUG_GLOBAL_VAR_DECL(unsigned* basis_global;)
+DEBUG_GLOBAL_VAR_DECL(int* basis_global;)
 
-inline static double* get_q_tilde(double* mat, unsigned n) { return mat; }
+inline static double* get_q_tilde(double* mat, int n) { return mat; }
 
-inline static double* get_driving_col(double* mat, unsigned n) { return &mat[n]; }
+inline static double* get_driving_col(double* mat, int n) { return &mat[n]; }
 
-inline static double* get_lexico_mat(double* mat, unsigned n) { return &mat[2 * n]; }
+inline static double* get_lexico_mat(double* mat, int n) { return &mat[2 * n]; }
 
-inline static double* get_col_tilde(double* mat, unsigned n) { return &mat[(n + 2) * n]; }
+inline static double* get_col_tilde(double* mat, int n) { return &mat[(n + 2) * n]; }
 
-inline static double* get_cov_vec(double* mat, unsigned n) { return &mat[(n + 3) * n]; }
+inline static double* get_cov_vec(double* mat, int n) { return &mat[(n + 3) * n]; }
 
 void lcp_pivot_lumod(LinearComplementarityProblem* problem, double* u, double* s, int* info,
                      SolverOptions* options) {
@@ -65,42 +65,41 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
   assert(M);
   assert(problem->q);
 
-  unsigned int dim = (unsigned int)problem->size;
+  int dim = problem->size;
   assert(dim > 0);
-  /* unsigned int dim2; */
+  /* int dim2; */
   /* size of the LCP */
   DEBUG_EXPR_WE(
       DEBUG_PRINT("matrix M: ") NM_display(problem->M);
-      DEBUG_PRINT("vector q: ") for (unsigned i = 0; i < dim;
+      DEBUG_PRINT("vector q: ") for (int i = 0; i < dim;
                                      ++i) { printf("%e ", problem->q[i]); } printf("\n");
       if (cov_vec) {
-        DEBUG_PRINT("covering vector: ") for (unsigned i = 0; i < dim; ++i) {
+        DEBUG_PRINT("covering vector: ") for (int i = 0; i < dim; ++i) {
           printf("%e ", cov_vec[i]);
         }
         printf("\n");
       });
 
-  unsigned drive = dim + 1;
+  int drive = dim + 1;
   int bck_drive = -1;
   int block = -1;
-  unsigned has_sol = 0;
-  unsigned nb_iter = 0;
-  unsigned leaving = 0;
-  unsigned itermax = (unsigned int)options->iparam[SICONOS_IPARAM_MAX_ITER];
-  unsigned preAlloc = (unsigned int)options->iparam[SICONOS_IPARAM_PREALLOC];
-  unsigned pivot_selection_rule =
-      (unsigned int)options->iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE];
+  int has_sol = 0;
+  int nb_iter = 0;
+  int leaving = 0;
+  int itermax = options->iparam[SICONOS_IPARAM_MAX_ITER];
+  int preAlloc = options->iparam[SICONOS_IPARAM_PREALLOC];
+  int pivot_selection_rule = options->iparam[SICONOS_LCP_IPARAM_PIVOTING_METHOD_TYPE];
 
   assert(itermax > 0 &&
          "lcp_pivot_lumod_covering_vector itermax == 0, the algorithm will not run");
   double pivot;
   double tmp;
-  unsigned* basis = (unsigned*)malloc(dim * sizeof(unsigned));
+  int* basis = (int*)malloc((size_t)dim * sizeof(int));
   DEBUG_EXPR_WE(basis_global = basis;);
-  unsigned* candidate_indx = (unsigned*)malloc(dim * sizeof(unsigned));
+  int* candidate_indx = (int*)malloc((size_t)dim * sizeof(int));
   int basis_init = 0; /* 0 if basis was not initialized, 1 otherwise*/
-  unsigned t_indx = 0;
-  unsigned aux_indx = 0;
+  int t_indx = 0;
+  int aux_indx = 0;
 #if 0
   double* t_stack = NULL;
 #endif
@@ -115,17 +114,17 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
     cblas_dcopy((blasint)dim, cov_vec, 1, get_cov_vec(mat, dim), 1);
   } else {
     double* d = get_cov_vec(mat, dim);
-    for (unsigned i = 0; i < dim; ++i) d[i] = 1.;
+    for (int i = 0; i < dim; ++i) d[i] = 1.;
   }
 
   /* Init the lexicographic mat */
   double* lexico_mat = get_lexico_mat(mat, dim);
-  for (unsigned i = 0; i < dim * dim; i += dim + 1) lexico_mat[i] = 1.;
+  for (int i = 0; i < dim * dim; i += dim + 1) lexico_mat[i] = 1.;
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_SMALL_STR("lexico_mat", lexico_mat, dim, dim, dim);
 
   /* Maximum number of columns changed in the matrix */
   /* TODO: user settable and should not be bigger than the size of the matrix? */
-  unsigned maxmod = 50;
+  int maxmod = 50;
 
   *info = 0;
 
@@ -151,7 +150,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
 
   /* Init basis if necessary */
   if (!basis_init) {
-    for (unsigned i = 0; i < dim; ++i) basis[i] = i + 1;
+    for (int i = 0; i < dim; ++i) basis[i] = i + 1;
   }
 
   /* Looking for pivot */
@@ -188,7 +187,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
       bck_drive = t_indx; /* XXX correct ? */
       t_stack[nb_iter%stack_size] = 1.0;
       double pivot = 1.0; /* force value of pivot to avoid numerical issues */
-      for(unsigned int i = 0; i < dim; ++i) mat[i] -= mat[i + drive*dim]*pivot;
+      for(int i = 0; i < dim; ++i) mat[i] -= mat[i + drive*dim]*pivot;
       *info = 0;
       goto exit_lcp_pivot;
     }
@@ -205,7 +204,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
 
   /* save the position of the auxiliary variable */
   assert(block >= 0);
-  aux_indx = (unsigned int)block;
+  aux_indx = block;
 
   /* Update the basis */
   switch (pivot_selection_rule) {
@@ -239,7 +238,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
           init_M_lemke_warm_start(dim, u, mat, M, problem->q, basis, cov_vec);
           basis_init = 1;
           DEBUG_EXPR_WE( DEBUG_PRINT("basis after hot start: ")
-              for (unsigned int i = 0; i < dim; ++i)
+              for (int i = 0; i < dim; ++i)
               { DEBUG_PRINTF("%i ", basis[i])}
               DEBUG_PRINT("\n"));
 
@@ -269,8 +268,8 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
     cblas_daxpy((blasint)dim, theta, get_cov_vec(mat, dim), 1, q, 1);
     q[block] = theta;
 
-    unsigned block_row_indx = (unsigned int)block * dim;
-    for (unsigned i = 0, j = 0; i < dim; ++i, j += dim) {
+    int block_row_indx = block * dim;
+    for (int i = 0, j = 0; i < dim; ++i, j += dim) {
       if (j == block_row_indx) continue;
       cblas_daxpy((blasint)dim, -get_cov_vec(mat, dim)[i] / pivot, &lexico_mat[block_row_indx],
                   1, &lexico_mat[j], 1);
@@ -281,7 +280,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
   }
   DEBUG_PRINT_VEC(get_q_tilde(mat, dim), dim);
 
-  DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ") for (unsigned int i = 0; i < dim; ++i){
+  DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ") for (int i = 0; i < dim; ++i){
       DEBUG_PRINTF("%i ", basis[i])} DEBUG_PRINT("\n"));
 
   while (nb_iter < itermax && !has_sol) {
@@ -305,7 +304,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
           "execute those lines!\n");
       exit(EXIT_FAILURE);
     }
-    DEBUG_EXPR_WE(DEBUG_PRINT("basis= "); for (unsigned i = 0; i < dim; ++i) {
+    DEBUG_EXPR_WE(DEBUG_PRINT("basis= "); for (int i = 0; i < dim; ++i) {
       DEBUG_PRINTF("%s%d ", basis_to_name(basis[i], dim), basis_to_number(basis[i], dim));
     } DEBUG_PRINT("\n"));
     int solve_info = SN_lumod_dense_solve(lumod_data, driving_col, get_col_tilde(mat, dim));
@@ -391,7 +390,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
                 "Check the class of the M matrix to find out the meaning of this\n");
             __attribute__((fallthrough));
           default:
-            bck_drive = drive < dim + 1 ? (int)(drive - 1) : (int)(drive - dim - 2);
+            bck_drive = drive < dim + 1 ? (drive - 1) : (drive - dim - 2);
         }
         break;
       }
@@ -405,7 +404,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
         basis[t_indx] = drive;
         t_stack[nb_iter%stack_size] = 1.0;
         double pivot = (mat[t_indx] - 1.0)/mat[t_indx + drive*dim];
-        for(unsigned int i = 0; i < dim; ++i) mat[i] -= mat[i + drive*dim]*pivot;
+        for(int i = 0; i < dim; ++i) mat[i] -= mat[i + drive*dim]*pivot;
         mat[t_indx] = pivot;
         *info = 0;
         break;
@@ -419,7 +418,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
       } else {
         DEBUG_PRINT("t variable leaving !\n");
         *info = LCP_PATHSEARCH_LEAVING_T;
-        bck_drive = drive < dim + 1 ? (int)(drive - 1) : (int)(drive - dim - 2);
+        bck_drive = drive < dim + 1 ? (drive - 1) : (drive - dim - 2);
         options->dparam[2] = mat[t_indx];
         goto exit_lcp_pivot;
       }
@@ -453,8 +452,8 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
       case SICONOS_LCP_PIVOT_PATHSEARCH:
       default:
         do_pivot_lumod(lumod_data, problem->M, get_q_tilde(mat, dim), get_lexico_mat(mat, dim),
-                       get_driving_col(mat, dim), get_col_tilde(mat, dim), basis,
-                       (unsigned int)block, drive);
+                       get_driving_col(mat, dim), get_col_tilde(mat, dim), basis, block,
+                       drive);
     }
     DEBUG_PRINT_VEC(get_q_tilde(mat, dim), dim);
 
@@ -480,7 +479,7 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
         //        if (fabs(mat[t_indx] -1.0) < 1e-8)
         //        {
         //          double pivot = (mat[t_indx] - 1.0)/mat[t_indx + drive*dim];
-        //          for (unsigned int i = 0; i < dim; ++i) mat[i] -= mat[i + drive*dim]*pivot;
+        //          for (int i = 0; i < dim; ++i) mat[i] -= mat[i + drive*dim]*pivot;
         //          mat[t_indx] = 0;
         //          *info = 0;
         //          has_sol = 1;
@@ -495,19 +494,19 @@ void lcp_pivot_lumod_covering_vector(LinearComplementarityProblem* problem, doub
 
     DEBUG_PRINT_VEC_STR("basis value", get_q_tilde(mat, dim), dim);
 
-    DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ") for (unsigned int i = 0; i < dim; ++i){
+    DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ") for (int i = 0; i < dim; ++i){
         DEBUG_PRINTF("%i ", basis[i])} DEBUG_PRINT("\n"));
 
   } /* end while*/
 
 exit_lcp_pivot:
 
-  DEBUG_EXPR_WE(DEBUG_PRINT("final basis: ") for (unsigned int i = 0; i < dim; ++i){
+  DEBUG_EXPR_WE(DEBUG_PRINT("final basis: ") for (int i = 0; i < dim; ++i){
       DEBUG_PRINTF("%i ", basis[i])} DEBUG_PRINT("\n"));
 
   /* Recover solution */
   double* finalq = get_q_tilde(mat, dim);
-  for (unsigned int i = 0; i < dim; ++i) {
+  for (int i = 0; i < dim; ++i) {
     drive = basis[i];
     assert(drive > 0);
     // assert(drive != dim + 1);
@@ -528,9 +527,9 @@ exit_lcp_pivot:
   /* End recover solution  */
 
   DEBUG_PRINT("u s\n");
-  DEBUG_EXPR_WE(for (unsigned int i = 0; i < dim; ++i){DEBUG_PRINTF("%e %e\n", u[i], s[i])});
+  DEBUG_EXPR_WE(for (int i = 0; i < dim; ++i){DEBUG_PRINTF("%e %e\n", u[i], s[i])});
 
-  options->iparam[SICONOS_IPARAM_ITER_DONE] = (int)nb_iter;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = nb_iter;
 
   /* update info */
   switch (pivot_selection_rule) {

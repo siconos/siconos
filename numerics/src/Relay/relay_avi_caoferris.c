@@ -25,14 +25,14 @@ Ferris solves the subsequent AVI.
 #include "solver_registry.h"
 void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
                          SolverOptions* options) {
-  unsigned int n = (unsigned int)problem->size;
+  int n = problem->size;
   assert(n > 0);
-  unsigned int s = 2 * n;
+  int s = 2 * n;
 
   /* Copy the data from Relay problem */
   LinearComplementarityProblem lcplike_pb;
-  lcplike_pb.size = (int)s;
-  NumericsMatrix* num_mat = NM_create_with_data(NM_DENSE, (int)s, (int)s, NV_calloc(s * s));
+  lcplike_pb.size = s;
+  NumericsMatrix* num_mat = NM_create_with_data(NM_DENSE, s, s, NV_calloc(s * s));
 
   lcplike_pb.M = num_mat;
 
@@ -49,13 +49,13 @@ void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
    * */
 
   double tmp;
-  for (unsigned int i = 0; i < n; ++i) {
+  for (int i = 0; i < n; ++i) {
     tmp = 0.0;
     lcplike_pb.M->dense[i * (s + 1)] = 1.0;
     lcplike_pb.M->dense[(i + n) * (s + 1)] = -1.0;
     lcplike_pb.q[i] = problem->q[i];
     lcplike_pb.q[i + n] = -problem->lb[i] + problem->ub[i];
-    for (unsigned j = 0; j < n; ++j) {
+    for (int j = 0; j < n; ++j) {
       lcplike_pb.M->dense[i + (j + n) * s] = problem->M->dense[i + j * n];
       tmp += problem->M->dense[i + j * n] * problem->lb[j];
     }
@@ -63,14 +63,14 @@ void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
     lcplike_pb.q[i] += tmp;
   }
   double* d_vec = NV_alloc(s);
-  for (unsigned i = 0; i < n; ++i) {
+  for (int i = 0; i < n; ++i) {
     d_vec[i] = -1.0;
     d_vec[i + n] = 0;
   }
 
   /* Set of active constraint is trivial */
-  unsigned* A = (unsigned*)malloc(n * sizeof(unsigned));
-  for (unsigned i = 0; i < n; ++i) A[i] = i + 1;
+  int* A = (int*)malloc((size_t)n * sizeof(int));
+  for (int i = 0; i < n; ++i) A[i] = i + 1;
 
   double* u_vec = NV_calloc(s);
   double* s_vec = NV_calloc(s);
@@ -81,7 +81,7 @@ void relay_avi_caoferris(RelayProblem* problem, double* z, double* w, int* info,
   /* Update z  */
   /* XXX why no w ?  */
   DEBUG_PRINT_VEC_INT(A, n);
-  for (unsigned i = 0; i < n; ++i) z[i] = s_vec[A[i] - 1] + problem->lb[i];
+  for (int i = 0; i < n; ++i) z[i] = s_vec[A[i] - 1] + problem->lb[i];
   /* free allocated stuff */
   free(u_vec);
   free(s_vec);

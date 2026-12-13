@@ -26,7 +26,7 @@
 #include "naming_conventions.h"
 #include "numerics_verbose.h"
 
-void fc3d_AlartCurnierFunction(unsigned int problemSize, AlartCurnierFun3x3Ptr computeACFun3x3,
+void fc3d_AlartCurnierFunction(int problemSize, AlartCurnierFun3x3Ptr computeACFun3x3,
                                double* reaction, double* velocity, double* mu, double* rho,
                                double* result, double* A, double* B) {
   assert(reaction);
@@ -37,7 +37,7 @@ void fc3d_AlartCurnierFunction(unsigned int problemSize, AlartCurnierFun3x3Ptr c
   // assert(problemSize / 3 > 0);
   assert(problemSize % 3 == 0);
 
-  unsigned int i;
+  int i;
   for (i = 0; i < problemSize; i += 3) {
     computeACFun3x3(reaction, velocity, *mu, rho, result, A, B);
 
@@ -54,9 +54,9 @@ void fc3d_AlartCurnierFunction(unsigned int problemSize, AlartCurnierFun3x3Ptr c
   }
 }
 
-int nonsmoothEqnAlartCurnierFun(void* arg, unsigned int problemSize, double* reaction,
-                                double* velocity, double* mu, double* rho, double* result,
-                                double* A, double* B) {
+int nonsmoothEqnAlartCurnierFun(void* arg, int problemSize, double* reaction, double* velocity,
+                                double* mu, double* rho, double* result, double* A,
+                                double* B) {
   AlartCurnierParams* acparams_p = (AlartCurnierParams*)arg;
 
   fc3d_AlartCurnierFunction(problemSize, acparams_p->computeACFun3x3, reaction, velocity, mu,

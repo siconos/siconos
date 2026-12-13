@@ -292,9 +292,8 @@ size_t SBM_nnz(SparseBlockStructuredMatrix* A);
    \param[in] beta coefficient
    \param[in,out] y the resulting vector
 */
-void SBM_gemv(size_t sizeX, size_t sizeY, double alpha,
-              const SparseBlockStructuredMatrix* const A, const double* x, double beta,
-              double* y);
+void SBM_gemv(int sizeX, int sizeY, double alpha, const SparseBlockStructuredMatrix* const A,
+              const double* x, double beta, double* y);
 
 /**
    SparseMatrix - vector product y = A*x + y for block of size 3x3
@@ -305,7 +304,7 @@ void SBM_gemv(size_t sizeX, size_t sizeY, double alpha,
    \param[in] x the vector to be multiplied
    \param[in,out] y the resulting vector
 */
-void SBM_gemv_3x3(size_t sizeX, size_t sizeY, const SparseBlockStructuredMatrix* const A,
+void SBM_gemv_3x3(int sizeX, int sizeY, const SparseBlockStructuredMatrix* const A,
                   double* const x, double* y);
 
 /**
@@ -396,7 +395,7 @@ void SBM_scal(double alpha, SparseBlockStructuredMatrix* A);
    \param[in,out] y the resulting vector
    \param[in] init = 0 for y += Ax, =1 for y = Ax
 */
-void SBM_row_prod(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod(int sizeX, int sizeY, size_t currentRowNumber,
                   const SparseBlockStructuredMatrix* const A, const double* const x, double* y,
                   int init);
 
@@ -412,7 +411,7 @@ void SBM_row_prod(size_t sizeX, size_t sizeY, size_t currentRowNumber,
    \param[in,out] y the resulting vector
    \param[in] init = 0 for y += Ax, =1 for y = Ax
 */
-void SBM_row_prod_no_diag(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag(int sizeX, int sizeY, size_t currentRowNumber,
                           const SparseBlockStructuredMatrix* const A, const double* const x,
                           double* y, int init);
 
@@ -427,13 +426,13 @@ void SBM_row_prod_no_diag(size_t sizeX, size_t sizeY, size_t currentRowNumber,
    \param[in] x the vector to be multiplied
    \param[in,out] y the resulting vector
 */
-void SBM_row_prod_no_diag_3x3(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_3x3(int sizeX, int sizeY, size_t currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y);
-void SBM_row_prod_no_diag_2x2(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_2x2(int sizeX, int sizeY, size_t currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y);
-void SBM_row_prod_no_diag_1x1(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_1x1(int sizeX, int sizeY, size_t currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y);
 
@@ -535,7 +534,7 @@ size_t SBM_diagonal_block_index(SparseBlockStructuredMatrix* const M, size_t row
     \param val the value to be inserted.
     \return true on success, else false
  */
-bool SBM_entry(SparseBlockStructuredMatrix* M, size_t row, size_t col, double val);
+bool SBM_entry(SparseBlockStructuredMatrix* M, int row, int col, double val);
 
 /**
    get the element of row i and column j of the matrix M
@@ -545,7 +544,7 @@ bool SBM_entry(SparseBlockStructuredMatrix* M, size_t row, size_t col, double va
    \param col the column index
    \return the value
 */
-double SBM_get_value(const SparseBlockStructuredMatrix* const M, size_t row, size_t col);
+double SBM_get_value(const SparseBlockStructuredMatrix* const M, int row, int col);
 
 /**
    @brief Full copy of a Sparse Block matrix into another
@@ -728,7 +727,7 @@ SparseBlockStructuredMatrix* SBCM_to_SBM(SparseBlockCoordinateMatrix* MC);
    \param[in,out] outSBM pointer on an empty SparseBlockStructuredMatrix
    \return 0 in ok
 */
-int SBM_from_csparse(size_t blocksize, const CSparseMatrix* const sparseMat,
+int SBM_from_csparse(int blocksize, const CSparseMatrix* const sparseMat,
                      SparseBlockStructuredMatrix* outSBM);
 
 /**
@@ -739,7 +738,7 @@ Copy a Sparse Matrix into a SBM, with fixed blocksize, without big mallocs.
    \param[in,out] outSBM pointer on an empty SparseBlockStructuredMatrix
    \return 0 in ok
 */
-int SBM_from_csparse_2(size_t blocksize, CSparseMatrix* sparseMat,
+int SBM_from_csparse_2(int blocksize, CSparseMatrix* sparseMat,
                        SparseBlockStructuredMatrix* A);
 
 /**
@@ -752,7 +751,7 @@ Copy a dense matrix into a SBM, with fixed blocksize.
    \param[in,out] outSBM pointer on an empty SparseBlockStructuredMatrix
    \return 0 in ok
 */
-int SBM_from_dense(size_t blocksize, size_t n, size_t m, const double* const denseMat,
+int SBM_from_dense(int blocksize, int n, int m, const double* const denseMat,
                    SparseBlockStructuredMatrix* A);
 
 /** Same as SBM_row_permutation, but copies blocks */
@@ -762,7 +761,7 @@ void SBM_row_permutation_copy(size_t* rowIndex, SparseBlockStructuredMatrix* A,
 /** Same as SBM_row_prod_no_diag_2x2 but allows to choose which column is ignored.
  * Useful when permutation.
  */
-void SBM_row_prod_no_diag_2x2_permut(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_2x2_permut(int sizeX, int sizeY, size_t currentRowNumber,
                                      size_t ignoredCol,
                                      const SparseBlockStructuredMatrix* const A,
                                      double* const x, double* y);

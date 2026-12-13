@@ -66,8 +66,7 @@ void lcp_jacobi(LinearComplementarityProblem* problem, double* z, double* w, int
     for (int i = 0; i < n; i++) {
       new_z[i] = q[i];
       DEBUG_PRINTF("zi = %e\n", new_z[i]);
-      CHECK_RETURN(NM_row_prod_no_diag1x1((size_t)n, i, (size_t)i, M, z, &new_z[i], false) ==
-                   NUMERICS_OK);
+      CHECK_RETURN(NM_row_prod_no_diag1x1(n, i, i, M, z, &new_z[i], false) == NUMERICS_OK);
       DEBUG_PRINTF("diag[i] = %e\t zi = %e\n", diag[i], new_z[i]);
 
       new_z[i] = -(new_z[i]) * diag[i];

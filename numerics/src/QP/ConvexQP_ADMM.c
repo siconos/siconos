@@ -140,7 +140,7 @@ void convexQP_ADMM(ConvexQP* problem, double* z, double* w, double* xi, double* 
     problem->A->sparse->origin = NSM_TRIPLET;
 
     for (int k = 0; k < n; k++) {
-      NM_entry(problem->A, (size_t)k, (size_t)k, 1);
+      NM_entry(problem->A, k, k, 1);
     }
     DEBUG_EXPR(NM_display(problem->A));
 

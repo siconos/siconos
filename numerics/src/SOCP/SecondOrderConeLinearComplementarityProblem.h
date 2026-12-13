@@ -27,7 +27,7 @@ struct SecondOrderConeLinearComplementarityProblem {
   double* q;
   /** \f$ coneIndex \in {{\mathrm{I\!R}}}^{n_c} \f$, vector of indices of the cones
       (\f$ n_c = \f$ nc) */
-  unsigned int* coneIndex;
+  int* coneIndex;
   /** \f$ {\tau} \in {{\mathrm{I\!R}}}^{n_c} \f$, vector of coefficients
       (\f$ n_c = \f$ nc) */
   double* tau;
@@ -101,7 +101,7 @@ void freeSecondOrderConeLinearComplementarityProblem(
  *  \return a pointer to a SecondOrderConeLinearComplementarityProblem structure
  */
 SecondOrderConeLinearComplementarityProblem* secondOrderConeLinearComplementarityProblem_new(
-    int n, int nc, NumericsMatrix* M, double* q, unsigned int* coneIndex, double* mu);
+    int n, int nc, NumericsMatrix* M, double* q, int* coneIndex, double* mu);
 
 #if defined(__cplusplus)
 }

@@ -37,8 +37,7 @@
 static const double* mixedProblem_compute_error_rho(MixedProblem* problem,
                                                     SolverOptions* options, int rho_mode,
                                                     int change, int nelements,
-                                                    const unsigned int* index,
-                                                    double* rho_all) {
+                                                    const int* index, double* rho_all) {
   if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nelements == 0) return NULL;
   if (!change)
     return natural_map_error_rho_cached(options, problem->M, nelements, 0, index, rho_mode,
@@ -162,7 +161,7 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
   /* first rows of the elements, for rho */
   int nelements = 0;
   for (int b = 0; b < problem->num_blocks; b++) nelements += problem->blocks[b].num_elements;
-  unsigned int* index = (unsigned int*)malloc((size_t)(nelements + 1) * sizeof(unsigned int));
+  int* index = (int*)malloc((size_t)(nelements + 1) * sizeof(int));
   ConvexSet* sets = (ConvexSet*)malloc((size_t)(problem->num_blocks + 1) * sizeof(ConvexSet));
   if (!index || !sets) {
     free(buffer);
@@ -172,9 +171,8 @@ int mixedProblem_compute_error(MixedProblem* problem, double* z, double* w, doub
   }
   for (int b = 0, e = 0; b < problem->num_blocks; b++)
     for (int k = 0; k < problem->blocks[b].num_elements; k++, e++)
-      index[e] =
-          (unsigned int)(problem->blocks[b].start_index + k * problem->blocks[b].dimension);
-  index[nelements] = (unsigned int)n;
+      index[e] = (problem->blocks[b].start_index + k * problem->blocks[b].dimension);
+  index[nelements] = n;
   const double* rho = mixedProblem_compute_error_rho(problem, options, scaling.rho_mode,
                                                      change, nelements, index, buffer + 4 * n);
 

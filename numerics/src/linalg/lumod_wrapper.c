@@ -38,15 +38,15 @@
 #ifdef DEBUG_MESSAGES
 inline static void lumod_full_check(SN_lumod_dense_data* lumod_data) {
 #ifdef DEEP_DEBUG_Ck
-  unsigned n = lumod_data->n;
-  unsigned k = lumod_data->k;
-  unsigned maxmod = lumod_data->maxmod;
+  int n = lumod_data->n;
+  int k = lumod_data->k;
+  int maxmod = lumod_data->maxmod;
   assert(k > 0 && "lumod_full_check k is 0, nothing to do!");
 
   double* Ctmp = NV_calloc(k * k);
   cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, k, k, n, 1.0, lumod_data->Uk, n,
               lumod_data->Yk, n, 0., Ctmp, k);
-  for (unsigned i = 0; i < k; ++i) {
+  for (int i = 0; i < k; ++i) {
     NV_memzero(lumod_data->y, k);
     lumod_data->y[i] = 1.;
     Lprod_dense(1, maxmod, k, lumod_data->L_C, lumod_data->y, lumod_data->z);
@@ -56,8 +56,8 @@ inline static void lumod_full_check(SN_lumod_dense_data* lumod_data) {
     cblas_dgemv(CblasColMajor, CblasNoTrans, k, k, 1.0, Ctmp, k, lumod_data->z, 1, 0.,
                 lumod_data->y, 1);
 #define TOL_CHECK 1e-10
-    unsigned failcount = 0;
-    for (unsigned j = 0; j < k; ++j) {
+    int failcount = 0;
+    for (int j = 0; j < k; ++j) {
       if ((j == i) && (fabs(lumod_data->y[j] - 1.) > TOL_CHECK)) {
         ++failcount;
       } else if ((j != i) && (fabs(lumod_data->y[j]) > TOL_CHECK)) {
@@ -77,7 +77,7 @@ inline static void lumod_full_check(SN_lumod_dense_data* lumod_data) {
 }
 #endif
 /* Wrapper on dense matrix */
-SN_lumod_dense_data* SN_lumod_dense_allocate(unsigned n, unsigned maxmod) {
+SN_lumod_dense_data* SN_lumod_dense_allocate(int n, int maxmod) {
   SN_lumod_dense_data* lumod_data = (SN_lumod_dense_data*)malloc(sizeof(SN_lumod_dense_data));
   lumod_data->maxmod = maxmod;
   lumod_data->n = n;
@@ -85,25 +85,25 @@ SN_lumod_dense_data* SN_lumod_dense_allocate(unsigned n, unsigned maxmod) {
 
   /* Perform only one big allocation
    * Formula: size = H + Uk + Yk + L_C + U_C + y + z + w*/
-  unsigned size_H = n * n;
-  unsigned size_Uk = n * maxmod;
-  unsigned size_Yk = n * maxmod;
-  unsigned size_L_C = maxmod * maxmod;
+  int size_H = n * n;
+  int size_Uk = n * maxmod;
+  int size_Yk = n * maxmod;
+  int size_L_C = maxmod * maxmod;
   /* the original formula is ceil(maxmod*(maxmod + 1)/2) */
-  unsigned size_U_C = maxmod * (maxmod + 1) / 2 + 1;
-  unsigned size_y = maxmod;
-  unsigned size_z = maxmod;
-  unsigned size_w = maxmod;
-  unsigned size = size_H + size_Uk + size_Yk + size_L_C + size_U_C + size_y + size_z + size_w;
+  int size_U_C = maxmod * (maxmod + 1) / 2 + 1;
+  int size_y = maxmod;
+  int size_z = maxmod;
+  int size_w = maxmod;
+  int size = size_H + size_Uk + size_Yk + size_L_C + size_U_C + size_y + size_z + size_w;
   double* data = NV_calloc(size);
 
-  unsigned current_pointer = 0;
+  int current_pointer = 0;
   /* H matrix */
   lumod_data->LU_H = &data[current_pointer];
   current_pointer += size_H;
-  lumod_data->ipiv_LU_H = (lapack_int*)malloc(n * sizeof(lapack_int));
-  lumod_data->factorized_basis = (unsigned*)malloc((4 * n + 2) * sizeof(unsigned));
-  lumod_data->row_col_indx = (int*)malloc((2 * n + 1) * sizeof(int));
+  lumod_data->ipiv_LU_H = (lapack_int*)malloc((size_t)n * sizeof(lapack_int));
+  lumod_data->factorized_basis = (int*)malloc(((size_t)(4 * n + 2)) * sizeof(int));
+  lumod_data->row_col_indx = (int*)malloc(((size_t)(2 * n + 1)) * sizeof(int));
 
   /* matrices for the BLU updates */
   lumod_data->Uk = &data[current_pointer];
@@ -159,14 +159,14 @@ int SN_lumod_dense_solve(SN_lumod_dense_data* restrict lumod_data, double* restr
    * 3. Compute x3 = x1 - Yk x2
    * 4. Compute x = x3 + Uk x2
    */
-  const unsigned n = lumod_data->n;
-  const unsigned k = lumod_data->k;
-  unsigned maxmod = lumod_data->maxmod;
+  const int n = lumod_data->n;
+  const int k = lumod_data->k;
+  int maxmod = lumod_data->maxmod;
   lapack_int infoLAPACK = 0;
 
   /*  Step 1. */
   DEBUG_PRINT_VEC_STR("col", x, n);
-  lapack_int n_la = to_blasint(n);
+  lapack_int n_la = n;
   DGETRS(LA_NOTRANS, n_la, 1, lumod_data->LU_H, n_la, lumod_data->ipiv_LU_H, x, n_la,
          &infoLAPACK);
   assert(infoLAPACK == 0 &&
@@ -179,7 +179,7 @@ int SN_lumod_dense_solve(SN_lumod_dense_data* restrict lumod_data, double* restr
   if (col_tilde) {
     cblas_dcopy(n_la, x, 1, col_tilde, 1);
   }
-  lapack_int k_la = to_blasint(k);
+  lapack_int k_la = k;
   if (k > 0) {
     feclearexcept(FE_ALL_EXCEPT);
 
@@ -201,7 +201,7 @@ int SN_lumod_dense_solve(SN_lumod_dense_data* restrict lumod_data, double* restr
     }
     /* Step 2.b Solve C x2 = Uk^T x1 using the LU factors of C*/
     /*          compute z = Ly */
-    lapack_int maxmod_la = to_blasint(maxmod);
+    lapack_int maxmod_la = maxmod;
     Lprod_dense(1, maxmod_la, k_la, lumod_data->L_C, lumod_data->y, lumod_data->z);
     DEBUG_PRINT_VEC_STR("L Uk^T x1", lumod_data->z, k);
     /*          solve U y = z */
@@ -227,33 +227,33 @@ exit_SN_lumod_dense_solve:
   return infoLAPACK;
 }
 
-int SN_lumod_factorize(SN_lumod_dense_data* restrict lumod_data, unsigned* restrict basis,
+int SN_lumod_factorize(SN_lumod_dense_data* restrict lumod_data, int* restrict basis,
                        NumericsMatrix* restrict M, double* covering_vector) {
   /* Construct the basis matrix  */
-  const unsigned n = lumod_data->n;
+  const int n = lumod_data->n;
   assert(n > 0);
   double* H = lumod_data->LU_H;
-  unsigned* factorized_basis = lumod_data->factorized_basis;
+  int* factorized_basis = lumod_data->factorized_basis;
   double* Mlcp = M->dense;
   CHECK_NULL(Mlcp);
 
   /* Reset the factorized_basis */
-  memset(factorized_basis, 0, (2 * n + 1) * sizeof(unsigned));
-  memset(lumod_data->row_col_indx, 0, (2 * n + 1) * sizeof(int));
+  memset(factorized_basis, 0, (size_t)(2 * n + 1) * sizeof(int));
+  memset(lumod_data->row_col_indx, 0, (size_t)(2 * n + 1) * sizeof(int));
   DEBUG_PRINT("Variables in factorized basis\n");
-  lapack_int n_la = to_blasint(n);
-  for (unsigned i = 0, j = 0; i < n; ++i, j += n) {
-    unsigned var = basis[i] - BASIS_OFFSET;
+  lapack_int n_la = n;
+  for (int i = 0, j = 0; i < n; ++i, j += n) {
+    int var = basis[i] - BASIS_OFFSET;
     DEBUG_PRINTF("%s%d ", basis_to_name(basis[i], n), basis_to_number(basis[i], n));
     factorized_basis[var] = i + BASIS_OFFSET;
     if (var > n) /* z var */
     {
-      unsigned z_indx = var - n - 1;
+      int z_indx = var - n - 1;
       assert(var >= n + 1);
       assert(var - n - 1 < n);
       cblas_dcopy(n_la, &Mlcp[z_indx * n], 1, &H[j], 1);
     } else if (var < n) {
-      unsigned w_indx = var;
+      int w_indx = var;
       NV_memzero(&H[j], n);
       H[j + w_indx] = -1.;
     } else /* we have the auxiliary variable  */
@@ -288,7 +288,7 @@ int SN_lumod_factorize(SN_lumod_dense_data* restrict lumod_data, unsigned* restr
   return 0;
 }
 
-void SN_lumod_add_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned leaving_indx_in_H,
+void SN_lumod_add_row_col(SN_lumod_dense_data* restrict lumod_data, int leaving_indx_in_H,
                           double* restrict col) {
   /* We have a few things to update now: Uk, Vk and the LU factorization of Ck.
    * - Uk+1 = (Uk, e_{leaving_indx})
@@ -296,9 +296,9 @@ void SN_lumod_add_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned lea
    * - Ck+1 has to be update using LUMOD
    */
 
-  unsigned n = lumod_data->n;
-  unsigned k = lumod_data->k;
-  unsigned maxmod = lumod_data->maxmod;
+  int n = lumod_data->n;
+  int k = lumod_data->k;
+  int maxmod = lumod_data->maxmod;
 
   /*  We first update Ck: we have to prepare
    *  y = ((Yk)_{leaving} col_{leaving})
@@ -315,7 +315,7 @@ void SN_lumod_add_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned lea
   lumod_data->y[k] = col[leaving_indx_in_H];
 
   /* remember that the dimension increases from k-1 to k */
-  LUmod_dense(1, (int)maxmod, (int)(k + 1), 0, 0, lumod_data->L_C - 1, lumod_data->U_C - 1,
+  LUmod_dense(1, maxmod, k + 1, 0, 0, lumod_data->L_C - 1, lumod_data->U_C - 1,
               lumod_data->y - 1, lumod_data->z - 1, lumod_data->w - 1);
 
   /* Now update Yk and Uk */
@@ -334,20 +334,20 @@ void SN_lumod_add_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned lea
   DEBUG_EXPR_WE(lumod_full_check(lumod_data););
 
   /* costly check */
-  DEBUG_EXPR_WE(for (unsigned i = 0; i < k * n; i += n)
+  DEBUG_EXPR_WE(for (int i = 0; i < k * n; i += n)
                     assert(cblas_ddot(n, &lumod_data->Uk[i], 1, &lumod_data->Uk[i], 1) == 1));
 }
 
-void SN_lumod_replace_col(SN_lumod_dense_data* restrict lumod_data, unsigned index_col,
+void SN_lumod_replace_col(SN_lumod_dense_data* restrict lumod_data, int index_col,
                           double* restrict col) {
   /*  We have to update Yk and Ck
    *  Yk: col(Yk, index_col) <- col
    *  Ck: col(Ck, index_col) <- Uk^T col
    */
 
-  unsigned n = lumod_data->n;
-  unsigned k = lumod_data->k;
-  unsigned maxmod = lumod_data->maxmod;
+  int n = lumod_data->n;
+  int k = lumod_data->k;
+  int maxmod = lumod_data->maxmod;
 
   assert(k > 0);
   assert(index_col < k);
@@ -362,23 +362,23 @@ void SN_lumod_replace_col(SN_lumod_dense_data* restrict lumod_data, unsigned ind
               (blasint)n, col, 1, 0., lumod_data->z, 1);
 
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_STR("L_C before col replace", lumod_data->L_C, k, maxmod, k);
-  LUmod_dense(2, (int)maxmod, (int)k, 0, (int)(index_col + 1), lumod_data->L_C - 1,
-              lumod_data->U_C - 1, lumod_data->y - 1, lumod_data->z - 1, lumod_data->w - 1);
+  LUmod_dense(2, maxmod, k, 0, index_col + 1, lumod_data->L_C - 1, lumod_data->U_C - 1,
+              lumod_data->y - 1, lumod_data->z - 1, lumod_data->w - 1);
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_STR("L_C after col replace", lumod_data->L_C, k, maxmod, k);
 
   DEBUG_EXPR_WE(lumod_full_check(lumod_data););
 }
 
-void SN_lumod_replace_row(SN_lumod_dense_data* restrict lumod_data, unsigned index_row,
-                          unsigned leaving_indx_in_H) {
+void SN_lumod_replace_row(SN_lumod_dense_data* restrict lumod_data, int index_row,
+                          int leaving_indx_in_H) {
   /*  We have to update Uk and Ck
    *  Uk: col(Uk, index_row) <- e_{leaving}
    *  Ck: row(Ck, index_row) <- row(Yk, leaving_indx)
    */
 
-  unsigned n = lumod_data->n;
-  unsigned k = lumod_data->k;
-  unsigned maxmod = lumod_data->maxmod;
+  int n = lumod_data->n;
+  int k = lumod_data->k;
+  int maxmod = lumod_data->maxmod;
   assert(k > 0);
   assert(index_row < k);
   assert(leaving_indx_in_H < n);
@@ -394,20 +394,20 @@ void SN_lumod_replace_row(SN_lumod_dense_data* restrict lumod_data, unsigned ind
   cblas_dcopy((blasint)k, &lumod_data->Yk[leaving_indx_in_H], (blasint)n, lumod_data->y, 1);
 
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_STR("L_C before row replace", lumod_data->L_C, k, maxmod, k);
-  LUmod_dense(3, (int)maxmod, (int)k, (int)(index_row + 1), 0, lumod_data->L_C - 1,
-              lumod_data->U_C - 1, lumod_data->y - 1, lumod_data->z - 1, lumod_data->w - 1);
+  LUmod_dense(3, maxmod, k, index_row + 1, 0, lumod_data->L_C - 1, lumod_data->U_C - 1,
+              lumod_data->y - 1, lumod_data->z - 1, lumod_data->w - 1);
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_STR("L_C after row replace", lumod_data->L_C, k, maxmod, k);
 
   DEBUG_EXPR_WE(lumod_full_check(lumod_data););
 }
 
-void SN_lumod_delete_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned index_row,
-                             unsigned index_col) {
+void SN_lumod_delete_row_col(SN_lumod_dense_data* restrict lumod_data, int index_row,
+                             int index_col) {
   /* Delete a column and a row from Ck. Delete also a column in Yk and Uk. */
 
-  unsigned n = lumod_data->n;
-  unsigned k = lumod_data->k;
-  unsigned maxmod = lumod_data->maxmod;
+  int n = lumod_data->n;
+  int k = lumod_data->k;
+  int maxmod = lumod_data->maxmod;
   assert(k > 0);
 
   DEBUG_PRINTF("Deleting row %d and col %d\n", index_row, index_col);
@@ -426,8 +426,8 @@ void SN_lumod_delete_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned 
   /*  if (index_col + 1 != k)
     {
       assert(index_col < k);
-      unsigned len = k - 1;
-      for (unsigned i = 0, indx_dest = index_col, indx_src = index_col+1; i < n; ++i, indx_dest
+      int len = k - 1;
+      for (int i = 0, indx_dest = index_col, indx_src = index_col+1; i < n; ++i, indx_dest
     += len, indx_src += k)
       {
         memmove(&lumod_data->Yk[indx_dest], &lumod_data->Yk[indx_src], len);
@@ -441,9 +441,8 @@ void SN_lumod_delete_row_col(SN_lumod_dense_data* restrict lumod_data, unsigned 
   DEBUG_PRINT_MAT_STR("Yk after deletion", lumod_data->Yk, n, k - 1);
 
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_STR("L_C before suppr", lumod_data->L_C, k, maxmod, k);
-  LUmod_dense(4, (int)maxmod, (int)k, (int)(index_row + 1), (int)(index_col + 1),
-              lumod_data->L_C - 1, lumod_data->U_C - 1, lumod_data->y - 1, lumod_data->z - 1,
-              lumod_data->w - 1);
+  LUmod_dense(4, maxmod, k, index_row + 1, index_col + 1, lumod_data->L_C - 1,
+              lumod_data->U_C - 1, lumod_data->y - 1, lumod_data->z - 1, lumod_data->w - 1);
   DEBUG_PRINT_MAT_ROW_MAJOR_NCOLS_STR("L_C after suppr", lumod_data->L_C, k - 1, maxmod,
                                       k - 1);
   --(lumod_data->k);

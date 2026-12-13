@@ -33,7 +33,7 @@ extern "C" {
  * \param dim the dimension of the problem
  * \return the index of the blocking variable
  */
-int pivot_init_lemke(double* mat, unsigned int dim);
+int pivot_init_lemke(double* mat, int dim);
 
 /** find the first leaving variable for the pathsearch algorithm
  * \param dim the dimension of the problem
@@ -42,7 +42,7 @@ int pivot_init_lemke(double* mat, unsigned int dim);
  * possible and meaningful)
  * \return the index of the blocking (leaving) variable
  */
-int pivot_init_pathsearch(unsigned dim, double* mat, unsigned* t_indx);
+int pivot_init_pathsearch(int dim, double* mat, int* t_indx);
 
 /** find the leaving variable for Lemke's algorithm
  * \param mat the matrix; we only use the columns of basic variable and the
@@ -52,7 +52,7 @@ int pivot_init_pathsearch(unsigned dim, double* mat, unsigned* t_indx);
  * \param aux_index index of auxillary variable in the current basis
  * \return the leaving (or blocking) variable
  */
-int pivot_selection_lemke(double* mat, unsigned dim, unsigned drive, unsigned aux_index);
+int pivot_selection_lemke(double* mat, int dim, int drive, int aux_index);
 
 /** find the leaving variable for Lemke's algorithm
  * \param n dimension of the problem
@@ -65,8 +65,8 @@ int pivot_selection_lemke(double* mat, unsigned dim, unsigned drive, unsigned au
  * \param lexico_tol the tolerance on the lexicographic comparison
  * \return the leaving (or blocking) variable
  */
-int pivot_selection_lemke2(unsigned n, double* col_drive, double* q_tilde, double* lexico_mat,
-                           unsigned aux_indx, double lexico_tol);
+int pivot_selection_lemke2(int n, double* col_drive, double* q_tilde, double* lexico_mat,
+                           int aux_indx, double lexico_tol);
 
 /** find the leaving variable for Lemke's algorithm
  * \param n dimension of the problem
@@ -81,10 +81,9 @@ int pivot_selection_lemke2(unsigned n, double* col_drive, double* q_tilde, doubl
  * \param lexico_tol the tolerance on the lexicographic comparison
  * \return the leaving (or blocking) variable
  */
-int pivot_selection_lemke3(unsigned n, double* col_drive, double* q_tilde, double* lexico_col,
-                           unsigned* basis, unsigned* candidate_indx,
-                           SN_lumod_dense_data* lumod_data, unsigned aux_indx,
-                           double lexico_tol);
+int pivot_selection_lemke3(int n, double* col_drive, double* q_tilde, double* lexico_col,
+                           int* basis, int* candidate_indx, SN_lumod_dense_data* lumod_data,
+                           int aux_indx, double lexico_tol);
 
 /** find the leaving variable in a path search procedure. The code is almost
  * the same as in pivot_selection_lemke, except that we also check if it is
@@ -96,7 +95,7 @@ int pivot_selection_lemke3(unsigned n, double* col_drive, double* q_tilde, doubl
  * \param t_indx the index of the t variable in the basis
  * \return the leaving (or blocking) variable
  */
-int pivot_selection_pathsearch(double* mat, unsigned dim, unsigned drive, unsigned t_indx);
+int pivot_selection_pathsearch(double* mat, int dim, int drive, int t_indx);
 
 /** Initialize the matrix for Lemke's algorithm as [ q | Id | -d | -M ] with
  * d_i = 1 if i < size_x if the argument d is NULL. Otherwise take d from the
@@ -109,8 +108,7 @@ int pivot_selection_pathsearch(double* mat, unsigned dim, unsigned drive, unsign
  * \param q vector from the LCP formulation
  * \param d covering vector for the auxiliary variable, possibly NULL
  */
-void init_M_lemke(double* mat, double* M, unsigned int dim, unsigned int size_x, double* q,
-                  double* d);
+void init_M_lemke(double* mat, double* M, int dim, int size_x, double* q, double* d);
 
 /** Do the pivot <block, drive>, driftless version
  * \param mat the matrix to update
@@ -119,8 +117,7 @@ void init_M_lemke(double* mat, double* M, unsigned int dim, unsigned int size_x,
  * \param block the blocking or leaving variable
  * \param drive the driving or entering variable
  */
-void do_pivot_driftless(double* mat, unsigned int dim, unsigned int dim2, unsigned int block,
-                        unsigned int drive);
+void do_pivot_driftless(double* mat, int dim, int dim2, int block, int drive);
 
 /** Do the pivot <block, drive>, driftless version
  * \param mat the matrix to update
@@ -129,8 +126,7 @@ void do_pivot_driftless(double* mat, unsigned int dim, unsigned int dim2, unsign
  * \param block the blocking or leaving variable
  * \param drive the driving or entering variable
  */
-void do_pivot_driftless2(double* mat, unsigned int dim, unsigned int dim2, unsigned int block,
-                         unsigned int drive);
+void do_pivot_driftless2(double* mat, int dim, int dim2, int block, int drive);
 
 /** Do the pivot <block, drive>, standart version
  * \param mat the matrix to update
@@ -139,8 +135,7 @@ void do_pivot_driftless2(double* mat, unsigned int dim, unsigned int dim2, unsig
  * \param block the blocking or leaving variable
  * \param drive the driving or entering variable
  */
-void do_pivot(double* mat, unsigned int dim, unsigned int dim2, unsigned int block,
-              unsigned int drive);
+void do_pivot(double* mat, int dim, int dim2, int block, int drive);
 
 /** Do the pivot <block, drive> with block-LU updates
  * \param lumod_data lumod data
@@ -151,26 +146,24 @@ void do_pivot(double* mat, unsigned int dim, unsigned int dim2, unsigned int blo
  * block the blocking or leaving variable \param drive the driving or entering variable
  */
 void do_pivot_lumod(SN_lumod_dense_data* lumod_data, NumericsMatrix* M, double* q_tilde,
-                    double* lexico_mat, double* col_drive, double* col_tilde, unsigned* basis,
-                    unsigned block, unsigned drive);
+                    double* lexico_mat, double* col_drive, double* col_tilde, int* basis,
+                    int block, int drive);
 
 /** print a diagnostic of the info value
  * \param info the value given by the algorithm
  */
 void lcp_pivot_diagnose_info(int info);
 
-int pivot_selection_bard(double* mat, unsigned int dim);
-int pivot_selection_least_index(double* mat, unsigned int dim);
-void init_M_bard(double* restrict mat, double* restrict M, unsigned int dim,
-                 double* restrict q);
-void init_M_least_index(double* restrict mat, double* restrict M, unsigned int dim,
-                        double* restrict q);
+int pivot_selection_bard(double* mat, int dim);
+int pivot_selection_least_index(double* mat, int dim);
+void init_M_bard(double* restrict mat, double* restrict M, int dim, double* restrict q);
+void init_M_least_index(double* restrict mat, double* restrict M, int dim, double* restrict q);
 int init_M_lemke_warm_start(int n, double* restrict u, double* restrict mat,
                             double* restrict M, double* restrict q, int* restrict basis,
                             double* restrict cov_vec);
 
-const char* basis_to_name(unsigned nb, unsigned n);
-unsigned basis_to_number(unsigned nb, unsigned n);
+const char* basis_to_name(int nb, int n);
+int basis_to_number(int nb, int n);
 
 #if defined(__cplusplus)
 }

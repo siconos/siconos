@@ -281,7 +281,7 @@ size_t SBM_nnz(SparseBlockStructuredMatrix* A) {
   return nnz;
 }
 
-void SBM_gemv(size_t sizeX, size_t sizeY, double alpha,
+void SBM_gemv(int sizeX, int sizeY, double alpha,
               const SparseBlockStructuredMatrix* const restrict A, const double* restrict x,
               double beta, double* restrict y) {
   /* Product SparseMat - vector, y = A*x (init = 1 = true) or y += A*x (init = 0 = false) */
@@ -314,7 +314,7 @@ void SBM_gemv(size_t sizeX, size_t sizeY, double alpha,
   if (beta == 0.0)
     NV_memzero(y, sizeY);
   else
-    cblas_dscal(to_blasint(sizeY), beta, y, 1);
+    cblas_dscal(sizeY, beta, y, 1);
 
   for (size_t currentRowNumber = 0; currentRowNumber < A->filled1 - 1; ++currentRowNumber) {
     /* Get dim. of the current block */
@@ -351,8 +351,7 @@ void SBM_gemv(size_t sizeX, size_t sizeY, double alpha,
     }
   }
 }
-void SBM_gemv_3x3(size_t sizeX, size_t sizeY,
-                  const SparseBlockStructuredMatrix* const restrict A,
+void SBM_gemv_3x3(int sizeX, int sizeY, const SparseBlockStructuredMatrix* const restrict A,
                   double* const restrict x, double* restrict y) {
   /* Product SparseMat - vector, y = vector product y += alpha*A*x  for block of size 3x3 */
 
@@ -1285,7 +1284,7 @@ void SBM_gemm_without_allocation(double alpha, const SparseBlockStructuredMatrix
 
   DEBUG_END("SBM_gemm_without_allocation\(...)\n")
 }
-void SBM_row_prod(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod(int sizeX, int sizeY, size_t currentRowNumber,
                   const SparseBlockStructuredMatrix* const A, const double* const x, double* y,
                   int init) {
   /*
@@ -1307,7 +1306,7 @@ void SBM_row_prod(size_t sizeX, size_t sizeY, size_t currentRowNumber,
   assert(currentRowNumber <= A->blocknumber0);
 
   /* Get dim (rows) of the current block */
-  size_t nbRows = sizeY;
+  size_t nbRows = (size_t)sizeY;
 
   /* if this is important, move it into a function --xhub */
   /*
@@ -1320,7 +1319,7 @@ void SBM_row_prod(size_t sizeX, size_t sizeY, size_t currentRowNumber,
     }); */
 
   /* Set y to 0, if required */
-  if (init == 1) cblas_dscal(to_blasint(sizeY), 0.0, y, 1);
+  if (init == 1) cblas_dscal(sizeY, 0.0, y, 1);
 
   /* Loop over all non-null blocks
      Works whatever the ordering order of the block is, in A->block
@@ -1345,7 +1344,7 @@ void SBM_row_prod(size_t sizeX, size_t sizeY, size_t currentRowNumber,
                 A->block[blockNum], to_blasint(nbRows), &x[posInX], 1, 1.0, y, 1);
   }
 }
-void SBM_row_prod_no_diag(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag(int sizeX, int sizeY, size_t currentRowNumber,
                           const SparseBlockStructuredMatrix* const A, const double* const x,
                           double* y, int init) {
   /*
@@ -1381,7 +1380,7 @@ void SBM_row_prod_no_diag(size_t sizeX, size_t sizeY, size_t currentRowNumber,
   assert(currentRowNumber <= A->blocknumber0);
 
   /* Get dim (rows) of the current block */
-  nbRows = sizeY;
+  nbRows = (size_t)sizeY;
 
   /*  if this is important, move it into a function --xhub */
   /*   assert(
@@ -1393,7 +1392,7 @@ void SBM_row_prod_no_diag(size_t sizeX, size_t sizeY, size_t currentRowNumber,
     });*/
 
   /* Set y to 0, if required */
-  if (init == 1) cblas_dscal(to_blasint(sizeY), 0.0, y, 1);
+  if (init == 1) cblas_dscal(sizeY, 0.0, y, 1);
 
   /* Loop over all non-null blocks. Works whatever the ordering order
      of the block is, in A->block, but it requires a set to 0 of all y
@@ -1422,7 +1421,7 @@ void SBM_row_prod_no_diag(size_t sizeX, size_t sizeY, size_t currentRowNumber,
 /* static int op_counter_mul =0; */
 /* static int op_counter_add = 0; */
 
-void SBM_row_prod_no_diag_3x3(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_3x3(int sizeX, int sizeY, size_t currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y) {
   /*
@@ -1484,7 +1483,7 @@ void SBM_row_prod_no_diag_3x3(size_t sizeX, size_t sizeY, size_t currentRowNumbe
   /* printf("op_counter_mul = %i\t", op_counter_mul); */
   /* printf("op_counter_add = %i\n", op_counter_add); */
 }
-void SBM_row_prod_no_diag_2x2(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_2x2(int sizeX, int sizeY, size_t currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y) {
   /*
@@ -1541,7 +1540,7 @@ void SBM_row_prod_no_diag_2x2(size_t sizeX, size_t sizeY, size_t currentRowNumbe
     }
   }
 }
-void SBM_row_prod_no_diag_2x2_permut(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_2x2_permut(int sizeX, int sizeY, size_t currentRowNumber,
                                      size_t ignoredCol,
                                      const SparseBlockStructuredMatrix* const A,
                                      double* const x, double* y) {
@@ -1556,7 +1555,7 @@ void SBM_row_prod_no_diag_2x2_permut(size_t sizeX, size_t sizeY, size_t currentR
     }
   }
 }
-void SBM_row_prod_no_diag_1x1(size_t sizeX, size_t sizeY, size_t currentRowNumber,
+void SBM_row_prod_no_diag_1x1(int sizeX, int sizeY, size_t currentRowNumber,
                               const SparseBlockStructuredMatrix* const A, double* const x,
                               double* y) {
   /*
@@ -1967,7 +1966,9 @@ size_t SBM_diagonal_block_index(SparseBlockStructuredMatrix* const M, size_t row
   /* return pos; */
 }
 
-bool SBM_entry(SparseBlockStructuredMatrix* M, size_t row, size_t col, double val) {
+bool SBM_entry(SparseBlockStructuredMatrix* M, int row_, int col_, double val) {
+  assert(row_ >= 0 && col_ >= 0);
+  const size_t row = (size_t)row_, col = (size_t)col_;
   DEBUG_BEGIN("SBM_entry(...)\n");
   DEBUG_PRINTF("row= %zu, col =%zu, val =%e\n", row, col, val);
 
@@ -2037,7 +2038,9 @@ bool SBM_entry(SparseBlockStructuredMatrix* M, size_t row, size_t col, double va
   return 0;
 }
 
-double SBM_get_value(const SparseBlockStructuredMatrix* const M, size_t row, size_t col) {
+double SBM_get_value(const SparseBlockStructuredMatrix* const M, int row_, int col_) {
+  assert(row_ >= 0 && col_ >= 0);
+  const size_t row = (size_t)row_, col = (size_t)col_;
   assert(row < M->blocksize0[M->blocknumber0 - 1]);
   assert(col < M->blocksize1[M->blocknumber1 - 1]);
 
@@ -2380,7 +2383,7 @@ void SBM_to_dense(const SparseBlockStructuredMatrix* const A, double* denseMat) 
   /*    denseMat = NV_alloc(n*m);  */
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < m; j++) {
-      denseMat[i + j * n] = SBM_get_value(A, i, j);
+      denseMat[i + j * n] = SBM_get_value(A, (int)i, (int)j);
     }
   }
 }
@@ -2700,8 +2703,10 @@ SparseBlockStructuredMatrix* SBCM_to_SBM(SparseBlockCoordinateMatrix* MC) {
   return M;
 }
 
-int SBM_from_dense(size_t blocksize, size_t n, size_t m, const double* const denseMat,
+int SBM_from_dense(int blocksize_, int n_, int m_, const double* const denseMat,
                    SparseBlockStructuredMatrix* A) {
+  assert(blocksize_ >= 0 && n_ >= 0 && m_ >= 0);
+  const size_t blocksize = (size_t)blocksize_, n = (size_t)n_, m = (size_t)m_;
   /* ********************************************* */
   /* First we count the number of non-empty blocks */
   /* ********************************************* */
@@ -2771,7 +2776,7 @@ int SBM_from_dense(size_t blocksize, size_t n, size_t m, const double* const den
 
   /* 6: count non empty lines */
   A->filled1 = last_nonempty_line + 2;  // index (starting at 0) of last nonempty line + 2
-  A->filled2 = (size_t)A->nbblocks;     /* one of them should be deprecated! */
+  A->filled2 = A->nbblocks;             /* one of them should be deprecated! */
 
   if (!A->index1_data) A->index1_data = (size_t*)malloc(A->filled1 * sizeof(size_t));
   if (!A->index2_data) A->index2_data = (size_t*)malloc(A->filled2 * sizeof(size_t));
@@ -2816,8 +2821,10 @@ int SBM_from_dense(size_t blocksize, size_t n, size_t m, const double* const den
   return 0;
 }
 
-int SBM_from_csparse_2(size_t blocksize, CSparseMatrix* sparseMat,
+int SBM_from_csparse_2(int blocksize_, CSparseMatrix* sparseMat,
                        SparseBlockStructuredMatrix* A) {
+  assert(blocksize_ >= 0);
+  const size_t blocksize = (size_t)blocksize_;
   assert(sparseMat);
   assert(sparseMat->p);
   assert(sparseMat->i);
@@ -2922,7 +2929,7 @@ int SBM_from_csparse_2(size_t blocksize, CSparseMatrix* sparseMat,
 
   /* 6: count non empty lines */
   A->filled1 = last_nonempty_line + 2;  // index (starting at 0) of last nonempty line + 2
-  A->filled2 = (size_t)A->nbblocks;     /* one of them should be deprecated! */
+  A->filled2 = A->nbblocks;             /* one of them should be deprecated! */
 
   if (!A->index1_data) A->index1_data = (size_t*)malloc(A->filled1 * sizeof(size_t));
   if (!A->index2_data) A->index2_data = (size_t*)malloc(A->filled2 * sizeof(size_t));
@@ -2999,8 +3006,10 @@ int SBM_from_csparse_2(size_t blocksize, CSparseMatrix* sparseMat,
   return 0;
 }
 
-int SBM_from_csparse(size_t blocksize, const CSparseMatrix* const sparseMat,
+int SBM_from_csparse(int blocksize_, const CSparseMatrix* const sparseMat,
                      SparseBlockStructuredMatrix* A) {
+  assert(blocksize_ >= 0);
+  const size_t blocksize = (size_t)blocksize_;
   DEBUG_PRINT("SBM_from_csparse start\n");
   CHECK_NULL(sparseMat);
   assert(sparseMat->p);
@@ -3124,7 +3133,7 @@ int SBM_from_csparse(size_t blocksize, const CSparseMatrix* const sparseMat,
     }
   }
 
-  A->filled2 = (size_t)A->nbblocks; /* one of them should be deprecated! */
+  A->filled2 = A->nbblocks; /* one of them should be deprecated! */
 
   /* 6: count non empty lines */
   A->filled1 = 1; /* A->filled1 = number of non empty lines + 1 */
@@ -3228,7 +3237,7 @@ int SBM_to_sparse(const SparseBlockStructuredMatrix* const A, CSparseMatrix* out
   size_t isparserowstart;
   size_t isparsecolumnstart;
   outSparseMat->p[0] = 0; /* We assume that the first row is non empty */
-  for (currentRowNumber = 0; currentRowNumber < (size_t)A->filled1 - 1; ++currentRowNumber) {
+  for (currentRowNumber = 0; currentRowNumber < A->filled1 - 1; ++currentRowNumber) {
     /* Get row dim. of the current block line*/
     size_t nbRows = A->blocksize0[currentRowNumber];
 

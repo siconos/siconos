@@ -98,7 +98,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
 
   /* Allocation */
 
-  unsigned* candidate_pivots_indx = (unsigned*)malloc((size_t)dim * sizeof(unsigned));
+  int* candidate_pivots_indx = (int*)malloc((size_t)dim * sizeof(int));
   basis = (int*)malloc((size_t)dim * sizeof(int));
   A = (double**)malloc((size_t)dim * sizeof(double*));
 
@@ -139,8 +139,8 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
   for (ic = 0; ic < dim; ++ic) A[ic][dim + 1] = -1.0;
 
   DEBUG_PRINT("total matrix\n");
-  DEBUG_EXPR_WE(for (unsigned int i = 0; i < (unsigned int)dim; ++i) {
-    for (unsigned int j = 0; j < (unsigned int)dim2; ++j) {
+  DEBUG_EXPR_WE(for (int i = 0; i < dim; ++i) {
+    for (int j = 0; j < dim2; ++j) {
       DEBUG_PRINTF("%1.2e ", A[i][j]);
     }
     DEBUG_PRINT("\n");
@@ -207,21 +207,21 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
   nobasis = basis[block];
   basis[block] = drive;
 
-  DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ");
-                for (unsigned int i = 0; i < (unsigned int)dim;
-                     ++i) { DEBUG_PRINTF("%i ", basis[i]); } DEBUG_PRINT("\n"));
+  DEBUG_EXPR_WE(DEBUG_PRINT("new basis: "); for (int i = 0; i < dim; ++i) {
+    DEBUG_PRINTF("%i ", basis[i]);
+  } DEBUG_PRINT("\n"));
   DEBUG_PRINT("total matrix\n");
 
-  DEBUG_EXPR_WE(for (unsigned int i = 0; i < (unsigned int)dim; ++i) {
-    for (unsigned int j = 0; j < (unsigned int)dim2; ++j) {
+  DEBUG_EXPR_WE(for (int i = 0; i < dim; ++i) {
+    for (int j = 0; j < dim2; ++j) {
       DEBUG_PRINTF("%1.2e ", A[i][j]);
     }
     DEBUG_PRINT("\n");
   });
   DEBUG_PRINT("lexico_mat\n");
-  DEBUG_EXPR_WE(for (unsigned int i = 0; i < (unsigned int)dim; ++i) {
+  DEBUG_EXPR_WE(for (int i = 0; i < dim; ++i) {
     DEBUG_PRINTF(ANSI_COLOR_YELLOW "% 1.1e " ANSI_COLOR_RESET, A[i][drive]);
-    for (unsigned int j = 1; j <= (unsigned int)dim; ++j) {
+    for (int j = 1; j <= dim; ++j) {
       if (fabs(A[i][j]) > 2.2e-16) {
         DEBUG_PRINTF(ANSI_COLOR_YELLOW " % 2.f " ANSI_COLOR_RESET, A[i][j]);
       } else if (A[i][j] == 0.) {
@@ -241,7 +241,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
     else if (nobasis > dim + 1)
       drive = nobasis - (dim + 1);
 
-    DEBUG_EXPR_WE(DEBUG_PRINT("basis= "); for (unsigned i = 0; i < (unsigned int)dim; ++i) {
+    DEBUG_EXPR_WE(DEBUG_PRINT("basis= "); for (int i = 0; i < dim; ++i) {
       DEBUG_PRINTF("%s%d ", basis_to_name(basis[i], dim), basis_to_number(basis[i], dim));
       ;
     } DEBUG_PRINT("\n"));
@@ -250,9 +250,9 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
     ratio = 1e20;
     block = -1;
 
-    unsigned nb_candidate = 0;
+    int nb_candidate = 0;
 #ifdef DEBUG_MESSAGES
-    unsigned max_pivot_helped = 0;
+    int max_pivot_helped = 0;
 #endif
     for (ic = 0; ic < dim; ++ic) {
       zb = A[ic][drive];
@@ -267,7 +267,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
           nb_candidate = 0;
           DEBUG_EXPR_WE(max_pivot_helped = 0;);
         } else {
-          candidate_pivots_indx[nb_candidate++] = (unsigned int)ic;
+          candidate_pivots_indx[nb_candidate++] = ic;
         }
       }
     }
@@ -279,8 +279,8 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
           2, "pivot_selection_lemke :: lexicomin %d candidates, ratio = %e, drive = %d\n",
           nb_candidate, ratio, drive);
 
-      for (unsigned k = 0; k < nb_candidate; ++k) {
-        unsigned var = candidate_pivots_indx[k];
+      for (int k = 0; k < nb_candidate; ++k) {
+        int var = candidate_pivots_indx[k];
         double candidate_pivot = A[var][drive];
         for (jc = 1; jc < dim + 1; ++jc) {
           assert(block >= 0 && "lcp_lexicolemke: block <0");
@@ -290,7 +290,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
           {
             if (A[var][jc] < -lexico_tol_elt) {
               /*  delta_lexico > 0 (since pivot are always >0., => new lexicomin  */
-              block = (int)var;
+              block = var;
               DEBUG_EXPR_WE(max_pivot_helped = 0;);
               break;
             } else if (A[var][jc] > lexico_tol_elt)
@@ -305,7 +305,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
           } else if (fabs(A[var][jc]) < lexico_tol_elt) {
             if (A[block][jc] > lexico_tol_elt) {
               /*  delta_lexico > 0 (since pivot are always >0., => new lexicomin  */
-              block = (int)var;
+              block = var;
               DEBUG_EXPR_WE(max_pivot_helped = 0;);
               break;
             } else if (A[block][jc] < -lexico_tol_elt)
@@ -324,8 +324,8 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
                               (fabs(delta_lexico) > lexico_tol_diff)) {
               printf("pivot_selection_lemke :: very small difference in lexicomin: %2.2e\n",
                      delta_lexico);
-              unsigned block_number = basis_to_number(basis[block], dim);
-              unsigned var_number = basis_to_number(basis[var], dim);
+              int block_number = basis_to_number(basis[block], dim);
+              int var_number = basis_to_number(basis[var], dim);
               const char* block_name = basis_to_name(basis[block], dim);
               const char* var_name = basis_to_name(basis[var], dim);
               printf(
@@ -344,7 +344,7 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
                   basis_to_name(basis[var], dim), basis_to_number(basis[var], dim),
                   basis_to_name(basis[block], dim), basis_to_number(basis[block], dim),
                   delta_lexico, A[var][drive]);
-              block = (int)var;
+              block = var;
               DEBUG_EXPR_WE(max_pivot_helped = 0;);
               break;
             }
@@ -383,18 +383,16 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
     }
 
     numerics_printf_verbose(2, "leaving variable (block) %s%d entering variable (drive) %s%d",
-                            basis_to_name((unsigned int)basis[block], (unsigned int)dim),
-                            basis_to_number((unsigned int)basis[block], (unsigned int)dim),
-                            basis_to_name((unsigned int)drive, (unsigned int)dim),
-                            basis_to_number((unsigned int)drive, (unsigned int)dim));
+                            basis_to_name(basis[block], dim),
+                            basis_to_number(basis[block], dim), basis_to_name(drive, dim),
+                            basis_to_number(drive, dim));
     if (basis[block] == dim + 1) {
       Ifound = 1;
       numerics_printf_verbose(1, "basis[block] == dim + 1 -- sucess");
       numerics_printf_verbose(1, "leaving variable %s%d entering variable %s%d",
-                              basis_to_name((unsigned int)basis[block], (unsigned int)dim),
-                              basis_to_number((unsigned int)basis[block], (unsigned int)dim),
-                              basis_to_name((unsigned int)drive, (unsigned int)dim),
-                              basis_to_number((unsigned int)drive, (unsigned int)dim));
+                              basis_to_name(basis[block], dim),
+                              basis_to_number(basis[block], dim), basis_to_name(drive, dim),
+                              basis_to_number(drive, dim));
     }
     /* Pivot < block , drive > */
 
@@ -423,21 +421,21 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
     nobasis = basis[block];
     basis[block] = drive;
 
-    DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ");
-                  for (unsigned int i = 0; i < (unsigned int)dim;
-                       ++i) { DEBUG_PRINTF("%i ", basis[i]); } DEBUG_PRINT("\n"));
+    DEBUG_EXPR_WE(DEBUG_PRINT("new basis: "); for (int i = 0; i < dim; ++i) {
+      DEBUG_PRINTF("%i ", basis[i]);
+    } DEBUG_PRINT("\n"));
 
     DEBUG_PRINT("total matrix\n");
-    DEBUG_EXPR_WE(for (unsigned int i = 0; i < (unsigned int)dim; ++i) {
-      for (unsigned int j = 0; j < (unsigned int)dim2; ++j) {
+    DEBUG_EXPR_WE(for (int i = 0; i < dim; ++i) {
+      for (int j = 0; j < dim2; ++j) {
         DEBUG_PRINTF("%1.2e ", A[i][j]);
       }
       DEBUG_PRINT("\n");
     });
     DEBUG_PRINT("lexico_mat\n");
-    DEBUG_EXPR_WE(for (unsigned int i = 0; i < (unsigned int)dim; ++i) {
+    DEBUG_EXPR_WE(for (int i = 0; i < dim; ++i) {
       DEBUG_PRINTF(ANSI_COLOR_YELLOW "% 1.1e " ANSI_COLOR_RESET, A[i][drive]);
-      for (unsigned int j = 1; j <= (unsigned int)dim; ++j) {
+      for (int j = 1; j <= dim; ++j) {
         if (fabs(A[i][j]) > 2.2e-16) {
           DEBUG_PRINTF(ANSI_COLOR_YELLOW " % 2.f " ANSI_COLOR_RESET, A[i][j]);
         } else if (A[i][j] == 0.) {
@@ -451,13 +449,13 @@ void lcp_lexicolemke(LinearComplementarityProblem* problem, double* zlem, double
 
   } /* end while*/
 
-  DEBUG_EXPR_WE(DEBUG_PRINT("new basis: ");
-                for (unsigned int i = 0; i < (unsigned int)dim;
-                     ++i) { DEBUG_PRINTF("%i ", basis[i]); } DEBUG_PRINT("\n"));
+  DEBUG_EXPR_WE(DEBUG_PRINT("new basis: "); for (int i = 0; i < dim; ++i) {
+    DEBUG_PRINTF("%i ", basis[i]);
+  } DEBUG_PRINT("\n"));
 
   DEBUG_PRINT("total matrix\n");
-  DEBUG_EXPR_WE(for (unsigned int i = 0; i < (unsigned int)dim; ++i) {
-    for (unsigned int j = 0; j < (unsigned int)dim2; ++j) {
+  DEBUG_EXPR_WE(for (int i = 0; i < dim; ++i) {
+    for (int j = 0; j < dim2; ++j) {
       DEBUG_PRINTF("%1.2e ", A[i][j]);
     }
     DEBUG_PRINT("\n");

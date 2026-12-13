@@ -12,7 +12,7 @@
 #include <string.h>  // for NULL, memcpy
 
 #include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_IP...
-#include "NumericsArrays.h"           // for uint_shuffle
+#include "NumericsArrays.h"           // for int_shuffle
 #include "NumericsFwd.h"              // for SolverOptions, Rolling...
 #include "NumericsMatrix.h"
 #include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
@@ -91,11 +91,11 @@ int rolling_friction_3d_nsgs_initialize_local_solver(
 
 // Never used ...
 /* static */
-/* unsigned int* alloc_shuffled_contacts(RollingFrictionContactProblem *problem, */
+/* int* alloc_shuffled_contacts(RollingFrictionContactProblem *problem, */
 /*                                     SolverOptions *options) */
 /* { */
-/*   unsigned int *scontacts = 0; */
-/*   unsigned int nc = problem->numberOfContacts; */
+/*   int *scontacts = 0; */
+/*   int nc = problem->numberOfContacts; */
 /*   if(options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
  * SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE|| */
 /*       options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
@@ -103,16 +103,16 @@ int rolling_friction_3d_nsgs_initialize_local_solver(
 /*   { */
 /*     if(options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE_SEED] >0) */
 /*     { */
-/*       srand((unsigned int)options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE_SEED]); */
+/*       srand(options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE_SEED]); */
 /*     } */
 /*     else */
 /*       srand(1); */
-/*     scontacts = (unsigned int *) malloc(nc * sizeof(unsigned int)); */
-/*     for(unsigned int i = 0; i < nc ; ++i) */
+/*     scontacts = (int *) malloc(nc * sizeof(int)); */
+/*     for(int i = 0; i < nc ; ++i) */
 /*     { */
 /*       scontacts[i] = i; */
 /*     } */
-/*     uint_shuffle(scontacts, nc); */
+/*     int_shuffle(scontacts, nc); */
 /*   } */
 /*   return scontacts; */
 /* } */
@@ -362,8 +362,7 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
       printf("Warning matrix 1 different from NULL");
     }
 
-    problem->M->sparse_block =
-        NM_extract_diagonal_blocks(problem->M, to_size_t(problem->dimension));
+    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
   }
   /* Solver initialization continues below */
 

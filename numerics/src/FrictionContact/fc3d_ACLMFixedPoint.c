@@ -76,14 +76,13 @@ int fc3d_ACLMFixedPoint(FrictionContactProblem* problem, double* reaction, doubl
   soclcp->M = problem->M;
   soclcp->q = NV_alloc(to_size_t(soclcp->n));
   soclcp->tau = problem->mu;
-  soclcp->coneIndex =
-      (unsigned int*)malloc((to_size_t(soclcp->nc + 1)) * sizeof(unsigned int));
+  soclcp->coneIndex = (int*)malloc((to_size_t(soclcp->nc + 1)) * sizeof(int));
 
   for (int i = 0; i < soclcp->n; i++) {
     soclcp->q[i] = problem->q[i];
   }
   for (int i = 0; i < soclcp->nc + 1; i++) {
-    soclcp->coneIndex[i] = (unsigned int)(3 * i);
+    soclcp->coneIndex[i] = 3 * i;
   }
 
   if (internalsolver_options->solverId == SICONOS_SOCLCP_NSGS) {

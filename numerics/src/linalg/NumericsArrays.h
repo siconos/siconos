@@ -46,9 +46,9 @@ void NA_display(size_t* arr1, size_t n1);
 size_t NA_max(size_t* arr, size_t len);
 size_t NA_min(size_t* arr, size_t len);
 /* swap two indices */
-void uint_swap(unsigned int* a, unsigned int* b);
-/* shuffle an unsigned array */
-void uint_shuffle(unsigned int* a, size_t n);
+void int_swap(int* a, int* b);
+/** shuffle an array of n indices (rand()) */
+void int_shuffle(int* a, int n);
 
 /** @brief swap two indices
  * @param[in,out] a first index

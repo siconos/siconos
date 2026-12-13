@@ -33,7 +33,7 @@
 
 #define BASIS_OFFSET 1
 
-const char* basis_to_name(unsigned nb, unsigned n) {
+const char* basis_to_name(int nb, int n) {
   if (nb < n + BASIS_OFFSET)
     return "w";
   else if (nb > n + BASIS_OFFSET)
@@ -42,7 +42,7 @@ const char* basis_to_name(unsigned nb, unsigned n) {
     return "e";
 }
 
-unsigned basis_to_number(unsigned nb, unsigned n) {
+int basis_to_number(int nb, int n) {
   if (nb < n + BASIS_OFFSET)
     return nb + 1 - BASIS_OFFSET;
   else if (nb > n + BASIS_OFFSET)
@@ -51,16 +51,16 @@ unsigned basis_to_number(unsigned nb, unsigned n) {
     return 0;
 }
 
-DEBUG_GLOBAL_VAR_DECL(extern unsigned* basis_global;)
-DEBUG_GLOBAL_VAR_DECL(static unsigned max_pivot_helped;)
+DEBUG_GLOBAL_VAR_DECL(extern int* basis_global;)
+DEBUG_GLOBAL_VAR_DECL(static int max_pivot_helped;)
 
-int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
-                     SN_lumod_dense_data* restrict lumod_data, unsigned* restrict basis,
+int lexicosort_lumod(int* vars, int n, int nb_candidates,
+                     SN_lumod_dense_data* restrict lumod_data, int* restrict basis,
                      double* restrict lexico_col, double* restrict driving_col,
                      double lexico_tol);
 
-int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
-                     SN_lumod_dense_data* restrict lumod_data, unsigned* restrict basis,
+int lexicosort_lumod(int* vars, int n, int nb_candidates,
+                     SN_lumod_dense_data* restrict lumod_data, int* restrict basis,
                      double* restrict lexico_col, double* restrict driving_col,
                      double lexico_tol) {
   /* strategy used here:
@@ -73,15 +73,15 @@ int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
    */
   DEBUG_PRINTF("lexicosort_lumod :: starting lexicosort with %d candidates\n", nb_candidates);
   DEBUG_EXPR_WE(DEBUG_PRINT("lexicosort_lumod :: candidates: ");
-                for (unsigned i = 0; i < nb_candidates; ++i) {
+                for (int i = 0; i < nb_candidates; ++i) {
                   DEBUG_PRINTF("%s%d ", basis_to_name(basis[vars[i]], n),
                                basis_to_number(basis[vars[i]], n));
                 } DEBUG_PRINT("\n"));
   assert(nb_candidates > 1);
-  unsigned nb_remaining_vars = nb_candidates;
-  for (unsigned i = 0; i < n; ++i) {
-    unsigned staying_var_indx = 0;
-    unsigned var_indx = 0;
+  int nb_remaining_vars = nb_candidates;
+  for (int i = 0; i < n; ++i) {
+    int staying_var_indx = 0;
+    int var_indx = 0;
     if (basis[i] == i + BASIS_OFFSET)
       continue;
     else {
@@ -89,7 +89,7 @@ int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
       /* We are lucky the lexicomin search was trivial -> the last variable is
        * the arg lexicomin -> return it as the blocking variable*/
       if (var_indx > nb_remaining_vars - 1) {
-        return (int)vars[nb_remaining_vars - 1];
+        return vars[nb_remaining_vars - 1];
       }
       vars[0] = vars[var_indx];
       NV_memzero(lexico_col, n);
@@ -101,9 +101,9 @@ int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
       SN_lumod_dense_solve(lumod_data, lexico_col, NULL);
       double current_pivot = driving_col[vars[var_indx]];
       double current_lexico_col_element = lexico_col[vars[var_indx]];
-      unsigned zero_current_lexico_col_element = current_lexico_col_element == 0. ? 1 : 0;
+      int zero_current_lexico_col_element = current_lexico_col_element == 0. ? 1 : 0;
       ++var_indx;
-      for (unsigned next_var = vars[var_indx]; var_indx < nb_remaining_vars;
+      for (int next_var = vars[var_indx]; var_indx < nb_remaining_vars;
            next_var = vars[++var_indx]) {
         double next_lexico_col_element = lexico_col[next_var];
         if (zero_current_lexico_col_element) {
@@ -185,7 +185,7 @@ int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
     }
     if (staying_var_indx == 0) {
       //      assert(0 && "Do I stop here ?");
-      return (int)vars[0];
+      return vars[0];
     }
     //    if (staying_var_indx == 1) /* We are done here  */
     //    {
@@ -199,21 +199,21 @@ int lexicosort_lumod(unsigned* vars, unsigned n, unsigned nb_candidates,
   return 0;
 }
 
-static inline int lexicosort_rowmajor(unsigned var, int block, unsigned n, double* lexico_mat,
+static inline int lexicosort_rowmajor(int var, int block, int n, double* lexico_mat,
                                       double candidate_pivot, double current_pivot,
                                       double lexico_tol) {
   assert(lexico_tol >= 0.);
   DEBUG_EXPR_WE(if (!basis_global) { DEBUG_PRINT("basis_global not initialized!"); });
-  double* lexico_row_block = &lexico_mat[(unsigned int)block * n];
+  double* lexico_row_block = &lexico_mat[block * n];
   double* lexico_row_var = &lexico_mat[var * n];
-  for (unsigned j = 0; j < n; ++j) {
+  for (int j = 0; j < n; ++j) {
     assert(block >= 0 && "pivot_selection_lemke2: block < 0");
     double dblock = lexico_row_block[j] * candidate_pivot - lexico_row_var[j] * current_pivot;
     DEBUG_EXPR_WE(if ((dblock != 0.) && (fabs(dblock) < LEXICO_TOL_DISPLAY)) {
       printf("lexicosort_rowmajor :: very small difference in lexicomin search: %2.2e\n",
              dblock);
-      unsigned block_number = basis_to_number(basis_global[block], n);
-      unsigned var_number = basis_to_number(basis_global[var], n);
+      int block_number = basis_to_number(basis_global[block], n);
+      int var_number = basis_to_number(basis_global[var], n);
       char* block_name = basis_to_name(basis_global[block], n);
       char* var_name = basis_to_name(basis_global[var], n);
       printf(
@@ -233,7 +233,7 @@ static inline int lexicosort_rowmajor(unsigned var, int block, unsigned n, doubl
           basis_to_name(basis_global[var], n), basis_to_number(basis_global[var], n),
           basis_to_name(basis_global[block], n), basis_to_number(basis_global[block], n),
           dblock, candidate_pivot);
-      return (int)var;
+      return var;
     } else if (dblock != 0.) {
       if ((current_pivot < SMALL_PIVOT) && (candidate_pivot > MIN_INCREASE * current_pivot)) {
         DEBUG_PRINTF(
@@ -243,7 +243,7 @@ static inline int lexicosort_rowmajor(unsigned var, int block, unsigned n, doubl
             basis_to_number(basis_global[var], n), basis_to_name(basis_global[block], n),
             basis_to_number(basis_global[block], n));
         DEBUG_EXPR_WE(max_pivot_helped = 1;);
-        return (int)var;
+        return var;
       }
     }
   }
@@ -254,23 +254,23 @@ static inline int lexicosort_rowmajor(unsigned var, int block, unsigned n, doubl
   return block; /* This should almost never happen  */
 }
 
-int pivot_init_lemke(double* mat, unsigned int dim) {
+int pivot_init_lemke(double* mat, int dim) {
   int block = 0;
   double zb, dblock;
   double z0 = mat[0];
 
-  for (unsigned int i = 1; i < dim; ++i) {
+  for (int i = 1; i < dim; ++i) {
     zb = mat[i];
     if (zb < z0) {
       z0 = zb;
-      block = (int)i;
+      block = i;
     } else if (zb == z0) {
-      for (unsigned int j = 1; j <= dim; ++j) {
-        dblock = mat[(unsigned int)block + j * dim] - mat[i + j * dim];
+      for (int j = 1; j <= dim; ++j) {
+        dblock = mat[block + j * dim] - mat[i + j * dim];
         if (dblock < 0.)
           break;
         else if (dblock > 0.) {
-          block = (int)i;
+          block = i;
           break;
         }
       }
@@ -280,11 +280,11 @@ int pivot_init_lemke(double* mat, unsigned int dim) {
   return z0 < 0.0 ? block : -1;
 }
 
-int pivot_init_pathsearch(unsigned dim, double* mat, unsigned* t_indx) {
+int pivot_init_pathsearch(int dim, double* mat, int* t_indx) {
   int block = -LCP_PATHSEARCH_NON_ENTERING_T;
   double* minus_r = &mat[dim * (dim + 1)];
   double t_min = INFINITY;
-  for (unsigned i = 0; i < dim; ++i) {
+  for (int i = 0; i < dim; ++i) {
     /* -r = mat[dim(dim+1) + ...] */
     if (fabs(minus_r[i]) > DBL_EPSILON) /* XXX tolerance */
     {
@@ -292,7 +292,7 @@ int pivot_init_pathsearch(unsigned dim, double* mat, unsigned* t_indx) {
       if (tt >= 0.0) {
         if (tt < t_min) {
           t_min = tt;
-          block = (int)i;
+          block = i;
         }
       } else /* ratio neg, t could be increased at will */
       {
@@ -300,13 +300,13 @@ int pivot_init_pathsearch(unsigned dim, double* mat, unsigned* t_indx) {
         {
           DEBUG_PRINTF("pivot_init_pathsearch :: non-blocking variable %d\n", i);
           t_min = 1.0;
-          block = (int)i;
+          block = i;
         }
       }
     }
   }
 
-  *t_indx = (unsigned int)block;
+  *t_indx = block;
 
   if (block >= 0) {
     //    if (t_min >= 1.0 - DBL_EPSILON*fabs(minus_r[block])) /* XXX need a tol here ?*/
@@ -324,11 +324,11 @@ int pivot_init_pathsearch(unsigned dim, double* mat, unsigned* t_indx) {
   return block;
 }
 
-int pivot_selection_lemke(double* mat, unsigned dim, unsigned drive, unsigned aux_indx) {
+int pivot_selection_lemke(double* mat, int dim, int drive, int aux_indx) {
   int block = -1;
   double candidate_pivot, candidate_ratio, dblock;
   double ratio = INFINITY;
-  for (unsigned i = 0; i < dim; ++i) {
+  for (int i = 0; i < dim; ++i) {
     candidate_pivot = mat[i + drive * dim];
     if (candidate_pivot > 0.) {
       candidate_ratio = mat[i] / candidate_pivot;
@@ -336,18 +336,17 @@ int pivot_selection_lemke(double* mat, unsigned dim, unsigned drive, unsigned au
         continue;
       else if (candidate_ratio < ratio) {
         ratio = candidate_ratio;
-        block = (int)i;
+        block = i;
       } else {
-        if (block == (int)aux_indx || i == aux_indx) {
+        if (block == aux_indx || i == aux_indx) {
           /* We want the auxilliary variable to exit before any othe.
            * see CPS p. 279 and example 4.4.16 */
-          block = (int)aux_indx;
+          block = aux_indx;
         } else {
-          double current_pivot = mat[(unsigned int)block + drive * dim];
-          for (unsigned j = 1; j <= dim; ++j) {
+          double current_pivot = mat[block + drive * dim];
+          for (int j = 1; j <= dim; ++j) {
             assert(block >= 0 && "ratio_selection_lemke: block < 0");
-            dblock = mat[(unsigned int)block + j * dim] * candidate_pivot -
-                     mat[i + j * dim] * current_pivot;
+            dblock = mat[block + j * dim] * candidate_pivot - mat[i + j * dim] * current_pivot;
             DEBUG_EXPR_WE(
                 if (fabs(dblock) < TOL_LEXICO) printf(
                     "pivot_selection_lemke :: very small difference in lexicomin: %2.2e\n",
@@ -355,7 +354,7 @@ int pivot_selection_lemke(double* mat, unsigned dim, unsigned drive, unsigned au
             if (dblock < 0.)
               break;
             else if (dblock > 0.) {
-              block = (int)i;
+              block = i;
               break;
             }
           }
@@ -367,15 +366,15 @@ int pivot_selection_lemke(double* mat, unsigned dim, unsigned drive, unsigned au
 }
 
 /* This version is with   */
-int pivot_selection_lemke2(unsigned n, double* restrict col_drive, double* restrict q_tilde,
-                           double* restrict lexico_mat, unsigned aux_indx, double lexico_tol) {
+int pivot_selection_lemke2(int n, double* restrict col_drive, double* restrict q_tilde,
+                           double* restrict lexico_mat, int aux_indx, double lexico_tol) {
   int block = -1;
-  unsigned candidate_indx[SIZE_CANDIDATE_PIVOT];
-  unsigned nb_candidate = 0;
+  int candidate_indx[SIZE_CANDIDATE_PIVOT];
+  int nb_candidate = 0;
   double candidate_pivot, current_pivot = 0.0, candidate_ratio;
   double ratio = INFINITY;
   DEBUG_EXPR_WE(max_pivot_helped = 0;);
-  for (unsigned i = 0; i < n; ++i) {
+  for (int i = 0; i < n; ++i) {
     candidate_pivot = col_drive[i];
     if (candidate_pivot > 0.) {
       candidate_ratio = q_tilde[i] / candidate_pivot;
@@ -383,15 +382,15 @@ int pivot_selection_lemke2(unsigned n, double* restrict col_drive, double* restr
         continue;
       else if (candidate_ratio < ratio) {
         ratio = candidate_ratio;
-        block = (int)i;
+        block = i;
         current_pivot = candidate_pivot;
         nb_candidate = 0;
         DEBUG_EXPR_WE(max_pivot_helped = 0;);
       } else {
-        if (block == (int)aux_indx || i == aux_indx) {
+        if (block == aux_indx || i == aux_indx) {
           /* We want the auxilliary variable to exit before any other.
            * see CPS p. 279 and example 4.4.16 */
-          block = (int)aux_indx;
+          block = aux_indx;
           nb_candidate = 0;
           DEBUG_EXPR_WE(max_pivot_helped = 0;);
         } else {
@@ -401,12 +400,12 @@ int pivot_selection_lemke2(unsigned n, double* restrict col_drive, double* restr
             candidate_indx[nb_candidate] = i;
             DEBUG_PRINTF("pivot_selection_lemke :: lexicomin 5 candidates, ratio = %e\n",
                          ratio);
-            for (unsigned k = 0; k < 5; ++k) {
-              unsigned var = candidate_indx[k];
+            for (int k = 0; k < 5; ++k) {
+              int var = candidate_indx[k];
               double test_pivot = col_drive[var];
               block = lexicosort_rowmajor(var, block, n, lexico_mat, test_pivot, current_pivot,
                                           lexico_tol);
-              if (block == (int)var) {
+              if (block == var) {
                 current_pivot = test_pivot;
               }
             }
@@ -419,12 +418,12 @@ int pivot_selection_lemke2(unsigned n, double* restrict col_drive, double* restr
   if (nb_candidate > 0) {
     DEBUG_PRINTF("pivot_selection_lemke2 :: lexicomin %d candidate, ratio = %e\n",
                  nb_candidate, ratio);
-    for (unsigned k = 0; k < nb_candidate; ++k) {
-      unsigned var = candidate_indx[k];
+    for (int k = 0; k < nb_candidate; ++k) {
+      int var = candidate_indx[k];
       double test_pivot = col_drive[var];
       block = lexicosort_rowmajor(var, block, n, lexico_mat, test_pivot, current_pivot,
                                   lexico_tol);
-      if (block == (int)var) {
+      if (block == var) {
         current_pivot = test_pivot;
       }
     }
@@ -435,17 +434,17 @@ int pivot_selection_lemke2(unsigned n, double* restrict col_drive, double* restr
   return block;
 }
 
-int pivot_selection_lemke3(unsigned n, double* restrict col_drive, double* restrict q_tilde,
-                           double* restrict lexico_col, unsigned* restrict basis,
-                           unsigned* restrict candidate_indx,
-                           SN_lumod_dense_data* restrict lumod_data, unsigned aux_indx,
+int pivot_selection_lemke3(int n, double* restrict col_drive, double* restrict q_tilde,
+                           double* restrict lexico_col, int* restrict basis,
+                           int* restrict candidate_indx,
+                           SN_lumod_dense_data* restrict lumod_data, int aux_indx,
                            double lexico_tol) {
   int block = -1;
-  unsigned nb_candidates = 0;
+  int nb_candidates = 0;
   double candidate_pivot, candidate_ratio;
   /* double current_pivot; */
   double ratio = INFINITY;
-  for (unsigned i = 0; i < n; ++i) {
+  for (int i = 0; i < n; ++i) {
     candidate_pivot = col_drive[i];
     if (candidate_pivot > 0.) {
       candidate_ratio = q_tilde[i] / candidate_pivot;
@@ -453,15 +452,15 @@ int pivot_selection_lemke3(unsigned n, double* restrict col_drive, double* restr
         continue;
       else if (candidate_ratio < ratio) {
         ratio = candidate_ratio;
-        block = (int)i;
+        block = i;
         /* current_pivot = candidate_pivot; */
         nb_candidates = 0;
         candidate_indx[0] = i;
       } else {
-        if (block == (int)aux_indx || i == aux_indx) {
+        if (block == aux_indx || i == aux_indx) {
           /* We want the auxilliary variable to exit before any other.
            * see CPS p. 279 and example 4.4.16 */
-          block = (int)aux_indx;
+          block = aux_indx;
           nb_candidates = 0;
           DEBUG_EXPR_WE(max_pivot_helped = 0;);
         } else {
@@ -483,14 +482,14 @@ int pivot_selection_lemke3(unsigned n, double* restrict col_drive, double* restr
   }
 }
 
-int pivot_selection_pathsearch(double* mat, unsigned dim, unsigned drive, unsigned t_indx) {
+int pivot_selection_pathsearch(double* mat, int dim, int drive, int t_indx) {
   int block = pivot_selection_lemke(mat, dim, drive, t_indx);
   double pivot_t = mat[t_indx + drive * dim];
   if (pivot_t <= -DBL_EPSILON) {
     /* try to set t to 1 */
     double ratio_t = (mat[t_indx] - 1.0) / pivot_t;
     if (block >= 0) {
-      double ratio_lemke = mat[block] / mat[(unsigned int)block + drive * dim];
+      double ratio_lemke = mat[block] / mat[block + drive * dim];
       if (ratio_t <= ratio_lemke) {
         block = PIVOT_PATHSEARCH_SUCCESS;
       }
@@ -502,23 +501,23 @@ int pivot_selection_pathsearch(double* mat, unsigned dim, unsigned drive, unsign
   return block;
 }
 
-int pivot_selection_bard(double* mat, unsigned int dim) {
+int pivot_selection_bard(double* mat, int dim) {
   int block = -1;
   double zb, z0, dblock;
 
-  for (unsigned int i = 0; i < dim; ++i) {
+  for (int i = 0; i < dim; ++i) {
     zb = mat[i];
     if (zb < 0.0) {
       if (block == -1) {
         z0 = zb;
-        block = (int)i;
+        block = i;
       } else {
-        for (unsigned int j = dim; j <= dim * dim; j += dim) {
-          dblock = mat[i + j] / zb - mat[(unsigned int)block + j] / z0;
+        for (int j = dim; j <= dim * dim; j += dim) {
+          dblock = mat[i + j] / zb - mat[block + j] / z0;
           if (dblock < 0.0) {
             break;
           } else if (dblock > 0.0) {
-            block = (int)i;
+            block = i;
             break;
           }
         }
@@ -528,76 +527,75 @@ int pivot_selection_bard(double* mat, unsigned int dim) {
   return block;
 }
 
-int pivot_selection_least_index(double* mat, unsigned int dim) {
+int pivot_selection_least_index(double* mat, int dim) {
   int block = -1;
 
-  for (unsigned int i = 0; i < dim; ++i) {
+  for (int i = 0; i < dim; ++i) {
     if (mat[i] < 0.0) {
-      block = (int)i;
+      block = i;
       break;
     }
   }
   return block;
 }
 
-void init_M_lemke(double* restrict mat, double* restrict M, unsigned int dim,
-                  unsigned int size_x, double* restrict q, double* restrict d) {
+void init_M_lemke(double* restrict mat, double* restrict M, int dim, int size_x,
+                  double* restrict q, double* restrict d) {
   /* construction of mat matrix such that
    * mat = [ q | Id | -d | -M ] with d_i = 1 if i < size_x
    */
 
   /* We need to init only the part corresponding to Id */
-  memset(&mat[dim], 0, sizeof(double) * dim * dim);
+  NV_memzero(&mat[dim], dim * dim);
 
   /*  Copy M but mat[dim+2:, :] = -M */
-  for (unsigned int i = 0; i < dim; ++i)
-    for (unsigned int j = 0; j < dim; ++j)
+  for (int i = 0; i < dim; ++i)
+    for (int j = 0; j < dim; ++j)
       mat[i + dim * (j + dim + 2)] = -M[dim * j + i];  // Siconos is in column major
 
-  for (unsigned int i = 0; i < dim; ++i) {
+  for (int i = 0; i < dim; ++i) {
     mat[i] = q[i];
     mat[i + dim * (i + 1)] = 1.0;
   }
 
   /** Add covering vector */
   if (d != NULL)
-    for (unsigned int i = 0; i < size_x; ++i) mat[i + dim * (dim + 1)] = d[i];
+    for (int i = 0; i < size_x; ++i) mat[i + dim * (dim + 1)] = d[i];
   else
-    for (unsigned int i = 0; i < size_x; ++i) mat[i + dim * (dim + 1)] = -1.0;
-  for (unsigned int i = size_x; i < dim; ++i) mat[i + dim * (dim + 1)] = 0.0;
+    for (int i = 0; i < size_x; ++i) mat[i + dim * (dim + 1)] = -1.0;
+  for (int i = size_x; i < dim; ++i) mat[i + dim * (dim + 1)] = 0.0;
 }
 
-void init_M_bard(double* restrict mat, double* restrict M, unsigned int dim,
-                 double* restrict q) {
+void init_M_bard(double* restrict mat, double* restrict M, int dim, double* restrict q) {
   /* construction of mat matrix such that
    * mat = [ q | Id | -M ]
    */
 
   /*  Copy M but mat[dim+1:, :] = -M */
-  for (unsigned int i = 0; i < dim; ++i) {
-    for (unsigned int j = 0; j < dim * dim; j += dim) {
+  for (int i = 0; i < dim; ++i) {
+    for (int j = 0; j < dim * dim; j += dim) {
       mat[i + j + dim * (1 + dim)] = -M[j + i]; /* Siconos is in column major */
     }
   }
 
-  memset(&mat[dim], 0, sizeof(double) * dim * dim);
+  NV_memzero(&mat[dim], dim * dim);
 
-  for (unsigned int i = 0, j = dim; i < dim; ++i, j += dim) {
+  for (int i = 0, j = dim; i < dim; ++i, j += dim) {
     mat[i] = q[i];
     mat[i + j] = 1.0;
   }
 }
 
-void init_M_least_index(double* restrict mat, double* restrict M, unsigned int dim,
+void init_M_least_index(double* restrict mat, double* restrict M, int dim,
                         double* restrict q) {
   /* construction of mat matrix such that
    * mat = [ q | M ]
    */
 
   /* We need to init only the part corresponding to Id */
-  for (unsigned int i = 0; i < dim; ++i) {
+  for (int i = 0; i < dim; ++i) {
     mat[i] = q[i];
-    for (unsigned int j = 0; j < dim * dim; j += dim) mat[i + j + dim] = M[j + i];
+    for (int j = 0; j < dim * dim; j += dim) mat[i + j + dim] = M[j + i];
   }
 }
 
@@ -678,14 +676,13 @@ int init_M_lemke_warm_start(int n, double* restrict u, double* restrict mat,
   return info;
 }
 
-void do_pivot_driftless(double* mat, unsigned int dim, unsigned int dim2, unsigned int block,
-                        unsigned int drive) {
+void do_pivot_driftless(double* mat, int dim, int dim2, int block, int drive) {
   if (fabs(mat[block + drive * dim]) < DBL_EPSILON) {
     printf("do_pivot_driftless :: pivot value too small %e; q[block] = %e; theta = %e\n",
            mat[block + drive * dim], mat[block], mat[block] / mat[block + drive * dim]);
   }
   double pivot_inv = 1.0 / mat[block + drive * dim];
-  unsigned ncols = dim * dim2;
+  int ncols = dim * dim2;
 
 #ifdef DEBUG_MESSAGES
   double* driving_col = NV_alloc(dim);
@@ -694,19 +691,19 @@ void do_pivot_driftless(double* mat, unsigned int dim, unsigned int dim2, unsign
   /* Update column mat[block, :] */
   mat[block + drive * dim] = 1.; /* nm_rs = 1 */
   /* nm_rj = m_rj/m_rs */
-  for (unsigned int i = 0; i < drive; ++i) mat[block + i * dim] *= pivot_inv;
-  for (unsigned int i = drive + 1; i < dim2; ++i) mat[block + i * dim] *= pivot_inv;
+  for (int i = 0; i < drive; ++i) mat[block + i * dim] *= pivot_inv;
+  for (int i = drive + 1; i < dim2; ++i) mat[block + i * dim] *= pivot_inv;
 
   /* Update other columns*/
-  for (unsigned int i = 0; i < block; ++i) {
+  for (int i = 0; i < block; ++i) {
     double tmp = mat[i + drive * dim];
     /* nm_ij = m_ij + (m_ir/m_rs)m_rj = m_ij - m_is*nm_rj */
-    for (unsigned int j = 0; j < ncols; j += dim) mat[i + j] -= tmp * mat[block + j];
+    for (int j = 0; j < ncols; j += dim) mat[i + j] -= tmp * mat[block + j];
   }
-  for (unsigned int i = block + 1; i < dim; ++i) {
+  for (int i = block + 1; i < dim; ++i) {
     double tmp = mat[i + drive * dim];
     /* nm_ij = m_ij + (m_ir/m_rs)m_rj = m_ij - m_is*nm_rj */
-    for (unsigned int j = 0; j < ncols; j += dim) mat[i + j] -= tmp * mat[block + j];
+    for (int j = 0; j < ncols; j += dim) mat[i + j] -= tmp * mat[block + j];
   }
   DEBUG_PRINT_MAT_SMALL_STR("lexico_mat", (&mat[dim]), dim, dim, driving_col);
 #ifdef DEBUG_MESSAGES
@@ -714,36 +711,32 @@ void do_pivot_driftless(double* mat, unsigned int dim, unsigned int dim2, unsign
 #endif
 }
 
-void do_pivot_driftless2(double* mat, unsigned int dim, unsigned int dim2, unsigned int block,
-                         unsigned int drive) {
+void do_pivot_driftless2(double* mat, int dim, int dim2, int block, int drive) {
   double tmp;
   double pivot_inv = 1.0 / mat[block + drive * dim];
 
   /* Update column mat[block, :] */
   mat[block + drive * dim] = pivot_inv; /* nm_rs = 1 */
   /*  nm_rj = m_rj/m_rs */
-  for (unsigned int i = 0; i < drive; ++i) mat[block + i * dim] *= pivot_inv;
-  for (unsigned int i = drive + 1; i < dim2; ++i) mat[block + i * dim] *= pivot_inv;
+  for (int i = 0; i < drive; ++i) mat[block + i * dim] *= pivot_inv;
+  for (int i = drive + 1; i < dim2; ++i) mat[block + i * dim] *= pivot_inv;
 
   /* Update other columns*/
-  for (unsigned int i = 0; i < block; ++i) {
+  for (int i = 0; i < block; ++i) {
     tmp = mat[i + drive * dim];
     /* nm_ij = m_ij + (m_ir/m_rs)m_rj = m_ij - m_is*nm_rj */
-    for (unsigned int j = 0; j < drive; ++j) mat[i + j * dim] -= tmp * mat[block + j * dim];
-    for (unsigned int j = drive + 1; j < dim2; ++j)
-      mat[i + j * dim] -= tmp * mat[block + j * dim];
+    for (int j = 0; j < drive; ++j) mat[i + j * dim] -= tmp * mat[block + j * dim];
+    for (int j = drive + 1; j < dim2; ++j) mat[i + j * dim] -= tmp * mat[block + j * dim];
   }
-  for (unsigned int i = block + 1; i < dim; ++i) {
+  for (int i = block + 1; i < dim; ++i) {
     tmp = mat[i + drive * dim];
-    for (unsigned int j = 0; j < drive; ++j) mat[i + j * dim] -= tmp * mat[block + j * dim];
-    for (unsigned int j = drive + 1; j < dim2; ++j)
-      mat[i + j * dim] -= tmp * mat[block + j * dim];
+    for (int j = 0; j < drive; ++j) mat[i + j * dim] -= tmp * mat[block + j * dim];
+    for (int j = drive + 1; j < dim2; ++j) mat[i + j * dim] -= tmp * mat[block + j * dim];
   }
 }
 
 /* Standard pivot <block, drive>  */
-void do_pivot(double* mat, unsigned int dim, unsigned int dim2, unsigned int block,
-              unsigned int drive) {
+void do_pivot(double* mat, int dim, int dim2, int block, int drive) {
   double tmp;
   double pivot_inv = 1.0 / mat[block + drive * dim];
   double mpivot_inv = -1.0 / mat[block + drive * dim];
@@ -751,42 +744,39 @@ void do_pivot(double* mat, unsigned int dim, unsigned int dim2, unsigned int blo
   /* Update column mat[block, :] */
   mat[block + drive * dim] = pivot_inv; /* nm_rs = 1/m_rs  */
   /* nm_rj = -m_rj/m_rs */
-  for (unsigned int i = 0; i < drive; ++i) mat[block + i * dim] *= mpivot_inv;
-  for (unsigned int i = drive + 1; i < dim2; ++i) mat[block + i * dim] *= mpivot_inv;
+  for (int i = 0; i < drive; ++i) mat[block + i * dim] *= mpivot_inv;
+  for (int i = drive + 1; i < dim2; ++i) mat[block + i * dim] *= mpivot_inv;
 
   /* Update other lines*/
-  for (unsigned int i = 0; i < block; ++i) {
+  for (int i = 0; i < block; ++i) {
     tmp = mat[i + drive * dim];
     /* nm_ij = m_ij - (m_is/m_rs)m_rj = m_ij + m_is*nm_rj */
-    for (unsigned int j = 0; j < drive; ++j) mat[i + j * dim] += tmp * mat[block + j * dim];
-    for (unsigned int j = drive + 1; j < dim2; ++j)
-      mat[i + j * dim] += tmp * mat[block + j * dim];
+    for (int j = 0; j < drive; ++j) mat[i + j * dim] += tmp * mat[block + j * dim];
+    for (int j = drive + 1; j < dim2; ++j) mat[i + j * dim] += tmp * mat[block + j * dim];
     mat[i + drive * dim] *= pivot_inv; /* nm_is = m_is/m_rs */
   }
-  for (unsigned int i = block + 1; i < dim; ++i) {
+  for (int i = block + 1; i < dim; ++i) {
     tmp = mat[i + drive * dim];
-    for (unsigned int j = 0; j < drive; ++j) mat[i + j * dim] += tmp * mat[block + j * dim];
-    for (unsigned int j = drive + 1; j < dim2; ++j)
-      mat[i + j * dim] += tmp * mat[block + j * dim];
+    for (int j = 0; j < drive; ++j) mat[i + j * dim] += tmp * mat[block + j * dim];
+    for (int j = drive + 1; j < dim2; ++j) mat[i + j * dim] += tmp * mat[block + j * dim];
     mat[i + drive * dim] *= pivot_inv;
   }
 }
 
 void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* restrict M,
                     double* restrict q_tilde, double* restrict lexico_mat,
-                    double* restrict col_drive, double* restrict col_tilde, unsigned* basis,
-                    unsigned block, unsigned drive) {
-  unsigned n = lumod_data->n;
+                    double* restrict col_drive, double* restrict col_tilde, int* basis,
+                    int block, int drive) {
+  int n = lumod_data->n;
 
   /* Get */
-  unsigned leaving_var_indx = basis[block] - BASIS_OFFSET;
-  unsigned entering_var_indx = drive - BASIS_OFFSET;
+  int leaving_var_indx = basis[block] - BASIS_OFFSET;
+  int entering_var_indx = drive - BASIS_OFFSET;
   /* this variable is p+1 in QianLi */
-  unsigned pos_leaving_var_in_factorized_basis =
-      lumod_data->factorized_basis[leaving_var_indx];
+  int pos_leaving_var_in_factorized_basis = lumod_data->factorized_basis[leaving_var_indx];
   /* Determine the type of pivot operation */
-  unsigned leaving_type = pos_leaving_var_in_factorized_basis > 0 ? 1 : 0;
-  unsigned entering_type = lumod_data->factorized_basis[entering_var_indx] > 0 ? 2 : 0;
+  int leaving_type = pos_leaving_var_in_factorized_basis > 0 ? 1 : 0;
+  int entering_type = lumod_data->factorized_basis[entering_var_indx] > 0 ? 2 : 0;
 
   switch (leaving_type + entering_type) {
     case 0:
@@ -794,8 +784,7 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
        * -> change the column corresponding to the leaving variable */
       assert(lumod_data->row_col_indx[leaving_var_indx] <= 0);
       assert(lumod_data->row_col_indx[entering_var_indx] == 0);
-      SN_lumod_replace_col(
-          lumod_data, (unsigned int)(-lumod_data->row_col_indx[leaving_var_indx]), col_tilde);
+      SN_lumod_replace_col(lumod_data, -lumod_data->row_col_indx[leaving_var_indx], col_tilde);
       lumod_data->row_col_indx[entering_var_indx] = lumod_data->row_col_indx[leaving_var_indx];
       lumod_data->row_col_indx[leaving_var_indx] = 0;
       break;
@@ -805,8 +794,8 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
       /* Save the index of the column associated with the entering variable that
        * was not in the basis */
       lumod_data->row_col_indx[entering_var_indx] =
-          (int)(-lumod_data->k); /* col index is negative */
-      lumod_data->row_col_indx[leaving_var_indx] = (int)lumod_data->k;
+          (-lumod_data->k); /* col index is negative */
+      lumod_data->row_col_indx[leaving_var_indx] = lumod_data->k;
       SN_lumod_add_row_col(lumod_data, pos_leaving_var_in_factorized_basis - BASIS_OFFSET,
                            col_tilde);
       break;
@@ -818,17 +807,15 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
       int index_col = lumod_data->row_col_indx[leaving_var_indx];
       assert(index_row >= 0);
       assert(index_col <= 0);
-      SN_lumod_delete_row_col(lumod_data, (unsigned int)index_row, (unsigned int)(-index_col));
+      SN_lumod_delete_row_col(lumod_data, index_row, -index_col);
       /*  update the index, since a row and col were deleted */
-      if (index_row < (int)lumod_data->k) {
-        unsigned changed_row =
-            SN_lumod_find_arg_var(lumod_data->row_col_indx, (int)lumod_data->k, n);
+      if (index_row < lumod_data->k) {
+        int changed_row = SN_lumod_find_arg_var(lumod_data->row_col_indx, lumod_data->k, n);
         DEBUG_PRINTF("Changing row for variable %d to %d\n", changed_row, index_row);
         lumod_data->row_col_indx[changed_row] = index_row;
       }
-      if (-index_col < (int)lumod_data->k) {
-        unsigned changed_col =
-            SN_lumod_find_arg_var(lumod_data->row_col_indx, (int)(-lumod_data->k), n);
+      if (-index_col < lumod_data->k) {
+        int changed_col = SN_lumod_find_arg_var(lumod_data->row_col_indx, -lumod_data->k, n);
         DEBUG_PRINTF("Changing col for variable %d to %d\n", changed_col, index_col);
         lumod_data->row_col_indx[changed_col] = index_col;
       }
@@ -837,7 +824,7 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
       DEBUG_PRINT_VEC_INT_STR("new index", lumod_data->row_col_indx, 2 * n + 1);
       /*       if ((index_row <= lumod_data->k) || (index_col >= -lumod_data->k))
             {
-              for (unsigned i = 0; i < 2*n + 1; ++i)
+              for (int i = 0; i < 2*n + 1; ++i)
               {
                 if (lumod_data->row_col_indx[i] > index_row)
                 {
@@ -857,8 +844,7 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
        *  leaving one*/
       assert(lumod_data->row_col_indx[entering_var_indx] >= 0);
       assert(lumod_data->row_col_indx[leaving_var_indx] == 0);
-      SN_lumod_replace_row(lumod_data,
-                           (unsigned int)lumod_data->row_col_indx[entering_var_indx],
+      SN_lumod_replace_row(lumod_data, lumod_data->row_col_indx[entering_var_indx],
                            pos_leaving_var_in_factorized_basis - BASIS_OFFSET);
       lumod_data->row_col_indx[leaving_var_indx] = lumod_data->row_col_indx[entering_var_indx];
       lumod_data->row_col_indx[entering_var_indx] = 0;
@@ -878,9 +864,9 @@ void do_pivot_lumod(SN_lumod_dense_data* restrict lumod_data, NumericsMatrix* re
   /* Update the lexico_mat
    * XXX check if this is correct. The value of the pivot may be wrong --xhub */
   double pivot = col_drive[block];
-  unsigned block_row_indx = block * n;
+  int block_row_indx = block * n;
 
-  for (unsigned i = 0, j = 0; i < n; ++i, j += n) {
+  for (int i = 0, j = 0; i < n; ++i, j += n) {
     if (j == block_row_indx) continue;
     cblas_daxpy((blasint)n, -col_drive[i] / pivot, &lexico_mat[block_row_indx], 1,
                 &lexico_mat[j], 1);

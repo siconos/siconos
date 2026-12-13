@@ -34,7 +34,7 @@ extern "C" {
  * \return 0 if success, 1 if failure
  */
 int avi_caoferris_stage3(LinearComplementarityProblem* problem, double* u, double* s,
-                         double* d, unsigned size_x, unsigned* A, SolverOptions* options);
+                         double* d, int size_x, int* A, SolverOptions* options);
 
 #if defined(__cplusplus)
 }

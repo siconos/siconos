@@ -84,7 +84,7 @@ static double global_rolling_friction_3d_ipm_get_step_length(const double* const
                                                              const int vecSize,
                                                              const int varsCount,
                                                              const double gamma) {
-  int dimension = (int)(vecSize / varsCount);
+  int dimension = vecSize / varsCount;
   int pos;
   float_type aL, bL, cL, dL, alphaL, nxb;
   double min_alpha;
@@ -164,7 +164,7 @@ static void extract_vector(const double* const vec, const int vecSize, const int
   assert(i <= j);
   if (!out) return;
 
-  int vec_dim = (int)(vecSize / varsCount);
+  int vec_dim = vecSize / varsCount;
   assert(j <= vec_dim);
 
   assert(vec_dim > 2);
@@ -234,8 +234,8 @@ static NumericsMatrix* compute_j_matrix(const int varsCount) {
   N2 = NM_free(N2);
   N1 = NM_free(N1);
   for (int i = 0; i < varsCount; i++) {
-    NM_insert(J, J_1, (size_t)(i * 5), (size_t)(i * 3));
-    NM_insert(J, J_2, (size_t)(i * 5), (size_t)(varsCount * 3 + i * 3));
+    NM_insert(J, J_1, i * 5, i * 3);
+    NM_insert(J, J_2, i * 5, varsCount * 3 + i * 3);
   }
 
   J_1 = NM_free(J_1);
@@ -292,7 +292,7 @@ static void family_of_f(const double* const x, const double* const z, const int 
     gamz = ld_gammal(z + i, dimension);
     w = sqrtl(gamz / gamx);
 
-    wf[(int)(i / dimension)] = w;
+    wf[i / dimension] = w;
     if (F2 || Finv2) w2 = gamz / gamx;
 
     f[i] = z[i] / w + w * x[i];
@@ -318,7 +318,7 @@ static void family_of_f(const double* const x, const double* const z, const int 
                                                   ? (1 + f[i + j] * f[i + k] / (1 + f[i])) * w
                                                   : f[i + j] * f[i + k] / (1 + f[i]) * w;
       }
-      NM_insert(F, F_block, (size_t)i, (size_t)i);
+      NM_insert(F, F_block, i, i);
     }
 
     // Construct matrix F^-1
@@ -334,7 +334,7 @@ static void family_of_f(const double* const x, const double* const z, const int 
               (j == k) ? (1 + f[i + j] * f[i + k] / (1 + f[i])) / w
                        : f[i + j] * f[i + k] / (1 + f[i]) / w;
       }
-      NM_insert(Finv, Finv_block, (size_t)i, (size_t)i);
+      NM_insert(Finv, Finv_block, i, i);
     }
 
     // Construct matrix F^2
@@ -349,7 +349,7 @@ static void family_of_f(const double* const x, const double* const z, const int 
           F2_block->dense[j + dimension * k] =
               (j == k) ? (1 + 2 * f[i + j] * f[i + k]) * w2 : 2 * f[i + j] * f[i + k] * w2;
       }
-      NM_insert(F2, F2_block, (size_t)i, (size_t)i);
+      NM_insert(F2, F2_block, i, i);
     }
 
     // Construct matrix F^-2
@@ -364,7 +364,7 @@ static void family_of_f(const double* const x, const double* const z, const int 
           Finv2_block->dense[j + dimension * k] =
               (j == k) ? (1 + 2 * f[i + j] * f[i + k]) / w2 : 2 * f[i + j] * f[i + k] / w2;
       }
-      NM_insert(Finv2, Finv2_block, (size_t)i, (size_t)i);
+      NM_insert(Finv2, Finv2_block, i, i);
     }
   }
 
@@ -430,7 +430,7 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     for (int k = 1; k < dim; k++) {
       out15->dense[k + 2] = coef * g[i * dim + k];
     }
-    NM_insert(out, out15, (size_t)(i * d5), (size_t)(i * d5));
+    NM_insert(out, out15, i * d5, i * d5);
 
     // For matrix 2x2 at (1,1)
     coef = wf[i] / dnrm2sqrl(dim - 1, f + i * dim + 1);
@@ -444,7 +444,7 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
             coef * (coef_tmp * f[i * dim + k] * f[i * dim + l] + othor[k - 1] * othor[l - 1]);
       }
     }
-    NM_insert(out, out22, (size_t)(i * d5 + 1), (size_t)(i * d5 + 1));
+    NM_insert(out, out22, i * d5 + 1, i * d5 + 1);
 
     // For matrix 2x2 at (3,3)
     coef = wg[i] / dnrm2sqrl(dim - 1, g + i * dim + 1);
@@ -458,7 +458,7 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
             coef * (coef_tmp * g[i * dim + k] * g[i * dim + l] + othor[k - 1] * othor[l - 1]);
       }
     }
-    NM_insert(out, out22, (size_t)(i * d5 + 3), (size_t)(i * d5 + 3));
+    NM_insert(out, out22, i * d5 + 3, i * d5 + 3);
   }
 
   NM_clear(out15);
@@ -2558,7 +2558,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
       NM_scal(-1.0, minus_H);
 
       minus_Ht = NM_transpose(minus_H);  // -H'
-      identity = NM_eye((size_t)n_dplus1);
+      identity = NM_eye(n_dplus1);
       break;
 
     case SICONOS_FRICTION_3D_IPM_IPARAM_LS_2X2_JQJ:
@@ -2615,7 +2615,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
       minus_M = NM_copy(M);
       NM_scal(-1.0, minus_M);
-      identity = NM_eye((size_t)nd);
+      identity = NM_eye(nd);
       break;
 
     case SICONOS_FRICTION_3D_IPM_IPARAM_LS_1X1_JQJ:
@@ -2644,7 +2644,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
       blocksizes_of_M = (size_t*)malloc((size_t)block_number_of_M * sizeof(size_t));
       for (int i = 0; i < block_number_of_M; i++) *(blocksizes_of_M + i) = 3;
-      Minv = NM_inverse_diagonal_block_matrix(M, (size_t)block_number_of_M, blocksizes_of_M);
+      Minv = NM_inverse_diagonal_block_matrix(M, block_number_of_M, blocksizes_of_M);
       free(blocksizes_of_M);
       blocksizes_of_M = NULL;
 
@@ -2683,7 +2683,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
       blocksizes_of_M = (size_t*)malloc((size_t)block_number_of_M * sizeof(size_t));
       for (int i = 0; i < block_number_of_M; i++) *(blocksizes_of_M + i) = 3;
-      Minv = NM_inverse_diagonal_block_matrix(M, (size_t)block_number_of_M, blocksizes_of_M);
+      Minv = NM_inverse_diagonal_block_matrix(M, block_number_of_M, blocksizes_of_M);
       free(blocksizes_of_M);
       blocksizes_of_M = NULL;
 
@@ -2692,7 +2692,7 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
       HMinv = NM_multiply(H, Minv);
       HMinvHt = NM_multiply(HMinv, Ht);
 
-      identity = NM_eye((size_t)nd);
+      identity = NM_eye(nd);
       break;
 
     default:
@@ -3055,10 +3055,10 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           // NM_scal(-barr_param, identity);
 
           NM_insert(Jac, M, 0, 0);
-          NM_insert(Jac, minus_Ht, 0, (size_t)m);
-          NM_insert(Jac, minus_H, (size_t)m, 0);
+          NM_insert(Jac, minus_Ht, 0, m);
+          NM_insert(Jac, minus_H, m, 0);
           // NM_insert(Jac, identity, m, m);
-          NM_insert(Jac, J, (size_t)m, (size_t)m_plus_nd);
+          NM_insert(Jac, J, m, m_plus_nd);
 
           arrowMat_u1 = Arrow_repr(velocity_1, n_dminus2, n);
           arrowMat_u2 = Arrow_repr(velocity_2, n_dminus2, n);
@@ -3066,17 +3066,16 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_triplet_alloc(Z, 7 * 2 * n);
           Z->sparse->origin = NSM_TRIPLET;
           NM_insert(Z, arrowMat_u1, 0, 0);
-          NM_insert(Z, arrowMat_u2, (size_t)n_dminus2, (size_t)n_dminus2);
+          NM_insert(Z, arrowMat_u2, n_dminus2, n_dminus2);
           ZJT = NM_multiply(Z, Jt);
 
           arrowMat_r1 = Arrow_repr(reaction_1, n_dminus2, n);
           arrowMat_r2 = Arrow_repr(reaction_2, n_dminus2, n);
 
           /* Add the 3rd row into Jac matrix */
-          NM_insert(Jac, ZJT, (size_t)m_plus_nd, (size_t)m);
-          NM_insert(Jac, arrowMat_r1, (size_t)m_plus_nd, (size_t)m_plus_nd);
-          NM_insert(Jac, arrowMat_r2, (size_t)(m_plus_nd + n_dminus2),
-                    (size_t)(m_plus_nd + n_dminus2));
+          NM_insert(Jac, ZJT, m_plus_nd, m);
+          NM_insert(Jac, arrowMat_r1, m_plus_nd, m_plus_nd);
+          NM_insert(Jac, arrowMat_r2, m_plus_nd + n_dminus2, (m_plus_nd + n_dminus2));
 
           if (block_1) block_1 = NM_free(block_1);
           if (block_2) block_2 = NM_free(block_2);
@@ -3195,15 +3194,15 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           JA_prod(d_velocity_2, d_reaction_2, n_dminus2, n, dvdr_jprod_2);
 
           // Update complemConstraint = 1st term - 2nd term + 3rd term
-          NV_sub(complemConstraint_1, iden, (size_t)n_dminus2, tmp_n_dminus2_1);
-          NV_sub(complemConstraint_2, iden, (size_t)n_dminus2, tmp_n_dminus2_2);
+          NV_sub(complemConstraint_1, iden, n_dminus2, tmp_n_dminus2_1);
+          NV_sub(complemConstraint_2, iden, n_dminus2, tmp_n_dminus2_2);
           if (iden) {
             free(iden);
             iden = NULL;
           }
-          NV_add(tmp_n_dminus2_1, dvdr_jprod_1, (size_t)n_dminus2,
+          NV_add(tmp_n_dminus2_1, dvdr_jprod_1, n_dminus2,
                  complemConstraint_1);  // complemConstraint_1 = updated rhs_1
-          NV_add(tmp_n_dminus2_2, dvdr_jprod_2, (size_t)n_dminus2,
+          NV_add(tmp_n_dminus2_2, dvdr_jprod_2, n_dminus2,
                  complemConstraint_2);  // complemConstraint_1 = updated rhs_2
 
           // Update rhs
@@ -3320,13 +3319,12 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, M, 0, 0);
-          NM_insert(Jac, minus_Ht, 0, (size_t)m);
-          NM_insert(Jac, minus_H, (size_t)m, 0);
-          NM_insert(Jac, J, (size_t)m, (size_t)m_plus_nd);
-          NM_insert(Jac, Jt, (size_t)m_plus_nd, (size_t)m);
-          NM_insert(Jac, Qp2_bar, (size_t)m_plus_nd, (size_t)m_plus_nd);
-          NM_insert(Jac, Qp2_tilde, (size_t)(m_plus_nd + n_dminus2),
-                    (size_t)(m_plus_nd + n_dminus2));
+          NM_insert(Jac, minus_Ht, 0, m);
+          NM_insert(Jac, minus_H, m, 0);
+          NM_insert(Jac, J, m, m_plus_nd);
+          NM_insert(Jac, Jt, m_plus_nd, m);
+          NM_insert(Jac, Qp2_bar, m_plus_nd, m_plus_nd);
+          NM_insert(Jac, Qp2_tilde, m_plus_nd + n_dminus2, (m_plus_nd + n_dminus2));
 
           /* Correction of w to take into account the dependence on the tangential velocity */
           update_w(w, w_origin, velocity, nd, d,
@@ -3634,11 +3632,11 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, M, 0, 0);
-          NM_insert(Jac, minus_Ht, 0, (size_t)m);
-          NM_insert(Jac, minus_H, (size_t)m, 0);
-          NM_insert(Jac, JQinv, (size_t)m, (size_t)m_plus_nd);
-          NM_insert(Jac, JQinvT, (size_t)m_plus_nd, (size_t)m);
-          NM_insert(Jac, identity, (size_t)m_plus_nd, (size_t)m_plus_nd);
+          NM_insert(Jac, minus_Ht, 0, m);
+          NM_insert(Jac, minus_H, m, 0);
+          NM_insert(Jac, JQinv, m, m_plus_nd);
+          NM_insert(Jac, JQinvT, m_plus_nd, m);
+          NM_insert(Jac, identity, m_plus_nd, m_plus_nd);
 
           /* Correction of w to take into account the dependence on the tangential velocity */
           // update_w(w, w_origin, velocity, nd, d,
@@ -4010,9 +4008,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, minus_M, 0, 0);
-          NM_insert(Jac, Ht, 0, (size_t)m);
-          NM_insert(Jac, H, (size_t)m, 0);
-          NM_insert(Jac, JQJ, (size_t)m, (size_t)m);
+          NM_insert(Jac, Ht, 0, m);
+          NM_insert(Jac, H, m, 0);
+          NM_insert(Jac, JQJ, m, m);
 
           if (JQJ) JQJ = NM_free(JQJ);
 
@@ -4418,9 +4416,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           NM_triplet_alloc(Jac, Jac_nzmax);
           Jac->sparse->origin = NSM_TRIPLET;
           NM_insert(Jac, minus_M, 0, 0);
-          NM_insert(Jac, PinvH_T, 0, (size_t)m);
-          NM_insert(Jac, PinvH, (size_t)m, 0);
-          NM_insert(Jac, identity, (size_t)m, (size_t)m);
+          NM_insert(Jac, PinvH_T, 0, m);
+          NM_insert(Jac, PinvH, m, 0);
+          NM_insert(Jac, identity, m, m);
 
           /* Correction of w to take into account the dependence on the tangential velocity */
           update_w(w, w_origin, velocity, nd, d,
@@ -4926,9 +4924,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, (size_t)nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);                // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);             // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
+          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
           cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
@@ -5106,9 +5104,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, (size_t)nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);                // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);             // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
+          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
           cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
@@ -5252,9 +5250,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, (size_t)nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);                // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);             // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
+          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
           cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
@@ -5435,9 +5433,9 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
           extract_vector(d_reaction, nd, n, 2, 3, d_reaction_1);
           extract_vector(d_reaction, nd, n, 4, 5, d_reaction_2);
 
-          NV_add(reaction, d_reaction, (size_t)nd, rdr);  // rdr = r + dr
-          cblas_dcopy(m, f, 1, MfHrdr, 1);                // MfHrdr = f
-          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);             // MfHrdr = f + H'(r+dr)
+          NV_add(reaction, d_reaction, nd, rdr);  // rdr = r + dr
+          cblas_dcopy(m, f, 1, MfHrdr, 1);        // MfHrdr = f
+          NM_gemv(1.0, Ht, rdr, 1.0, MfHrdr);     // MfHrdr = f + H'(r+dr)
           NM_gemv(1.0, Minv, MfHrdr, 0.0,
                   d_globalVelocity);  // d_globalVelocity = M^-1*(f + H'(r+dr))
           cblas_daxpy(m, -1.0, globalVelocity, 1, d_globalVelocity,
@@ -5642,8 +5640,8 @@ void global_rolling_friction_3d_IPM(GlobalRollingFrictionContactProblem* restric
 
       if (Jac) Jac = NM_free(Jac);
 
-      if (jacobian_is_nan | NV_isnan(globalVelocity, (size_t)m) |
-          NV_isnan(velocity, (size_t)nd) | NV_isnan(reaction, (size_t)nd)) {
+      if (jacobian_is_nan | NV_isnan(globalVelocity, m) | NV_isnan(velocity, nd) |
+          NV_isnan(reaction, nd)) {
         hasNotConverged = 2;
         break;
       }
@@ -5825,11 +5823,11 @@ void global_rolling_friction_3d_IPM_init(GlobalRollingFrictionContactProblem* pr
   data->P_mu->mat->sparse->origin = NSM_TRIPLET;
   for (int i = 0; i < nd; ++i) {
     if (i % d == 0)
-      NM_entry(data->P_mu->mat, (size_t)i, (size_t)i, 1.);
+      NM_entry(data->P_mu->mat, i, i, 1.);
     else if (i % d == 1 || i % d == 2)
-      NM_entry(data->P_mu->mat, (size_t)i, (size_t)i, problem->mu[(int)(i / d)]);
+      NM_entry(data->P_mu->mat, i, i, problem->mu[i / d]);
     else
-      NM_entry(data->P_mu->mat, (size_t)i, (size_t)i, problem->mu_r[(int)(i / d)]);
+      NM_entry(data->P_mu->mat, i, i, problem->mu_r[i / d]);
     // NM_entry(data->P_mu->mat, i, i, problem->mu[(int)(i/d)]/1000);
   }
 
@@ -5839,11 +5837,11 @@ void global_rolling_friction_3d_IPM_init(GlobalRollingFrictionContactProblem* pr
   data->P_mu->inv_mat->sparse->origin = NSM_TRIPLET;
   for (int i = 0; i < nd; ++i) {
     if (i % d == 0)
-      NM_entry(data->P_mu->inv_mat, (size_t)i, (size_t)i, 1.);
+      NM_entry(data->P_mu->inv_mat, i, i, 1.);
     else if (i % d == 1 || i % d == 2)
-      NM_entry(data->P_mu->inv_mat, (size_t)i, (size_t)i, 1.0 / problem->mu[(int)(i / d)]);
+      NM_entry(data->P_mu->inv_mat, i, i, 1.0 / problem->mu[i / d]);
     else
-      NM_entry(data->P_mu->inv_mat, (size_t)i, (size_t)i, 1.0 / problem->mu_r[(int)(i / d)]);
+      NM_entry(data->P_mu->inv_mat, i, i, 1.0 / problem->mu_r[i / d]);
     // NM_entry(data->P_mu->inv_mat, i, i, 1.0/(problem->mu[(int)(i/d)])/1000);
   }
 

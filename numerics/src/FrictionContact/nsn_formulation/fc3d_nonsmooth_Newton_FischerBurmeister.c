@@ -20,8 +20,7 @@
 #include "fc3d_nonsmooth_Newton_solvers.h"  // for fc3d_nonsmooth_Newton_sol...
 #include "numerics_verbose.h"
 
-int fc3d_FischerBurmeisterFunction(unsigned int problemSize,
-                                   FischerBurmeisterFun3x3Ptr computeACFun3x3,
+int fc3d_FischerBurmeisterFunction(int problemSize, FischerBurmeisterFun3x3Ptr computeACFun3x3,
                                    double* reaction, double* velocity, double* mu, double* rho,
                                    double* result, double* A, double* B) {
   assert(reaction);
@@ -32,7 +31,7 @@ int fc3d_FischerBurmeisterFunction(unsigned int problemSize,
   assert(problemSize / 3 > 0);
   assert(problemSize % 3 == 0);
 
-  unsigned int i;
+  int i;
   for (i = 0; i < problemSize; i += 3) {
     int info = computeACFun3x3(reaction, velocity, *mu, rho, result, A, B);
     if (info) return info;
@@ -59,7 +58,7 @@ int fc3d_nonsmooth_Newton_FischerBurmeister_compute_error(FrictionContactProblem
   double* A = NULL;
   double* B = NULL;
 
-  unsigned int problemSize = (unsigned int)(3 * problem->numberOfContacts);
+  int problemSize = 3 * problem->numberOfContacts;
 
   double* rho = NV_alloc(problemSize);
   double* F = NV_alloc(problemSize);
@@ -82,7 +81,7 @@ int fc3d_nonsmooth_Newton_FischerBurmeister_compute_error(FrictionContactProblem
   }
 
   *error = 0.;
-  for (unsigned int i = 0; i < problemSize; i += 3) {
+  for (int i = 0; i < problemSize; i += 3) {
     *error += sqrt(F[i] * F[i] + F[i + 1] * F[i + 1] + F[i + 2] * F[i + 2]);
   }
 
@@ -133,10 +132,10 @@ typedef struct {
   FischerBurmeisterFun3x3Ptr computeACFun3x3;
 } FischerBurmeisterParams;
 
-int nonsmoothEqnFischerBurmeisterFun(void* arg, unsigned int problemSize, double* reaction,
+int nonsmoothEqnFischerBurmeisterFun(void* arg, int problemSize, double* reaction,
                                      double* velocity, double* mu, double* rho, double* result,
                                      double* A, double* B);
-int nonsmoothEqnFischerBurmeisterFun(void* arg, unsigned int problemSize, double* reaction,
+int nonsmoothEqnFischerBurmeisterFun(void* arg, int problemSize, double* reaction,
                                      double* velocity, double* mu, double* rho, double* result,
                                      double* A, double* B) {
   FischerBurmeisterParams* acparams_p = (FischerBurmeisterParams*)arg;

@@ -234,16 +234,14 @@ typedef struct {
 
 /** Update local problem wrapper - maps generic NSGS to plasticity_2d */
 
-static int plasticity_2d_nsgs_update_wrapper(unsigned int block, void* problem,
-                                             void* local_problem, double* var_z,
-                                             SolverOptions* options) {
+static int plasticity_2d_nsgs_update_wrapper(int block, void* problem, void* local_problem,
+                                             double* var_z, SolverOptions* options) {
   if (!local_problem) {
     return numerics_error("plasticity_2d_nsgs_update_wrapper", "Local problem is NULL");
   }
   PROFILE_START();
-  int info =
-      plasticity_2d_nsgs_update((int)block, ((PlasticityNSGSGenericData*)problem)->problem,
-                                (PlasticityProblem*)local_problem, var_z, options);
+  int info = plasticity_2d_nsgs_update(block, ((PlasticityNSGSGenericData*)problem)->problem,
+                                       (PlasticityProblem*)local_problem, var_z, options);
   PROFILE_END(profile_update_time, profile_update_calls);
   return info;
 }
@@ -300,8 +298,8 @@ static void plasticity_2d_nsgs_set_tol_wrapper(void* problem, SolverOptions* opt
 /** Accept local solution wrapper with filtering */
 
 static int plasticity_2d_nsgs_accept_local_wrapper(void* local_problem, SolverOptions* options,
-                                                   unsigned int block, int iter,
-                                                   double* var_z_global, double* var_z_local) {
+                                                   int block, int iter, double* var_z_global,
+                                                   double* var_z_local) {
   (void)local_problem;
   (void)iter;
 
@@ -393,7 +391,7 @@ void plasticity_2d_nsgs_generic(PlasticityProblem* problem, double* stress,
                                PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /* Setup problem data - note: plasticity doesn't use mu/mu_r like friction contact */
-  NSGSProblemData problem_data = {.nb_blocks = (unsigned int)problem->numberOfCones,
+  NSGSProblemData problem_data = {.nb_blocks = problem->numberOfCones,
                                   .q = problem->q,
                                   .M = problem->M,
                                   .mu = NULL, /* Not used for plasticity */

@@ -47,12 +47,12 @@ NumericsMatrix* Arrow_repr(const double* const vec, int vecSize, int varsCount) 
   int pos;
   for (int i = 0; i < varsCount; ++i) {
     pos = i * dimension;
-    NM_entry(Arw_mat, (size_t)pos, (size_t)pos, vec[pos]);
+    NM_entry(Arw_mat, pos, pos, vec[pos]);
 
     for (int j = 1; j < dimension; ++j) {
-      NM_entry(Arw_mat, (size_t)pos, (size_t)(pos + j), vec[pos + j]);
-      NM_entry(Arw_mat, (size_t)(pos + j), (size_t)pos, vec[pos + j]);
-      NM_entry(Arw_mat, (size_t)(pos + j), (size_t)(pos + j), vec[pos]);
+      NM_entry(Arw_mat, pos, pos + j, vec[pos + j]);
+      NM_entry(Arw_mat, pos + j, pos, vec[pos + j]);
+      NM_entry(Arw_mat, pos + j, pos + j, vec[pos]);
     }
   }
   return Arw_mat;
@@ -80,7 +80,7 @@ int Arrow_repr_replace(NumericsMatrix* Arw_mat, const double* const vec, const i
     return numerics_error("Arrow_repr_replace", "value too large for an int");
     ;
   }
-  if (Arw_mat->size0 != (int)vecSize && Arw_mat->size1 != (int)vecSize) {
+  if (Arw_mat->size0 != vecSize && Arw_mat->size1 != vecSize) {
     assert(0);
   }
 
@@ -124,23 +124,22 @@ int Arrow_repr_replace(NumericsMatrix* Arw_mat, const double* const vec, const i
 NumericsMatrix* Reflect_mat(const int size, NM_types type) {
   NumericsMatrix* Refl_mat;
   if (type == NM_DENSE) {
-    Refl_mat = NM_create_with_data(NM_DENSE, to_int((size_t)size), to_int((size_t)size),
-                                   NV_calloc(size * size));
+    Refl_mat = NM_create_with_data(NM_DENSE, size, size, NV_calloc(size * size));
   } else {
-    Refl_mat = NM_create(type, to_int((size_t)size), to_int((size_t)size));
+    Refl_mat = NM_create(type, size, size);
     if (type == NM_SPARSE) {
-      NM_triplet_alloc(Refl_mat, to_csint((size_t)size));
+      NM_triplet_alloc(Refl_mat, size);
     }
   }
 
   NM_entry(Refl_mat, 0, 0, 1.0);
-  for (int i = 1; i < size; ++i) NM_entry(Refl_mat, (size_t)i, (size_t)i, -1.0);
+  for (int i = 1; i < size; ++i) NM_entry(Refl_mat, i, i, -1.0);
   return Refl_mat;
 }
 
 NumericsMatrix* Quad_repr(const double* const vec, const int vecSize, const int varsCount) {
   int dimension = vecSize / varsCount;
-  NumericsMatrix* out = NM_create(NM_SPARSE, to_int((size_t)vecSize), to_int((size_t)vecSize));
+  NumericsMatrix* out = NM_create(NM_SPARSE, vecSize, vecSize);
   NM_triplet_alloc(out, (dimension * dimension * varsCount));
   // NM_fill(out, NM_SPARSE, to_int(vecSize), to_int(vecSize), out->sparse);
 
@@ -153,16 +152,15 @@ NumericsMatrix* Quad_repr(const double* const vec, const int vecSize, const int 
   JA_det(vec, vecSize, varsCount, dets);
 
   for (int i = 0; i < vecSize; i += dimension) {
-    NV_dott(vec + i, vec + i, (size_t)dimension, quad_tmp);
+    NV_dott(vec + i, vec + i, dimension, quad_tmp);
 
     for (int j = 0; j < dimension; ++j) {
       for (int k = 0; k < dimension; ++k)
         quad_tmp->dense[(size_t)j + (size_t)k * to_size_t(quad_tmp->size0)] *= 2.0;
-      NM_entry(
-          quad_tmp, (size_t)j, (size_t)j,
-          NM_get_value(quad_tmp, j, j) - dets[(int)(i / dimension)] * NM_get_value(R, j, j));
+      NM_entry(quad_tmp, j, j,
+               NM_get_value(quad_tmp, j, j) - dets[i / dimension] * NM_get_value(R, j, j));
     }
-    NM_insert(out, quad_tmp, (size_t)i, (size_t)i);
+    NM_insert(out, quad_tmp, i, i);
   }
 
   NM_clear(R);
@@ -265,8 +263,7 @@ void JA_eigenvecs(const double* const vec, const int vecSize, const int varsCoun
     double xi_bar_norm = (double)dnrm2l(dimension - 1, vec + pos + 1);
     out[i][0] = 0.5;
     // NV_const_add(vec + pos + 1, dimension - 1, 1. / (2 * xi_bar_norm + EPS), 0, out[i] + 1);
-    NV_const_add(vec + pos + 1, (size_t)(dimension - 1), 1. / (2 * xi_bar_norm), 0,
-                 out[i] + 1);
+    NV_const_add(vec + pos + 1, dimension - 1, 1. / (2 * xi_bar_norm), 0, out[i] + 1);
   }
 
   for (int i = 1; i < 2 * varsCount; i += 2) {
@@ -276,8 +273,7 @@ void JA_eigenvecs(const double* const vec, const int vecSize, const int varsCoun
     out[i][0] = 0.5;
     // NV_const_add(vec + pos + 1, dimension - 1, - 1. / (2 * xi_bar_norm + EPS), 0, out[i] +
     // 1);
-    NV_const_add(vec + pos + 1, (size_t)(dimension - 1), -1. / (2 * xi_bar_norm), 0,
-                 out[i] + 1);
+    NV_const_add(vec + pos + 1, dimension - 1, -1. / (2 * xi_bar_norm), 0, out[i] + 1);
   }
 }
 
@@ -301,9 +297,9 @@ void JA_sqrt(const double* const vec, const int vecSize, const int varsCount, do
     sqrt_eigenval1 = sqrt(eigenvals[i]);
     sqrt_eigenval2 = sqrt(eigenvals[i + 1]);
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], (size_t)dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], (size_t)dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, (size_t)dimension, out + pos);
+    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
+    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
+    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
   }
 
   free(eigenvals);
@@ -335,9 +331,9 @@ void JA_sqrt_inv(const double* const vec, const int vecSize, const int varsCount
     sqrt_eigenval1 = 1. / sqrt(eigenvals[i]);
     sqrt_eigenval2 = 1. / sqrt(eigenvals[i + 1]);
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], (size_t)dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], (size_t)dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, (size_t)dimension, out + pos);
+    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
+    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
+    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
   }
 
   free(eigenvals);
@@ -365,9 +361,9 @@ void JA_power2(const double* const vec, const int vecSize, const int varsCount, 
     sqrt_eigenval1 = eigenvals[i] * eigenvals[i];
     sqrt_eigenval2 = eigenvals[i + 1] * eigenvals[i + 1];
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], (size_t)dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], (size_t)dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, (size_t)dimension, out + pos);
+    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
+    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
+    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
   }
 
   free(eigenvals);
@@ -398,9 +394,9 @@ void JA_inv(const double* const vec, const int vecSize, const int varsCount, dou
     // eigenvals[i]; if (eigenvals[i+1] == 0.) sqrt_eigenval2 = 1. / 1e-20; else sqrt_eigenval2
     // = 1. / eigenvals[i+1];
     pos = (i / 2) * dimension;
-    NV_const_add(eigenvecs[i], (size_t)dimension, sqrt_eigenval1, 0, tmp_vec1);
-    NV_const_add(eigenvecs[i + 1], (size_t)dimension, sqrt_eigenval2, 0, tmp_vec2);
-    NV_add(tmp_vec1, tmp_vec2, (size_t)dimension, out + pos);
+    NV_const_add(eigenvecs[i], dimension, sqrt_eigenval1, 0, tmp_vec1);
+    NV_const_add(eigenvecs[i + 1], dimension, sqrt_eigenval2, 0, tmp_vec2);
+    NV_add(tmp_vec1, tmp_vec2, dimension, out + pos);
   }
 
   free(eigenvals);
@@ -677,7 +673,7 @@ void Nesterov_Todd_vector(short T, const double* const x, const double* const y,
       break;
     }
     case 3: {
-      NV_copy(a, (size_t)vecSize, p);
+      NV_copy(a, vecSize, p);
       break;
     }
     default: {
@@ -721,9 +717,8 @@ void Qxy(const double* const x, const double* const y, const int vecSize, const 
     /* for (int k = 1; k < dimension; dx -= x[j+k]*x[j+k], k++); */
     nxb = dnrm2l(dimension - 1, x + j + 1);
     dx = (x[j] + nxb) * (x[j] - nxb);
-    z[j] = (double)(xy * x[j]) - (double)dx * y[j];
-    for (int k = 1; k < dimension;
-         z[j + k] = (double)(xy * x[j + k]) + (double)dx * y[j + k], k++);
+    z[j] = (xy * x[j]) - (double)dx * y[j];
+    for (int k = 1; k < dimension; z[j + k] = (xy * x[j + k]) + (double)dx * y[j + k], k++);
   }
 }
 
@@ -805,14 +800,14 @@ void Jxinvprody(const double* const x, const double* const y, const int vecSize,
     out[j] = (double)(tmp / detx);
 
     for (int k = 1; k < dimension;
-         out[j + k] = ((double)x[j] * y[j + k] - y[j] * (double)x[j + k]) / (double)detx, k++);
+         out[j + k] = (x[j] * y[j + k] - y[j] * x[j + k]) / (double)detx, k++);
   }
 }
 
 /* returns the quadratic representation of a vector vec */
 NumericsMatrix* QRmat(const double* const vec, const int vecSize, const int varsCount) {
   int dimension = vecSize / varsCount;
-  NumericsMatrix* out = NM_create(NM_SPARSE, to_int((size_t)vecSize), to_int((size_t)vecSize));
+  NumericsMatrix* out = NM_create(NM_SPARSE, vecSize, vecSize);
   NM_triplet_alloc(out, (dimension * dimension * varsCount));
   // NM_fill(out, NM_SPARSE, vecSize, vecSize, out->sparse);
 
@@ -831,7 +826,7 @@ NumericsMatrix* QRmat(const double* const vec, const int vecSize, const int vars
     dvec = (vec[i] + nvecb) * (vec[i] - nvecb);
     quad_tmp->dense[0] = (double)(nvec * nvec);
     for (int j = 1; j < dimension; ++j) quad_tmp->dense[j * (1 + dimension)] += (double)dvec;
-    NM_insert(out, quad_tmp, (size_t)i, (size_t)i);
+    NM_insert(out, quad_tmp, i, i);
   }
   NM_clear(quad_tmp);
   free(quad_tmp);
@@ -863,7 +858,7 @@ float_type ld_gammal(const double* const x, const int dimension) {
 NumericsMatrix* NTmat(const double* const x, const double* const z, const int vecSize,
                       const int varsCount) {
   int dimension = vecSize / varsCount;
-  NumericsMatrix* out = NM_create(NM_SPARSE, to_int((size_t)vecSize), to_int((size_t)vecSize));
+  NumericsMatrix* out = NM_create(NM_SPARSE, vecSize, vecSize);
   NM_triplet_alloc(out, (dimension * dimension * varsCount));
   // NM_fill(out, NM_SPARSE, vecSize, vecSize, out->sparse);
 
@@ -895,7 +890,7 @@ NumericsMatrix* NTmat(const double* const x, const double* const z, const int ve
         G->dense[j + dimension * k] =
             (j == k) ? (1 + t[j] * t[k] / (1 + t[0])) * w : t[j] * t[k] / (1 + t[0]) * w;
     }
-    NM_insert(out, G, (size_t)i, (size_t)i);
+    NM_insert(out, G, i, i);
   }
   NM_clear(G);
   free(G);
@@ -910,7 +905,7 @@ NumericsMatrix* NTmat(const double* const x, const double* const z, const int ve
 NumericsMatrix* NTmatinv(const double* const x, const double* const z, const int vecSize,
                          const int varsCount) {
   int dimension = vecSize / varsCount;
-  NumericsMatrix* out = NM_create(NM_SPARSE, to_int((size_t)vecSize), to_int((size_t)vecSize));
+  NumericsMatrix* out = NM_create(NM_SPARSE, vecSize, vecSize);
   NM_triplet_alloc(out, (dimension * dimension * varsCount));
   // NM_fill(out, NM_SPARSE, vecSize, vecSize, out->sparse);
 
@@ -942,7 +937,7 @@ NumericsMatrix* NTmatinv(const double* const x, const double* const z, const int
         G->dense[j + dimension * k] =
             (j == k) ? (1 + t[j] * t[k] / (1 + t[0])) / w : t[j] * t[k] / (1 + t[0]) / w;
     }
-    NM_insert(out, G, (size_t)i, (size_t)i);
+    NM_insert(out, G, i, i);
   }
   NM_clear(G);
   free(G);
@@ -957,7 +952,7 @@ NumericsMatrix* NTmatinv(const double* const x, const double* const z, const int
 NumericsMatrix* NTmatsqr(const double* const x, const double* const z, const int vecSize,
                          const int varsCount) {
   int dimension = vecSize / varsCount;
-  NumericsMatrix* out = NM_create(NM_SPARSE, to_int((size_t)vecSize), to_int((size_t)vecSize));
+  NumericsMatrix* out = NM_create(NM_SPARSE, vecSize, vecSize);
   NM_triplet_alloc(out, (dimension * dimension * varsCount));
   // NM_fill(out, NM_SPARSE, vecSize, vecSize, out->sparse);
 
@@ -990,7 +985,7 @@ NumericsMatrix* NTmatsqr(const double* const x, const double* const z, const int
         G->dense[j + dimension * k] =
             (j == k) ? (1 + 2 * t[j] * t[k]) * w2 : 2 * t[j] * t[k] * w2;
     }
-    NM_insert(out, G, (size_t)i, (size_t)i);
+    NM_insert(out, G, i, i);
   }
   NM_clear(G);
   free(G);

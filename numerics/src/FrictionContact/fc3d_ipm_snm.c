@@ -38,7 +38,7 @@ static void primal_residual_s_for_local_friction(const double* velocity,
                                                  double* rnorm, const double tol) {
   const int nd = to_size_t(W->size0);
   double rn;
-  const blasint blasnd = to_blasint((size_t)nd);
+  const blasint blasnd = nd;
 
   NM_gemv(1.0, W, reaction, 0.0, out);
   rn = cblas_dnrm2(blasnd, out, 1);
@@ -115,18 +115,18 @@ void fc3d_IPM_SNM_init(FrictionContactProblem* problem, SolverOptions* options) 
   NM_triplet_alloc(data->P_mu->mat, ndint);
   for (int i = 0; i < nd; ++i)
     if (i % d == 0)
-      NM_entry(data->P_mu->mat, (size_t)i, (size_t)i, 1.);
+      NM_entry(data->P_mu->mat, i, i, 1.);
     else
-      NM_entry(data->P_mu->mat, (size_t)i, (size_t)i, problem->mu[(size_t)(i / d)]);
+      NM_entry(data->P_mu->mat, i, i, problem->mu[(size_t)(i / d)]);
 
   /* ------ initialize the inverse P_mu_inv of the change of variable matrix P_mu ------- */
   data->P_mu->inv_mat = NM_create(NM_SPARSE, ndint, ndint);
   NM_triplet_alloc(data->P_mu->inv_mat, ndint);
   for (int i = 0; i < nd; ++i)
     if (i % d == 0)
-      NM_entry(data->P_mu->inv_mat, (size_t)i, (size_t)i, 1.);
+      NM_entry(data->P_mu->inv_mat, i, i, 1.);
     else
-      NM_entry(data->P_mu->inv_mat, (size_t)i, (size_t)i, 1.0 / problem->mu[(int)(i / d)]);
+      NM_entry(data->P_mu->inv_mat, i, i, 1.0 / problem->mu[i / d]);
 
   /* ------ initial parameters initialization ---------- */
   data->internal_params = (IPM_internal_params*)malloc(sizeof(IPM_internal_params));
@@ -178,13 +178,13 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
                   SolverOptions* restrict options) {
   // the size of the problem detection
   const int n = to_size_t(problem->numberOfContacts);
-  const blasint blas_n = to_blasint((size_t)n);
+  const blasint blas_n = n;
   const int m = 3 * n;
   const int d = to_size_t(problem->dimension);
   const int nd = n * d;
-  const blasint blasnd = to_blasint((size_t)nd);
+  const blasint blasnd = nd;
   int no_nd = 0;
-  const blasint size_blas = 2 * to_blasint((size_t)nd) + to_blasint((size_t)n);
+  const blasint size_blas = 2 * nd + n;
   const int size_sol = 2 * nd + n;
 
   // initialize solver if it is not set
@@ -282,16 +282,16 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
 
   long J_nzmax;
 
-  NumericsMatrix* minus_eye_nd = NM_eye((size_t)nd);
+  NumericsMatrix* minus_eye_nd = NM_eye(nd);
   NM_scal(-1.0, minus_eye_nd);
-  NumericsMatrix* eye_n = NM_eye((size_t)n);
+  NumericsMatrix* eye_n = NM_eye(n);
 
-  NumericsMatrix* mat_E = NM_create(NM_SPARSE, to_int((size_t)nd), to_int((size_t)n));
-  int mat_E_nzmax = to_int((size_t)n);
+  NumericsMatrix* mat_E = NM_create(NM_SPARSE, nd, n);
+  int mat_E_nzmax = n;
   NM_triplet_alloc(mat_E, mat_E_nzmax);
   // NM_fill(mat_E, NM_SPARSE, nd, n, mat_E->sparse); // Useless?
   for (int i = 0; i < n; ++i) {
-    NM_entry(mat_E, (size_t)(i * d), (size_t)i, 1.);
+    NM_entry(mat_E, i * d, i, 1.);
   }
 
   /* ---- IPM iterations ---- */
@@ -434,8 +434,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
          [         s - |ub|         ]  n         fixpConstraint
       */
       case SICONOS_FRICTION_3D_IPM_IPARAM_LS_3X3_NOSCAL: {
-        NumericsMatrix* Jmat =
-            NM_create(NM_SPARSE, to_int((size_t)size_sol), to_int((size_t)size_sol));
+        NumericsMatrix* Jmat = NM_create(NM_SPARSE, size_sol, size_sol);
         J_nzmax = to_csint(W_nzmax + (size_t)nd + (size_t)n + (size_t)(2 * (d * 3 - 2) * n) +
                            (size_t)(2 * n) + (size_t)n);
         NM_triplet_alloc(Jmat, J_nzmax);
@@ -444,8 +443,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
         NumericsMatrix* arrow_u = Arrow_repr(velocity, nd, n);
 
         // Create subdiff_u
-        NumericsMatrix* subdiff_u =
-            NM_create(NM_SPARSE, to_int((size_t)n), to_int((size_t)nd));
+        NumericsMatrix* subdiff_u = NM_create(NM_SPARSE, n, nd);
         CS_INT subdiff_u_nzmax = (2 * n);
         NM_triplet_alloc(subdiff_u, subdiff_u_nzmax);
         // NM_fill(subdiff_u, NM_SPARSE, n, nd, subdiff_u->sparse); // useless?
@@ -458,22 +456,20 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
           pos = i * d;
           ub = sqrt(velocity[pos + 1] * velocity[pos + 1] +
                     velocity[pos + 2] * velocity[pos + 2]);
-          NM_entry(subdiff_u, (size_t)i, (size_t)(pos + 1),
-                   -1. * scale_sub_diff * velocity[pos + 1] / ub);
-          NM_entry(subdiff_u, (size_t)i, (size_t)(pos + 2),
-                   -1. * scale_sub_diff * velocity[pos + 2] / ub);
+          NM_entry(subdiff_u, i, pos + 1, -1. * scale_sub_diff * velocity[pos + 1] / ub);
+          NM_entry(subdiff_u, i, pos + 2, -1. * scale_sub_diff * velocity[pos + 2] / ub);
 
           fixpConstraint[i] = s[i] - ub;  // fixpConstraint = s - |u_bar|
         }
         NM_insert(Jmat, W, 0, 0);
-        NM_insert(Jmat, arrow_u, (size_t)nd, 0);
+        NM_insert(Jmat, arrow_u, nd, 0);
 
-        NM_insert(Jmat, minus_eye_nd, 0, (size_t)nd);
-        NM_insert(Jmat, arrow_r, (size_t)nd, (size_t)nd);
-        NM_insert(Jmat, subdiff_u, (size_t)(2 * nd), (size_t)nd);
+        NM_insert(Jmat, minus_eye_nd, 0, nd);
+        NM_insert(Jmat, arrow_r, nd, nd);
+        NM_insert(Jmat, subdiff_u, 2 * nd, nd);
 
-        NM_insert(Jmat, mat_E, 0, (size_t)(2 * nd));
-        NM_insert(Jmat, eye_n, (size_t)(2 * nd), (size_t)(2 * nd));
+        NM_insert(Jmat, mat_E, 0, 2 * nd);
+        NM_insert(Jmat, eye_n, 2 * nd, 2 * nd);
 
         subdiff_u = NM_free(subdiff_u);
 
@@ -668,8 +664,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
     // printf("gmm 2nd = %e\n", gmm);
 
     /* ----- Update variables ----- */
-    if (NV_isnan(d_velocity, (size_t)nd) | NV_isnan(d_reaction, (size_t)nd) |
-        NV_isnan(d_s, (size_t)n)) {
+    if (NV_isnan(d_velocity, nd) | NV_isnan(d_reaction, nd) | NV_isnan(d_s, n)) {
       hasNotConverged = 2;
       break;
     }
@@ -683,8 +678,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
     cblas_daxpy(blasnd, alpha_primal, d_velocity, 1, velocity, 1);
     cblas_daxpy(blasnd, alpha_dual, d_reaction, 1, reaction, 1);
     cblas_daxpy(blas_n, alpha_primal, d_s, 1, s, 1);
-    if (NV_isnan(velocity, (size_t)nd) | NV_isnan(reaction, (size_t)nd) |
-        NV_isnan(s, (size_t)n)) {
+    if (NV_isnan(velocity, nd) | NV_isnan(reaction, nd) | NV_isnan(s, n)) {
       hasNotConverged = 2;
       break;
     }
@@ -872,7 +866,7 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
   double somme_norm = 0.0;
   int nsc = FrictionContactProblem_compute_strict_complementarity_3d_bnrt(
       velocity, reaction, (size_t)n, &nB, &nN, &nR, &ns, &somme_norm, 1);
-  if (nsc < (int)n) {
+  if (nsc < n) {
     printf("Ratio of Strict complementarity solutions: %4i / %4d = %4.2f,\n", nsc, n,
            (double)nsc / (double)n);
     printf("Provisional classification BNR: %4i %4i %4i over %4d number of contact.\n", nB, nN,

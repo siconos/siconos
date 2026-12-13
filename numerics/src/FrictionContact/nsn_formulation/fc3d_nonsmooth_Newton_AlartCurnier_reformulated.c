@@ -66,7 +66,7 @@ static void fc3d_compute_f_merit(void* data_opaque, double* reaction, double* ve
   FrictionContactProblem* problem = dat->problem;
   fc3d_nonsmooth_Newton_solvers* equation = dat->equation;
 
-  (void)equation->function(equation->data, (unsigned int)problem->M->size0, reaction, velocity,
+  (void)equation->function(equation->data, problem->M->size0, reaction, velocity,
                            equation->problem->mu, dat->rho, F, dat->Ax, dat->Bx);
   dat->AwpB_data_computed = true;
 }
@@ -173,12 +173,12 @@ void fc3d_nonsmooth_Newton_AlartCurnier_reformulated(FrictionContactProblem* pro
     solver_options_delete(options_vi_eg);
     options_vi_eg = NULL;
 
-    newton_LSA((unsigned int)problemSize, reaction, velocity, info, (void*)&opaque_data,
-               options, &functions_AC);
+    newton_LSA(problemSize, reaction, velocity, info, (void*)&opaque_data, options,
+               &functions_AC);
   } else if (options->iparam[SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY] ==
              SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY_NO) {
-    newton_LSA((unsigned int)problemSize, reaction, velocity, info, (void*)&opaque_data,
-               options, &functions_AC);
+    newton_LSA(problemSize, reaction, velocity, info, (void*)&opaque_data, options,
+               &functions_AC);
   } else {
     *info = numerics_error("fc3d_nonsmooth_Newton_AlartCurnier", "Unknown nsn hybrid solver");
   }

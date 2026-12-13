@@ -15,7 +15,7 @@
 
 #include "FrictionContact_options.h"  // for SICONOS_FRICTI...
 #include "Friction_tools.h"  // for ComputeErrorPtr                                     //
-#include "NumericsArrays.h"  // for uint_shuffle
+#include "NumericsArrays.h"  // for int_shuffle
 #include "NumericsMatrix.h"
 #include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"     // for cblas_dnrm2
@@ -73,15 +73,15 @@ static double squared_norm_3(double localreaction[3]) {
   return nsgs_squared_norm(localreaction, 3);
 }
 
-static double calculate_light_error(double light_error_sum, size_t nc, double* reaction,
+static double calculate_light_error(double light_error_sum, int nc, double* reaction,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
-  *norm_r = cblas_dnrm2(to_blasint(nc * 3), reaction, 1);
+  *norm_r = cblas_dnrm2((nc * 3), reaction, 1);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   return error;
 }
 
-static void accept_local_reaction_unconditionally(unsigned int contact, double* reaction,
+static void accept_local_reaction_unconditionally(int contact, double* reaction,
                                                   double localreaction[3]) {
   NV_memcpy(&reaction[contact * 3], localreaction, 3);
 }
@@ -262,10 +262,9 @@ int fc3d_nsgs_initialize_local_solver(
   return 0;
 }
 
-static unsigned int* alloc_shuffled_contacts(FrictionContactProblem* problem,
-                                             SolverOptions* options) {
-  unsigned int* scontacts = 0;
-  size_t nc = to_size_t(problem->numberOfContacts);
+static int* alloc_shuffled_contacts(FrictionContactProblem* problem, SolverOptions* options) {
+  int* scontacts = 0;
+  int nc = problem->numberOfContacts;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
           SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE ||
       options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
@@ -274,21 +273,20 @@ static unsigned int* alloc_shuffled_contacts(FrictionContactProblem* problem,
       srand((unsigned int)options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE_SEED]);
     } else
       srand(1);
-    scontacts = (unsigned int*)malloc(nc * sizeof(unsigned int));
-    for (unsigned int i = 0; i < nc; ++i) {
+    scontacts = (int*)malloc((size_t)nc * sizeof(int));
+    for (int i = 0; i < nc; ++i) {
       scontacts[i] = i;
     }
-    uint_shuffle(scontacts, nc);
+    int_shuffle(scontacts, nc);
   }
   return scontacts;
 }
-static unsigned int* alloc_freezing_contacts(FrictionContactProblem* problem,
-                                             SolverOptions* options) {
-  unsigned int* fcontacts = 0;
-  size_t nc = to_size_t(problem->numberOfContacts);
+static int* alloc_freezing_contacts(FrictionContactProblem* problem, SolverOptions* options) {
+  int* fcontacts = 0;
+  int nc = problem->numberOfContacts;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
-    fcontacts = (unsigned int*)malloc(nc * sizeof(unsigned int));
-    for (unsigned int i = 0; i < nc; ++i) {
+    fcontacts = (int*)malloc((size_t)nc * sizeof(int));
+    for (int i = 0; i < nc; ++i) {
       fcontacts[i] = 0;
     }
   }
@@ -296,15 +294,15 @@ static unsigned int* alloc_freezing_contacts(FrictionContactProblem* problem,
 }
 
 static int solve_local_reaction(UpdatePtr update_localproblem, SolverPtr local_solver,
-                                CopyLocalReactionPtr copyLocalReaction, unsigned int contact,
+                                CopyLocalReactionPtr copyLocalReaction, int contact,
                                 FrictionContactProblem* problem,
                                 FrictionContactProblem* localproblem, double* reaction,
                                 SolverOptions* local_opts, double localreaction[3]) {
-  (*update_localproblem)((int)contact, problem, localproblem, reaction, local_opts);
+  (*update_localproblem)(contact, problem, localproblem, reaction, local_opts);
 
-  local_opts->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = (int)contact;
+  local_opts->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = contact;
 
-  copyLocalReaction(&(reaction[contact * (unsigned int)problem->dimension]), localreaction);
+  copyLocalReaction(&(reaction[contact * problem->dimension]), localreaction);
 
   return (*local_solver)(localproblem, localreaction, local_opts);
 }
@@ -319,9 +317,8 @@ int file_exists(const char* fname) {
 }
 
 static void accept_local_reaction_filtered(FrictionContactProblem* localproblem,
-                                           SolverOptions* local_opts, unsigned int contact,
-                                           int iter, double* reaction,
-                                           double localreaction[3]) {
+                                           SolverOptions* local_opts, int contact, int iter,
+                                           double* reaction, double localreaction[3]) {
   if (isnan(SOLVER_RESIDUAL(local_opts)) || isinf(SOLVER_RESIDUAL(local_opts)) ||
       SOLVER_RESIDUAL(local_opts) > 1.0) {
     DEBUG_EXPR(frictionContactProblem_display(localproblem));
@@ -368,7 +365,7 @@ static void accept_local_reaction_filtered(FrictionContactProblem* localproblem,
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(local_opts));
   } else
-    NV_memcpy(&reaction[contact * (unsigned int)localproblem->dimension], localreaction,
+    NV_memcpy(&reaction[contact * localproblem->dimension], localreaction,
               localproblem->dimension);
 }
 
@@ -440,9 +437,8 @@ static int determine_convergence(double error, double tolerance, int iter,
 
 static inline void fc3d_nsgs_print_iteration_stats(int iter, double incremental_error,
                                                    double full_error, double tolerance,
-                                                   double user_tolerance, int frozen,
-                                                   size_t nc, int hasNotConverged,
-                                                   int verbose) {
+                                                   double user_tolerance, int frozen, int nc,
+                                                   int hasNotConverged, int verbose) {
   if (verbose <= 0 || iter % verbose != 0) return;
 
   /* Print header on first iteration */
@@ -457,7 +453,7 @@ static inline void fc3d_nsgs_print_iteration_stats(int iter, double incremental_
   const char* status = hasNotConverged ? "..." : "CONV";
 
   printf(
-      "--------------- FC3D - NSGS - %-8d %-12.4e %-12.4e %-12.4e %-12.4e %-8d %-8zu  %-8s\n",
+      "--------------- FC3D - NSGS - %-8d %-12.4e %-12.4e %-12.4e %-12.4e %-8d %-8d  %-8s\n",
       iter, incremental_error, tolerance, full_error, user_tolerance, frozen, nc, status);
 }
 
@@ -548,7 +544,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   /* verbose=1; */
 
   /* Number of contacts */
-  size_t nc = to_size_t(problem->numberOfContacts);
+  int nc = problem->numberOfContacts;
 
   /* Maximum number of iterations */
   int itermax = SOLVER_MAX_ITER(options);
@@ -591,9 +587,9 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   double incr_error = INFINITY; /* Current error */
   double full_error = INFINITY; /* Current error */
   int hasNotConverged = 1;
-  unsigned int contact; /* Number of the current row of blocks in M */
-  unsigned int* scontacts = NULL;
-  unsigned int* freeze_contacts = NULL;
+  int contact; /* Number of the current row of blocks in M */
+  int* scontacts = NULL;
+  int* freeze_contacts = NULL;
   int frozen_contact = 0;
 
   SparseBlockStructuredMatrix* matrix1 = problem->M->sparse_block;
@@ -602,8 +598,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       printf("Warning matrix 1 different from NULL");
     }
 
-    problem->M->sparse_block =
-        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
+    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
   }
 
   /*****  Initialize various solver options *****/
@@ -655,31 +650,30 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   /* Main NSGS loop. */
 
   /* short cut on options */
-  unsigned with_freezing_contact =
-      options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0;
-  unsigned int with_shuffle = options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
-                                  SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE ||
-                              options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
-                                  SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE_EACH_LOOP;
-  unsigned int with_shuffle_each_loop = options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
-                                        SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE_EACH_LOOP;
-  unsigned int with_relaxation = options->iparam[SICONOS_FRICTION_3D_NSGS_RELAXATION] ==
-                                 SICONOS_FRICTION_3D_NSGS_RELAXATION_TRUE;
-  unsigned int with_filter_local_solution =
+  int with_freezing_contact = options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0;
+  int with_shuffle = options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
+                         SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE ||
+                     options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
+                         SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE_EACH_LOOP;
+  int with_shuffle_each_loop = options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
+                               SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE_EACH_LOOP;
+  int with_relaxation = options->iparam[SICONOS_FRICTION_3D_NSGS_RELAXATION] ==
+                        SICONOS_FRICTION_3D_NSGS_RELAXATION_TRUE;
+  int with_filter_local_solution =
       options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
       SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE;
   /* the local solvers compute their residual only if the filter reads it */
   natural_map_error_request_local_residual(options->internalSolvers[0],
-                                           (int)with_filter_local_solution);
+                                           with_filter_local_solution);
 
-  unsigned int with_error_evaluation_light =
+  int with_error_evaluation_light =
       options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
       SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT;
-  unsigned int with_error_evaluation_light_with_full_final =
+  int with_error_evaluation_light_with_full_final =
       options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
       SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL;
 
-  unsigned int with_error_evaluation_light_with_full =
+  int with_error_evaluation_light_with_full =
       options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
       SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_FULL;
 
@@ -689,9 +683,9 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
     double* local_solutions = NV_calloc(nc * 3);
     double* reaction_old = NV_calloc(nc * 3);
     double* local_residuals = NULL;
-    unsigned int* freeze_contacts_start = NULL;
+    int* freeze_contacts_start = NULL;
     if (with_filter_local_solution) local_residuals = NV_calloc(nc);
-    if (with_freezing_contact) freeze_contacts_start = calloc(nc, sizeof(unsigned int));
+    if (with_freezing_contact) freeze_contacts_start = calloc(nc, sizeof(int));
 
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;
@@ -699,23 +693,23 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
 
       fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
 
-      unsigned int number_of_freezed_contact = 0;
+      int number_of_freezed_contact = 0;
       double tmp = (double)nc * (double)nc / 1000.;
       double tmp_criteria1 = tolerance * tolerance / tmp;
       double tmp_criteria2 = *norm_r * *norm_r / tmp;
 
       if (with_freezing_contact) {
-        for (unsigned int i = 0; i < nc; ++i) {
+        for (int i = 0; i < nc; ++i) {
           if (freeze_contacts[i] > 0) number_of_freezed_contact++;
         }
 
         if (number_of_freezed_contact >= nc - 1) {
           numerics_printf_verbose(1, "number of freezed contact is too large : %i\n",
                                   number_of_freezed_contact);
-          for (unsigned int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
+          for (int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
         }
 
-        memcpy(freeze_contacts_start, freeze_contacts, nc * sizeof(unsigned int));
+        memcpy(freeze_contacts_start, freeze_contacts, nc * sizeof(int));
       }
 
       /* Save old reaction for batched passes. */
@@ -723,9 +717,9 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
 
       /* Pass 1: local solve and accept (preserves GS update semantics).
          Only this pass follows the (possibly shuffled) contact order. */
-      for (unsigned int i = 0; i < nc; ++i) {
+      for (int i = 0; i < nc; ++i) {
         if (with_shuffle) {
-          if (with_shuffle_each_loop) uint_shuffle(scontacts, nc);
+          if (with_shuffle_each_loop) int_shuffle(scontacts, nc);
           contact = scontacts[i];
         } else
           contact = i;
@@ -828,7 +822,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       if (verbose > 0) {
         frozen_contact = 0;
         if (options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
-          for (unsigned int i = 0; i < nc; ++i) {
+          for (int i = 0; i < nc; ++i) {
             if (freeze_contacts[i] > 0) {
               frozen_contact++;
             }
@@ -854,27 +848,27 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       ++iter;
       double light_error_sum = 0.0;
 
-      fc3d_set_internalsolver_tolerance((int)nc, options, local_opts, incr_error);
+      fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
 
-      unsigned int number_of_freezed_contact = 0;
+      int number_of_freezed_contact = 0;
       double tmp = (double)nc * (double)nc / 1000.;
       double tmp_criteria1 = tolerance * tolerance / tmp;
       double tmp_criteria2 = *norm_r * *norm_r / tmp;
 
       if (with_freezing_contact) {
-        for (unsigned int i = 0; i < nc; ++i) {
+        for (int i = 0; i < nc; ++i) {
           if (freeze_contacts[i] > 0) number_of_freezed_contact++;
         }
 
         if (number_of_freezed_contact >= nc - 1) {
           numerics_printf_verbose(1, "number of freezed contact is too large : %i\n",
                                   number_of_freezed_contact);
-          for (unsigned int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
+          for (int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
         }
       }
-      for (unsigned int i = 0; i < nc; ++i) {
+      for (int i = 0; i < nc; ++i) {
         if (with_shuffle) {
-          if (with_shuffle_each_loop) uint_shuffle(scontacts, nc);
+          if (with_shuffle_each_loop) int_shuffle(scontacts, nc);
           contact = scontacts[i];
         } else
           contact = i;
@@ -926,7 +920,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
             /* we  freeze the contact for n iterations*/
 
             freeze_contacts[contact] =
-                (unsigned int)options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT];
+                options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT];
 
             DEBUG_EXPR(
                 NV_display(localreaction, 3); NV_display(&reaction[contact * 3], 3);
@@ -978,7 +972,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
       if (verbose > 0) {
         frozen_contact = 0;
         if (with_freezing_contact) {
-          for (unsigned int i = 0; i < nc; ++i) {
+          for (int i = 0; i < nc; ++i) {
             if (freeze_contacts[i] > 0) {
               frozen_contact++;
             }

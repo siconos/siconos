@@ -199,21 +199,19 @@ static inline void gfc3d_admm_compute_full_h(int nc, double* u, double* mu, Nume
     double normUT = normUT_work[contact];
 
     if (normUT > DBL_EPSILON) {
-      NM_entry(H_correction, (size_t)pos, (size_t)(pos + 1),
-               mu[contact] * u[pos + 1] / normUT);
-      NM_entry(H_correction, (size_t)pos, (size_t)(pos + 2),
-               mu[contact] * u[pos + 2] / normUT);
+      NM_entry(H_correction, pos, pos + 1, mu[contact] * u[pos + 1] / normUT);
+      NM_entry(H_correction, pos, pos + 2, mu[contact] * u[pos + 2] / normUT);
     } else {
       /* This really set entry to 0: note that with old NM_zentry
        there were a bug here as 0.0 was not added. NM_entry may be
        improved to remove entry from sparse matrices, but would it be
        more efficient? */
-      NM_entry(H_correction, (size_t)pos, (size_t)(pos + 1), 0.0);
-      NM_entry(H_correction, (size_t)pos, (size_t)(pos + 2), 0.0);
+      NM_entry(H_correction, pos, pos + 1, 0.0);
+      NM_entry(H_correction, pos, pos + 2, 0.0);
     }
-    NM_entry(H_correction, (size_t)pos, (size_t)pos, 1.0);
-    NM_entry(H_correction, (size_t)(pos + 1), (size_t)(pos + 1), 1.0);
-    NM_entry(H_correction, (size_t)(pos + 2), (size_t)(pos + 2), 1.0);
+    NM_entry(H_correction, pos, pos, 1.0);
+    NM_entry(H_correction, pos + 1, pos + 1, 1.0);
+    NM_entry(H_correction, pos + 2, pos + 2, 1.0);
   }
   DEBUG_EXPR(NM_display(H_correction););
 
@@ -412,9 +410,9 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
 
     for (int contact = 0; contact < nc; ++contact) {
       int pos = contact * 3;
-      NM_entry(P, (size_t)pos, (size_t)pos, cone_scaling / problem->mu[contact]);
-      NM_entry(P, (size_t)(pos + 1), (size_t)(pos + 1), 1.0);
-      NM_entry(P, (size_t)(pos + 2), (size_t)(pos + 2), 1.0);
+      NM_entry(P, pos, pos, cone_scaling / problem->mu[contact]);
+      NM_entry(P, pos + 1, pos + 1, 1.0);
+      NM_entry(P, pos + 2, pos + 2, 1.0);
       b[pos] = cone_scaling / problem->mu[contact] * b[pos];
       mu[contact] = cone_scaling;
     }

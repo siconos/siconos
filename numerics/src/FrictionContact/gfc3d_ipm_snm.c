@@ -388,7 +388,7 @@ static void gfc3d_ipm_snm_scale_problem(NumericsMatrix* M, NumericsMatrix* H_til
   NM_gemv(1.0, P_mu, w_tilde, 0.0, w);
 
   double* w_ori = NV_calloc(nd);
-  NV_copy(w, (size_t)nd, w_ori);
+  NV_copy(w, nd, w_ori);
 
   NumericsMatrix* minus_H = NM_copy(H);
   NM_scal(-1.0, minus_H);
@@ -920,11 +920,11 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
 
         // Insert fixed data
         NM_insert(J, M, 0, 0);
-        NM_insert(J, minus_H, (size_t)(m + nd), 0);
-        NM_insert(J, minus_Ht, 0, (size_t)(m + nd));
-        NM_insert(J, eye_nd, (size_t)(m + nd), (size_t)m);
-        NM_insert(J, minus_e, (size_t)(m + nd), (size_t)(m + 2 * nd));
-        NM_insert(J, eye_n, (size_t)(m + 2 * nd), (size_t)(m + 2 * nd));
+        NM_insert(J, minus_H, m + nd, 0);
+        NM_insert(J, minus_Ht, 0, m + nd);
+        NM_insert(J, eye_nd, m + nd, m);
+        NM_insert(J, minus_e, m + nd, m + 2 * nd);
+        NM_insert(J, eye_n, m + 2 * nd, m + 2 * nd);
 
         // /* regularization */
         // // double regul = -1.*fmin(1e-6, 1.*fmax(diff_fixp, udotr));
@@ -945,18 +945,16 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
           pos = i * d;
           nub = nub_vec[i];
 
-          NM_entry(subdiff_u, (size_t)i, (size_t)(pos + 1),
-                   -1. * scale_sub_diff * velocity[pos + 1] / nub);
-          NM_entry(subdiff_u, (size_t)i, (size_t)(pos + 2),
-                   -1. * scale_sub_diff * velocity[pos + 2] / nub);
+          NM_entry(subdiff_u, i, pos + 1, -1. * scale_sub_diff * velocity[pos + 1] / nub);
+          NM_entry(subdiff_u, i, pos + 2, -1. * scale_sub_diff * velocity[pos + 2] / nub);
 
           fixpConstraint[i] = diff_fixp_vec[i];
         }
 
         // Insert NOT fixed data to Jac
-        NM_insert(J, arrow_r, (size_t)m, (size_t)m);
-        NM_insert(J, subdiff_u, (size_t)(m + 2 * nd), (size_t)m);
-        NM_insert(J, arrow_u, (size_t)m, (size_t)(m + nd));
+        NM_insert(J, arrow_r, m, m);
+        NM_insert(J, subdiff_u, m + 2 * nd, m);
+        NM_insert(J, arrow_u, m, m + nd);
 
         // J_nz_final = J->sparse->triplet->nz;
       }  // end if iter == 0
@@ -1140,8 +1138,8 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
 
       // total_time += (double)(t2 - t1) / (double)clk_tck;
 
-      if (NV_isnan(globalVelocity, (size_t)m) | NV_isnan(velocity, (size_t)nd) |
-          NV_isnan(reaction, (size_t)nd) | NV_isnan(s, (size_t)n)) {
+      if (NV_isnan(globalVelocity, m) | NV_isnan(velocity, nd) | NV_isnan(reaction, nd) |
+          NV_isnan(s, n)) {
         hasNotConverged = 2;
         break;
       }
@@ -1401,10 +1399,8 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
         pos = i * d;
         nub = cblas_dnrm2(2, velocity + pos + 1, 1);
 
-        NM_entry(subdiff_u, (size_t)i, (size_t)(pos + 1),
-                 -1. * scale_sub_diff * velocity[pos + 1] / nub);
-        NM_entry(subdiff_u, (size_t)i, (size_t)(pos + 2),
-                 -1. * scale_sub_diff * velocity[pos + 2] / nub);
+        NM_entry(subdiff_u, i, pos + 1, -1. * scale_sub_diff * velocity[pos + 1] / nub);
+        NM_entry(subdiff_u, i, pos + 2, -1. * scale_sub_diff * velocity[pos + 2] / nub);
 
         fixpConstraint[i] = s[i] - nub;  // fixpConstraint = s - |u_bar|
       }
@@ -1413,17 +1409,17 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       Qp2 = QRmat(p2, nd, n);
 
       NM_insert(J, M, 0, 0);
-      NM_insert(J, minus_H, (size_t)(m + nd), 0);
+      NM_insert(J, minus_H, m + nd, 0);
 
-      NM_insert(J, Qp2, (size_t)m, (size_t)m);
-      NM_insert(J, eye_nd, (size_t)(m + nd), (size_t)m);
-      NM_insert(J, subdiff_u, (size_t)(m + 2 * nd), (size_t)m);
+      NM_insert(J, Qp2, m, m);
+      NM_insert(J, eye_nd, m + nd, m);
+      NM_insert(J, subdiff_u, m + 2 * nd, m);
 
-      NM_insert(J, minus_Ht, 0, (size_t)(m + nd));
-      NM_insert(J, eye_nd, (size_t)m, (size_t)(m + nd));
+      NM_insert(J, minus_Ht, 0, m + nd);
+      NM_insert(J, eye_nd, m, m + nd);
 
-      NM_insert(J, minus_e, (size_t)(m + nd), (size_t)(m + 2 * nd));
-      NM_insert(J, eye_n, (size_t)(m + 2 * nd), (size_t)(m + 2 * nd));
+      NM_insert(J, minus_e, m + nd, m + 2 * nd);
+      NM_insert(J, eye_n, m + 2 * nd, m + 2 * nd);
 
       // /* regularization */
       // // double regul = -1.*fmin(1e-6, 1.*fmax(diff_fixp, udotr));
@@ -1571,8 +1567,8 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       cblas_daxpy(nd, alpha_primal, d_reaction, 1, reaction, 1);
       cblas_daxpy(n, alpha_primal, d_s, 1, s, 1);
 
-      if (NV_isnan(globalVelocity, (size_t)m) | NV_isnan(velocity, (size_t)nd) |
-          NV_isnan(reaction, (size_t)nd) | NV_isnan(s, (size_t)n)) {
+      if (NV_isnan(globalVelocity, m) | NV_isnan(velocity, nd) | NV_isnan(reaction, nd) |
+          NV_isnan(s, n)) {
         hasNotConverged = 2;
         break;
       }
@@ -1835,8 +1831,8 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
 
   double* p2 = data->tmp_vault_nd[no_nd++];
   NumericsMatrix* Qp2 = NULL;
-  NumericsMatrix* eye_nd = NM_eye((size_t)nd);
-  NumericsMatrix* eye_n = NM_eye((size_t)n);
+  NumericsMatrix* eye_nd = NM_eye(nd);
+  NumericsMatrix* eye_n = NM_eye(n);
   NumericsMatrix* subdiff_u = NULL;
 
   NumericsMatrix* minus_e = NULL;
@@ -1844,7 +1840,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   size_t minus_e_nzmax = (size_t)n;
   NM_triplet_alloc(minus_e, (CS_INT)minus_e_nzmax);
   for (int i = 0; i < n; ++i) {
-    NM_entry(minus_e, (size_t)(i * d), (size_t)i, -1.);
+    NM_entry(minus_e, i * d, i, -1.);
   }
 
   FILE* iterates = NULL;
@@ -2110,8 +2106,8 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
       break;
     }
 
-    if (NV_isnan(globalVelocity, (size_t)m) | NV_isnan(velocity, (size_t)nd) |
-        NV_isnan(reaction, (size_t)nd) | NV_isnan(s, (size_t)n)) {
+    if (NV_isnan(globalVelocity, m) | NV_isnan(velocity, nd) | NV_isnan(reaction, nd) |
+        NV_isnan(s, n)) {
       hasNotConverged = 2;
       break;
     }

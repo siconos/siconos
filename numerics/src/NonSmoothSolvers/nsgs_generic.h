@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "NumericsMatrix.h"
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
 #include "SparseBlockMatrix.h" /* for SparseBlockStructuredMatrix */
@@ -36,7 +37,7 @@
 #include "numerics_verbose.h"
 
 /** Callback type for updating local problem for a given block */
-typedef int (*NSGSUpdateLocalProblem)(unsigned int block, void* problem, void* local_problem,
+typedef int (*NSGSUpdateLocalProblem)(int block, void* problem, void* local_problem,
                                       double* var_z_global, SolverOptions* options);
 
 /** Callbavk type for solving the local problem */
@@ -48,14 +49,14 @@ typedef double (*NSGSComputeError)(void* problem, double* var_z, double* var_x,
                                    SolverOptions* options);
 
 /** Callback type for copying old local solution from global to local buffer (warm start) */
-typedef void (*NSGSCopyLocal)(unsigned int block, double* var_z_global, double* var_z_local);
+typedef void (*NSGSCopyLocal)(int block, double* var_z_global, double* var_z_local);
 
 /** Callback type for computing incremental error (squared) between new and old local solution
  */
 typedef double (*NSGSIncrError)(double* var_z_local_new, double* var_z_local_old);
 
 /** Callback type for accepting local solution into global solution */
-typedef int (*NSGSAcceptLocal)(void* local_problem, SolverOptions* options, unsigned int block,
+typedef int (*NSGSAcceptLocal)(void* local_problem, SolverOptions* options, int block,
                                int iter, double* var_z_global, double* var_z_local);
 
 /** Callback type for checking convergence */
@@ -63,10 +64,10 @@ typedef int (*NSGSCheckConvergence)(double error, double tolerance, int iter,
                                     SolverOptions* options);
 
 /** Callback type for allocating/freezing blocks array */
-typedef unsigned int* (*NSGSAllocFreezing)(void* problem, SolverOptions* options);
+typedef int* (*NSGSAllocFreezing)(void* problem, SolverOptions* options);
 
 /** Callback type for allocating shuffled blocks array */
-typedef unsigned int* (*NSGSAllocShuffled)(void* problem, SolverOptions* options);
+typedef int* (*NSGSAllocShuffled)(void* problem, SolverOptions* options);
 
 /** Callback type for allocating local problem */
 typedef void* (*NSGSAllocLocalProblem)(void* problem);
@@ -87,7 +88,7 @@ typedef double (*NSGSSquaredNorm)(double* var_z_local);
 
 /** Callback type for checking if a block should be frozen */
 typedef int (*NSGSShouldFreeze)(double incremental_error, double squared_norm_local,
-                                double tolerance, double norm_z_global, unsigned int nb_blocks,
+                                double tolerance, double norm_z_global, int nb_blocks,
                                 int iter);
 
 /** Generic local problem toolkit structure
@@ -135,13 +136,13 @@ typedef struct {
  * This holds the common data needed by the NSGS algorithm.
  */
 typedef struct {
-  unsigned int nb_blocks; /* Number of blocks */
-  double* q;              /* Right-hand side vector */
-  void* M;                /* Matrix (NumericsMatrix*) */
-  double* mu;             /* Friction coefficients (optional) */
-  double* mu_r;           /* Rolling friction coefficients (optional) */
-  int storage_type;       /* Matrix storage type */
-  int dimension;          /* Problem dimension per block */
+  int nb_blocks;    /* Number of blocks */
+  double* q;        /* Right-hand side vector */
+  void* M;          /* Matrix (NumericsMatrix*) */
+  double* mu;       /* Friction coefficients (optional) */
+  double* mu_r;     /* Rolling friction coefficients (optional) */
+  int storage_type; /* Matrix storage type */
+  int dimension;    /* Problem dimension per block */
 } NSGSProblemData;
 
 /** Generic local problem structure for block-structured matrices
@@ -173,13 +174,12 @@ typedef struct {
  * \param[in] var_z_global Global solution vector
  * \param[in] dim Dimension per block
  */
-static inline void nsgs_generic_update_local_problem(unsigned int block,
-                                                     NSGSProblemData* problem_data,
+static inline void nsgs_generic_update_local_problem(int block, NSGSProblemData* problem_data,
                                                      NSGSLocalProblem* local_problem,
                                                      double* var_z_global, int dim) {
   NumericsMatrix* M = (NumericsMatrix*)problem_data->M;
   double* q = problem_data->q;
-  int block_start = (int)(block * (unsigned int)dim);
+  int block_start = block * dim;
 
   /* =====================================================================
    * Step 1: Extract diagonal block into local M
@@ -227,20 +227,19 @@ static inline void nsgs_generic_update_local_problem(unsigned int block,
   /* Add off-diagonal contributions using dimension-specific optimized functions */
   switch (dim) {
     case 2:
-      CHECK_RETURN(NM_row_prod_no_diag2(problem_data->nb_blocks * 2, (int)block,
-                                        (size_t)block_start, M, var_z_global,
-                                        local_problem->q_local, false) == NUMERICS_OK);
+      CHECK_RETURN(NM_row_prod_no_diag2(problem_data->nb_blocks * 2, (int)block, block_start,
+                                        M, var_z_global, local_problem->q_local,
+                                        false) == NUMERICS_OK);
       break;
     case 3:
-      CHECK_RETURN(NM_row_prod_no_diag3(problem_data->nb_blocks * 3, (int)block,
-                                        (size_t)block_start, M, var_z_global,
-                                        local_problem->q_local, false) == NUMERICS_OK);
+      CHECK_RETURN(NM_row_prod_no_diag3(problem_data->nb_blocks * 3, (int)block, block_start,
+                                        M, var_z_global, local_problem->q_local,
+                                        false) == NUMERICS_OK);
       break;
     default:
       /* Generic fallback for other dimensions using NM_row_prod_no_diag */
-      CHECK_RETURN(NM_row_prod_no_diag(problem_data->nb_blocks * (unsigned int)dim,
-                                       (size_t)dim, (int)block, (size_t)block_start, M,
-                                       var_z_global, local_problem->q_local, NULL,
+      CHECK_RETURN(NM_row_prod_no_diag(problem_data->nb_blocks * dim, dim, block, block_start,
+                                       M, var_z_global, local_problem->q_local, NULL,
                                        false) == NUMERICS_OK);
       break;
   }
@@ -270,7 +269,7 @@ static inline void nsgs_generic_update_local_problem(unsigned int block,
  * \param[in] var_z_global Global solution vector
  * \param[in] options Solver options (contains problem_data in solverData)
  */
-static inline int nsgs_generic_update_local_problem_callback(unsigned int block, void* problem,
+static inline int nsgs_generic_update_local_problem_callback(int block, void* problem,
                                                              void* local_problem,
                                                              double* var_z_global,
                                                              SolverOptions* options) {
@@ -310,7 +309,7 @@ static inline void* nsgs_generic_extract_diagonal_blocks(NumericsMatrix* M, int 
           "nsgs_generic_extract_diagonal_blocks: Warning - M->sparse_block already exists, "
           "overwriting");
     }
-    M->sparse_block = NM_extract_diagonal_blocks(M, (size_t)dim);
+    M->sparse_block = NM_extract_diagonal_blocks(M, dim);
     return original_matrix1;
   }
 
@@ -482,7 +481,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
 
   int itermax = iparam[SICONOS_IPARAM_MAX_ITER];
   double tolerance = dparam[SICONOS_DPARAM_TOL];
-  unsigned int nb_blocks = problem_data->nb_blocks;
+  int nb_blocks = problem_data->nb_blocks;
   int dim = toolkit->dimension;
 
   // double norm_q = cblas_dnrm2(nb_blocks * dim, problem_data->q, 1);
@@ -495,18 +494,18 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
   int hasNotConverged = 1;
 
   /* Allocate working buffers - minimal for single-loop version */
-  double* var_z_local = (double*)malloc((size_t)dim * sizeof(double));
+  double* var_z_local = NV_alloc(dim);
   double* block_errors = NULL; /* Per-block squared errors for freezing */
   if (toolkit->use_incremental_error || toolkit->use_freezing) {
-    block_errors = (double*)malloc(nb_blocks * sizeof(double));
+    block_errors = NV_alloc(nb_blocks);
   }
 
   /* Get local problem: use alloc_local callback if provided, otherwise use
    * toolkit.localproblem */
   void* local_problem = NULL;
   /* Allocate block ordering arrays */
-  unsigned int* sblocks = NULL;
-  unsigned int* freeze_blocks = NULL;
+  int* sblocks = NULL;
+  int* freeze_blocks = NULL;
   SolverOptions* localsolver_options = NULL;
 
   if (toolkit->alloc_local) {
@@ -526,8 +525,8 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
       sblocks = toolkit->alloc_shuffled(problem, options);
     } else {
       /* Default allocation: allocate and initialize with 0, 1, 2, ... */
-      sblocks = (unsigned int*)malloc(nb_blocks * sizeof(unsigned int));
-      for (unsigned int i = 0; i < nb_blocks; ++i) {
+      sblocks = (int*)malloc((size_t)nb_blocks * sizeof(int));
+      for (int i = 0; i < nb_blocks; ++i) {
         sblocks[i] = i;
       }
     }
@@ -539,7 +538,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
       freeze_blocks = toolkit->alloc_freezing(problem, options);
     } else {
       /* Default allocation: allocate and initialize to zero */
-      freeze_blocks = (unsigned int*)calloc(nb_blocks, sizeof(unsigned int));
+      freeze_blocks = (int*)calloc((size_t)nb_blocks, sizeof(int));
     }
   }
 
@@ -580,8 +579,8 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
     /* =====================================================================
      * SINGLE LOOP: Process all blocks with inline error and freezing
      * ===================================================================== */
-    for (unsigned int i = 0; i < nb_blocks; ++i) {
-      unsigned int block;
+    for (int i = 0; i < nb_blocks; ++i) {
+      int block;
 
       /* Determine block index (shuffled or sequential) */
       if (sblocks && toolkit->use_shuffling) {
@@ -599,10 +598,10 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
       /* Copy current solution to local buffer - inline for small dim */
       if (dim <= 5) {
         for (int d = 0; d < dim; ++d) {
-          var_z_local[d] = var_z[block * (unsigned int)dim + (unsigned int)d];
+          var_z_local[d] = var_z[block * dim + d];
         }
       } else {
-        cblas_dcopy(dim, &var_z[block * (unsigned int)dim], 1, var_z_local, 1);
+        cblas_dcopy(dim, &var_z[block * dim], 1, var_z_local, 1);
       }
 
       /* Update local problem */
@@ -617,7 +616,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
 
       /* Perform relaxation if enabled */
       if (toolkit->use_relaxation && toolkit->relaxation) {
-        toolkit->relaxation(var_z_local, &var_z[block * (unsigned int)dim], toolkit->omega);
+        toolkit->relaxation(var_z_local, &var_z[block * dim], toolkit->omega);
       }
 
       /* Compute incremental error contribution and squared norm - inline */
@@ -625,7 +624,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
       double sq_norm_local = 0.0;
       if (toolkit->use_incremental_error || toolkit->use_freezing) {
         for (int d = 0; d < dim; ++d) {
-          double diff = var_z_local[d] - var_z[block * (unsigned int)dim + (unsigned int)d];
+          double diff = var_z_local[d] - var_z[block * dim + d];
           incr_err_2 += diff * diff;
           sq_norm_local += var_z_local[d] * var_z_local[d];
         }
@@ -640,7 +639,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
         int relative_conv = incr_err_2 <= tmp_criteria1 * sq_norm_local;
         int small_sol = sq_norm_local <= tmp_criteria2;
         if (relative_conv || small_sol) {
-          freeze_blocks[block] = (unsigned int)toolkit->freezing_iter;
+          freeze_blocks[block] = toolkit->freezing_iter;
         }
       }
 
@@ -651,10 +650,10 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
       } else {
         if (dim <= 5) {
           for (int d = 0; d < dim; ++d) {
-            var_z[block * (unsigned int)dim + (unsigned int)d] = var_z_local[d];
+            var_z[block * dim + d] = var_z_local[d];
           }
         } else {
-          cblas_dcopy(dim, var_z_local, 1, &var_z[block * (unsigned int)dim], 1);
+          cblas_dcopy(dim, var_z_local, 1, &var_z[block * dim], 1);
         }
       }
     }
@@ -663,7 +662,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
      * Compute global error and check convergence
      * ===================================================================== */
     prev_norm_z = norm_z; /* Save for next iteration's freezing criteria */
-    norm_z = cblas_dnrm2((blasint)(nb_blocks * (unsigned int)dim), var_z, 1);
+    norm_z = cblas_dnrm2((blasint)(nb_blocks * dim), var_z, 1);
 
     double incremental_error = 0.0;
     if (toolkit->use_incremental_error) {
@@ -788,7 +787,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
 
   int itermax = iparam[SICONOS_IPARAM_MAX_ITER];
   double tolerance = dparam[SICONOS_DPARAM_TOL];
-  unsigned int nb_blocks = problem_data->nb_blocks;
+  int nb_blocks = problem_data->nb_blocks;
   int dim = toolkit->dimension;
 
   // double norm_q = cblas_dnrm2(nb_blocks * dim, problem_data->q, 1);
@@ -800,20 +799,20 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
   int hasNotConverged = 1;
 
   /* Allocate working buffers */
-  double* var_z_local = (double*)malloc((size_t)dim * sizeof(double));
+  double* var_z_local = NV_alloc(dim);
   double* var_z_old = NULL;
   double* diff_vec = NULL; /* For BLAS-based incremental error computation */
   if (toolkit->use_incremental_error || toolkit->use_freezing) {
-    var_z_old = (double*)malloc(nb_blocks * (unsigned int)dim * sizeof(double));
+    var_z_old = NV_alloc(nb_blocks * dim);
     if (toolkit->use_incremental_error) {
-      diff_vec = (double*)malloc(nb_blocks * (unsigned int)dim * sizeof(double));
+      diff_vec = NV_alloc(nb_blocks * dim);
     }
   }
 
   /* Allocate block ordering arrays (declared early so cleanup is safe even if
    * local-problem allocation fails and jumps over the allocation blocks below). */
-  unsigned int* sblocks = NULL;
-  unsigned int* freeze_blocks = NULL;
+  int* sblocks = NULL;
+  int* freeze_blocks = NULL;
 
   /* Get local problem: use alloc_local callback if provided, otherwise use
    * toolkit.localproblem */
@@ -835,8 +834,8 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
       sblocks = toolkit->alloc_shuffled(problem, options);
     } else {
       /* Default allocation: allocate and initialize with 0, 1, 2, ... */
-      sblocks = (unsigned int*)malloc(nb_blocks * sizeof(unsigned int));
-      for (unsigned int i = 0; i < nb_blocks; ++i) {
+      sblocks = (int*)malloc((size_t)nb_blocks * sizeof(int));
+      for (int i = 0; i < nb_blocks; ++i) {
         sblocks[i] = i;
       }
     }
@@ -848,7 +847,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
       freeze_blocks = toolkit->alloc_freezing(problem, options);
     } else {
       /* Default allocation: allocate and initialize to zero */
-      freeze_blocks = (unsigned int*)calloc(nb_blocks, sizeof(unsigned int));
+      freeze_blocks = (int*)calloc((size_t)nb_blocks, sizeof(int));
     }
   }
 
@@ -881,8 +880,8 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
     /* =====================================================================
      * STAGE 1: Compute local solutions for all blocks
      * ===================================================================== */
-    for (unsigned int i = 0; i < nb_blocks; ++i) {
-      unsigned int block;
+    for (int i = 0; i < nb_blocks; ++i) {
+      int block;
 
       /* Determine block index (shuffled or sequential) */
       if (sblocks && toolkit->use_shuffling) {
@@ -899,12 +898,11 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
 
       /* Store old solution for error computation and freezing using BLAS */
       if (var_z_old) {
-        cblas_dcopy(dim, &var_z[block * (unsigned int)dim], 1,
-                    &var_z_old[block * (unsigned int)dim], 1);
+        cblas_dcopy(dim, &var_z[block * dim], 1, &var_z_old[block * dim], 1);
       }
 
       /* Copy current solution to local buffer using BLAS */
-      cblas_dcopy(dim, &var_z[block * (unsigned int)dim], 1, var_z_local, 1);
+      cblas_dcopy(dim, &var_z[block * dim], 1, var_z_local, 1);
 
       /* Update local problem */
       if (toolkit->update_local_problem) {
@@ -918,7 +916,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
 
       /* Perform relaxation if enabled */
       if (toolkit->use_relaxation && toolkit->relaxation) {
-        toolkit->relaxation(var_z_local, &var_z[block * (unsigned int)dim], toolkit->omega);
+        toolkit->relaxation(var_z_local, &var_z[block * dim], toolkit->omega);
       }
 
       /* Accept local solution into global vector */
@@ -927,7 +925,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
                               var_z_local);
       } else {
         /* Default: copy local solution to global using BLAS */
-        cblas_dcopy(dim, var_z_local, 1, &var_z[block * (unsigned int)dim], 1);
+        cblas_dcopy(dim, var_z_local, 1, &var_z[block * dim], 1);
       }
     }
 
@@ -936,7 +934,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
      * ===================================================================== */
     double incremental_error = 0.0;
     double incr_err_sq = 0.0; /* Squared incremental error for freezing */
-    norm_z = cblas_dnrm2((blasint)(nb_blocks * (unsigned int)dim), var_z, 1);
+    norm_z = cblas_dnrm2((blasint)(nb_blocks * dim), var_z, 1);
 
     if (toolkit->use_incremental_error && var_z_old) {
       /* Optimized incremental error computation using BLAS:
@@ -946,12 +944,11 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
        */
       if (diff_vec) {
         /* diff_vec = var_z */
-        cblas_dcopy((blasint)(nb_blocks * (unsigned int)dim), var_z, 1, diff_vec, 1);
+        cblas_dcopy((blasint)(nb_blocks * dim), var_z, 1, diff_vec, 1);
         /* diff_vec = diff_vec - var_z_old = var_z - var_z_old */
-        cblas_daxpy((blasint)(nb_blocks * (unsigned int)dim), -1.0, var_z_old, 1, diff_vec, 1);
+        cblas_daxpy((blasint)(nb_blocks * dim), -1.0, var_z_old, 1, diff_vec, 1);
         /* incr_err_sq = diff_vec^T * diff_vec */
-        incr_err_sq =
-            cblas_ddot((blasint)(nb_blocks * (unsigned int)dim), diff_vec, 1, diff_vec, 1);
+        incr_err_sq = cblas_ddot((blasint)(nb_blocks * dim), diff_vec, 1, diff_vec, 1);
         incremental_error = sqrt(incr_err_sq);
         if (norm_z > 0.0) {
           incremental_error /= norm_z;
@@ -992,18 +989,16 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
      * STAGE 3: Update freezing status
      * ===================================================================== */
     if (freeze_blocks && toolkit->use_freezing && toolkit->freezing_iter > 0 && var_z_old) {
-      for (unsigned int block = 0; block < nb_blocks; ++block) {
+      for (int block = 0; block < nb_blocks; ++block) {
         /* Compute per-block incremental error using diff_vec if available */
         double incr_err_2 = 0.0;
         if (diff_vec) {
           /* Use pre-computed diff_vec from Stage 2 */
-          incr_err_2 = cblas_ddot(dim, &diff_vec[block * (unsigned int)dim], 1,
-                                  &diff_vec[block * (unsigned int)dim], 1);
+          incr_err_2 = cblas_ddot(dim, &diff_vec[block * dim], 1, &diff_vec[block * dim], 1);
         } else {
           /* Fallback: compute diff on the fly */
           for (int d = 0; d < dim; ++d) {
-            double diff = var_z[block * (unsigned int)dim + (unsigned int)d] -
-                          var_z_old[block * (unsigned int)dim + (unsigned int)d];
+            double diff = var_z[block * dim + d] - var_z_old[block * dim + d];
             incr_err_2 += diff * diff;
           }
         }
@@ -1011,10 +1006,9 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
         /* Compute squared norm of local solution using BLAS or callback */
         double sq_norm_local = 0.0;
         if (toolkit->squared_norm) {
-          sq_norm_local = toolkit->squared_norm(&var_z[block * (unsigned int)dim]);
+          sq_norm_local = toolkit->squared_norm(&var_z[block * dim]);
         } else {
-          sq_norm_local = cblas_ddot(dim, &var_z[block * (unsigned int)dim], 1,
-                                     &var_z[block * (unsigned int)dim], 1);
+          sq_norm_local = cblas_ddot(dim, &var_z[block * dim], 1, &var_z[block * dim], 1);
         }
 
         int should_freeze = 0;
@@ -1027,7 +1021,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
         }
 
         if (should_freeze) {
-          freeze_blocks[block] = (unsigned int)toolkit->freezing_iter;
+          freeze_blocks[block] = toolkit->freezing_iter;
         }
       }
     }

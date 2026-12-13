@@ -680,14 +680,14 @@ NumericsSparseMatrix* NSM_new_from_file(FILE* file) {
   return out;
 }
 
-NumericsSparseMatrix* NSM_triplet_eye(size_t size) {
+NumericsSparseMatrix* NSM_triplet_eye(int size) {
   NSM_t _origin = NSM_TRIPLET;
   NumericsSparseMatrix* out = NSM_new();
   out->origin = _origin;
 
   out->triplet = cs_spalloc((CS_INT)size, (CS_INT)size, (CS_INT)size, 1, 1);
 
-  for (CS_INT k = 0; k < to_csint(size); k++) {
+  for (CS_INT k = 0; k < size; k++) {
     out->triplet->nz++;
     out->triplet->i[k] = k;
     out->triplet->p[k] = k;
@@ -697,14 +697,14 @@ NumericsSparseMatrix* NSM_triplet_eye(size_t size) {
   return out;
 }
 
-NumericsSparseMatrix* NSM_triplet_scalar(size_t size, double s) {
+NumericsSparseMatrix* NSM_triplet_scalar(int size, double s) {
   NSM_t _origin = NSM_TRIPLET;
   NumericsSparseMatrix* out = NSM_new();
   out->origin = _origin;
 
   CSparseMatrix* C = cs_spalloc((CS_INT)size, (CS_INT)size, (CS_INT)size, 1, 1);
 
-  for (CS_INT k = 0; k < to_csint(size); k++) {
+  for (CS_INT k = 0; k < size; k++) {
     C->nz++;
     C->i[k] = k;
     C->p[k] = k;
@@ -877,8 +877,8 @@ CS_INT* NSM_diag_indices(NumericsMatrix* M) {
   return indices;
 }
 
-void NSM_extract_block(NumericsMatrix* M, double* blockM, size_t pos_row, size_t pos_col,
-                       size_t block_row_size, size_t block_col_size) {
+void NSM_extract_block(NumericsMatrix* M, double* blockM, int pos_row, int pos_col,
+                       int block_row_size, int block_col_size) {
   assert(M);
   assert(M->storageType == NM_SPARSE);
   assert(blockM);
@@ -900,9 +900,9 @@ void NSM_extract_block(NumericsMatrix* M, double* blockM, size_t pos_row, size_t
       CS_INT* Mp = Mcsc->p;
       CS_INT* Mi = Mcsc->i;
       double* Mx = Mcsc->x;
-      for (size_t j = pos_col; j < pos_col + block_col_size; ++j) {
+      for (int j = pos_col; j < pos_col + block_col_size; ++j) {
         for (CS_INT p = Mp[j]; p < Mp[j + 1]; ++p) {
-          size_t row_nb = csint_to_size_t(Mi[p]);
+          CS_INT row_nb = Mi[p];
           /* Warning : the following strategy work only if the csc storage is
              correclty ordered. Use NSM_fix_csc to be sure*/
           if (row_nb >= pos_row) {
@@ -923,9 +923,9 @@ void NSM_extract_block(NumericsMatrix* M, double* blockM, size_t pos_row, size_t
       CS_INT* Mi = Mcsr->i;
       double* Mx = Mcsr->x;
 
-      for (size_t i = pos_row; i < pos_row + block_row_size; ++i) {
+      for (int i = pos_row; i < pos_row + block_row_size; ++i) {
         for (CS_INT p = Mp[i]; p < Mp[i + 1]; ++p) {
-          size_t col_nb = csint_to_size_t(Mi[p]);
+          CS_INT col_nb = Mi[p];
           /* Warning : the following strategy work only if the csc storage is
              correclty ordered. Use NSM_fix_csc to be sure*/
           if (col_nb >= pos_col) {
@@ -945,13 +945,13 @@ void NSM_extract_block(NumericsMatrix* M, double* blockM, size_t pos_row, size_t
   }
 }
 
-double** NSM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size) {
+double** NSM_extract_diagonal_blocks(NumericsMatrix* M, int block_size) {
   if (!M) return NULL;
   assert(M->storageType == NM_SPARSE);
   assert(M->sparse);
 
   double** diag_blocks = NULL;
-  size_t number_of_diagonal_blocks = 0;
+  int number_of_diagonal_blocks = 0;
   switch (M->sparse->origin) {
     case NSM_TRIPLET:
     case NSM_CSC: {
@@ -962,15 +962,15 @@ double** NSM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size) {
          otherwise it leads to uncorrect results    */
       NSM_fix_csc(Mcsc);
 
-      size_t n = csint_to_size_t(Mcsc->n);
-      size_t m = csint_to_size_t(Mcsc->m);
+      CS_INT n = Mcsc->n;
+      CS_INT m = Mcsc->m;
 
       if (n != m) return diag_blocks;
 
       if (n % block_size != 0) {
         return diag_blocks;
       } else {
-        number_of_diagonal_blocks = n / block_size;
+        number_of_diagonal_blocks = (int)(n / block_size);
       }
 
       break;
@@ -983,15 +983,15 @@ double** NSM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size) {
          otherwise it leads to uncorrect results    */
       NSM_fix_csc(Mcsr);
 
-      size_t n = csint_to_size_t(Mcsr->n);
-      size_t m = csint_to_size_t(Mcsr->m);
+      CS_INT n = Mcsr->n;
+      CS_INT m = Mcsr->m;
 
       if (n != m) return diag_blocks;
 
       if (n % block_size != 0) {
         return diag_blocks;
       } else {
-        number_of_diagonal_blocks = n / block_size;
+        number_of_diagonal_blocks = (int)(n / block_size);
       }
 
       break;
@@ -1001,13 +1001,13 @@ double** NSM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size) {
       exit(EXIT_FAILURE);
   }
 
-  diag_blocks = (double**)malloc(number_of_diagonal_blocks * sizeof(double*));
+  diag_blocks = (double**)malloc((size_t)number_of_diagonal_blocks * sizeof(double*));
 
-  for (size_t b = 0; b < number_of_diagonal_blocks; b++) {
+  for (int b = 0; b < number_of_diagonal_blocks; b++) {
     diag_blocks[b] = NV_alloc(block_size * block_size);
 
-    size_t pos_row = b * block_size;
-    size_t pos_col = b * block_size;
+    int pos_row = b * block_size;
+    int pos_col = b * block_size;
 
     NSM_extract_block(M, diag_blocks[b], pos_row, pos_col, block_size, block_size);
   }
@@ -1015,7 +1015,7 @@ double** NSM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size) {
   return diag_blocks;
 }
 
-CSparseMatrix* NSM_remove_diagonal_blocks(NumericsMatrix* M, size_t block_size) {
+CSparseMatrix* NSM_remove_diagonal_blocks(NumericsMatrix* M, int block_size) {
   if (!M) return NULL;
   assert(M->storageType == NM_SPARSE);
   assert(M->sparse);
@@ -1031,13 +1031,13 @@ CSparseMatrix* NSM_remove_diagonal_blocks(NumericsMatrix* M, size_t block_size) 
   CS_INT nz = M_triplet->nz;
 
   for (CS_INT e = 0; e < nz; e++) {
-    size_t i = csint_to_size_t(Mi[e]);
-    size_t j = csint_to_size_t(Mp[e]);
+    CS_INT i = Mi[e];
+    CS_INT j = Mp[e];
 
     bool is_block_diagonal_element = false;
 
-    size_t index = i % block_size;
-    size_t k = block_size - index;
+    CS_INT index = i % block_size;
+    CS_INT k = block_size - index;
     if ((j >= i - index) && (j < (i + k))) {
       is_block_diagonal_element = 1;
     }
@@ -1048,7 +1048,7 @@ CSparseMatrix* NSM_remove_diagonal_blocks(NumericsMatrix* M, size_t block_size) 
     /* 	printf("%i %i is NOT diagonal \n", i, j); */
 
     if (!is_block_diagonal_element) {
-      CSparseMatrix_entry(out, to_csint(i), to_csint(j), Mx[e]);  // to be improved
+      CSparseMatrix_entry(out, i, j, Mx[e]);  // to be improved
     }
   }
 

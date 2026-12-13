@@ -90,7 +90,7 @@ FrictionContactProblem* from_fclib_local(const fclib_local* fclib_problem) {
 
   W.nz = fclib_problem->W->nz;
 
-  SBM_from_csparse_2((size_t)problem->dimension, &W, problem->M->sparse_block);
+  SBM_from_csparse_2(problem->dimension, &W, problem->M->sparse_block);
 
   free(W.p);
   free(W.i);

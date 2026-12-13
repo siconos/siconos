@@ -36,7 +36,7 @@ void soclcp_projection_initialize(SecondOrderConeLinearComplementarityProblem* p
                                   SecondOrderConeLinearComplementarityProblem* localproblem,
                                   SolverOptions* localsolver_options) {
   int nc = problem->nc;
-  unsigned int dim_max = 0;
+  int dim_max = 0;
   for (int i = 0; i < nc; i++) {
     dim_max = max(dim_max, problem->coneIndex[i + 1] - problem->coneIndex[i]);
   }
@@ -98,9 +98,9 @@ void soclcp_projection_update_with_regularization(
   */
 
   /* The part of MGlobal which corresponds to the current block is copied into MLocal */
-  int coneStart = (int)problem->coneIndex[cone];
-  CHECK_RETURN(NM_extract_diag_block(problem->M, cone, (size_t)coneStart,
-                                     (int)problem->coneIndex[cone + 1] - coneStart,
+  int coneStart = problem->coneIndex[cone];
+  CHECK_RETURN(NM_extract_diag_block(problem->M, cone, coneStart,
+                                     problem->coneIndex[cone + 1] - coneStart,
                                      &localproblem->M->dense) == NUMERICS_OK);
 
   /****  Computation of qLocal = qBlock + sum over a row of blocks in MGlobal of the products
@@ -127,15 +127,15 @@ void soclcp_projectionOnConeWithLocalIteration_initialize(
     SecondOrderConeLinearComplementarityProblem* localproblem,
     SolverOptions* localsolver_options) {
   int nc = problem->nc;
-  unsigned int dim_max = 0;
+  int dim_max = 0;
   for (int i = 0; i < nc; i++) {
     dim_max = max(dim_max, problem->coneIndex[i + 1] - problem->coneIndex[i]);
   }
   /* printf("soclcp_projectionOnConeWithLocalIteration_initialize. Allocation of dwork\n"); */
-  localsolver_options->dWork = NV_alloc(3 * dim_max + (unsigned int)nc);
+  localsolver_options->dWork = NV_alloc(3 * dim_max + nc);
   localsolver_options->iWork = (int*)malloc(sizeof(int));
-  localsolver_options->iWork[0] = (int)(3 * dim_max);
-  for (unsigned int i = 3 * dim_max; i < (unsigned int)nc + 3 * dim_max; i++) {
+  localsolver_options->iWork[0] = 3 * dim_max;
+  for (int i = 3 * dim_max; i < nc + 3 * dim_max; i++) {
     localsolver_options->dWork[i] = 1.0;
   }
 }

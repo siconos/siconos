@@ -53,12 +53,12 @@ void fc3d_SOCLCP(FrictionContactProblem* problem, double* reaction, double* velo
   soclcp->M = problem->M;
   soclcp->q = NV_alloc(soclcp->n);
   soclcp->tau = problem->mu;
-  soclcp->coneIndex = (unsigned int*)malloc((size_t)(soclcp->nc + 1) * sizeof(unsigned int));
+  soclcp->coneIndex = (int*)malloc((size_t)(soclcp->nc + 1) * sizeof(int));
 
   NV_memcpy(soclcp->q, problem->q, soclcp->n);
 
   for (int i = 0; i <= soclcp->nc; ++i) {
-    soclcp->coneIndex[i] = (unsigned int)(3 * i);
+    soclcp->coneIndex[i] = 3 * i;
   }
 
   options->solverId = SICONOS_SOCLCP_NSGS;

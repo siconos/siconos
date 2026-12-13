@@ -34,8 +34,8 @@ void rolling_friction_3d_local_problem_compute_q(RollingFrictionContactProblem* 
   qLocal[4] = problem->q[iw];
 
   // NM_row_prod_no_diag3(n, contact, 3*contact, problem->M, reaction, qLocal, false);
-  CHECK_RETURN(NM_row_prod_no_diag((size_t)n, 5, contact, (size_t)(5 * contact), problem->M,
-                                   reaction, qLocal, NULL, false) == NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag(n, 5, contact, 5 * contact, problem->M, reaction, qLocal,
+                                   NULL, false) == NUMERICS_OK);
 }
 
 void rolling_friction_3d_local_problem_fill_M(RollingFrictionContactProblem* problem,

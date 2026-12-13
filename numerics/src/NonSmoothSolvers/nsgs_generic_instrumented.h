@@ -14,6 +14,7 @@
 
 #include <sys/time.h>
 
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "nsgs_generic.h"
 
 /* Timer structure for profiling */
@@ -118,7 +119,7 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
 
   int itermax = iparam[SICONOS_IPARAM_MAX_ITER];
   double tolerance = dparam[SICONOS_DPARAM_TOL];
-  unsigned int nb_blocks = problem_data->nb_blocks;
+  int nb_blocks = problem_data->nb_blocks;
   int dim = toolkit->dimension;
 
   double norm_q = cblas_dnrm2(nb_blocks * dim, problem_data->q, 1);
@@ -131,10 +132,10 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
   int hasNotConverged = 1;
 
   /* Allocate working buffers */
-  double* var_z_local = (double*)malloc(dim * sizeof(double));
+  double* var_z_local = NV_alloc(dim);
   double* block_errors = NULL;
   if (toolkit->use_incremental_error || toolkit->use_freezing) {
-    block_errors = (double*)malloc(nb_blocks * sizeof(double));
+    block_errors = NV_alloc(nb_blocks);
   }
 
   /* Get local problem */
@@ -151,15 +152,15 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
   }
 
   /* Allocate block ordering arrays */
-  unsigned int* sblocks = NULL;
-  unsigned int* freeze_blocks = NULL;
+  int* sblocks = NULL;
+  int* freeze_blocks = NULL;
 
   if (toolkit->use_shuffling) {
     if (toolkit->alloc_shuffled) {
       sblocks = toolkit->alloc_shuffled(problem, options);
     } else {
-      sblocks = (unsigned int*)malloc(nb_blocks * sizeof(unsigned int));
-      for (unsigned int i = 0; i < nb_blocks; ++i) {
+      sblocks = (int*)malloc(nb_blocks * sizeof(int));
+      for (int i = 0; i < nb_blocks; ++i) {
         sblocks[i] = i;
       }
     }
@@ -169,7 +170,7 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
     if (toolkit->alloc_freezing) {
       freeze_blocks = toolkit->alloc_freezing(problem, options);
     } else {
-      freeze_blocks = (unsigned int*)calloc(nb_blocks, sizeof(unsigned int));
+      freeze_blocks = (int*)calloc(nb_blocks, sizeof(int));
     }
   }
 
@@ -201,8 +202,8 @@ static inline void nsgs_solve_instrumented(void* problem, double* var_z, double*
                                : 0.0;
 
     /* Main loop over blocks */
-    for (unsigned int i = 0; i < nb_blocks; ++i) {
-      unsigned int block;
+    for (int i = 0; i < nb_blocks; ++i) {
+      int block;
 
       if (sblocks && toolkit->use_shuffling) {
         block = sblocks[i];

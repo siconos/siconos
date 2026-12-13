@@ -54,8 +54,8 @@ typedef struct {
  * \param[in] M Matrix
  */
 static inline void nsgs_driver(void* problem, double* reaction, double* velocity, int* info,
-                               SolverOptions* options, NSGSProblemCallbacks* callbacks,
-                               unsigned int nc, double* q, void* M) {
+                               SolverOptions* options, NSGSProblemCallbacks* callbacks, int nc,
+                               double* q, void* M) {
   /* Setup problem data */
   NSGSProblemData problem_data = {.nc = nc,
                                   .q = q,

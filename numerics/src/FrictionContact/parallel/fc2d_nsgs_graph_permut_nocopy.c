@@ -41,15 +41,15 @@
 
 /* Only support SBM format for now */
 static double* fc2d_extract_diagonal_blocks(FrictionContactProblem* problem) {
-  unsigned int nc = (unsigned int)problem->numberOfContacts;
+  int nc = problem->numberOfContacts;
   double* sbcm = NV_calloc(4 * nc);
   double* block;
   int diagPos;
 
-  for (unsigned int i = 0; i < nc; ++i) {
+  for (int i = 0; i < nc; ++i) {
     diagPos = (int)SBM_diagonal_block_index(problem->M->sparse_block, i);
     block = problem->M->sparse_block->block[diagPos];
-    for (unsigned int j = 0; j < 4; j++) sbcm[i * 4 + j] = block[j];
+    for (int j = 0; j < 4; j++) sbcm[i * 4 + j] = block[j];
   }
 
   return sbcm;
@@ -60,7 +60,7 @@ static void* fc2d_free_diagonal_blocks(double* sbcm) {
 }
 
 static void fc2d_nsgs_build_local_problem_parallel(
-    unsigned int contact, FrictionContactProblem* problem, double* blocks_contiguous,
+    int contact, FrictionContactProblem* problem, double* blocks_contiguous,
     double* diagonal_blocks, size_t* index1_data, size_t* index2_data,
     LinearComplementarityProblem* local_problem, double* reaction) {
   // NM_extract_diag_block2(problem->M, contact, &local_problem->M->dense);
@@ -99,14 +99,14 @@ static inline void accumulate_light_error_sum(double* light_error_sum, double lo
   double x1 = oldreaction[1] - localreaction[1];
   *light_error_sum += x0 * x0 + x1 * x1;
 }
-static double calculate_light_error(double light_error_sum, unsigned int nc, double* reaction,
+static double calculate_light_error(double light_error_sum, int nc, double* reaction,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
   *norm_r = cblas_dnrm2((int32_t)nc * 2, reaction, 1);
   if (fabs(*norm_r) > DBL_EPSILON) error /= (*norm_r);
   return error;
 }
-static int determine_convergence(double error, double tolerance, unsigned int iter,
+static int determine_convergence(double error, double tolerance, int iter,
                                  SolverOptions* options) {
   int has_not_converged = 1;
   if (error < tolerance) {
@@ -152,8 +152,7 @@ static double calculate_full_error_final(FrictionContactProblem* problem,
 static int determine_convergence_with_full_final(FrictionContactProblem* problem,
                                                  SolverOptions* options, double* reaction,
                                                  double* velocity, double* tolerance,
-                                                 double norm_q, double error,
-                                                 unsigned int iter) {
+                                                 double norm_q, double error, int iter) {
   int has_not_converged = 1;
   if (error < *tolerance) {
     has_not_converged = 0;
@@ -193,12 +192,11 @@ static int determine_convergence_with_full_final(FrictionContactProblem* problem
   return has_not_converged;
 }
 
-static double* fc2d_nsgs_compute_local_problem_determinant(unsigned int nc,
-                                                           double* diagonal_blocks) {
+static double* fc2d_nsgs_compute_local_problem_determinant(int nc, double* diagonal_blocks) {
   double* diagonal_block_determinant = (double*)calloc(sizeof(double), nc);
   double* block;
 
-  for (unsigned int i = 0; i < nc; ++i) {
+  for (int i = 0; i < nc; ++i) {
     block = &diagonal_blocks[4 * i];
     diagonal_block_determinant[i] = block[0] * block[3] - block[1] * block[2];
     if (diagonal_block_determinant[i] < DBL_EPSILON) {
@@ -248,13 +246,13 @@ static inline void fc2d_nsgs_parallel_local_solve(double* W, double D, double* q
 #undef Wtt
 }
 
-static unsigned int* f2d_nsgs_allocate_freezing_contacts(FrictionContactProblem* problem,
-                                                         SolverOptions* options) {
-  unsigned int* fcontacts = 0;
-  unsigned int nc = (unsigned int)problem->numberOfContacts;
+static int* f2d_nsgs_allocate_freezing_contacts(FrictionContactProblem* problem,
+                                                SolverOptions* options) {
+  int* fcontacts = 0;
+  int nc = problem->numberOfContacts;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
-    fcontacts = (unsigned int*)malloc(nc * sizeof(unsigned int));
-    for (unsigned int i = 0; i < nc; ++i) {
+    fcontacts = (int*)malloc(nc * sizeof(int));
+    for (int i = 0; i < nc; ++i) {
       fcontacts[i] = 0;
     }
   }
@@ -279,7 +277,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
   int itermax = iparam[SICONOS_IPARAM_MAX_ITER];
   double tolerance = dparam[SICONOS_DPARAM_TOL];
 
-  unsigned int nc = (unsigned int)problem->numberOfContacts;
+  int nc = problem->numberOfContacts;
   double norm_q = cblas_dnrm2((int32_t)nc * 2, problem->q, 1);
   double norm_r = 0.0;
 
@@ -300,8 +298,8 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
     switch (problem->M->storageType) {
       // Convert DENSE -> SBM
       case NM_DENSE: {
-        SBM_from_dense(problem->dimension, (size_t)problem->M->size1,
-                       (size_t)problem->M->size0, problem->M->dense, SBM_problem);
+        SBM_from_dense(problem->dimension, problem->M->size1, problem->M->size0,
+                       problem->M->dense, SBM_problem);
         /* printf("Number of blocks: %d\n", SBM_problem->nbblocks);
         for (int b = 0; b < SBM_problem->nbblocks; b++) {
           printf("%e %e %e %e\n", SBM_problem->block[b][0], SBM_problem->block[b][1],
@@ -333,7 +331,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
   }
 
   /* Switch storageType to SBM temporarily */
-  unsigned int old_storageType = problem->M->storageType;
+  int old_storageType = problem->M->storageType;
   problem->M->storageType = NM_SPARSE_BLOCK;
 
   /* Permutate rows and columns of SBM */
@@ -341,7 +339,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
   SparseBlockStructuredMatrix* SBM_col_permuted = SBM_new();
   SparseBlockStructuredMatrix* SBM_permuted = SBM_new();
   size_t* rowIndex = (size_t*)malloc(nc * sizeof(size_t));
-  for (unsigned int i = 0; i < nc; i++) rowIndex[inv_permutation[i]] = i;
+  for (int i = 0; i < nc; i++) rowIndex[inv_permutation[i]] = i;
 
   SBM_column_permutation(rowIndex, problem->M->sparse_block, SBM_col_permuted);
   SBM_row_permutation_copy(inv_permutation, SBM_col_permuted, SBM_permuted);
@@ -352,19 +350,19 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
   problem->M->sparse_block = SBM_permuted;
 
   /* Store all blocks in contiguous array */
-  unsigned int nbblocks = problem->M->sparse_block->nbblocks;
+  int nbblocks = problem->M->sparse_block->nbblocks;
   double* blocks_contiguous = NV_alloc(nbblocks * 4);
   double* current_block;
-  for (unsigned int blockNum = 0; blockNum < nbblocks; blockNum++) {
+  for (int blockNum = 0; blockNum < nbblocks; blockNum++) {
     current_block = problem->M->sparse_block->block[blockNum];
-    for (unsigned int j = 0; j < 4; j++) {
+    for (int j = 0; j < 4; j++) {
       blocks_contiguous[blockNum * 4 + j] = current_block[j];
     }
   }
 
   double* mu_permuted = NV_alloc(nc);
   double* q_permuted = NV_alloc(nc * 2);
-  for (unsigned int i = 0; i < nc; i++) {
+  for (int i = 0; i < nc; i++) {
     q_permuted[2 * i] = problem->q[2 * inv_permutation[i]];
     q_permuted[2 * i + 1] = problem->q[2 * inv_permutation[i] + 1];
     mu_permuted[i] = problem->mu[inv_permutation[i]];
@@ -397,7 +395,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
   size_t* index1_data = NULL;
   size_t* index2_data = NULL;
 
-  unsigned int* freeze_contacts = NULL;
+  int* freeze_contacts = NULL;
 
   double end_time = omp_get_wtime();
 
@@ -407,11 +405,11 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
 
   // FREEZING CONTACTS
   if (iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
-    unsigned int pos;
+    int pos;
     double light_error_sum;
     double light_error_2;
     double localreaction[2];
-    unsigned int number_of_freezed_contact = 0;
+    int number_of_freezed_contact = 0;
     double tmp_criteria1, tmp_criteria2;
 
     freeze_contacts = f2d_nsgs_allocate_freezing_contacts(problem, options);
@@ -445,19 +443,19 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
           tmp_criteria1 = tolerance * tolerance / (nc * nc * 10);
           tmp_criteria2 = norm_r * norm_r / (nc * nc * 1000);
           if (iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
-            for (unsigned int i = 0; i < nc; ++i) {
+            for (int i = 0; i < nc; ++i) {
               if (freeze_contacts[i] > 0) number_of_freezed_contact++;
             }
             if (number_of_freezed_contact >= nc - 1) {
               // printf("number of freezed contact too large\n");
-              for (unsigned int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
+              for (int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
             }
           }
         }
 
         for (size_t color = 0; color < n_colors; color++) {
 #pragma omp for reduction(+ : light_error_sum) schedule(static)
-          for (unsigned int permuted_contact = (unsigned int)sum_sizes[color];
+          for (int permuted_contact = sum_sizes[color];
                permuted_contact < sum_sizes[color + 1]; permuted_contact++) {
             if (freeze_contacts[permuted_contact] > 0) {
               /* we skip freeze contacts */
@@ -489,7 +487,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
             if ((relative_convergence_criteria || small_reaction_criteria) && iter >= 10) {
               /* we  freeze the contact for n iterations*/
               freeze_contacts[permuted_contact] =
-                  (unsigned int)iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT];
+                  iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT];
               DEBUG_EXPR(
                   printf("first criteria : light_error_2*squared_norm(localreaction) <= "
                          "tolerance*tolerance/(nc*nc*10) ==> %e <= %e, bool =%i\n",
@@ -522,7 +520,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
 #pragma omp single
         {
           DEBUG_EXPR(int frozen_contact = 0;
-                     for (unsigned int ii = 0; ii < nc; ++ii) if (freeze_contacts[ii] > 0)
+                     for (int ii = 0; ii < nc; ++ii) if (freeze_contacts[ii] > 0)
                          frozen_contact++;
                      numerics_printf_verbose(1, "number of frozen contacts %i at iter : %i",
                                              frozen_contact, iter););
@@ -531,13 +529,12 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
           if (iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
               SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT) {
             error = calculate_light_error(light_error_sum, nc, z, &norm_r);
-            has_not_converged =
-                determine_convergence(error, tolerance, (unsigned int)iter, options);
+            has_not_converged = determine_convergence(error, tolerance, iter, options);
           } else if (iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
                      SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL) {
             error = calculate_light_error(light_error_sum, nc, z, &norm_r);
             has_not_converged = determine_convergence_with_full_final(
-                problem, options, z, w, &tolerance, norm_q, error, (unsigned int)iter);
+                problem, options, z, w, &tolerance, norm_q, error, iter);
             problem->M->storageType = NM_SPARSE_BLOCK;
           }
           light_error_sum = 0.;
@@ -553,7 +550,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
     /* NO FREEZING CONTACT */
     /***********************/
   } else {
-    unsigned int pos;
+    int pos;
     double light_error_sum = 0.;
     double localreaction[2];
 
@@ -578,7 +575,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
       while ((iter < itermax) && has_not_converged) {
         for (size_t color = 0; color < n_colors; color++) {
 #pragma omp for schedule(static)
-          for (unsigned int permuted_contact = (unsigned int)sum_sizes[color];
+          for (int permuted_contact = sum_sizes[color];
                permuted_contact < sum_sizes[color + 1]; permuted_contact++) {
             pos = 2 * permuted_contact;
             localreaction[0] = z[pos];
@@ -624,12 +621,11 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
 
           if (iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
               SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT) {
-            has_not_converged =
-                determine_convergence(error, tolerance, (unsigned int)iter, options);
+            has_not_converged = determine_convergence(error, tolerance, iter, options);
           } else if (iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
                      SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL) {
             has_not_converged = determine_convergence_with_full_final(
-                problem, options, z, w, &tolerance, norm_q, error, (unsigned int)iter);
+                problem, options, z, w, &tolerance, norm_q, error, iter);
             problem->M->storageType = NM_SPARSE_BLOCK;
           }
 
@@ -658,7 +654,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
     problem->M->storageType = NM_SPARSE_BLOCK;
 
     has_not_converged =
-        determine_convergence(error, dparam[SICONOS_DPARAM_TOL], (unsigned int)iter, options);
+        determine_convergence(error, dparam[SICONOS_DPARAM_TOL], iter, options);
   }
 
   // numerics_printf("Siconos Numerics : problem size=%d, nb iterations=%d, error=%g\n",
@@ -671,7 +667,7 @@ void fc2d_nsgs_graph_permut_nocopy(FrictionContactProblem* problem, double* z, d
   /* Permutate z and w back */
   double* z_permut = NV_alloc(2 * nc);
   double* w_permut = NV_alloc(2 * nc);
-  for (unsigned int i = 0; i < nc; i++) {
+  for (int i = 0; i < nc; i++) {
     z_permut[2 * inv_permutation[i]] = z[2 * i];
     z_permut[2 * inv_permutation[i] + 1] = z[2 * i + 1];
     w_permut[2 * inv_permutation[i]] = w[2 * i];

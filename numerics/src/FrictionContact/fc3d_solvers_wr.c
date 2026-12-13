@@ -48,7 +48,7 @@ GlobalFrictionContactProblem* fc3d_expand_to_global_problem(FrictionContactProbl
   Mglobal->sparse->origin = NSM_TRIPLET;
   globalproblem->M = Mglobal;
 
-  NumericsMatrix* Hglobal = NM_eye((size_t)m);
+  NumericsMatrix* Hglobal = NM_eye(m);
   NM_display(Hglobal);
   globalproblem->H = M = Hglobal;
 

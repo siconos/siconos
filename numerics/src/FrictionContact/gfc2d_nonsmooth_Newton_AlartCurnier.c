@@ -105,8 +105,7 @@ static const double GFC2D_NSN_AC_LS_SLOPE_UPPER = 0.99;
  * \brief Compute the size of the persistent double workspace needed by the
  *        2D solver.
  */
-static size_t compute_dwork_size(unsigned int num_global_dofs, unsigned int num_contact_dofs,
-                                 unsigned int system_size) {
+static size_t compute_dwork_size(int num_global_dofs, int num_contact_dofs, int system_size) {
   return (size_t)(2 * num_global_dofs + num_contact_dofs + /* contact_ac_values */
                   2 * num_contact_dofs + /* jac_A: 2x2 blocks -> 4 entries per contact */
                   2 * num_contact_dofs + /* jac_B */
@@ -123,7 +122,7 @@ static size_t compute_dwork_size(unsigned int num_global_dofs, unsigned int num_
  * \brief Compute the size of the persistent integer workspace needed by the
  *        2D solver.
  */
-static size_t compute_iwork_size(unsigned int num_contact_dofs) {
+static size_t compute_iwork_size(int num_contact_dofs) {
   return (size_t)(2 * num_contact_dofs + /* jac_A rows: 2 per contact */
                   2 * num_contact_dofs + /* jac_B rows */
                   2 * num_contact_dofs + /* jac_A cols */
@@ -140,9 +139,9 @@ static void compute_system_residual(GlobalFrictionContactProblem* problem,
                                     GFC2D_AC_Function compute_ac) {
   assert(problem->H->size1 == problem->dimension * problem->numberOfContacts);
 
-  const unsigned int num_contact_dofs = (unsigned int)problem->H->size1;
-  const unsigned int num_global_dofs = (unsigned int)problem->M->size0;
-  const unsigned int system_size = num_global_dofs + 2 * num_contact_dofs;
+  const int num_contact_dofs = problem->H->size1;
+  const int num_global_dofs = problem->M->size0;
+  const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   /* residual = 0 */
   cblas_dscal((blasint)system_size, 0., residual, 1);
@@ -316,7 +315,7 @@ static void setup_contact_jacobian_blocks(int num_contacts, double* block_values
 static int global_linesearch_goldstein_price(
     GlobalFrictionContactProblem* problem, double* current_solution, double* search_direction,
     double* rho, double* residual, CSparseMatrix* jacobian_csc, double* trial_point,
-    double* trial_residual, double* step_length, unsigned int max_ls_iterations,
+    double* trial_residual, double* step_length, int max_ls_iterations,
     GFC2D_AC_Function compute_ac, double alpha_max_initial) {
   double alpha_min = GFC2D_NSN_AC_LS_INITIAL_ALPHA_MIN;
   /* upper bound of the step: 1 for a Levenberg--Marquardt direction (already damped, it
@@ -327,9 +326,9 @@ static int global_linesearch_goldstein_price(
   const double slope_lower_bound = GFC2D_NSN_AC_LS_SLOPE_LOWER;
   const double slope_upper_bound = GFC2D_NSN_AC_LS_SLOPE_UPPER;
 
-  const unsigned int num_global_dofs = (unsigned)NM_triplet(problem->M)->m;
-  const unsigned int num_contact_dofs = (unsigned int)problem->H->size1;
-  const unsigned int system_size = num_global_dofs + 2 * num_contact_dofs;
+  const int num_global_dofs = NM_triplet(problem->M)->m;
+  const int num_contact_dofs = problem->H->size1;
+  const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   /* Merit function at the current point: q(0) = 0.5 * ||residual||^2. */
   const double merit_initial =
@@ -344,7 +343,7 @@ static int global_linesearch_goldstein_price(
   DEBUG_PRINTF("global_linesearch_GP: merit_derivative=%e\n", merit_derivative);
   DEBUG_PRINTF("global_linesearch_GP: merit_initial=%e\n", merit_initial);
 
-  for (unsigned int ls_iter = 0; ls_iter < max_ls_iterations; ++ls_iter) {
+  for (int ls_iter = 0; ls_iter < max_ls_iterations; ++ls_iter) {
     /* Build the trial point. */
     cblas_dcopy((blasint)system_size, current_solution, 1, trial_point, 1);
     cblas_daxpy((blasint)system_size, step_length[0], search_direction, 1, trial_point, 1);
@@ -501,8 +500,8 @@ void gfc2d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   /* ====================================================================== *
    * Solver options
    * ====================================================================== */
-  unsigned int iteration = 0;
-  const unsigned int max_iterations = (unsigned int)options->iparam[SICONOS_IPARAM_MAX_ITER];
+  int iteration = 0;
+  const int max_iterations = options->iparam[SICONOS_IPARAM_MAX_ITER];
   assert(max_iterations > 0);
 
   const double tolerance = options->dparam[SICONOS_DPARAM_TOL];
@@ -518,9 +517,9 @@ void gfc2d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   NM_triplet(problem->M);
   NM_triplet(problem->H);
 
-  const unsigned int num_global_dofs = (unsigned)NM_triplet(problem->M)->m;
-  const unsigned int num_contact_dofs = (unsigned int)problem->H->size1;
-  const unsigned int system_size = num_global_dofs + 2 * num_contact_dofs;
+  const int num_global_dofs = NM_triplet(problem->M)->m;
+  const int num_contact_dofs = problem->H->size1;
+  const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   const double norm_q = cblas_dnrm2((blasint)num_global_dofs, problem->q, 1);
   const double norm_b = cblas_dnrm2((blasint)num_contact_dofs, problem->b, 1);
@@ -658,7 +657,7 @@ void gfc2d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   const int regularization = options->iparam[SICONOS_FRICTION_2D_NSN_REGULARIZATION];
   const double regul = options->dparam[SICONOS_FRICTION_2D_NSN_REGUL];
   if (regularization == SICONOS_FRICTION_2D_NSN_REGULARIZATION_YES) {
-    reg_eye = NM_eye((size_t)nm_jacobian->size0);
+    reg_eye = NM_eye(nm_jacobian->size0);
   }
 
   /* Select the Alart--Curnier/Jean--Moreau formulation. */
@@ -697,19 +696,19 @@ restart:
       SICONOS_FRICTION_2D_NSN_WARM_START_RHO_FROM_DIAGONAL) {
     globalFrictionContact_compute_rho_from_diagonal_approximation(problem, rho);
   } else {
-    for (unsigned int i = 0; i < num_contact_dofs; ++i) {
+    for (int i = 0; i < num_contact_dofs; ++i) {
       rho[i] = options->dparam[SICONOS_FRICTION_3D_NSN_RHO];
     }
   }
 
   /* Initialize the Newton direction to zero. */
-  for (unsigned int i = 0; i < system_size; ++i) newton_direction[i] = 0.;
+  for (int i = 0; i < system_size; ++i) newton_direction[i] = 0.;
 
   /* ====================================================================== *
    * Initialize local velocity from the provided global velocity
    * ====================================================================== */
   friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity,
-                                                  (int)num_contact_dofs, velocity);
+                                                  num_contact_dofs, velocity);
 
   double norm_velocity = cblas_dnrm2((blasint)num_contact_dofs, velocity, 1);
   double norm_reaction = cblas_dnrm2((blasint)num_contact_dofs, reaction, 1);
@@ -723,7 +722,7 @@ restart:
     int info_lu = NM_LU_solve(NM_preserve(problem->M), globalVelocity, 1);
     if (info_lu == 0) {
       friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity,
-                                                      (int)num_contact_dofs, velocity);
+                                                      num_contact_dofs, velocity);
       norm_velocity = cblas_dnrm2((blasint)num_contact_dofs, velocity, 1);
     }
   }
@@ -877,8 +876,8 @@ restart:
         line_search_status = global_linesearch_goldstein_price(
             problem, current_solution, newton_direction, rho, system_residual,
             NM_csc(nm_jacobian), linesearch_workspace, linesearch_residual, &step_length,
-            (unsigned int)options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER],
-            compute_ac, (use_lm && lm_info == 0) ? 1.0 : GFC2D_NSN_AC_LS_INITIAL_ALPHA_MAX);
+            options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER], compute_ac,
+            (use_lm && lm_info == 0) ? 1.0 : GFC2D_NSN_AC_LS_INITIAL_ALPHA_MAX);
         break;
 
       default:
@@ -926,8 +925,8 @@ restart:
 
     /* Classify contacts and count stabilized ones (status unchanged from
      * the previous Newton iteration). */
-    unsigned int no_contact = 0, stick = 0, slip_right = 0, slip_left = 0;
-    unsigned int stabilized = 0;
+    int no_contact = 0, stick = 0, slip_right = 0, slip_left = 0;
+    int stabilized = 0;
     for (int contact = 0; contact < problem->numberOfContacts; ++contact) {
       const int status = FrictionContactProblem_compute_contact_status_2d(
           &current_velocity[2 * contact], &current_reaction[2 * contact],
@@ -952,8 +951,8 @@ restart:
                                       : 0.0;
 
     numerics_printf_verbose(1,
-                            "| %4u | %12.4e | %12.4e | %10.2e | %4.2e | %5d | "
-                            "%4u | %5u | %5u | %5u | %5.1f |",
+                            "| %4d | %12.4e | %12.4e | %10.2e | %4.2e | %5d | "
+                            "%4d | %5d | %5d | %5d | %5.1f |",
                             iteration, residual_norm, options->dparam[SICONOS_DPARAM_RESIDU],
                             tolerance, step_length, line_search_status, no_contact, stick,
                             slip_right, slip_left, stabilized_pct);
@@ -984,7 +983,7 @@ restart:
 
   gfc2d_nsn_ac_print_contact_status(problem, reaction, velocity);
 
-  options->iparam[SICONOS_IPARAM_ITER_DONE] = (int)iteration;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = iteration;
 
   if (reg_eye) {
     NM_free(reg_eye);
@@ -1001,10 +1000,10 @@ restart:
  */
 static void gfc2d_nsn_ac_print_contact_status(GlobalFrictionContactProblem* problem,
                                               double* reaction, double* velocity) {
-  const unsigned int nc = (unsigned int)problem->numberOfContacts;
-  unsigned int no_contact = 0, stick = 0, slip_right = 0, slip_left = 0;
+  const int nc = problem->numberOfContacts;
+  int no_contact = 0, stick = 0, slip_right = 0, slip_left = 0;
 
-  for (unsigned int i = 0; i < nc; ++i) {
+  for (int i = 0; i < nc; ++i) {
     const int status = FrictionContactProblem_compute_contact_status_2d(
         &velocity[2 * i], &reaction[2 * i], problem->mu[i]);
     if (status == 0)
@@ -1019,7 +1018,7 @@ static void gfc2d_nsn_ac_print_contact_status(GlobalFrictionContactProblem* prob
 
   numerics_printf_verbose(1,
                           "---- GFC2D - NSN_AC - contact status: "
-                          "no-contact=%u, stick=%u, slip+=%u, slip-=%u",
+                          "no-contact=%d, stick=%d, slip+=%d, slip-=%d",
                           no_contact, stick, slip_right, slip_left);
 }
 

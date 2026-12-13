@@ -336,10 +336,9 @@ int SBM_dense_equal(SparseBlockStructuredMatrix* M, double* mat, double tol) {
 
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < m; j++) {
-      if (fabs(mat[i + j * n] - SBM_get_value(M, (size_t)i, (size_t)j)) > tol) {
+      if (fabs(mat[i + j * n] - SBM_get_value(M, i, j)) > tol) {
         printf("Matrices are not equal on element %i %i ", i, j);
-        printf(" with values %e, %e\n", mat[i + j * n],
-               SBM_get_value(M, (size_t)i, (size_t)j));
+        printf(" with values %e, %e\n", mat[i + j * n], SBM_get_value(M, i, j));
         info = 1;
       }
       if (info == 1) break;

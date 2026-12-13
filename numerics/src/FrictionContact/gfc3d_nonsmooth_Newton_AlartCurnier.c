@@ -139,8 +139,7 @@ static const double GFC3D_NSN_AC_LS_SLOPE_UPPER = 0.99;
  * \param[in] system_size total size of the stacked system (n + 2*m)
  * \return required number of doubles
  */
-static size_t compute_dwork_size(unsigned int num_global_dofs, unsigned int num_contact_dofs,
-                                 unsigned int system_size) {
+static size_t compute_dwork_size(int num_global_dofs, int num_contact_dofs, int system_size) {
   return (size_t)(2 * num_global_dofs + num_contact_dofs + /* contact_ac_values */
                   3 * num_contact_dofs +                   /* jac_A */
                   3 * num_contact_dofs +                   /* jac_B */
@@ -160,7 +159,7 @@ static size_t compute_dwork_size(unsigned int num_global_dofs, unsigned int num_
  * \param[in] num_contact_dofs number of contact DOFs (m = 3 * n_c)
  * \return required number of bytes
  */
-static size_t compute_iwork_size(unsigned int num_contact_dofs) {
+static size_t compute_iwork_size(int num_contact_dofs) {
   return (size_t)(3 * num_contact_dofs + /* jac_A rows */
                   3 * num_contact_dofs + /* jac_B rows */
                   3 * num_contact_dofs + /* jac_A cols */
@@ -188,9 +187,9 @@ static void compute_system_residual(GlobalFrictionContactProblem* problem,
                                     double* velocity, double* rho, double* residual) {
   assert(problem->H->size1 == problem->dimension * problem->numberOfContacts);
 
-  const unsigned int num_contact_dofs = (unsigned int)problem->H->size1;
-  const unsigned int num_global_dofs = (unsigned int)problem->M->size0;
-  const unsigned int system_size = num_global_dofs + 2 * num_contact_dofs;
+  const int num_contact_dofs = problem->H->size1;
+  const int num_global_dofs = problem->M->size0;
+  const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   /* residual = 0 */
   cblas_dscal((blasint)system_size, 0., residual, 1);
@@ -433,7 +432,7 @@ static int global_linesearch_goldstein_price(
     GlobalFrictionContactProblem* problem, AlartCurnierFun3x3Ptr compute_ac_fun_3x3,
     double* current_solution, double* search_direction, double* rho, double* residual,
     CSparseMatrix* jacobian_csc, double* trial_point, double* trial_residual,
-    double* step_length, unsigned int max_ls_iterations, double alpha_max_initial) {
+    double* step_length, int max_ls_iterations, double alpha_max_initial) {
   double alpha_min = GFC3D_NSN_AC_LS_INITIAL_ALPHA_MIN;
   /* upper bound of the step: 1 for a Levenberg--Marquardt direction (already damped, it
    * must not be stretched), GFC3D_NSN_AC_LS_INITIAL_ALPHA_MAX for a Newton direction */
@@ -443,9 +442,9 @@ static int global_linesearch_goldstein_price(
   const double slope_lower_bound = GFC3D_NSN_AC_LS_SLOPE_LOWER;
   const double slope_upper_bound = GFC3D_NSN_AC_LS_SLOPE_UPPER;
 
-  const unsigned int num_global_dofs = (unsigned)NM_triplet(problem->M)->m;
-  const unsigned int num_contact_dofs = (unsigned int)problem->H->size1;
-  const unsigned int system_size = num_global_dofs + 2 * num_contact_dofs;
+  const int num_global_dofs = NM_triplet(problem->M)->m;
+  const int num_contact_dofs = problem->H->size1;
+  const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   /* Merit function at the current point: q(0) = 0.5 * ||residual||^2. */
   const double merit_initial =
@@ -460,7 +459,7 @@ static int global_linesearch_goldstein_price(
   DEBUG_PRINTF("global_linesearch_GP: merit_derivative=%e\n", merit_derivative);
   DEBUG_PRINTF("global_linesearch_GP: merit_initial=%e\n", merit_initial);
 
-  for (unsigned int ls_iter = 0; ls_iter < max_ls_iterations; ++ls_iter) {
+  for (int ls_iter = 0; ls_iter < max_ls_iterations; ++ls_iter) {
     /* Build the trial point. */
     cblas_dcopy((blasint)system_size, current_solution, 1, trial_point, 1);
     cblas_daxpy((blasint)system_size, step_length[0], search_direction, 1, trial_point, 1);
@@ -590,10 +589,10 @@ int gfc3d_nsn_ac_warm_start(GlobalFrictionContactProblem* problem, double* react
  */
 static void gfc3d_nsn_ac_print_contact_status(GlobalFrictionContactProblem* problem,
                                               double* reaction, double* velocity) {
-  const unsigned int nc = (unsigned int)problem->numberOfContacts;
-  unsigned int no_contact = 0, stick = 0, slip = 0;
+  const int nc = problem->numberOfContacts;
+  int no_contact = 0, stick = 0, slip = 0;
 
-  for (unsigned int i = 0; i < nc; ++i) {
+  for (int i = 0; i < nc; ++i) {
     const int status = FrictionContactProblem_compute_contact_status_3d(
         &velocity[3 * i], &reaction[3 * i], problem->mu[i]);
     if (status == 0)
@@ -606,7 +605,7 @@ static void gfc3d_nsn_ac_print_contact_status(GlobalFrictionContactProblem* prob
 
   numerics_printf_verbose(1,
                           "---- GFC3D - NSN_AC - contact status: "
-                          "no-contact=%u, stick=%u, slip=%u",
+                          "no-contact=%d, stick=%d, slip=%d",
                           no_contact, stick, slip);
 }
 
@@ -667,10 +666,10 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   /* ====================================================================== *
    * Solver options
    * ====================================================================== */
-  unsigned int iteration = 0;
-  const unsigned int max_iterations = (unsigned int)options->iparam[SICONOS_IPARAM_MAX_ITER];
-  unsigned int error_evaluation_frequency =
-      (unsigned int)options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY];
+  int iteration = 0;
+  const int max_iterations = options->iparam[SICONOS_IPARAM_MAX_ITER];
+  int error_evaluation_frequency =
+      options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY];
 
   if (error_evaluation_frequency == 0) {
     /* A frequency of 0 would prevent any error evaluation; force at least
@@ -708,9 +707,9 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   NM_triplet(problem->M);
   NM_triplet(problem->H);
 
-  const unsigned int num_global_dofs = (unsigned)NM_triplet(problem->M)->m;
-  const unsigned int num_contact_dofs = (unsigned int)problem->H->size1;
-  const unsigned int system_size = num_global_dofs + 2 * num_contact_dofs;
+  const int num_global_dofs = NM_triplet(problem->M)->m;
+  const int num_contact_dofs = problem->H->size1;
+  const int system_size = num_global_dofs + 2 * num_contact_dofs;
 
   const double norm_q = cblas_dnrm2((blasint)num_global_dofs, problem->q, 1);
   const double norm_b = cblas_dnrm2((blasint)num_contact_dofs, problem->b, 1);
@@ -728,7 +727,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   numerics_printf_verbose(1, "---- GFC3D - NSN_AC - inf-norm of H = %g ",
                           NM_norm_inf(problem->H));
   numerics_printf_verbose(
-      1, "---- GFC3D - NSN_AC - nnz M = %8zu density = %9.4f, size = (%u, %u)",
+      1, "---- GFC3D - NSN_AC - nnz M = %8zu density = %9.4f, size = (%d, %d)",
       NM_nnz(problem->M), (double)NM_nnz(problem->M) / 1.0 / num_global_dofs / num_global_dofs,
       num_global_dofs, num_global_dofs);
   numerics_printf_verbose(
@@ -902,7 +901,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   const int regularization = options->iparam[SICONOS_FRICTION_3D_NSN_REGULARIZATION];
   const double regul = options->dparam[SICONOS_FRICTION_3D_NSN_REGUL];
   if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_YES) {
-    reg_eye = NM_eye((size_t)nm_jacobian->size0);
+    reg_eye = NM_eye(nm_jacobian->size0);
   }
 
   /* Store the initial iterate as the current solution. */
@@ -940,23 +939,22 @@ restart:
     }
     NV_memcpy(rho, options->solverData, num_contact_dofs);
   } else {
-    for (unsigned int i = 0; i < num_contact_dofs; ++i) {
+    for (int i = 0; i < num_contact_dofs; ++i) {
       rho[i] = options->dparam[SICONOS_FRICTION_3D_NSN_RHO];
     }
   }
 
-  DEBUG_EXPR(for (unsigned int i = 0; i < num_contact_dofs; ++i)
-                 printf("rho[%i]=%e\t", i, rho[i]);
+  DEBUG_EXPR(for (int i = 0; i < num_contact_dofs; ++i) printf("rho[%i]=%e\t", i, rho[i]);
              printf("\n"););
 
   /* Initialize the Newton direction to zero. */
-  for (unsigned int i = 0; i < system_size; ++i) newton_direction[i] = 0.;
+  for (int i = 0; i < system_size; ++i) newton_direction[i] = 0.;
 
   /* ====================================================================== *
    * Initialize local velocity from the provided global velocity
    * ====================================================================== */
   friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity,
-                                                  (int)num_contact_dofs, velocity);
+                                                  num_contact_dofs, velocity);
 
   double norm_velocity = cblas_dnrm2((blasint)num_contact_dofs, velocity, 1);
   double norm_reaction = cblas_dnrm2((blasint)num_contact_dofs, reaction, 1);
@@ -970,7 +968,7 @@ restart:
     int info_lu = NM_LU_solve(NM_preserve(problem->M), globalVelocity, 1);
     if (info_lu == 0) {
       friction_error_toolkit_recompute_local_velocity(problem->H, problem->b, globalVelocity,
-                                                      (int)num_contact_dofs, velocity);
+                                                      num_contact_dofs, velocity);
       norm_velocity = cblas_dnrm2((blasint)num_contact_dofs, velocity, 1);
     }
   }
@@ -1115,7 +1113,7 @@ restart:
 
     /* Check the quality of the linear solve. */
     if (verbose > 0) {
-      cblas_dcopy_msan((int)system_size, system_residual, 1, linear_residual_workspace, 1);
+      cblas_dcopy_msan(system_size, system_residual, 1, linear_residual_workspace, 1);
       NM_gemv(1., nm_jacobian, newton_direction, 1., linear_residual_workspace);
       linear_solver_residual = cblas_dnrm2((blasint)system_size, linear_residual_workspace, 1);
       numerics_printf_verbose(1,
@@ -1138,8 +1136,7 @@ restart:
         line_search_status = global_linesearch_goldstein_price(
             problem, compute_ac_fun_3x3, current_solution, newton_direction, rho,
             system_residual, jacobian_csc, linesearch_workspace, linesearch_residual,
-            &step_length,
-            (unsigned int)options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER],
+            &step_length, options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER],
             (use_lm && lm_info == 0) ? 1.0 : GFC3D_NSN_AC_LS_INITIAL_ALPHA_MAX);
         break;
 
@@ -1196,8 +1193,8 @@ restart:
 
     /* Classify contacts and count stabilized ones (status unchanged from
      * the previous Newton iteration). */
-    unsigned int no_contact = 0, stick = 0, slip = 0;
-    unsigned int stabilized = 0;
+    int no_contact = 0, stick = 0, slip = 0;
+    int stabilized = 0;
     for (int contact = 0; contact < problem->numberOfContacts; ++contact) {
       const int status = FrictionContactProblem_compute_contact_status_3d(
           &current_velocity[3 * contact], &current_reaction[3 * contact],
@@ -1219,8 +1216,8 @@ restart:
                                       : 0.0;
 
     numerics_printf_verbose(1,
-                            "| %4u | %12.4e | %12.4e | %10.2e | %4.2e | %5d | "
-                            "%4u | %5u | %4u | %5.1f |",
+                            "| %4d | %12.4e | %12.4e | %10.2e | %4.2e | %5d | "
+                            "%4d | %5d | %4d | %5.1f |",
                             iteration, residual_norm, options->dparam[SICONOS_DPARAM_RESIDU],
                             tolerance, step_length, line_search_status, no_contact, stick,
                             slip, stabilized_pct);
@@ -1251,7 +1248,7 @@ restart:
 
   gfc3d_nsn_ac_print_contact_status(problem, reaction, velocity);
 
-  options->iparam[SICONOS_IPARAM_ITER_DONE] = (int)iteration;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = iteration;
 
 #ifdef DUMP_PROBLEM
   if (info[0]) {

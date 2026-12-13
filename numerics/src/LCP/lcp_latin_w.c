@@ -304,7 +304,7 @@ void lcp_latin_w(LinearComplementarityProblem* problem, double* z, double* w, in
     cblas_dgemv(CblasColMajor, CblasTrans, n, n, alpha, kinv, n, ww, incx, beta, kinvwden1,
                 incy);
 
-    lcp_compute_error_only((unsigned int)n, z, w, &err1);
+    lcp_compute_error_only((int)((unsigned int)n), z, w, &err1);
 
     it_end = iter1;
     res = err1;

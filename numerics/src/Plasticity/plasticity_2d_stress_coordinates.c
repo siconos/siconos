@@ -111,7 +111,7 @@ static NumericsMatrix* block_diagonal(const double* A, int n) {
   for (int e = 0; e < n; e += 3)
     for (int i = 0; i < 3; i++)
       for (int j = 0; j < 3; j++)
-        if (A[3 * i + j] != 0.0) NM_entry(T, (size_t)(e + i), (size_t)(e + j), A[3 * i + j]);
+        if (A[3 * i + j] != 0.0) NM_entry(T, e + i, e + j, A[3 * i + j]);
   return T;
 }
 

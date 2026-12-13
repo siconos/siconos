@@ -21,7 +21,7 @@
 #include <stdio.h>   // for printf
 #include <stdlib.h>  // for size_t
 
-#include "NumericsArrays.h"  // for uint_shuffle
+#include "NumericsArrays.h"  // for int_shuffle
 #include "SolverOptions.h"   // for SolverOptions, SICONOS_DPARAM_TOL
 
 /** Relaxation: z_new = omega * z_new + (1 - omega) * z_old.
@@ -93,19 +93,18 @@ static inline int nsgs_determine_convergence(double error, double tolerance, int
  * \param[in] use_freezing whether freezing is enabled
  * \return number of frozen blocks
  */
-static inline unsigned int nsgs_check_freezing_reset(unsigned int* freeze_blocks,
-                                                     unsigned int nb_blocks,
-                                                     int use_freezing) {
+static inline int nsgs_check_freezing_reset(int* freeze_blocks, int nb_blocks,
+                                            int use_freezing) {
   if (!use_freezing || !freeze_blocks) return 0;
 
-  unsigned int nb_frozen = 0;
-  for (unsigned int i = 0; i < nb_blocks; ++i) {
+  int nb_frozen = 0;
+  for (int i = 0; i < nb_blocks; ++i) {
     if (freeze_blocks[i] > 0) nb_frozen++;
   }
 
   /* If too many blocks frozen, reset all */
   if (nb_frozen >= nb_blocks - 1) {
-    for (unsigned int i = 0; i < nb_blocks; ++i) {
+    for (int i = 0; i < nb_blocks; ++i) {
       freeze_blocks[i] = 0;
     }
     nb_frozen = 0;
@@ -132,8 +131,7 @@ static inline unsigned int nsgs_check_freezing_reset(unsigned int* freeze_blocks
  */
 static inline int nsgs_default_should_freeze(double incremental_error_2,
                                              double squared_norm_local, double tolerance,
-                                             double norm_z_global, unsigned int nb_blocks,
-                                             int iter) {
+                                             double norm_z_global, int nb_blocks, int iter) {
   if (iter < 10) return 0;
   if (nb_blocks == 0) return 0;
 
@@ -155,12 +153,12 @@ static inline int nsgs_default_should_freeze(double incremental_error_2,
  * \param[in] freezing_iter number of iterations to freeze
  * \param[in] should_freeze whether this block should be frozen
  */
-static inline void nsgs_update_freeze_counter(unsigned int* freeze_blocks, unsigned int block,
-                                              int freezing_iter, int should_freeze) {
+static inline void nsgs_update_freeze_counter(int* freeze_blocks, int block, int freezing_iter,
+                                              int should_freeze) {
   if (!freeze_blocks) return;
 
   if (should_freeze) {
-    freeze_blocks[block] = (unsigned int)freezing_iter;
+    freeze_blocks[block] = freezing_iter;
   }
 }
 
@@ -171,14 +169,14 @@ static inline void nsgs_update_freeze_counter(unsigned int* freeze_blocks, unsig
  * \param[in] shuffle_mode shuffle mode (0=none, 1=once, 2=each loop)
  * \param[in] iter current iteration
  */
-static inline void nsgs_shuffle_blocks(unsigned int* sblocks, unsigned int nb_blocks,
-                                       int shuffle_mode, int iter) {
+static inline void nsgs_shuffle_blocks(int* sblocks, int nb_blocks, int shuffle_mode,
+                                       int iter) {
   if (!sblocks) return;
   if (shuffle_mode == 0) return;
 
   /* Shuffle each loop, or first iteration only */
   if (shuffle_mode == 2 || (shuffle_mode == 1 && iter == 1)) {
-    uint_shuffle(sblocks, nb_blocks);
+    int_shuffle(sblocks, nb_blocks);
   }
 }
 
@@ -189,12 +187,12 @@ static inline void nsgs_shuffle_blocks(unsigned int* sblocks, unsigned int nb_bl
  * \param[in] use_freezing whether freezing is enabled
  * \return percentage of frozen blocks (0-100)
  */
-static inline double nsgs_count_frozen_percent(unsigned int* freeze_blocks,
-                                               unsigned int nb_blocks, int use_freezing) {
+static inline double nsgs_count_frozen_percent(int* freeze_blocks, int nb_blocks,
+                                               int use_freezing) {
   if (!use_freezing || !freeze_blocks || nb_blocks == 0) return 0.0;
 
-  unsigned int nb_frozen = 0;
-  for (unsigned int i = 0; i < nb_blocks; ++i) {
+  int nb_frozen = 0;
+  for (int i = 0; i < nb_blocks; ++i) {
     if (freeze_blocks[i] > 0) nb_frozen++;
   }
   return ((double)nb_frozen / nb_blocks) * 100.0;

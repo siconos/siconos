@@ -56,9 +56,9 @@ static void perform_relaxation_3(double localreaction[3], double* oldreaction, d
 /* Projected over-relaxation: r <- P_K(omega r_new + (1 - omega) r_old), where K is the
  * friction cone for a contact and {-c_n} x disk(c_t) for a cohesive point.  The projection
  * is needed for omega > 1, since the extrapolated point may leave K. */
-static void project_on_feasible_set(CohesiveFrictionContactProblem* problem,
-                                    unsigned int contact, double r[3]) {
-  unsigned int nc = (unsigned int)problem->numberOfContacts;
+static void project_on_feasible_set(CohesiveFrictionContactProblem* problem, int contact,
+                                    double r[3]) {
+  int nc = problem->numberOfContacts;
   if (contact < nc) {
     soc_projection_3d(r, problem->mu[contact]);
   } else {
@@ -67,9 +67,9 @@ static void project_on_feasible_set(CohesiveFrictionContactProblem* problem,
   }
 }
 
-static void perform_projected_relaxation(CohesiveFrictionContactProblem* problem,
-                                         unsigned int contact, double localreaction[3],
-                                         double* oldreaction, double omega) {
+static void perform_projected_relaxation(CohesiveFrictionContactProblem* problem, int contact,
+                                         double localreaction[3], double* oldreaction,
+                                         double omega) {
   nsgs_relaxation(localreaction, oldreaction, 3, omega);
   project_on_feasible_set(problem, contact, localreaction);
 }
@@ -237,7 +237,7 @@ static double squared_norm_3(double localreaction[3]) {
   return nsgs_squared_norm(localreaction, 3);
 }
 
-static double calculate_light_error(double light_error_sum, unsigned int nc, double* reaction,
+static double calculate_light_error(double light_error_sum, int nc, double* reaction,
                                     double* norm_r) {
   double error = sqrt(light_error_sum);
   *norm_r = cblas_dnrm2((blasint)(nc * 3), reaction, 1);
@@ -245,7 +245,7 @@ static double calculate_light_error(double light_error_sum, unsigned int nc, dou
   return error;
 }
 
-static void accept_local_reaction_unconditionally(unsigned int contact, double* reaction,
+static void accept_local_reaction_unconditionally(int contact, double* reaction,
                                                   double localreaction[3]) {
   NV_memcpy(&reaction[contact * 3], localreaction, 3);
 }
@@ -401,11 +401,11 @@ static int cohesive_fc3d_nsgs_initialize_local_solver(
 
   return 0;
 }
-static unsigned int* alloc_shuffled_contacts(CohesiveFrictionContactProblem* problem,
-                                             SolverOptions* options) {
-  unsigned int* scontacts = 0;
-  unsigned int nc = (unsigned int)problem->numberOfContacts;
-  unsigned int ncoh = (unsigned int)problem->numberOfCohesivePoints;
+static int* alloc_shuffled_contacts(CohesiveFrictionContactProblem* problem,
+                                    SolverOptions* options) {
+  int* scontacts = 0;
+  int nc = problem->numberOfContacts;
+  int ncoh = problem->numberOfCohesivePoints;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
           SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE ||
       options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] ==
@@ -414,22 +414,22 @@ static unsigned int* alloc_shuffled_contacts(CohesiveFrictionContactProblem* pro
       srand((unsigned int)options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE_SEED]);
     } else
       srand(1);
-    scontacts = (unsigned int*)malloc((nc + ncoh) * sizeof(unsigned int));
-    for (unsigned int i = 0; i < (nc + ncoh); ++i) {
+    scontacts = (int*)malloc(((size_t)(nc + ncoh)) * sizeof(int));
+    for (int i = 0; i < (nc + ncoh); ++i) {
       scontacts[i] = i;
     }
-    uint_shuffle(scontacts, (nc + ncoh));
+    int_shuffle(scontacts, nc + ncoh);
   }
   return scontacts;
 }
-static unsigned int* alloc_freezing_contacts(CohesiveFrictionContactProblem* problem,
-                                             SolverOptions* options) {
-  unsigned int* fcontacts = 0;
-  unsigned int nc = (unsigned int)problem->numberOfContacts;
-  unsigned int ncoh = (unsigned int)problem->numberOfCohesivePoints;
+static int* alloc_freezing_contacts(CohesiveFrictionContactProblem* problem,
+                                    SolverOptions* options) {
+  int* fcontacts = 0;
+  int nc = problem->numberOfContacts;
+  int ncoh = problem->numberOfCohesivePoints;
   if (options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] > 0) {
-    fcontacts = (unsigned int*)malloc((nc + ncoh) * sizeof(unsigned int));
-    for (unsigned int i = 0; i < (nc + ncoh); ++i) {
+    fcontacts = (int*)malloc(((size_t)(nc + ncoh)) * sizeof(int));
+    for (int i = 0; i < (nc + ncoh); ++i) {
       fcontacts[i] = 0;
     }
   }
@@ -443,8 +443,7 @@ typedef struct {
   double M[9]; /* compliant copy of the current diagonal block */
 } CohesiveCompliance;
 
-static int compliance_applies(const CohesiveCompliance* c, unsigned int contact,
-                              unsigned int nc) {
+static int compliance_applies(const CohesiveCompliance* c, int contact, int nc) {
   if (!c || c->strategy == SICONOS_COHESIVE_FRICTION_COMPLIANCE_NO || c->epsilon == 0.0)
     return 0;
   if (c->strategy == SICONOS_COHESIVE_FRICTION_COMPLIANCE_ALL) return 1;
@@ -452,19 +451,19 @@ static int compliance_applies(const CohesiveCompliance* c, unsigned int contact,
 }
 
 static int solve_local_reaction(
-    struct CohesiveLocalProblemFunctionToolkit* localProblemFunctionToolkit,
-    unsigned int contact, CohesiveFrictionContactProblem* problem,
-    CohesiveFrictionContactProblem* localproblem, FrictionContactProblem* localproblem_contact,
-    double* reaction, SolverOptions* local_opts_contact, SolverOptions* local_opts_cohesion,
+    struct CohesiveLocalProblemFunctionToolkit* localProblemFunctionToolkit, int contact,
+    CohesiveFrictionContactProblem* problem, CohesiveFrictionContactProblem* localproblem,
+    FrictionContactProblem* localproblem_contact, double* reaction,
+    SolverOptions* local_opts_contact, SolverOptions* local_opts_cohesion,
     double localreaction[3], CohesiveCompliance* compliance) {
-  (*localProblemFunctionToolkit->update_local_problem)((int)contact, problem, localproblem,
+  (*localProblemFunctionToolkit->update_local_problem)(contact, problem, localproblem,
                                                        reaction, local_opts_contact);
 
   /* Swap in a compliant copy of the diagonal block: the block of the problem (or the
    * diagonal blocks extracted from it) is never modified. */
   double* M_block = localproblem->M->dense;
   const int use_compliance =
-      compliance_applies(compliance, contact, (unsigned int)problem->numberOfContacts);
+      compliance_applies(compliance, contact, problem->numberOfContacts);
   if (use_compliance) {
     NV_memcpy(compliance->M, M_block, 9);
     compliance->M[0] += compliance->epsilon;
@@ -474,10 +473,10 @@ static int solve_local_reaction(
   }
   int info = 0;
 
-  localProblemFunctionToolkit->copy_local_reaction(
-      &(reaction[contact * (unsigned int)problem->dimension]), localreaction);
-  if (contact < (unsigned int)problem->numberOfContacts) {
-    local_opts_contact->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = (int)contact;
+  localProblemFunctionToolkit->copy_local_reaction(&(reaction[contact * problem->dimension]),
+                                                   localreaction);
+  if (contact < problem->numberOfContacts) {
+    local_opts_contact->iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] = contact;
     localproblem_contact->numberOfContacts = 1;
     localproblem_contact->dimension = 3;  // just for display
     localproblem_contact->M = localproblem->M;
@@ -488,7 +487,7 @@ static int solve_local_reaction(
         localproblem_contact, localreaction, local_opts_contact);
   } else {
     local_opts_cohesion->iparam[SICONOS_COHESIVE_FRICTION_IPARAM_CURRENT_CONTACT_NUMBER] =
-        (int)(contact - (unsigned int)problem->numberOfContacts);
+        (contact - problem->numberOfContacts);
     info = (*localProblemFunctionToolkit->local_solver_cohesion)(localproblem, localreaction,
                                                                  local_opts_cohesion);
   }
@@ -508,8 +507,8 @@ static int file_exists(const char* fname) {
 #endif
 
 static void accept_local_reaction_filtered(int dimension, SolverOptions* local_opts,
-                                           unsigned int contact, unsigned int iter,
-                                           double* reaction, double localreaction[3]) {
+                                           int contact, int iter, double* reaction,
+                                           double localreaction[3]) {
   if (isnan(SOLVER_RESIDUAL(local_opts)) || isinf(SOLVER_RESIDUAL(local_opts)) ||
       SOLVER_RESIDUAL(local_opts) > 1.0) {
     DEBUG_EXPR(frictionContactProblem_display(localproblem));
@@ -524,7 +523,7 @@ static void accept_local_reaction_filtered(int dimension, SolverOptions* local_o
         "with local_error = %e",
         contact, iter, SOLVER_RESIDUAL(local_opts));
   } else
-    NV_memcpy(&reaction[contact * (unsigned int)dimension], localreaction, dimension);
+    NV_memcpy(&reaction[contact * dimension], localreaction, dimension);
 }
 
 static double calculate_full_error_final(CohesiveFrictionContactProblem* problem,
@@ -700,8 +699,8 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
   /* cohesiveFrictionContact_display(problem); */
 
   /* Number of contacts */
-  unsigned int nc = (unsigned int)problem->numberOfContacts;
-  unsigned int ncoh = (unsigned int)problem->numberOfCohesivePoints;
+  int nc = problem->numberOfContacts;
+  int ncoh = problem->numberOfCohesivePoints;
 
   /* Maximum number of iterations */
   int itermax = SOLVER_MAX_ITER(options);
@@ -752,9 +751,9 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
   double incr_error = INFINITY; /* Current error */
   double full_error = INFINITY; /* Current error */
   int hasNotConverged = 1;
-  unsigned int contact; /* Number of the current row of blocks in M */
-  unsigned int* scontacts = NULL;
-  unsigned int* freeze_contacts = NULL;
+  int contact; /* Number of the current row of blocks in M */
+  int* scontacts = NULL;
+  int* freeze_contacts = NULL;
   int frozen_contact = 0;
 
   SparseBlockStructuredMatrix* matrix1 = problem->M->sparse_block;
@@ -763,8 +762,7 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
       printf("Warning matrix 1 different from NULL");
     }
 
-    problem->M->sparse_block =
-        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
+    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
   }
 
   /*****  Initialize various solver options *****/
@@ -818,9 +816,8 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
   if (anderson_memory > 0) {
     double reg = options->dparam[SICONOS_COHESIVE_FRICTION_DPARAM_ANDERSON_REGULARIZATION];
     double safeguard = options->dparam[SICONOS_COHESIVE_FRICTION_DPARAM_ANDERSON_SAFEGUARD];
-    anderson =
-        cohesive_anderson_new(anderson_memory, (int)(3 * (nc + ncoh)), reg > 0.0 ? reg : 1e-10,
-                              safeguard > 0.0 ? safeguard : 1.0);
+    anderson = cohesive_anderson_new(anderson_memory, 3 * (nc + ncoh), reg > 0.0 ? reg : 1e-10,
+                                     safeguard > 0.0 ? safeguard : 1.0);
     reaction_before_sweep = NV_alloc(3 * (nc + ncoh));
   }
 
@@ -832,25 +829,25 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
 
     // fc3d_set_internalsolver_tolerance(nc, options, local_opts_contact, incr_error);
 
-    unsigned int number_of_freezed_contact = 0;
+    int number_of_freezed_contact = 0;
 
     if (options->iparam[SICONOS_NSGS_FREEZING_CONTACT] > 0) {
-      for (unsigned int i = 0; i < nc; ++i) {
+      for (int i = 0; i < nc; ++i) {
         if (freeze_contacts[i] > 0) number_of_freezed_contact++;
       }
 
       if (number_of_freezed_contact >= nc - 1) {
         numerics_printf_verbose(1, "number of freezed contact is too large : %i\n",
                                 number_of_freezed_contact);
-        for (unsigned int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
+        for (int c = 0; c < nc; ++c) freeze_contacts[c] = 0;
       }
     }
 
-    for (unsigned int i = 0; i < nc + ncoh; ++i) {
+    for (int i = 0; i < nc + ncoh; ++i) {
       if (options->iparam[SICONOS_NSGS_SHUFFLE] == SICONOS_NSGS_SHUFFLE_TRUE ||
           options->iparam[SICONOS_NSGS_SHUFFLE] == SICONOS_NSGS_SHUFFLE_EACH_LOOP) {
         if (options->iparam[SICONOS_NSGS_SHUFFLE] == SICONOS_NSGS_SHUFFLE_EACH_LOOP)
-          uint_shuffle(scontacts, nc);
+          int_shuffle(scontacts, nc);
         contact = scontacts[i];
       } else
         contact = i;
@@ -925,13 +922,13 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
       if (options->iparam[SICONOS_NSGS_FILTER_LOCAL_SOLUTION] ==
           SICONOS_NSGS_FILTER_LOCAL_SOLUTION_TRUE)
         accept_local_reaction_filtered(localproblem_contact->dimension, local_opts_contact,
-                                       contact, (unsigned int)iter, reaction, localreaction);
+                                       contact, iter, reaction, localreaction);
       else
         accept_local_reaction_unconditionally(contact, reaction, localreaction);
     }
 
     if (anderson && cohesive_anderson_step(anderson, reaction_before_sweep, reaction)) {
-      for (unsigned int c = 0; c < nc + ncoh; ++c)
+      for (int c = 0; c < nc + ncoh; ++c)
         project_on_feasible_set(problem, c, &reaction[3 * c]);
     }
 
@@ -964,7 +961,7 @@ int cohesive_friction_3d_nsgs(CohesiveFrictionContactProblem* problem, double* r
     if (verbose > 0) {
       frozen_contact = 0;
       /* if (options->iparam[SICONOS_NSGS_FREEZING_CONTACT] > 0) { */
-      /*   for (unsigned int i = 0; i < nc; ++i) { */
+      /*   for (int i = 0; i < nc; ++i) { */
       /*     if (freeze_contacts[i] > 0) { */
       /*       frozen_contact++; */
       /*     } */

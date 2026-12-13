@@ -109,7 +109,7 @@ static int gmp_lcp_compute_error(GMP_LocalProblem* local, const double* reaction
                                  double* velocity, double tolerance, double* error) {
   (void)tolerance;
   double localError = 0.;
-  lcp_compute_error_only((unsigned int)local->size, reaction, velocity, &localError);
+  lcp_compute_error_only(local->size, reaction, velocity, &localError);
   localError = localError / (1 + cblas_dnrm2((blasint)local->size, local->q_local, 1));
   if (localError > *error) *error = localError;
   return 0;

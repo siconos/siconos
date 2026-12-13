@@ -147,18 +147,18 @@ void NA_display(size_t* arr1, size_t n1) {
 }
 
 /* swap two indices */
-void uint_swap(unsigned int* a, unsigned int* b) {
-  unsigned int temp = *a;
+void int_swap(int* a, int* b) {
+  int temp = *a;
   *a = *b;
   *b = temp;
 }
 
-/* shuffle an unsigned array */
-void uint_shuffle(unsigned int* a, size_t n) {
+/* shuffle an array of indices */
+void int_shuffle(int* a, int n) {
   if (n < 2) return;
-  for (size_t i = 0; i < n - 1; i++) {
-    size_t j = i + (size_t)rand() % (n - i);
-    uint_swap(&a[i], &a[j]);
+  for (int i = 0; i < n - 1; i++) {
+    int j = i + rand() % (n - i);
+    int_swap(&a[i], &a[j]);
   }
 }
 

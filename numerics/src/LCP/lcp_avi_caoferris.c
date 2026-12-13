@@ -25,15 +25,15 @@ Ferris solves the subsequent AVI.
 #include "solver_registry.h"
 void lcp_avi_caoferris(LinearComplementarityProblem* problem, double* z, double* w, int* info,
                        SolverOptions* options) {
-  unsigned int n = (unsigned int)problem->size;
+  int n = problem->size;
   assert(n > 0);
 
   double* d_vec = NV_alloc(n);
-  for (unsigned i = 0; i < n; ++i) d_vec[i] = -1.0;
+  for (int i = 0; i < n; ++i) d_vec[i] = -1.0;
 
   /* Set of active constraint is trivial */
-  unsigned* A = (unsigned*)malloc(n * sizeof(unsigned));
-  for (unsigned i = 0; i < n; ++i) A[i] = i + 1;
+  int* A = (int*)malloc((size_t)n * sizeof(int));
+  for (int i = 0; i < n; ++i) A[i] = i + 1;
 
   /* Call directly the 3rd stage */
   *info = avi_caoferris_stage3(problem, w, z, d_vec, n, A, options);

@@ -302,8 +302,8 @@ double natural_map_error(const NaturalMapErrorScaling* s, const ConvexSet* K, co
     \return a pointer to rho, or NULL for ::NATURAL_MAP_ERROR_RHO_ONE (pass it to
             natural_map_error_add())
 */
-const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
-                                    const unsigned int* index, int rho_mode, double* rho);
+const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim, const int* index,
+                                    int rho_mode, double* rho);
 
 /** Affine terms of \f$ w = Mz + q \f$: on input Mz, on output w and the reference
     \f$ |Mz| + |q| \f$ (component-wise) of the scaled error (natural_map_error_add()).
@@ -426,7 +426,7 @@ const double* natural_map_error_cache_store(SolverOptions* options, const void* 
     \param[out] work array of size nblocks used when there is no cache
     \return rho (cache or work), or NULL for ::NATURAL_MAP_ERROR_RHO_ONE */
 const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatrix* M,
-                                           int nblocks, int dim, const unsigned int* index,
+                                           int nblocks, int dim, const int* index,
                                            int rho_mode, double* work);
 /**@}*/
 

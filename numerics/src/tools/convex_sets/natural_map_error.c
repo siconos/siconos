@@ -255,8 +255,8 @@ void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* 
   }
 }
 
-const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
-                                    const unsigned int* index, int rho_mode, double* rho) {
+const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim, const int* index,
+                                    int rho_mode, double* rho) {
   if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nblocks <= 0) return NULL;
   if (M->storageType == NM_SPARSE && M->sparse_block &&
       (int)M->sparse_block->blocknumber0 == nblocks) {
@@ -265,8 +265,8 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
     const SparseBlockStructuredMatrix* B = M->sparse_block;
     int aligned = 1;
     for (int i = 0; i < nblocks && aligned; i++) {
-      const int start = index ? (int)index[i] : i * dim;
-      const int size = index ? (int)(index[i + 1] - index[i]) : dim;
+      const int start = index ? index[i] : i * dim;
+      const int size = index ? index[i + 1] - index[i] : dim;
       const int s0 = (i == 0) ? 0 : (int)B->blocksize0[i - 1];
       aligned = (s0 == start && (int)B->blocksize0[i] - s0 == size);
     }
@@ -289,8 +289,8 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
     if (A && block_of_row) {
       for (int i = 0; i < M->size0; i++) block_of_row[i] = -1;
       for (int b = 0; b < nblocks; b++) {
-        const int start = index ? (int)index[b] : b * dim;
-        const int size = index ? (int)(index[b + 1] - index[b]) : dim;
+        const int start = index ? index[b] : b * dim;
+        const int size = index ? index[b + 1] - index[b] : dim;
         for (int k = 0; k < size; k++) block_of_row[start + k] = b;
         rho[b] = 0.0;
       }
@@ -310,8 +310,8 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
   const int sbm = (M->storageType == NM_SPARSE_BLOCK);
   double buffer[CONVEX_SET_STACK_DIM * CONVEX_SET_STACK_DIM];
   for (int i = 0; i < nblocks; i++) {
-    const int start = index ? (int)index[i] : i * dim;
-    const int size = index ? (int)(index[i + 1] - index[i]) : dim;
+    const int start = index ? index[i] : i * dim;
+    const int size = index ? index[i + 1] - index[i] : dim;
     double n2 = 0.0;
     int extract = (size > 1 && size <= CONVEX_SET_STACK_DIM);
     if (extract && sbm) {
@@ -323,7 +323,7 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim,
     }
     if (extract) {
       double* B = buffer;
-      if (NM_extract_diag_block(M, i, (size_t)start, size, &B) == 0)
+      if (NM_extract_diag_block(M, i, start, size, &B) == 0)
         for (int k = 0; k < size * size; k++) n2 += B[k] * B[k];
       else
         extract = 0;
@@ -410,7 +410,7 @@ const double* natural_map_error_cache_store(SolverOptions* options, const void* 
 }
 
 const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatrix* M,
-                                           int nblocks, int dim, const unsigned int* index,
+                                           int nblocks, int dim, const int* index,
                                            int rho_mode, double* work) {
   if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nblocks <= 0) return NULL;
   const double* cached = natural_map_error_cache_lookup(options, M, NULL, nblocks, rho_mode);

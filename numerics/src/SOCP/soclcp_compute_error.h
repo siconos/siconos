@@ -51,8 +51,8 @@ int soclcp_compute_error(SecondOrderConeLinearComplementarityProblem* problem, d
 double soclcp_local_error(int n, const double* W, const double* q, double mu, const double* z,
                           double smin);
 
-void soclcp_unitary_compute_and_add_error(double z[3], double w[3], unsigned int dim,
-                                          double mu, double* error, double* worktmp);
+void soclcp_unitary_compute_and_add_error(double z[3], double w[3], int dim, double mu,
+                                          double* error, double* worktmp);
 
 /** Error computation for SOCLCP problem
     \param problem the structure which defines the SOCLCP

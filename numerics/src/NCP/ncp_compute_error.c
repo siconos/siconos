@@ -12,7 +12,7 @@
 
 int ncp_compute_error(int n, double* z, double* F, double tol, double* err) {
   DEBUG_BEGIN("ncp_compute_error(int n, double* z, double * F, double tol, double* err)\n")
-  lcp_compute_error_only((unsigned int)n, z, F, err);
+  lcp_compute_error_only((int)((unsigned int)n), z, F, err);
 
   DEBUG_PRINTF("ncp_compute_error err= %g, tol =%g \n", *err, tol);
 

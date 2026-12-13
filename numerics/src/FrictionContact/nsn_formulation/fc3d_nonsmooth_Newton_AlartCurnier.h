@@ -47,9 +47,8 @@ typedef struct {
   AlartCurnierFun3x3Ptr computeACFun3x3;
 } AlartCurnierParams;
 
-int nonsmoothEqnAlartCurnierFun(void* arg, unsigned int problemSize, double* reaction,
-                                double* velocity, double* mu, double* rho, double* result,
-                                double* A, double* B);
+int nonsmoothEqnAlartCurnierFun(void* arg, int problemSize, double* reaction, double* velocity,
+                                double* mu, double* rho, double* result, double* A, double* B);
 
 /** Nonsmooth Newton solver based on the Alart--Curnier function for the
  *  local (reduced) frictional contact problem in the dense form
@@ -76,7 +75,7 @@ void fc3d_nonsmooth_Newton_AlartCurnier(FrictionContactProblem* problem, double*
     \param output_blocklist3x3_1 the computed A part of gradient (size : 9 x problemSize)
     \param output_blocklist3x3_2 the computed B part of gradient (size : 9 x problemSize)
 */
-void fc3d_AlartCurnierFunction(unsigned int problemSize, AlartCurnierFun3x3Ptr computeACFun3x3,
+void fc3d_AlartCurnierFunction(int problemSize, AlartCurnierFun3x3Ptr computeACFun3x3,
                                double* reaction3D, double* velocity3D, double* mu,
                                double* rho3D, double* output_blocklist3,
                                double* output_blocklist3x3_1, double* output_blocklist3x3_2);

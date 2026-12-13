@@ -60,7 +60,7 @@ void primalResidual_s(const double* velocity, NumericsMatrix* H, const double* g
                       const double* w, const double* s, double* out, double* rnorm,
                       const double tol) {
   const int nd = to_size_t(H->size0);
-  const blasint blas_nd = to_blasint((size_t)nd);
+  const blasint blas_nd = nd;
   double rn;
 
   NM_gemv(-1.0, H, globalVelocity, 0.0, out);
@@ -80,7 +80,7 @@ void primalResidual_s_type(const double* velocity, NumericsMatrix* H,
                            const double* globalVelocity, const double* w, const double* s,
                            double* out, double* rnorm, const double tol, const int type) {
   const int nd = to_size_t(H->size0);
-  const blasint blas_nd = to_blasint((size_t)nd);
+  const blasint blas_nd = nd;
   double rn;
 
   NM_gemv(-1.0, H, globalVelocity, 0.0, out);

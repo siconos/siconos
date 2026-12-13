@@ -51,8 +51,8 @@ void plasticity_2d_local_problem_compute_q(PlasticityProblem* problem,
   qLocal[1] = problem->q[it];
   qLocal[2] = problem->q[is];
 
-  CHECK_RETURN(NM_row_prod_no_diag3((size_t)n, contact, (size_t)(3 * contact), problem->M,
-                                    reaction, qLocal, false) == NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag3(n, contact, 3 * contact, problem->M, reaction, qLocal,
+                                    false) == NUMERICS_OK);
 }
 
 void plasticity_2d_local_problem_fill_M(PlasticityProblem* problem,

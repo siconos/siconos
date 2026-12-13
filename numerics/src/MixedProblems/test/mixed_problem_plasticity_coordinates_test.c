@@ -73,7 +73,7 @@ static NumericsMatrix* with_storage(int storage, int n, const double* dense) {
     M = NM_copy_to_sparse(D, 0.);
   else {
     M = NM_create(NM_SPARSE_BLOCK, n, n);
-    SBM_from_dense(3, (size_t)n, (size_t)n, copy, M->sparse_block);
+    SBM_from_dense(3, n, n, copy, M->sparse_block);
   }
   NM_free(D);
   return M;

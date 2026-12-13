@@ -21,10 +21,10 @@
 #include "numerics_errors.h"
 #include "numerics_verbose.h"  // for numerics_error, numerics_p...
 
-void lcp_compute_error_only(unsigned int n, const double* restrict z, const double* restrict w,
+void lcp_compute_error_only(int n, const double* restrict z, const double* restrict w,
                             double* restrict error) {
   /* natural map z - P_{R^n_+}(z - w) = z - max(0, z - w) */
-  ConvexSet K = convex_set(CONVEX_SET_ORTHANT, 1, (int)n, NULL, NULL);
+  ConvexSet K = convex_set(CONVEX_SET_ORTHANT, 1, n, NULL, NULL);
   const NaturalMapErrorScaling no_scaling = {NATURAL_MAP_ERROR_NORM_NO,   0,  0, 0.0,
                                              NATURAL_MAP_ERROR_RHO_BLOCK, 0.0};
   *error = natural_map_error(&no_scaling, &K, z, w, NULL, NULL);

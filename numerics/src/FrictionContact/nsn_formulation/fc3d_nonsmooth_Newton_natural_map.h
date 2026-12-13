@@ -63,7 +63,7 @@ void fc3d_nonsmooth_Newton_NaturalMap(FrictionContactProblem* problem, double* r
     \param output_blocklist3x3_1 the computed A part of gradient (size : 9 x problemSize)
     \param output_blocklist3x3_2 the computed B param of gradient (size : 9 x problemSize)
 */
-void fc3d_NaturalMapFunction(unsigned int problemSize, NaturalMapFun3x3Ptr computeACFun3x3,
+void fc3d_NaturalMapFunction(int problemSize, NaturalMapFun3x3Ptr computeACFun3x3,
                              double* reaction3D, double* velocity3D, double* mu, double* rho3D,
                              double* output_blocklist3, double* output_blocklist3x3_1,
                              double* output_blocklist3x3_2);

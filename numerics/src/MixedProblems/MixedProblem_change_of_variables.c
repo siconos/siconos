@@ -125,14 +125,14 @@ static NumericsMatrix* block_diagonal(const MixedTransform* t, int transpose) {
   for (int r = 0; r < t->n;) {
     const double* T = t->Te[r];
     if (!T) {
-      NM_entry(D, (size_t)r, (size_t)r, 1.0);
+      NM_entry(D, r, r, 1.0);
       r++;
       continue;
     }
     for (int i = 0; i < 3; i++)
       for (int j = 0; j < 3; j++) {
         double v = transpose ? T[3 * j + i] : T[3 * i + j];
-        if (v != 0.0) NM_entry(D, (size_t)(r + i), (size_t)(r + j), v);
+        if (v != 0.0) NM_entry(D, r + i, r + j, v);
       }
     r += 3;
   }

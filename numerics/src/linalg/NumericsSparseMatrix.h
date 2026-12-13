@@ -113,9 +113,9 @@ void NSM_null(NumericsSparseMatrix* A);
  */
 NumericsSparseMatrix* NSM_new(void);
 
-NumericsSparseMatrix* NSM_triplet_eye(size_t size);
+NumericsSparseMatrix* NSM_triplet_eye(int size);
 
-NumericsSparseMatrix* NSM_triplet_scalar(size_t size, double s);
+NumericsSparseMatrix* NSM_triplet_scalar(int size, double s);
 
 /** @brief free allocated space for a NumericsSparseMatrix.
  *
@@ -202,10 +202,10 @@ CS_INT* NSM_diag_indices(NumericsMatrix* M);
  *  \param block_row_size block width
  *  \param block_col_size block height
  */
-void NSM_extract_block(NumericsMatrix* M, double* blockM, size_t pos_row, size_t pos_col,
-                       size_t block_row_size, size_t block_col_size);
-double** NSM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size);
-CSparseMatrix* NSM_remove_diagonal_blocks(NumericsMatrix* M, size_t block_size);
+void NSM_extract_block(NumericsMatrix* M, double* blockM, int pos_row, int pos_col,
+                       int block_row_size, int block_col_size);
+double** NSM_extract_diagonal_blocks(NumericsMatrix* M, int block_size);
+CSparseMatrix* NSM_remove_diagonal_blocks(NumericsMatrix* M, int block_size);
 
 /** Free allocated space for NSM_linear_solver_params.
  *

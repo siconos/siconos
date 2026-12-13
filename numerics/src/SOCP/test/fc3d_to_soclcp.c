@@ -19,8 +19,7 @@ int main(void) {
 
   FrictionContactProblem* problem = frictionContact_new_from_filename(filename);
 
-  unsigned int* coneIndex =
-      (unsigned int*)malloc((problem->numberOfContacts + 1) * sizeof(unsigned int));
+  int* coneIndex = (int*)malloc((problem->numberOfContacts + 1) * sizeof(int));
 
   for (int i = 0; i < problem->numberOfContacts + 1; i++) {
     coneIndex[i] = i * 3;

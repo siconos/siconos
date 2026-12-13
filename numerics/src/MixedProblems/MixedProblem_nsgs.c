@@ -426,7 +426,7 @@ static void mixedProblem_element_q(MixedProblem* problem, int elem, size_t row, 
       NM_row_prod_no_diag3(n, elem, row, problem->M, z, qe, false);
       break;
     default:
-      NM_row_prod_no_diag(n, (size_t)dim, elem, row, problem->M, z, qe, NULL, false);
+      NM_row_prod_no_diag(n, dim, elem, row, problem->M, z, qe, NULL, false);
       break;
   }
 }
@@ -481,20 +481,20 @@ static int mixedProblem_solve_rolling_block(MixedProblem* problem, int block_ind
 
   switch (local_size) {
     case 1:
-      NM_row_prod_no_diag1x1((size_t)problem->total_dimension, first_elem, (size_t)start,
-                             problem->M, z_global, coupling, true);
+      NM_row_prod_no_diag1x1(problem->total_dimension, first_elem, start, problem->M, z_global,
+                             coupling, true);
       break;
     case 2:
-      NM_row_prod_no_diag2((size_t)problem->total_dimension, first_elem, (size_t)start,
-                           problem->M, z_global, coupling, true);
+      NM_row_prod_no_diag2(problem->total_dimension, first_elem, start, problem->M, z_global,
+                           coupling, true);
       break;
     case 3:
-      NM_row_prod_no_diag3((size_t)problem->total_dimension, first_elem, (size_t)start,
-                           problem->M, z_global, coupling, true);
+      NM_row_prod_no_diag3(problem->total_dimension, first_elem, start, problem->M, z_global,
+                           coupling, true);
       break;
     default:
-      NM_row_prod_no_diag((size_t)problem->total_dimension, (size_t)local_size, first_elem,
-                          (size_t)start, problem->M, z_global, coupling, NULL, true);
+      NM_row_prod_no_diag(problem->total_dimension, local_size, first_elem, start, problem->M,
+                          z_global, coupling, NULL, true);
       break;
   }
 

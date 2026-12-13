@@ -21,7 +21,7 @@
 #include "naming_conventions.h"
 #include "numerics_verbose.h"
 
-void fc3d_NaturalMapFunction(unsigned int problemSize, NaturalMapFun3x3Ptr computeACFun3x3,
+void fc3d_NaturalMapFunction(int problemSize, NaturalMapFun3x3Ptr computeACFun3x3,
                              double* reaction, double* velocity, double* mu, double* rho,
                              double* result, double* A, double* B) {
   assert(reaction);
@@ -32,7 +32,7 @@ void fc3d_NaturalMapFunction(unsigned int problemSize, NaturalMapFun3x3Ptr compu
   assert(problemSize / 3 > 0);
   assert(problemSize % 3 == 0);
 
-  unsigned int i;
+  int i;
   for (i = 0; i < problemSize; i += 3) {
     computeACFun3x3(reaction, velocity, *mu, rho, result, A, B);
 
@@ -56,7 +56,7 @@ int fc3d_nonsmooth_Newton_NaturalMap_compute_error(FrictionContactProblem* probl
   double* A = NULL;
   double* B = NULL;
 
-  unsigned int problemSize = (unsigned int)(3 * problem->numberOfContacts);
+  int problemSize = 3 * problem->numberOfContacts;
 
   double* rho = NV_alloc(problemSize);
   double* F = NV_alloc(problemSize);
@@ -74,7 +74,7 @@ int fc3d_nonsmooth_Newton_NaturalMap_compute_error(FrictionContactProblem* probl
                           F, A, B);
 
   *error = 0.;
-  for (unsigned int i = 0; i < problemSize; i += 3) {
+  for (int i = 0; i < problemSize; i += 3) {
     *error += sqrt(F[i] * F[i] + F[i + 1] * F[i + 1] + F[i + 2] * F[i + 2]);
   }
 
@@ -124,12 +124,10 @@ typedef struct {
   NaturalMapFun3x3Ptr computeACFun3x3;
 } NaturalMapParams;
 
-int nonsmoothEqnNaturalMapFun(void* arg, unsigned int problemSize, double* reaction,
-                              double* velocity, double* mu, double* rho, double* result,
-                              double* A, double* B);
-int nonsmoothEqnNaturalMapFun(void* arg, unsigned int problemSize, double* reaction,
-                              double* velocity, double* mu, double* rho, double* result,
-                              double* A, double* B) {
+int nonsmoothEqnNaturalMapFun(void* arg, int problemSize, double* reaction, double* velocity,
+                              double* mu, double* rho, double* result, double* A, double* B);
+int nonsmoothEqnNaturalMapFun(void* arg, int problemSize, double* reaction, double* velocity,
+                              double* mu, double* rho, double* result, double* A, double* B) {
   NaturalMapParams* acparams_p = (NaturalMapParams*)arg;
 
   fc3d_NaturalMapFunction(problemSize, acparams_p->computeACFun3x3, reaction, velocity, mu,

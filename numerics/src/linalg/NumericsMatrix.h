@@ -110,8 +110,8 @@ extern "C" {
  *  \return a pointer to allocated space
  */
 RawNumericsMatrix* NM_new(void);
-RawNumericsMatrix* NM_eye(size_t size);
-RawNumericsMatrix* NM_scalar(size_t size, double s);
+RawNumericsMatrix* NM_eye(int size);
+RawNumericsMatrix* NM_scalar(int size, double s);
 
 /** create a NumericsMatrix as an empty shell
  *
@@ -151,7 +151,7 @@ RawNumericsMatrix* NM_create_from_file(FILE* file);
  *  \param[in] m1 the SparseBlockStructuredMatrix
  *  \return  a pointer to a NumericsMatrix
  */
-RawNumericsMatrix* NM_new_SBM(size_t size0, size_t size1, SparseBlockStructuredMatrix* m1);
+RawNumericsMatrix* NM_new_SBM(int size0, int size1, SparseBlockStructuredMatrix* m1);
 
 /** create a NumericsMatrix similar to the another one. The structure is the same
  *
@@ -605,7 +605,7 @@ int NM_zentry(NumericsMatrix* M, int i, int j, double val, double threshold);
  *  \param j column index
  *  \param val the value to be inserted.
  */
-int NM_entry(NumericsMatrix* M, size_t i, size_t j, double val);
+int NM_entry(NumericsMatrix* M, int i, int j, double val);
 
 /** get the value of a NumericsMatrix.
  *
@@ -648,10 +648,10 @@ size_t NM_nnz(const NumericsMatrix* M);
  *  \param[out] Block the target. In the dense and sparse case (*Block) must be allocated by
  * caller. In case of SBM case **Bout contains the resulting block (from the SBM).
  */
-int NM_extract_diag_block(NumericsMatrix* M, int block_row_nb, size_t start_row, int size,
+int NM_extract_diag_block(NumericsMatrix* M, int block_row_nb, int start_row, int size,
                           double** Block);
-SparseBlockStructuredMatrix* NM_extract_diagonal_blocks(NumericsMatrix* M, size_t block_size);
-NumericsMatrix* NM_remove_diagonal_blocks(NumericsMatrix* M, size_t block_size);
+SparseBlockStructuredMatrix* NM_extract_diagonal_blocks(NumericsMatrix* M, int block_size);
+NumericsMatrix* NM_remove_diagonal_blocks(NumericsMatrix* M, int block_size);
 /** get a 3x3 diagonal block of a NumericsMatrix. No allocation is done.
  *
  *  \param[in] M a NumericsMatrix
@@ -802,7 +802,7 @@ int NM_row_prod(int sizeX, int sizeY, int currentRowNumber, NumericsMatrix* A,
     \param[in] xsave storage for saving the part of x set to 0
     \param[in] init if True y = Ax, else y += Ax
 */
-int NM_row_prod_no_diag(size_t sizeX, size_t sizeY, int block_start, size_t row_start,
+int NM_row_prod_no_diag(int sizeX, int sizeY, int block_start, int row_start,
                         NumericsMatrix* A, double* x, double* y, double* xsave, bool init);
 
 /**
@@ -817,7 +817,7 @@ int NM_row_prod_no_diag(size_t sizeX, size_t sizeY, int block_start, size_t row_
     \param[in,out] y the resulting vector
     \param[in] init if True y = Ax, else y += Ax
 */
-int NM_row_prod_no_diag3(size_t sizeX, int block_start, size_t row_start, NumericsMatrix* A,
+int NM_row_prod_no_diag3(int sizeX, int block_start, int row_start, NumericsMatrix* A,
                          double* x, double* y, bool init);
 
 /** Row of a Matrix - vector product y = rowA*x or y += rowA*x, rowA being a submatrix of A (2
@@ -827,10 +827,10 @@ int NM_row_prod_no_diag3(size_t sizeX, int block_start, size_t row_start, Numeri
     \param[in,out] y the resulting vector
     \param[in] init if True y = Ax, else y += Ax
 */
-int NM_row_prod_no_diag2(size_t sizeX, int block_start, size_t row_start, NumericsMatrix* A,
+int NM_row_prod_no_diag2(int sizeX, int block_start, int row_start, NumericsMatrix* A,
                          double* x, double* y, bool init);
 
-int NM_row_prod_no_diag1x1(size_t sizeX, int block_start, size_t row_start, NumericsMatrix* A,
+int NM_row_prod_no_diag1x1(int sizeX, int block_start, int row_start, NumericsMatrix* A,
                            double* x, double* y, bool init);
 
 /** \brief Submatrix vector product
@@ -901,21 +901,21 @@ int NM_block_prod_no_diag_one_row(int local_row, int start_i, int size_i, Numeri
  *
  *  \warning Does not support NM_SPARSE_BLOCK format
  */
-int NM_row_prod_graph(size_t sizeX, int block, size_t row, size_t size_left,
-                      size_t col_start_right, NumericsMatrix* A, size_t* permutation,
-                      const double* x, double* left, double* right, bool init);
+int NM_row_prod_graph(int sizeX, int block, int row, int size_left, int col_start_right,
+                      NumericsMatrix* A, size_t* permutation, const double* x, double* left,
+                      double* right, bool init);
 
 /**
  * Same as NM_row_prod_no_diag2 but usable in parallel (does not modify x)
  */
-int NM_row_prod_no_diag2_parallel(size_t sizeX, int block_start, size_t row_start,
-                                  NumericsMatrix* A, double* x, double* y, bool init);
+int NM_row_prod_no_diag2_parallel(int sizeX, int block_start, int row_start, NumericsMatrix* A,
+                                  double* x, double* y, bool init);
 
 /**
  * Same as NM_row_prod_no_diag3 but usable in parallel (does not modify x)
  */
-int NM_row_prod_no_diag3_parallel(size_t sizeX, int block_start, size_t row_start,
-                                  NumericsMatrix* A, double* x, double* y, bool init);
+int NM_row_prod_no_diag3_parallel(int sizeX, int block_start, int row_start, NumericsMatrix* A,
+                                  double* x, double* y, bool init);
 
 /** \brief Get the inverse of each diagonal element of a matrix
  *
@@ -1031,7 +1031,7 @@ int NM_inverse_diagonal_block_matrix_in_place(NumericsMatrix* A);
  * \param[in] blocksize the sizes of diagonal blocks
  * \return the matrix inverse.
  */
-NumericsMatrix* NM_inverse_diagonal_block_matrix(NumericsMatrix* A, size_t block_number,
+NumericsMatrix* NM_inverse_diagonal_block_matrix(NumericsMatrix* A, int block_number,
                                                  const size_t* blocksizes);
 
 // /** Direct computation of the solution of a real system of linear
@@ -1224,7 +1224,7 @@ struct Triplet {
 
 int compareTriplets(const void* a, const void* b);
 void sortTriplets(struct Triplet* triplets, size_t num_triplets);
-void NM_clear_cone_matrix_H(NumericsMatrix* H, size_t n_cones_to_clear, int* cones_to_clear);
+void NM_clear_cone_matrix_H(NumericsMatrix* H, int n_cones_to_clear, int* cones_to_clear);
 
 struct HashSet {
   int capacity;
@@ -1261,8 +1261,8 @@ int NM_is_diagonal_block_matrix(NumericsMatrix* A, size_t* block_number, size_t*
  *  \param[in] start_i a start row index
  *  \param[in] start_j a start column index
  */
-int NM_insert(NumericsMatrix* A, const NumericsMatrix* const B, const size_t start_i,
-              const size_t start_j);
+int NM_insert(NumericsMatrix* A, const NumericsMatrix* const B, const int start_i,
+              const int start_j);
 
 //  Matrix - vector product
 

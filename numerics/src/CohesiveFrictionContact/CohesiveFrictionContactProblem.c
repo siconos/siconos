@@ -437,16 +437,16 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
     NM_insert(problem->M, problem->W, 0, 0);
 
     // Insert V at position (0, m)
-    NM_insert(problem->M, problem->V, 0, (size_t)m);
+    NM_insert(problem->M, problem->V, 0, m);
 
     // Insert U at position (m, 0)
-    NM_insert(problem->M, problem->U, (size_t)m, 0);
+    NM_insert(problem->M, problem->U, m, 0);
 
     // Insert X at position (m, m)
-    NM_insert(problem->M, problem->X, (size_t)m, (size_t)m);
+    NM_insert(problem->M, problem->X, m, m);
   } else if (contact_friction_case == 1) {
     // Insert X at position (m, m)
-    NM_insert(problem->M, problem->X, (size_t)m, (size_t)m);
+    NM_insert(problem->M, problem->X, m, m);
   } else if (contact_friction_case == 2) {
     // Insert W at position (0, 0)
     NM_insert(problem->M, problem->W, 0, 0);

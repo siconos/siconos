@@ -65,8 +65,7 @@ void fc3d_nonsmooth_Newton_FischerBurmeister(FrictionContactProblem* problem, do
    problemSize) \param output_blocklist3x3_2 the computed B param of gradient (size : 9 x
    problemSize)
 */
-int fc3d_FischerBurmeisterFunction(unsigned int problemSize,
-                                   FischerBurmeisterFun3x3Ptr computeACFun3x3,
+int fc3d_FischerBurmeisterFunction(int problemSize, FischerBurmeisterFun3x3Ptr computeACFun3x3,
                                    double* reaction3D, double* velocity3D, double* mu,
                                    double* rho3D, double* output_blocklist3,
                                    double* output_blocklist3x3_1,

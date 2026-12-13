@@ -294,7 +294,7 @@ static int test_local_error_others(void) {
     double el = uncoupled_local(4, nb, soclcp_local, Wg, qg, z);
     double* Wc = malloc(16 * nb * nb * sizeof(double));
     double *qc = malloc(4 * nb * sizeof(double)), *muc = malloc(nb * sizeof(double));
-    unsigned int* coneIndex = malloc((nb + 1) * sizeof(unsigned int));
+    int* coneIndex = malloc((nb + 1) * sizeof(int));
     memcpy(Wc, Wg, 16 * nb * nb * sizeof(double));
     memcpy(qc, qg, 4 * nb * sizeof(double));
     memcpy(muc, mu, nb * sizeof(double));

@@ -12,7 +12,7 @@
 #include <stdlib.h>  // for calloc, malloc
 #include <string.h>  // for NULL, memcpy
 
-#include "NumericsArrays.h"  // for uint_shuffle
+#include "NumericsArrays.h"  // for int_shuffle
 #include "NumericsFwd.h"     // for SolverOptions
 #include "NumericsMatrix.h"
 #include "NumericsVector.h"      // for NV_alloc, NV_memcpy...
@@ -550,8 +550,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
     }
     // Diagonal blocks of M (which is NM_SPARSE, so matrix2 is used), are saved (copied) in
     // M->sparse_block!
-    problem->M->sparse_block =
-        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
+    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
   }
 
   /*****  Initialize various solver options *****/

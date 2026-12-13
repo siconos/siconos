@@ -112,8 +112,7 @@ int fc3d_compute_rho(FrictionContactProblem* problem, int rho_strategy, double r
       numerics_printf("fc3d_compute_rho: Warning matrix 1 different from NULL");
     }
     matrix1 = problem->M->sparse_block;
-    problem->M->sparse_block =
-        NM_extract_diagonal_blocks(problem->M, (size_t)problem->dimension);
+    problem->M->sparse_block = NM_extract_diagonal_blocks(problem->M, problem->dimension);
   }
 
   for (int contact = 0; contact < nc; ++contact) {

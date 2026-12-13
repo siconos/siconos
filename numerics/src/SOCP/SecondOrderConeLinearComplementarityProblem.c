@@ -122,9 +122,9 @@ int secondOrderConeLinearComplementarityProblem_newFromFile(
   for (i = 0; i < problem->M->size1; i++) {
     check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
-  problem->coneIndex = (unsigned int*)malloc((size_t)(nc + 1) * sizeof(unsigned int));
+  problem->coneIndex = (int*)malloc((size_t)(nc + 1) * sizeof(int));
   for (i = 0; i < nc + 1; i++) {
-    check_io(fscanf(file, "%u ", &(problem->coneIndex[i])));
+    check_io(fscanf(file, "%d ", &(problem->coneIndex[i])));
   }
 
   problem->tau = NV_alloc(to_size_t(nc));
@@ -177,7 +177,7 @@ void freeSecondOrderConeLinearComplementarityProblem(
 }
 
 SecondOrderConeLinearComplementarityProblem* secondOrderConeLinearComplementarityProblem_new(
-    int n, int nc, NumericsMatrix* M, double* q, unsigned int* coneIndex, double* tau) {
+    int n, int nc, NumericsMatrix* M, double* q, int* coneIndex, double* tau) {
   SecondOrderConeLinearComplementarityProblem* soclcp =
       (SecondOrderConeLinearComplementarityProblem*)malloc(
           sizeof(SecondOrderConeLinearComplementarityProblem));

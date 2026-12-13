@@ -56,7 +56,7 @@ static void mlcp_pgs_sbm_buildLocalProblem(int rowNumber,
      row of blocks of M
   */
   cblas_dcopy(local_problem->size, &q[pos], 1, local_problem->q, 1);
-  SBM_row_prod_no_diag(blmat->blocksize0[blmat->blocknumber0 - 1], (size_t)local_problem->size,
+  SBM_row_prod_no_diag(blmat->blocksize0[blmat->blocknumber0 - 1], local_problem->size,
                        (size_t)rowNumber, blmat, z, local_problem->q, 0);
 }
 

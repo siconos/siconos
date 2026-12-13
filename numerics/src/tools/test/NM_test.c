@@ -1863,13 +1863,12 @@ static int test_NM_row_prod_no_diag(NumericsMatrix* M1, NumericsMatrix* M2) {
   yref[1] = 16;
 
   /* Sparse ... */
-  CHECK_RETURN(NM_row_prod_no_diag(n, sizeY, pos, SIZE_MAX, M2, x, y, NULL, 1) == NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag(n, sizeY, pos, -1, M2, x, y, NULL, 1) == NUMERICS_OK);
   for (i = 0; i < sizeY; i++) {
     if (fabs(y[i] - yref[i]) > tol) info = 1;
     //  printf("%lf\n", fabs(y[i]-yref[i]));
   }
-  CHECK_RETURN(NM_row_prod_no_diag(n, sizeY, pos + 1, SIZE_MAX, M2, x, y, NULL, 1) ==
-               NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag(n, sizeY, pos + 1, -1, M2, x, y, NULL, 1) == NUMERICS_OK);
   yref[0] = 10;
   yref[1] = 14;
   for (i = 0; i < sizeY; i++) {
@@ -1882,8 +1881,7 @@ static int test_NM_row_prod_no_diag(NumericsMatrix* M1, NumericsMatrix* M2) {
     printf("Step 2 ( y = subA*x,  sparse storage) failed ...\n");
 
   /* Sparse, += ... */
-  CHECK_RETURN(NM_row_prod_no_diag(n, sizeY, pos + 1, SIZE_MAX, M2, x, y, NULL, 0) ==
-               NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag(n, sizeY, pos + 1, -1, M2, x, y, NULL, 0) == NUMERICS_OK);
   for (i = 0; i < sizeY; i++) {
     if (fabs(y[i] - 2 * yref[i]) > tol) info = 1;
     /*       printf("%lf\n", fabs(y[i]-yref[i])); */
@@ -1981,8 +1979,7 @@ static int test_NM_row_prod_no_diag_non_square(NumericsMatrix* M3, NumericsMatri
   yref[1] = 0;
 
   /* Sparse ... */
-  CHECK_RETURN(NM_row_prod_no_diag(sizeX, sizeY, pos, SIZE_MAX, M4, x, y, NULL, 1) ==
-               NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag(sizeX, sizeY, pos, -1, M4, x, y, NULL, 1) == NUMERICS_OK);
   for (i = 0; i < sizeY; i++) {
     if (fabs(y[i] - yref[i]) > tol) info = 1;
     /*       printf("%lf\n", fabs(y[i]-yref[i])); */
@@ -1994,7 +1991,7 @@ static int test_NM_row_prod_no_diag_non_square(NumericsMatrix* M3, NumericsMatri
   yref[0] = 10;
   yref[1] = 14;
 
-  CHECK_RETURN(NM_row_prod_no_diag(sizeX, sizeY, pos + 1, SIZE_MAX, M4, x, y, NULL, 1) ==
+  CHECK_RETURN(NM_row_prod_no_diag(sizeX, sizeY, pos + 1, -1, M4, x, y, NULL, 1) ==
                NUMERICS_OK);
 
   for (i = 0; i < sizeY; i++) {
@@ -2010,7 +2007,7 @@ static int test_NM_row_prod_no_diag_non_square(NumericsMatrix* M3, NumericsMatri
     printf("Step 2 ( y = subA*x,  sparse storage) failed ...\n");
 
   /* Sparse, += ... */
-  CHECK_RETURN(NM_row_prod_no_diag(sizeX, sizeY, pos + 1, SIZE_MAX, M4, x, y, NULL, 0) ==
+  CHECK_RETURN(NM_row_prod_no_diag(sizeX, sizeY, pos + 1, -1, M4, x, y, NULL, 0) ==
                NUMERICS_OK);
   for (i = 0; i < sizeY; i++) {
     if (fabs(y[i] - 2 * yref[i]) > tol) info = 1;

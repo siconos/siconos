@@ -200,13 +200,13 @@ static void fc3d_nsgs_local_problem_free(FrictionContactProblem* localproblem,
 }
 
 /** Update local problem wrapper - maps generic NSGS to fc3d */
-static int fc3d_nsgs_update_wrapper(unsigned int block, void* problem, void* local_problem,
+static int fc3d_nsgs_update_wrapper(int block, void* problem, void* local_problem,
                                     double* var_z, SolverOptions* options) {
   if (!local_problem) {
     return numerics_error("fc3d_nsgs_update_wrapper", "Local problem is NULL");
   }
   PROFILE_START();
-  fc3d_nsgs_update((int)block, (FrictionContactProblem*)problem,
+  fc3d_nsgs_update(block, (FrictionContactProblem*)problem,
                    (FrictionContactProblem*)local_problem, var_z, options);
   PROFILE_END(profile_update_time, profile_update_calls);
   return 0;
@@ -256,7 +256,7 @@ static void fc3d_nsgs_set_tol_wrapper(void* problem, SolverOptions* options,
 /** Accept local solution wrapper with filtering */
 
 static int fc3d_nsgs_accept_local_wrapper(void* local_problem, SolverOptions* options,
-                                          unsigned int block, int iter, double* var_z_global,
+                                          int block, int iter, double* var_z_global,
                                           double* var_z_local) {
   (void)local_problem;
   (void)iter;
@@ -314,7 +314,7 @@ void fc3d_nsgs_generic(FrictionContactProblem* problem, double* reaction, double
                                SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE);
 
   /* Setup problem data */
-  NSGSProblemData problem_data = {.nb_blocks = (unsigned int)problem->numberOfContacts,
+  NSGSProblemData problem_data = {.nb_blocks = problem->numberOfContacts,
                                   .q = problem->q,
                                   .M = problem->M,
                                   .mu = problem->mu,

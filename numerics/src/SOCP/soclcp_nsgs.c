@@ -15,6 +15,7 @@
 #include <string.h>  // for memcpy
 
 #include "NSSTools.h"                                     // for max
+#include "NumericsArrays.h"                               // for int_shuffle
 #include "NumericsFwd.h"                                  // for SecondOrder...
 #include "NumericsMatrix.h"                               // for NumericsMatrix
 #include "NumericsVector.h"                               // for NV_alloc, NV_memcpy...
@@ -54,7 +55,7 @@ static void soclcp_nsgs_update(int cone, SecondOrderConeLinearComplementarityPro
   localproblem->coneIndex[0] = 0;
 
   /* coefficient for current block*/
-  localproblem->n = (int)(problem->coneIndex[cone + 1] - problem->coneIndex[cone]);
+  localproblem->n = problem->coneIndex[cone + 1] - problem->coneIndex[cone];
 }
 
 static void soclcp_initializeLocalSolver_nsgs(
@@ -183,8 +184,8 @@ void soclcp_nsgs_computeqLocal(SecondOrderConeLinearComplementarityProblem* prob
                                double* r, int cone, SolverOptions* options) {
   double* qLocal = localproblem->q;
   int n = problem->n;
-  int normal = (int)problem->coneIndex[cone];
-  int dim = (int)(problem->coneIndex[cone + 1] - problem->coneIndex[cone]);
+  int normal = problem->coneIndex[cone];
+  int dim = problem->coneIndex[cone + 1] - problem->coneIndex[cone];
 
   /* r current block set to zero, to exclude current cone block */
   int i;
@@ -195,24 +196,18 @@ void soclcp_nsgs_computeqLocal(SecondOrderConeLinearComplementarityProblem* prob
     qLocal[i] = problem->q[normal + i];
   }
 
-  CHECK_RETURN(NM_row_prod_no_diag((size_t)n, (size_t)dim, cone, (size_t)normal, problem->M, r,
-                                   qLocal, rsave, false) == NUMERICS_OK);
+  CHECK_RETURN(NM_row_prod_no_diag(n, dim, cone, normal, problem->M, r, qLocal, rsave,
+                                   false) == NUMERICS_OK);
 }
 
 void soclcp_nsgs_fillMLocal(SecondOrderConeLinearComplementarityProblem* problem,
                             SecondOrderConeLinearComplementarityProblem* localproblem,
                             int cone) {
-  int coneStart = (int)problem->coneIndex[cone];
-  CHECK_RETURN(NM_extract_diag_block(problem->M, cone, (size_t)coneStart,
-                                     (int)problem->coneIndex[cone + 1] - coneStart,
+  int coneStart = problem->coneIndex[cone];
+  CHECK_RETURN(NM_extract_diag_block(problem->M, cone, coneStart,
+                                     problem->coneIndex[cone + 1] - coneStart,
                                      &localproblem->M->dense) == NUMERICS_OK);
 }
-
-/* swap two indices */
-void uint_swap(unsigned int* a, unsigned int* b);
-
-/* shuffle an unsigned array */
-void uint_shuffle(unsigned int* a, unsigned int n);
 
 void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r, double* v,
                  int* info, SolverOptions* options) {
@@ -220,7 +215,7 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
   int* iparam = options->iparam;
   double* dparam = options->dparam;
   /* Number of cones */
-  unsigned int nc = (unsigned int)problem->nc;
+  int nc = problem->nc;
   /* Maximum number of iterations */
   int itermax = iparam[SICONOS_IPARAM_MAX_ITER];
   /* Tolerance */
@@ -243,10 +238,10 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
   FreeSolverNSGS_soclcp_Ptr freeSolver = NULL;
   ComputeError_soclcp_Ptr computeError = NULL;
 
-  unsigned int cone;
+  int cone;
   int isConeDimensionsEqual = 1;
   /* Connect local solver and local problem*/
-  unsigned int dim_max = problem->coneIndex[1] - problem->coneIndex[0];
+  int dim_max = problem->coneIndex[1] - problem->coneIndex[0];
   for (cone = 1; cone < nc; cone++) {
     if (dim_max != problem->coneIndex[cone + 1] - problem->coneIndex[cone]) {
       isConeDimensionsEqual = 0;
@@ -260,16 +255,16 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
     localproblem = (SecondOrderConeLinearComplementarityProblem*)malloc(
         sizeof(SecondOrderConeLinearComplementarityProblem));
     localproblem->nc = 1;
-    localproblem->n = (int)dim_max;
+    localproblem->n = dim_max;
     localproblem->q = NV_alloc(dim_max);
     localproblem->tau = (double*)malloc(sizeof(double));
-    localproblem->coneIndex = (unsigned int*)malloc(2 * sizeof(unsigned int));
+    localproblem->coneIndex = (int*)malloc(2 * sizeof(int));
     localproblem->coneIndex[0] = 0;
     localproblem->coneIndex[1] = dim_max;
 
     if (problem->M->storageType != NM_SPARSE_BLOCK) {
-      localproblem->M = NM_create_with_data(NM_DENSE, (int)dim_max, (int)dim_max,
-                                            NV_alloc(dim_max * dim_max));
+      localproblem->M =
+          NM_create_with_data(NM_DENSE, dim_max, dim_max, NV_alloc(dim_max * dim_max));
     } else {
       localproblem->M = NM_new();
     }
@@ -286,15 +281,15 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
   double error = 1.; /* Current error */
   int hasNotConverged = 1;
 
-  unsigned int* scones = NULL;
+  int* scones = NULL;
 
   if (iparam[SICONOS_IPARAM_NSGS_SHUFFLE]) /* shuffle */
   {
-    scones = (unsigned int*)malloc(nc * sizeof(unsigned int));
-    for (unsigned int i = 0; i < nc; ++i) {
+    scones = (int*)malloc((size_t)nc * sizeof(int));
+    for (int i = 0; i < nc; ++i) {
       scones[i] = i;
     }
-    uint_shuffle(scones, nc);
+    int_shuffle(scones, nc);
   }
 
   if (iparam[SICONOS_IPARAM_ERROR_EVALUATION] == SICONOS_ERROR_LIGHT_EVALUATION ||
@@ -307,7 +302,7 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
       // cblas_dcopy( n , q , incx , v , incy );
       error = 0.0;
       NV_memcpy(rold, r, n);
-      for (unsigned int i = 0; i < nc; ++i) {
+      for (int i = 0; i < nc; ++i) {
         if (iparam[SICONOS_IPARAM_NSGS_SHUFFLE]) {
           cone = scones[i];
         } else {
@@ -315,9 +310,9 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
         }
 
         if (verbose > 1) printf("--------------- Cone Number %i\n", cone);
-        (*update_localproblem)((int)cone, problem, localproblem, r, localsolver_options);
+        (*update_localproblem)(cone, problem, localproblem, r, localsolver_options);
 
-        localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] = (int)cone;
+        localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] = cone;
 
         (*local_solver)(localproblem, &(r[problem->coneIndex[cone]]), localsolver_options);
       }
@@ -356,23 +351,22 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
         int n = problem->n;
         double* rold = NV_alloc(n);  // save memory if isConeDimensionsEqual
         double omega = dparam[SICONOS_DPARAM_SOCLCP_NSGS_RELAXATION];
-        unsigned int dim;
+        int dim;
         while ((iter < itermax) && (hasNotConverged > 0)) {
           ++iter;
           NV_memcpy(rold, r, n);
           /* Loop through the cone points */
           // cblas_dcopy( n , q , incx , v , incy );
-          for (unsigned int i = 0; i < nc; ++i) {
+          for (int i = 0; i < nc; ++i) {
             cone = scones[i];
 
             if (verbose > 1) printf("--------------- Cone Number %i\n", cone);
-            (*update_localproblem)((int)cone, problem, localproblem, r, localsolver_options);
-            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] =
-                (int)cone;
+            (*update_localproblem)(cone, problem, localproblem, r, localsolver_options);
+            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] = cone;
             (*local_solver)(localproblem, &(r[problem->coneIndex[cone]]), localsolver_options);
 
             dim = problem->coneIndex[cone + 1] - problem->coneIndex[cone];
-            for (unsigned int i = 0; i < dim; ++i) {
+            for (int i = 0; i < dim; ++i) {
               r[problem->coneIndex[cone] + i] =
                   omega * r[problem->coneIndex[cone] + i] +
                   (1.0 - omega) * rold[problem->coneIndex[cone] + i];
@@ -400,13 +394,12 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
           ++iter;
           /* Loop through the cone  */
           // cblas_dcopy( n , q , incx , v , incy );
-          for (unsigned int i = 0; i < nc; ++i) {
+          for (int i = 0; i < nc; ++i) {
             cone = scones[i];
 
             if (verbose > 1) printf("--------------- Cone Number %i\n", cone);
-            (*update_localproblem)((int)cone, problem, localproblem, r, localsolver_options);
-            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] =
-                (int)cone;
+            (*update_localproblem)(cone, problem, localproblem, r, localsolver_options);
+            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] = cone;
             (*local_solver)(localproblem, &(r[problem->coneIndex[cone]]), localsolver_options);
           }
 
@@ -431,7 +424,7 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
       int withRelaxation = iparam[SICONOS_IPARAM_SOCLCP_NSGS_WITH_RELAXATION];
       if (withRelaxation) {
         int n = problem->n;
-        unsigned int dim;
+        int dim;
         double* rold = NV_alloc(n);  // save memory if isConeDimensionsEqual
         double omega = dparam[SICONOS_DPARAM_SOCLCP_NSGS_RELAXATION];
         while ((iter < itermax) && (hasNotConverged > 0)) {
@@ -442,13 +435,12 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
           // cblas_dcopy( n , q , incx , v , incy );
           for (cone = 0; cone < nc; ++cone) {
             if (verbose > 1) printf("--------------- Cone Number %i\n", cone);
-            (*update_localproblem)((int)cone, problem, localproblem, r, localsolver_options);
-            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] =
-                (int)cone;
+            (*update_localproblem)(cone, problem, localproblem, r, localsolver_options);
+            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] = cone;
             (*local_solver)(localproblem, &(r[problem->coneIndex[cone]]), localsolver_options);
 
             dim = problem->coneIndex[cone + 1] - problem->coneIndex[cone];
-            for (unsigned int i = 0; i < dim; ++i) {
+            for (int i = 0; i < dim; ++i) {
               r[problem->coneIndex[cone] + i] =
                   omega * r[problem->coneIndex[cone] + i] +
                   (1.0 - omega) * rold[problem->coneIndex[cone] + i];
@@ -479,9 +471,8 @@ void soclcp_nsgs(SecondOrderConeLinearComplementarityProblem* problem, double* r
           // cblas_dcopy( n , q , incx , v , incy );
           for (cone = 0; cone < nc; ++cone) {
             if (verbose > 1) printf("--------------- Cone Number %i\n", cone);
-            (*update_localproblem)((int)cone, problem, localproblem, r, localsolver_options);
-            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] =
-                (int)cone;
+            (*update_localproblem)(cone, problem, localproblem, r, localsolver_options);
+            localsolver_options->iparam[SICONOS_IPARAM_SOCLCP_PROJECTION_CONE_INDEX] = cone;
             (*local_solver)(localproblem, &(r[problem->coneIndex[cone]]), localsolver_options);
           }
 

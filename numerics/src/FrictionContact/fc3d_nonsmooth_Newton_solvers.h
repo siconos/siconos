@@ -26,7 +26,7 @@
 /** The nonsmooth function signature.
 [...]
  */
-typedef int (*fc3d_nonsmooth_Newton_solversFunPtr)(void* data, unsigned int problem_size,
+typedef int (*fc3d_nonsmooth_Newton_solversFunPtr)(void* data, int problem_size,
                                                    double* reaction, double* velocity,
                                                    double* mu, double* rho, double* F,
                                                    double* A, double* B);
@@ -59,13 +59,10 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
                                          double* reaction, double* velocity, int* info,
                                          SolverOptions* options);
 
-int fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice(fc3d_nonsmooth_Newton_solvers* equation,
-                                                    double* reaction, double* velocity,
-                                                    double* mu, double* rho, double* F,
-                                                    double* A, double* B, NumericsMatrix* W,
-                                                    double* qfree, NumericsMatrix* AWpB,
-                                                    double* direction, double* tmp,
-                                                    double alpha[1], unsigned int maxiter_ls);
+int fc3d_nonsmooth_Newton_linesearch_GoldsteinPrice(
+    fc3d_nonsmooth_Newton_solvers* equation, double* reaction, double* velocity, double* mu,
+    double* rho, double* F, double* A, double* B, NumericsMatrix* W, double* qfree,
+    NumericsMatrix* AWpB, double* direction, double* tmp, double alpha[1], int maxiter_ls);
 
 /* cf Fachicchinei & Pang, Finite-Dimensional Variational Inequalities
  * and Complementarity Problems, Volume II, p 805. */
@@ -74,8 +71,7 @@ int fc3d_nonsmooth_Newton_linesearch_FBLSA(fc3d_nonsmooth_Newton_solvers* equati
                                            double* rho, double* F, double* A, double* B,
                                            NumericsMatrix* W, double* qfree,
                                            NumericsMatrix* blockAWpB, double* direction,
-                                           double* tmp, double alpha[1],
-                                           unsigned int maxiter_ls);
+                                           double* tmp, double alpha[1], int maxiter_ls);
 
 void fc3d_nonsmooth_Newton_computeAWpB(double* A, NumericsMatrix* W, double* B,
                                        NumericsMatrix* AWpB);

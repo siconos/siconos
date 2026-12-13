@@ -124,7 +124,7 @@ SparseBlockStructuredMatrix* mixedProblem_extract_diagonal_blocks(MixedProblem* 
       D->index2_data[e] = (size_t)e;
       D->diagonal_blocks[e] = (size_t)e;
       D->block[e] = NV_alloc(d * d);
-      NSM_extract_block(M, D->block[e], row, row, (size_t)d, (size_t)d);
+      NSM_extract_block(M, D->block[e], row, row, d, d);
     }
   }
   D->index1_data[ne] = (size_t)ne;

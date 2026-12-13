@@ -197,7 +197,7 @@ static int test_3d() {
    * M is the identity, so the exact solution is known by construction. */
   const int nc = 3;
   const int n = nc * 3;
-  NumericsMatrix* M = NM_eye((size_t)n);
+  NumericsMatrix* M = NM_eye(n);
   double q_data[] = {/* no-contact: r = 0, v = q  */
                      1.0, 0.0, 0.0,
                      /* stick:      r = -q, v = 0 */
@@ -249,7 +249,7 @@ static int test_2d() {
    * M is the identity, so the exact solution is known by construction. */
   const int nc = 3;
   const int n = nc * 2;
-  NumericsMatrix* M = NM_eye((size_t)n);
+  NumericsMatrix* M = NM_eye(n);
   double q_data[] = {/* no-contact: r = 0, v = q  */
                      1.0, 0.0,
                      /* stick:      r = -q, v = 0 */
