@@ -10,7 +10,6 @@
 
 #include <cppunit/extensions/HelperMacros.h>
 
-#include <boost/numeric/ublas/vector_sparse.hpp>
 #include <cmath>
 #include <vector>
 

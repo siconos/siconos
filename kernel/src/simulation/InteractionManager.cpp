@@ -27,7 +27,6 @@ void siconos::simulation::InteractionManager::insertNonSmoothLaw(
     long unsigned int group2) {
   DEBUG_BEGIN("siconos::simulation::InteractionManager::insertNonSmoothLaw\n");
 
-  // ublas::matrix size type is not the same on 32 bits and 64 bits
   auto maxgroup = std::max((siconos::modeling::NSLawMatrix::size_type)group1,
                            (siconos::modeling::NSLawMatrix::size_type)group2);
 

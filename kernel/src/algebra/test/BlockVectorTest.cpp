@@ -10,7 +10,6 @@
 #include "BlockVector.hpp"
 #include "SiconosVector.hpp"
 
-using namespace boost::numeric::ublas;
 using BlockVector = siconos::algebra::BlockVector;
 
 CPPUNIT_TEST_SUITE_REGISTRATION(BlockVectorTest);
