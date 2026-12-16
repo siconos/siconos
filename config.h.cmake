@@ -77,6 +77,9 @@ Example : if cmake is executed with WITH_MPI=ON
 // - mpi part -
 #cmakedefine SICONOS_HAS_MPI
 
+// float_type of the interior point solvers (JordanAlgebra.h): long double when defined
+#cmakedefine SICONOS_IPM_EXTENDED_PRECISION
+
 // - cuda
 #cmakedefine WITH_GPU
 #cmakedefine WITH_CUDA

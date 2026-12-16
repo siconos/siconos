@@ -48,6 +48,14 @@ message(STATUS "Generate __init__.py file ...")
 
 configure_file(__init__.py.in ${CMAKE_CURRENT_BINARY_DIR}/siconos/__init__.py)
 
+# siconos.git_version: the git commit of the sources, refreshed at each build (not at configure
+# time only: the build of a new commit does not reconfigure)
+add_custom_target(siconos_git_version ALL
+  COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+  -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/siconos/_git_version.py
+  -P ${CMAKE_SOURCE_DIR}/cmake/siconos_git_version.cmake
+  COMMENT "siconos.git_version")
+
 # ====== Create a Target to clean sources (remove .pyc files) and build dir ======
 # The .pyc files are searched when the target runs, not at configure time,
 # and without crossing a mount: a recursive glob of the source tree follows

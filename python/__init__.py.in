@@ -10,6 +10,12 @@
 __version__ = 0
 
 version = "@SICONOS_VERSION@"
+# git commit of the sources at build time: "<sha> <date> [<branch>] <subject>", with
+# " + <n> modified files" when tracked files differed from it; empty outside a git work tree
+try:
+    from ._git_version import git_version
+except ImportError:
+    git_version = ""
 __all__ = ["@COMPONENTS@"][0].split(';')
 if "externals" in __all__:
     __all__.remove("externals")

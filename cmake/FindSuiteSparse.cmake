@@ -20,6 +20,7 @@ with name among :
 - LDL
 - UMFPACK
 - KLU
+- CHOLMOD
 and that's it for the moment ...
 
 Set SuiteSparse_ROOT=<where SuiteSparse is installed>
@@ -59,6 +60,9 @@ set(_UMFPACK_lib umfpack)
 
 set(_KLU_header klu.h)
 set(_KLU_lib klu)
+
+set(_CHOLMOD_header cholmod.h)
+set(_CHOLMOD_lib cholmod)
 
 foreach(_component IN LISTS SuiteSparse_FIND_COMPONENTS)
   find_path(SuiteSparse_${_component}_INCLUDE_DIR NAMES ${_${_component}_header}

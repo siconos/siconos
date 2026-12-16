@@ -87,6 +87,16 @@ endif()
 find_package_handle_standard_args(MUMPS
   REQUIRED_VARS MUMPS_LIBRARIES MUMPS_INCLUDE_DIR)
 
+# Sequential MUMPS: its MPI stub (mpi.h of libseq) must be found before any real mpi.h of the
+# same prefix (conda-forge mumps-seq: include/mumps_seq/mpi.h, next to OpenMPI's
+# include/mpi.h). MUMPS_SEQ_MPI_INCLUDE_DIR, when found, is to be put first (-I, BEFORE) by
+# the users of MUMPS::MUMPS.
+if(${MUMPS_FIND_COMPONENTS} STREQUAL SEQ AND MUMPS_INCLUDE_DIR)
+  find_path(MUMPS_SEQ_MPI_INCLUDE_DIR NAMES mpi.h
+    HINTS ${MUMPS_INCLUDE_DIR}/mumps_seq ${MUMPS_INCLUDE_DIR}/libseq ${MUMPS_INCLUDE_DIR}/mpiseq
+    NO_DEFAULT_PATH)
+endif()
+
 # Extras
 set(extras_libs ptscotch scotch metis pord${__SUFFIX})
 foreach(extra IN LISTS extras_libs)
