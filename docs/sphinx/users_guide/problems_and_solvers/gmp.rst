@@ -45,7 +45,7 @@ Nonsmooth Gauss-Seidel solver over the blocks (one per interaction) of the probl
   * SICONOS_GENERIC_MECHANICAL_MLCP_LIKE (:cpp:func:`gmp_as_mlcp`)
 
 * iparam[SICONOS_GENERIC_MECHANICAL_IPARAM_WITH_LINESEARCH] = 0 (false)
-* dparam[SICONOS_DPARAM_TOL] = 1e-4
+* dparam[SICONOS_DPARAM_TOL] = 1e-6
 * dparam[SICONOS_DPARAM_GMP_COEFF_LS] = 1.
 
 There are 3 internal solvers:

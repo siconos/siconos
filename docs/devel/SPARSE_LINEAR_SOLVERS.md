@@ -21,6 +21,11 @@ scratch. Used by `PLASTICITY_2D_NSN` for its Newton matrix on the velocities
 | `NSM_SUPERLU` | SuperLU 7 | BSD | `WITH_SUPERLU` | yes | CSparse |
 | `NSM_MUMPS`, `NSM_MKL_PARDISO`, `NSM_SUPERLU_MT` | | | `WITH_*` | yes | (their own) |
 
+CHOLMOD (SuiteSparse, found with it: `SICONOS_HAS_CHOLMOD`) is not an `NSM_*` solver: the
+internal `NM_CHOLMOD_*` functions (`linalg/optional/NM_CHOLMOD.c`, simplicial only, LGPL
+modules Core/Cholesky/Partition; the GPL Supernodal module is not called) factorize the Schur
+complement of `GFC3D_IPM_FP` (`GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems`).
+
 KLU, UMFPACK and SuperLU are LU only: the Cholesky / posv functions and LDLT use CSparse for
 them, and `NM_LU_solve_matrix_rhs` solves on a dense copy of the right-hand sides (returned
 dense, as with MUMPS).

@@ -45,9 +45,9 @@ and 2) are part of 2026.rc3.
 - **Projected Moreau-Jean schemes** (`TimeSteppingCombinedProjection`,
   `TimeSteppingDirectProjection`): the index set iterations follow Alg. 2 of the CMAME 2013
   paper; new option `ProjectionUpdate::from_origin` for the exact projection
-  `q = a + G(q)ᵀμ`. Documentation in `docs/devel/PROJECTION_SCHEMES.md`.
+  `q = a + G(q)ᵀμ`. Documentation in `docs/devel/TIME_STEPPING_SCHEMES.md#projection`.
 - **SchatzmanPaoliOSI**: start of the scheme, impact law and stiffness term fixed
-  (`docs/devel/SCHATZMAN_PAOLI_SCHEME.md`).
+  (`docs/devel/TIME_STEPPING_SCHEMES.md#schatzman-paoli`).
 - **D1MinusLinearOSI**: index sets computed at the start of the step, impact rule and
   tolerance options, support of `LagrangianSparseDS` in the `LinearOSNS` blocks.
 - **EventDriven**: the acceleration of the dynamical systems is computed at the end time of
@@ -76,7 +76,7 @@ and 2) are part of 2026.rc3.
   stalled iterations (`SICONOS_FRICTION_3D_NSN_LM_FALLBACK`, `..._LM_COEF`). The helper
   (`nonsmooth_newton_levenberg_marquardt.{h,c}`) is shared with `GFC2D_NSN_AC` and the
   `FC3D_NSN_AC/FB/NM` solvers, where it is off by default. Documentation in
-  `docs/devel/GFC3D_NSN_LM_FALLBACK.md`.
+  `docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-lm-fallback`.
 - **Sparse gemv** (`CSparseMatrix_aaxpby`, `SBM_gemv`, `NM_gemv`): `y` is overwritten when
   `beta == 0` (BLAS convention). A NaN in a reused work vector used to survive and made the
   FCLIB `gfc3d` collection fail randomly.

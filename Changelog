@@ -128,7 +128,7 @@ Known issues:
   v 2026.rc3
 --------------------------------------------------------------------------------
 
-Main changes (details in docs/devel/RELEASE_2026.rc3.md):
+Main changes (details in docs/devel/releases/RELEASE_2026.rc3.md):
 	* [kernel] Lagrangian and Newton-Euler relations: descriptive names
 	  (contactMatrix H, constraintJacobian G), contact classes named after
 	  their output; deprecated function aliases kept, reference members removed
@@ -160,7 +160,7 @@ Main changes (details in docs/devel/RELEASE_2026.rc3.md):
   v 2026.rc2
 --------------------------------------------------------------------------------
 
-Main changes (details in docs/devel/RELEASE_2026.rc2.md):
+Main changes (details in docs/devel/releases/RELEASE_2026.rc2.md):
 	* [mechanics, kernel] cohesive zone models (CohesiveZoneModelNIFNSL,
 	  BinaryCohesiveNSL, CohesiveFrictionContact)
 	* [numerics] parallel PGS/Jacobi solvers (OpenMP, graph coloring), CUDA

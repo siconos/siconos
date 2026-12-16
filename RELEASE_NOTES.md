@@ -24,11 +24,11 @@ in the `VERSION` file at the root of the sources, read by CMake (CMake package
 
 The details are in the notes of the release candidates:
 
-- [docs/devel/RELEASE_2026.rc1.md](docs/devel/RELEASE_2026.rc1.md): vKernel, solver
+- [docs/devel/releases/RELEASE_2026.rc1.md](docs/devel/releases/RELEASE_2026.rc1.md): vKernel, solver
   registration, pybind11, C++20 modernization;
-- [docs/devel/RELEASE_2026.rc2.md](docs/devel/RELEASE_2026.rc2.md): cohesive zone models,
+- [docs/devel/releases/RELEASE_2026.rc2.md](docs/devel/releases/RELEASE_2026.rc2.md): cohesive zone models,
   parallel and GPU solvers, GFC2D solvers, API renaming tables;
-- [docs/devel/RELEASE_2026.rc3.md](docs/devel/RELEASE_2026.rc3.md): relations renaming,
+- [docs/devel/releases/RELEASE_2026.rc3.md](docs/devel/releases/RELEASE_2026.rc3.md): relations renaming,
   fixes of the time-stepping schemes, FEM plasticity, Levenberg-Marquardt fallback, versioned
   HDF5 format, installable vKernel.
 
