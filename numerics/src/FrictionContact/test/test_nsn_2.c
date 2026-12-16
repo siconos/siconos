@@ -16,7 +16,7 @@
 TestCase* build_test_collection(int n_data, const char** data_collection,
                                 int* number_of_tests) {
   *number_of_tests = 9;  // n_data * n_solvers;
-  TestCase* collection = (TestCase*)malloc((*number_of_tests) * sizeof(TestCase));
+  TestCase* collection = (TestCase*)calloc((size_t)(*number_of_tests), sizeof(TestCase));
 
   int solvers[] = {SICONOS_FRICTION_3D_NSN_AC, SICONOS_FRICTION_3D_NSN_AC_NEW,
                    SICONOS_FRICTION_3D_NSN_FB, SICONOS_FRICTION_3D_NSN_NM};
@@ -71,6 +71,12 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
       2;  //(FC3D_NSN_AC, on ./data/KaplasTower-i1061-4.hdf5.dat)  is unstable
   collection[6].will_fail =
       1;  //(FC3D_NSN_AC_TEST, on ./data/KaplasTower-i1061-4.hdf5.dat)  is expected to fail.
+  /* Not converged (reported since the Newton loop sets info = 1 when the iterations run
+     out): NSN_NM on RockPile (10 iterations), NSN_FB and NSN_NM on KaplasTower (1 iteration,
+     a smoke test of the solver paths). */
+  collection[3].will_fail = 1;
+  collection[7].will_fail = 1;
+  collection[8].will_fail = 1;
   *number_of_tests = current;
   return collection;
 }

@@ -459,8 +459,9 @@ int cohesiveFrictionContactProblem_build_M_q_from_blocks(
   problem->q = NV_alloc(M_size);
 
   // Build q = [q_v, q_u] by concatenation
-  NV_memcpy(problem->q, problem->q_v, m);
-  NV_memcpy(problem->q + m, problem->q_u, n);
+  /* q_v or q_u is NULL when its block is empty (m or n = 0): memcpy needs a valid pointer */
+  if (m > 0) NV_memcpy(problem->q, problem->q_v, m);
+  if (n > 0) NV_memcpy(problem->q + m, problem->q_u, n);
 
   if (verbose > 0) {
     printf(

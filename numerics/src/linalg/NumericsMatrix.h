@@ -326,6 +326,11 @@ bool NM_destructible(const NumericsMatrix* A);
 /** Preservation of a matrix before in-place transformations such as
  *  factorizations.
  *
+ *  The factorizations then work on a copy (A->destructible). For a dense matrix the copy is
+ *  factorized in place: when another factorization is requested (LU after Cholesky, ...),
+ *  or after an in-place inverse, the values of the copy are first restored from A (before
+ *  2026-12-12 the new factorization was computed on the old factors, silently wrong).
+ *
  *  \param[in] A the NumericsMatrix
  *  \return a pointer on the preserved Matrix;
  */

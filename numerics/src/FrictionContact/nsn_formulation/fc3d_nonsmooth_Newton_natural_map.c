@@ -18,7 +18,6 @@
 #include "NumericsVector.h"           // for NV_alloc, NV_memcpy...
 #include "fc3d_Solvers.h"
 #include "fc3d_nonsmooth_Newton_solvers.h"  // for fc3d_nonsmooth_Newton_sol...
-#include "naming_conventions.h"
 #include "numerics_verbose.h"
 
 void fc3d_NaturalMapFunction(int problemSize, NaturalMapFun3x3Ptr computeACFun3x3,
@@ -97,7 +96,8 @@ void fc3d_nonsmooth_newton_jean_moreau_set_default(SolverOptions* options) {
   options->iparam[1] = 1;
   options->iparam[3] = 100000; /* nzmax*/
   options->iparam[5] = 1;
-  SOLVER_MAX_ITER(options) = 1; /* erritermax */
+  /* the maximum number of iterations is the registered default (200); the former
+     "erritermax" (iparam[7]) is the error evaluation frequency below */
   options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY] = 1;
 
   options->dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.;

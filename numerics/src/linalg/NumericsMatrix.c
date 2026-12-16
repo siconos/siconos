@@ -575,6 +575,7 @@ void NM_internalData_alloc(NumericsMatrix* M) {
   M->internalData->isLUfactorized = false;
   M->internalData->isCholeskyfactorized = false;
   M->internalData->isLDLTfactorized = false;
+  M->internalData->sizeof_elt = 1;
 #ifdef SICONOS_HAS_MPI
   M->internalData->mpi_comm = MPI_COMM_NULL;
 #endif
@@ -613,24 +614,25 @@ void NM_internalData_copy(const NumericsMatrix* const A, NumericsMatrix* B) {
       NM_internalData_alloc(B);
     }
 
-    size_t sizeof_elt = A->internalData->sizeof_elt;
+    /* iWorkSize is in bytes; sizeof_elt is the element size of the last NM_iWork call, which
+       may not divide iWorkSize (the buffer is not shrunk): allocate iWorkSize bytes */
+    B->internalData->sizeof_elt = A->internalData->sizeof_elt;
 
     if (A->internalData->iWork) {
-      size_t size = A->internalData->iWorkSize / sizeof_elt;
-
       if (!B->internalData->iWork) {
-        B->internalData->iWork = malloc(size * sizeof_elt);
+        B->internalData->iWork = malloc(A->internalData->iWorkSize);
         B->internalData->iWorkSize = A->internalData->iWorkSize;
       } else {
         if (A->internalData->iWorkSize != B->internalData->iWorkSize) {
           B->internalData->iWorkSize = A->internalData->iWorkSize;
-          B->internalData->iWork = realloc(B->internalData->iWork, size * sizeof_elt);
+          B->internalData->iWork = realloc(B->internalData->iWork, A->internalData->iWorkSize);
         }
       }
 
       memcpy(B->internalData->iWork, A->internalData->iWork, A->internalData->iWorkSize);
     } else {
-      if (B->internalData->iWork) free(B->internalData->iWork);
+      free(B->internalData->iWork);
+      B->internalData->iWork = NULL;
       B->internalData->iWorkSize = 0;
     }
 
@@ -649,7 +651,8 @@ void NM_internalData_copy(const NumericsMatrix* const A, NumericsMatrix* B) {
       for (unsigned i = 0; i < A->internalData->dWorkSize; i++)
         B->internalData->dWork[i] = A->internalData->dWork[i];
     } else {
-      if (B->internalData->dWork) free(B->internalData->dWork);
+      free(B->internalData->dWork);
+      B->internalData->dWork = NULL;
       B->internalData->dWorkSize = 0;
     }
     B->internalData->isLUfactorized = A->internalData->isLUfactorized;
@@ -4031,10 +4034,62 @@ void NM_setSparseSolver(NumericsMatrix* A, NSM_linear_solver solver_id) {
 }
 
 //  assert that a NumericsMatrix has the right structure given its type
+/* A dense matrix factorizes its destructible copy in place (LAPACK). When the matrix is
+ * preserved (NM_preserve: the copy differs from the matrix) and the copy already holds another
+ * factorization or an in-place inverse, the values of the copy are no longer those of the
+ * matrix: restore them before factorizing. Without it, an LU after a Cholesky (e.g.
+ * GFC3D_IPM_SNM, whose starting point is a Cholesky solve with NM_preserve(M), followed by a
+ * reduction of the same problem) factorized the Cholesky factor and the result was wrong
+ * without any error. kind: the factorization requested (0 LU, 1 Cholesky, 2 LDLT). */
+static void NM_dense_restore_preserved_copy(NumericsMatrix* Ao, int kind) {
+  NumericsMatrix* A = Ao->destructible;
+  if (A == Ao || A->storageType != NM_DENSE || Ao->storageType != NM_DENSE || !A->internalData)
+    return;
+  NumericsMatrixInternalData* d = A->internalData;
+  const bool other = (kind != 0 && d->isLUfactorized) ||
+                     (kind != 1 && d->isCholeskyfactorized) ||
+                     (kind != 2 && d->isLDLTfactorized) || d->isInversed;
+  if (!other) return;
+  numerics_printf_verbose(2,
+                          "NM_dense_restore_preserved_copy: the copy holds another "
+                          "factorization, its values are restored");
+  memcpy(A->dense, Ao->dense, (size_t)Ao->size0 * (size_t)Ao->size1 * sizeof(double));
+  d->isLUfactorized = false;
+  d->isCholeskyfactorized = false;
+  d->isLDLTfactorized = false;
+  d->isInversed = false;
+}
+
+/* Sparse storage: drop the factors of another kind of factorization (kind 0 LU, 1 Cholesky,
+ * 2 LDL^T) kept in the solver data of A (the destructible part), before a factorization of
+ * kind `kind` that is not done yet. The factors are stored apart from the values of a sparse
+ * matrix, so freeing them is enough (NM_dense_restore_preserved_copy is the dense
+ * counterpart). Example: NM_Cholesky_solve(NM_preserve(M)) in the error of the IPM solvers,
+ * then NM_LU_solve(M) in the proximal stage of GFC3D_IPM_SNM_PROX (the LU overwrote the
+ * Cholesky factors, a leak, and failed an assertion in debug builds). */
+static void NM_sparse_drop_other_factorization(NumericsMatrix* A, int kind) {
+  NSM_linear_solver_params* p = NSM_linearSolverParams(A);
+  if (!p || !p->linear_solver_data) return;
+  NumericsMatrixInternalData* d = NM_internalData(A);
+  const bool same = (kind == 0 && d->isLUfactorized) ||
+                    (kind == 1 && d->isCholeskyfactorized) ||
+                    (kind == 2 && d->isLDLTfactorized);
+  if (same) return;
+  numerics_printf_verbose(2,
+                          "NM_sparse_drop_other_factorization: factors of another kind freed");
+  if (p->solver_free_hook) p->solver_free_hook(p);
+  p->linear_solver_data = NULL;
+  p->solver_free_hook = NULL;
+  d->isLUfactorized = false;
+  d->isCholeskyfactorized = false;
+  d->isLDLTfactorized = false;
+}
+
 int NM_LU_factorize(NumericsMatrix* Ao) {
   DEBUG_BEGIN(" NM_LU_factorize(NumericsMatrix* Ao)\n");
   lapack_int info = 0;
   assert(Ao->destructible); /* by default Ao->destructible == Ao */
+  NM_dense_restore_preserved_copy(Ao, 0);
   NumericsMatrix* A = Ao->destructible;
 
   /* The LU factorization flag may have been copied from another matrix without
@@ -4104,6 +4159,7 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
       } break;
       case NM_SPARSE_BLOCK: /* sparse block -> triplet -> csc */
       case NM_SPARSE: {
+        NM_sparse_drop_other_factorization(A, 0);
         NSM_linear_solver_params* p = NSM_linearSolverParams(A);
         assert(!NM_internalData(A)->isLUfactorized);
         switch (p->solver) {
@@ -5386,6 +5442,7 @@ int NM_Cholesky_factorize(NumericsMatrix* Ao) {
   DEBUG_BEGIN("int NM_Cholesky_factorize(NumericsMatrix* Ao) \n");
   lapack_int info = 0;
   assert(Ao->destructible); /* by default Ao->destructible == Ao */
+  NM_dense_restore_preserved_copy(Ao, 1);
   NumericsMatrix* A = Ao->destructible;
 
   /* The Cholesky factorization flag may have been copied from another matrix
@@ -5445,6 +5502,7 @@ int NM_Cholesky_factorize(NumericsMatrix* Ao) {
       } break;
       case NM_SPARSE_BLOCK: /* sparse block -> triplet -> csc */
       case NM_SPARSE: {
+        NM_sparse_drop_other_factorization(A, 1);
         NSM_linear_solver_params* p = NSM_linearSolverParams(A);
         assert(!NM_internalData(A)->isCholeskyfactorized);
         switch (p->solver) {
@@ -5790,6 +5848,7 @@ int NM_LDLT_factorize(NumericsMatrix* Ao) {
   DEBUG_BEGIN("int NM_LDLT_factorize(NumericsMatrix* Ao) \n");
   lapack_int info = 0;
   assert(Ao->destructible); /* by default Ao->destructible == Ao */
+  NM_dense_restore_preserved_copy(Ao, 2);
   NumericsMatrix* A = Ao->destructible;
 
   /* The LDL^T factorization flag may have been copied from another matrix
@@ -5849,6 +5908,7 @@ int NM_LDLT_factorize(NumericsMatrix* Ao) {
       } break;
       case NM_SPARSE_BLOCK: /* sparse block -> triplet -> csc */
       case NM_SPARSE: {
+        NM_sparse_drop_other_factorization(A, 2);
         NSM_linear_solver_params* p = NSM_linearSolverParams(A);
         assert(!NM_internalData(A)->isLDLTfactorized);
         switch (p->LDLT_solver) {

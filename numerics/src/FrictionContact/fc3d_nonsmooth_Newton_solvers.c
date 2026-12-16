@@ -747,6 +747,14 @@ void fc3d_nonsmooth_Newton_solvers_solve(fc3d_nonsmooth_Newton_solvers* equation
     }
   }
 
+  /* The loop ran out of iterations (every other exit is a break, with iter <= itermax):
+     no convergence (the callers may pass an uninitialized info: set it). iter was
+     incremented once more by the last loop test. */
+  if (iter > itermax) {
+    iter = itermax;
+    info[0] = 1;
+  }
+
   if (verbose > 0) {
     if (!info[0])
       numerics_printf_verbose(

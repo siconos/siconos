@@ -315,11 +315,14 @@ const double* natural_map_error_rho(NumericsMatrix* M, int nblocks, int dim, con
     double n2 = 0.0;
     int extract = (size > 1 && size <= CONVEX_SET_STACK_DIM);
     if (extract && sbm) {
-      /* aligned block row (cumulated sizes in blocksize0) */
+      /* aligned block row (cumulated sizes in blocksize0); the error may have more blocks
+         than M has block rows (GenericMechanical): bound checked before reading blocksize0 */
       const SparseBlockStructuredMatrix* B = M->sparse_block;
-      const int s0 = (i == 0) ? 0 : (int)B->blocksize0[i - 1];
-      extract =
-          (i < (int)B->blocknumber0 && s0 == start && (int)B->blocksize0[i] - s0 == size);
+      extract = (i < (int)B->blocknumber0);
+      if (extract) {
+        const int s0 = (i == 0) ? 0 : (int)B->blocksize0[i - 1];
+        extract = (s0 == start && (int)B->blocksize0[i] - s0 == size);
+      }
     }
     if (extract) {
       double* B = buffer;
