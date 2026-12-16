@@ -198,7 +198,8 @@ enum FRICTION_SOLVER {
   SICONOS_GLOBAL_FRICTION_3D_IPM_SNM = 617,
   SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_WR = 618,
   /** Interior point method, continuation of the central path by the asymptotic numerical
-      method (power series in an arc-length parameter, docs/devel/GFC3D_IPM_ANM.md) */
+      method (power series in an arc-length parameter,
+     docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-anm) */
   SICONOS_GLOBAL_FRICTION_3D_IPM_ANM = 619,
   /** GFC3D_IPM_SNM, then the proximal point method (FC3D_PROX, internalSolvers[0], at the
       tolerance of the IPM) on the reduced problem from the IPM end point; the NSN polishing of
@@ -434,7 +435,8 @@ enum SICONOS_FRICTION_3D_NSN_IPARAM {
    * Global solvers SICONOS_GLOBAL_FRICTION_3D_NSN_AC and SICONOS_GLOBAL_FRICTION_2D_NSN_AC:
    * default SPLIT_SPECTRAL_NORM, i.e. rho_i = GLOBAL_FRICTION_NSN_RHO_DIAGONAL_FACTOR /
    * (H_i^T diag(M)^{-1} H_i) per component (diagonal approximation of W); CONSTANT uses
-   * dparam[SICONOS_FRICTION_3D_NSN_RHO] (see docs/devel/NSN_FEM_PROFILE.md).
+   * dparam[SICONOS_FRICTION_3D_NSN_RHO] (see
+   * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile).
    */
   SICONOS_FRICTION_3D_NSN_RHO_STRATEGY = 9,
   /** Complementarity formulation (see SICONOS_FRICTION_3D_NSN_FORMULATION_ENUM) */
@@ -470,9 +472,10 @@ enum SICONOS_FRICTION_3D_NSN_IPARAM {
    * direction of the iteration is computed from
    *  \f$ (J^\top J + \lambda D) d = -J^\top \Psi \f$ with
    *  \f$ \lambda \f$ = SICONOS_FRICTION_3D_NSN_LM_COEF \f$ \times \|\Psi\| \f$
-   *  instead of \f$ J d = -\Psi \f$ (see docs/devel/GFC3D_NSN_LM_FALLBACK.md).
-   *  Global solvers: D = diag(J^T J) (Marquardt's scaling) and one LM iteration at a time
-   *  (the next one tries Newton again); reduced solvers: D = I, LM as long as stalled.
+   *  instead of \f$ J d = -\Psi \f$ (see
+   * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-lm-fallback). Global solvers: D = diag(J^T J)
+   * (Marquardt's scaling) and one LM iteration at a time (the next one tries Newton again);
+   * reduced solvers: D = I, LM as long as stalled.
    */
   SICONOS_FRICTION_3D_NSN_LM_FALLBACK = 23
 
@@ -571,7 +574,8 @@ enum SICONOS_FRICTION_2D_NSN_REGULARIZATION {
    * refinement on the exact J (NM_LU_solve_refined): the Newton direction is unchanged (to
    * round-off). The zero diagonals forced the sparse LU to pivot off the diagonal and to
    * leave its fill-reducing order: 2 to 4 times the fill and 4 to 10 times the time of the
-   * factorization on the 3D LMA block (docs/devel/NSN_FEM_PROFILE.md §10).
+   * factorization on the 3D LMA block (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile
+   * §10).
    */
   SICONOS_FRICTION_2D_NSN_REGULARIZATION_ZERO_DIAGONAL = 2,
 };
@@ -715,12 +719,28 @@ enum SICONOS_FRICTION_3D_ADMM_IPARAM {
   SICONOS_FRICTION_3D_ADMM_IPARAM_ACCELERATION = 11,
   /** index in iparam to store the symmetry parameter */
   SICONOS_FRICTION_3D_ADMM_IPARAM_SYMMETRY = 12,
-  /** index in iparam to get problem info */
-  SICONOS_FRICTION_3D_ADMM_IPARAM_GET_PROBLEM_INFO = 14,
+  /** RHO_STRATEGY_SPECTRAL: iterations between two estimates of rho (default 2; at least the
+   *  factorization-cost interval when IPARAM_RHO_UPDATE = FACTORIZATION_COST) */
+  SICONOS_FRICTION_3D_ADMM_IPARAM_SPECTRAL_PERIOD = 13,
+  /** index in iparam to get problem info (16: index 14 is
+   *  SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY, read by GFC3D_ADMM) */
+  SICONOS_FRICTION_3D_ADMM_IPARAM_GET_PROBLEM_INFO = 16,
   SICONOS_FRICTION_3D_ADMM_IPARAM_UPDATE_S = 15,
   SICONOS_FRICTION_3D_ADMM_IPARAM_FULL_H = 17,
   /** index in iparam to print on screen the output in the same style as in IPM solver */
-  SICONOS_FRICTION_3D_ADMM_PRINTING_LIKE_IPM = 18
+  SICONOS_FRICTION_3D_ADMM_PRINTING_LIKE_IPM = 18,
+  /** when the adaptive rho may change, and how (SICONOS_FRICTION_3D_ADMM_RHO_UPDATE,
+   *  docs/devel/GLOBAL_FRICTION_CONTACT.md#admm) */
+  SICONOS_FRICTION_3D_ADMM_IPARAM_RHO_UPDATE = 21,
+  /** number of factorizations of M + rho H H^T kept for the last values of rho (CHOLMOD,
+   *  1 to 8, default 3); with more than 1, rho is rounded to rho_0 2^(k/2) so that its values
+   *  repeat (docs/devel/GLOBAL_FRICTION_CONTACT.md#admm) */
+  SICONOS_FRICTION_3D_ADMM_IPARAM_FACTORIZATION_CACHE = 23,
+  /** SICONOS_FRICTION_3D_ADMM_ANDERSON: number of differences kept (default 10) */
+  SICONOS_FRICTION_3D_ADMM_IPARAM_ANDERSON_MEMORY = 22,
+  /** SICONOS_FRICTION_3D_ADMM_ANDERSON: plain iterations after a rejected Anderson point;
+   *  -1 (default): 0 on mesh-like problems, 20 otherwise */
+  SICONOS_FRICTION_3D_ADMM_IPARAM_ANDERSON_COOLDOWN = 28
 };
 
 enum SICONOS_FRICTION_3D_ADMM_DPARAM {
@@ -731,13 +751,52 @@ enum SICONOS_FRICTION_3D_ADMM_DPARAM {
   /** index in dparam to store the tau value for the balancing residual technique */
   SICONOS_FRICTION_3D_ADMM_BALANCING_RESIDUAL_TAU = 5,
   /** index in dparam to store the phi value for the balancing residual technique */
-  SICONOS_FRICTION_3D_ADMM_BALANCING_RESIDUAL_PHI = 6
+  SICONOS_FRICTION_3D_ADMM_BALANCING_RESIDUAL_PHI = 6,
+  /** with SICONOS_FRICTION_3D_ADMM_RHO_UPDATE_FACTORIZATION_COST: rho may change once the
+   *  iterations since the last change cost this fraction of a factorization of
+   *  M + rho H H^T (default 0.5) */
+  SICONOS_FRICTION_3D_ADMM_RHO_UPDATE_COST_FRACTION = 7,
+  /** with SICONOS_FRICTION_3D_ADMM_INITIAL_RHO_DELASSUS (or AUTO on a mesh-like problem):
+   *  the initial rho is this factor times the geometric mean over the contacts of
+   *  1/||W_cc||_F, W = H^T diag(M)^{-1} H (default 0.1) */
+  SICONOS_FRICTION_3D_ADMM_RHO_DELASSUS_FACTOR = 8,
+  /** RHO_STRATEGY_SPECTRAL: an estimate is used only when the correlation of its differences
+   *  exceeds this threshold (default 0.2) */
+  SICONOS_FRICTION_3D_ADMM_SPECTRAL_CORRELATION = 9,
+  /** RHO_STRATEGY_SPECTRAL: bound of the ratio of two successive values of rho (default 100)
+   */
+  SICONOS_FRICTION_3D_ADMM_SPECTRAL_MAX_FACTOR = 10
+};
+
+/** Update of the adaptive rho (residual balancing,
+ * SICONOS_FRICTION_3D_ADMM_IPARAM_RHO_STRATEGY = RESIDUAL_BALANCING or
+ * SCALED_RESIDUAL_BALANCING); each change of rho costs a new factorization of W = M + rho H
+ * H^T (docs/devel/GLOBAL_FRICTION_CONTACT.md#admm) */
+enum SICONOS_FRICTION_3D_ADMM_RHO_UPDATE {
+  /** checked at every iteration: rho multiplied or divided by
+   *  dparam[SICONOS_FRICTION_3D_ADMM_BALANCING_RESIDUAL_TAU] when the residuals r and s differ
+   *  by more than dparam[SICONOS_FRICTION_3D_ADMM_BALANCING_RESIDUAL_PHI] (before 2026-12) */
+  SICONOS_FRICTION_3D_ADMM_RHO_UPDATE_EVERY_ITERATION = 0,
+  /** default: when W is factorized by CHOLMOD, rho may change only after
+   *  k = dparam[SICONOS_FRICTION_3D_ADMM_RHO_UPDATE_COST_FRACTION] x (flops of a
+   * factorization) / (flops of an iteration) iterations since the last change (deterministic
+   * count, k >= 1; k = 1 with the LU of W). On mesh-like problems (nnz(M + H H^T) <= 2 nnz(M),
+   * finite elements) the change is rho <- rho sqrt(r/s), when this factor is above 5 or below
+   * 1/5; otherwise (rigid bodies) the EVERY_ITERATION rule. LMA block: 2 to 5 times faster;
+   *  rigid bodies: the same within 15 % */
+  SICONOS_FRICTION_3D_ADMM_RHO_UPDATE_FACTORIZATION_COST = 1
 };
 
 enum SICONOS_FRICTION_3D_ADMM_ACCELERATION {
   SICONOS_FRICTION_3D_ADMM_NO_ACCELERATION = 0,
   SICONOS_FRICTION_3D_ADMM_ACCELERATION = 1,
-  SICONOS_FRICTION_3D_ADMM_ACCELERATION_AND_RESTART = 2
+  SICONOS_FRICTION_3D_ADMM_ACCELERATION_AND_RESTART = 2,
+  /** safeguarded Anderson acceleration of the fixed-point map (GFC3D_ADMM only,
+   *  docs/devel/GLOBAL_FRICTION_CONTACT.md#admm) */
+  SICONOS_FRICTION_3D_ADMM_ANDERSON = 3,
+  /** ANDERSON on mesh-like problems (nnz(M + H H^T) <= 2 nnz(M)), ACCELERATION_AND_RESTART
+   *  otherwise (GFC3D_ADMM default) */
+  SICONOS_FRICTION_3D_ADMM_ACCELERATION_AUTO = 4
 };
 
 enum SICONOS_FRICTION_3D_ADMM_SYMMETRY {
@@ -780,7 +839,15 @@ enum SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY {
   /** An adaptive strategy for rho is used */
   SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_RESIDUAL_BALANCING = 2,
   /** An adaptive strategy for rho is used */
-  SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_SCALED_RESIDUAL_BALANCING = 3
+  SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_SCALED_RESIDUAL_BALANCING = 3,
+  /** GFC3D_ADMM default: SCALED_RESIDUAL_BALANCING on rigid bodies, RESIDUAL_BALANCING on
+   *  mesh-like problems (nnz(M + H H^T) <= 2 nnz(M)) */
+  SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_AUTO = 4,
+  /** GFC3D_ADMM: spectral adaptive rho (Xu, Figueiredo and Goldstein 2017): rho from the
+   *  curvatures of the two sub-steps, estimated by spectral step sizes on the differences of
+   *  the iterates (docs/devel/GLOBAL_FRICTION_CONTACT.md#admm; IPARAM_SPECTRAL_PERIOD,
+   * SPECTRAL_CORRELATION, SPECTRAL_MAX_FACTOR) */
+  SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_SPECTRAL = 5
 };
 
 enum SICONOS_FRICTION_3D_ADMM_INITIAL_RHO {
@@ -789,7 +856,14 @@ enum SICONOS_FRICTION_3D_ADMM_INITIAL_RHO {
   /** A computed value stored in dparam[SICONOS_FRICTION_3D_NSN_RHO] is used */
   SICONOS_FRICTION_3D_ADMM_INITIAL_RHO_NORM_INF = 1,
   /** An adaptive strategy for rho is used */
-  SICONOS_FRICTION_3D_ADMM_INITIAL_RHO_EIGENVALUES = 2
+  SICONOS_FRICTION_3D_ADMM_INITIAL_RHO_EIGENVALUES = 2,
+  /** dparam[SICONOS_FRICTION_3D_ADMM_RHO_DELASSUS_FACTOR] times the geometric mean over the
+   *  contacts of 1/||W_cc||_F, W = H^T diag(M)^{-1} H the approximated Delassus matrix
+   *  (docs/devel/GLOBAL_FRICTION_CONTACT.md#admm) */
+  SICONOS_FRICTION_3D_ADMM_INITIAL_RHO_DELASSUS = 3,
+  /** DELASSUS on a mesh-like problem (nnz(M + H H^T) <= 2 nnz(M)), GIVEN otherwise
+   *  (default) */
+  SICONOS_FRICTION_3D_ADMM_INITIAL_RHO_AUTO = 4
 };
 
 enum SICONOS_FRICTION_3D_ADMM_PRINTING_LIKE_IPM {
@@ -844,13 +918,14 @@ enum SICONOS_FRICTION_3D_IPM_IPARAM {
   SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION = 23
 };
 
-/** Factorization of the Newton matrix (docs/devel/GFC3D_IPM_LINEAR_SYSTEMS.md).
- *  GFC3D_IPM_SNM, form LS_4X4_NOSCAL (values NEW, REFACTORIZE, KLU_REFACTORIZE, AUTO, MUMPS):
- * the sparsity pattern of J is the same at every iteration (the entries are rewritten in
- * place), and the sparse LU pivots on its diagonal: the pivot order of the previous
- * factorization can be kept (NM_LU_refactorize). The pattern of J is compared with the
- * factorized one, and a new factorization is done when it differs (first iterations) or when
- * the refactorization is unstable (KLU). */
+/** Factorization of the Newton matrix
+ * (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems). GFC3D_IPM_SNM, form
+ * LS_4X4_NOSCAL (values NEW, REFACTORIZE, KLU_REFACTORIZE, AUTO, MUMPS): the sparsity pattern
+ * of J is the same at every iteration (the entries are rewritten in place), and the sparse LU
+ * pivots on its diagonal: the pivot order of the previous factorization can be kept
+ * (NM_LU_refactorize). The pattern of J is compared with the factorized one, and a new
+ * factorization is done when it differs (first iterations) or when the refactorization is
+ * unstable (KLU). */
 enum SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION {
   /** new factorization at each iteration, with the default sparse solver
    *  (NSM_default_linear_solver) */
@@ -877,12 +952,13 @@ enum SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION {
   SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_MUMPS = 5
 };
 
-/** Polishing after the IPM (docs/devel/GFC3D_IPM_STOPPING.md). An interior-point method stays
- *  inside the cones: on the contacts that are barely open it leaves r_i ~ mu/|u_i| instead of
- *  0, and the per-contact relative error can stay above tol when mu reaches round-off. When
- *  the error of the original problem is above tol at the end of the IPM, the nonsmooth Newton
- *  method of internalSolvers[0] (GFC3D_NSN_AC, at most 10 iterations by default) starts from
- * the returned point; its point is kept only if its error is smaller. */
+/** Polishing after the IPM (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-stopping). An
+ * interior-point method stays inside the cones: on the contacts that are barely open it leaves
+ * r_i ~ mu/|u_i| instead of 0, and the per-contact relative error can stay above tol when mu
+ * reaches round-off. When the error of the original problem is above tol at the end of the
+ * IPM, the nonsmooth Newton method of internalSolvers[0] (GFC3D_NSN_AC, at most 10 iterations
+ * by default) starts from the returned point; its point is kept only if its error is smaller.
+ */
 enum SICONOS_FRICTION_3D_IPM_POLISH {
   SICONOS_FRICTION_3D_IPM_POLISH_NO = 0,
   SICONOS_FRICTION_3D_IPM_POLISH_YES = 1
@@ -928,7 +1004,7 @@ enum SICONOS_FRICTION_3D_IPM_IPARAM_LS_FORM {
   /** GFC3D_IPM_SNM, Newton matrix on (v, u, r, t) without scaling. Its block rows are ordered
    *  equilibrium, primal, complementarity, fixed point, so that its diagonal blocks are
    *  M, I, Arrow(u), I: no structurally zero diagonal block, the sparse LU keeps its
-   *  fill-reducing order (docs/devel/GFC3D_IPM_LINEAR_SYSTEMS.md) */
+   *  fill-reducing order (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems) */
   SICONOS_FRICTION_3D_IPM_IPARAM_LS_4X4_NOSCAL = 10,
   /** GFC3D_IPM_SNM, Newton matrix on (v, u, r, t) with the Nesterov-Todd scaling Qp2, same
    *  block row order (diagonal blocks M, I, I, I) */
@@ -936,7 +1012,7 @@ enum SICONOS_FRICTION_3D_IPM_IPARAM_LS_FORM {
 };
 
 /** Integer parameters of GFC3D_IPM_ANM (continuation of the central path by the asymptotic
- *  numerical method, docs/devel/GFC3D_IPM_ANM.md); it also uses
+ *  numerical method, docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-anm); it also uses
  *  SICONOS_FRICTION_3D_IPM_IPARAM_POLISH and SICONOS_FRICTION_3D_IPM_IPARAM_POLISH_ITER_DONE
  */
 enum SICONOS_FRICTION_3D_IPM_ANM_IPARAM {

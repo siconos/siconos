@@ -164,7 +164,7 @@ void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* react
    contact otherwise, or problem->M_inverse when given). The loop, the options and the local
    solvers are those of fc3d_nsgs(); the error during the iterations is the one of the
    reduced problem (fc3d_compute_error_given_Mz()), the final one is gfc3d_compute_error().
-   See docs/devel/GFC3D_NSGS_VELOCITY.md.
+   See docs/devel/GLOBAL_FRICTION_CONTACT.md#nsgs-velocity.
 
    \param problem the global friction-contact 3D problem to solve
    \param[in,out] reaction the reaction r (m = 3 nc), initial guess and solution
@@ -289,7 +289,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* problem, double* reaction, doub
 void gfc3d_IPM_SNM_set_default(SolverOptions* options);
 
 /** Interior point method with a continuation of the central path by the asymptotic numerical
- *  method (ANM), docs/devel/GFC3D_IPM_ANM.md.
+ *  method (ANM), docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-anm.
  *
  *  Reference:
  *  V. Acary, P. Armand, H. M. Nguyen. Solving contact problems with Coulomb friction using an
@@ -340,6 +340,15 @@ void gfc3d_nonsmooth_newton_alart_curnier_set_default(SolverOptions* options);
 void gfc3d_alart_curnier_lm_fixed_point_set_default(SolverOptions* options);
 void gfc3d_alternating_direction_method_of_multipliers_set_default(SolverOptions* options);
 
+/** ADMM (GFC3D_ADMM) for the global friction-contact problem
+ * (docs/devel/GLOBAL_FRICTION_CONTACT.md#admm). Splitting on u = H^T v + b + mu |u_T| e_1 in
+ * the dual cone, scaled dual variable r / rho; each iteration solves (M + rho H H^T) v = q +
+ * rho H (u - b_s + r / rho). Default: rho = 0.1 adapted by residual balancing, Nesterov
+ * acceleration with restart. Stopping: the primal and dual residuals of the splitting below
+ * tol (relative, Boyd et al. 2011) trigger gfc3d_compute_error on the user's M and H (every
+ *  iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY] = 50 iterations also); info =
+ * 0 when it is < tol, otherwise the residual tolerance is reduced by tol / error. On return
+ *  velocity = H^T v + b (u of the splitting with UPDATE_S_NO). */
 void gfc3d_ADMM(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                 double* globalVelocity, int* info, SolverOptions* options);
 

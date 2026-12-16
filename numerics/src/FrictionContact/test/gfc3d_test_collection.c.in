@@ -83,11 +83,10 @@ int main (int argc, char *argv[])
      after 1000 iterations (0.3 at 1000 iterations with the former error too). */
   collection[FCLIB_TEST(1, SPHERES)].will_fail = 1; /* GFC3D_NSGS + projection on cone */
   collection[FCLIB_TEST(4, SPHERES)].will_fail = 1; /* GFC3D_ACLMFP */
-  /* LMA block (FEM stiffness matrix, E = 13000): NSGS stalls at 1e-4 after 1000 sweeps,
-     ADMM with the default rho stays at 1 after 100000 iterations (the residual-balancing
-     variants converge). */
+  /* LMA block (FEM stiffness matrix, E = 13000): NSGS stalls at 1e-4 after 1000 sweeps.
+     GFC3D_ADMM (test 5) converges since its default rho strategy is the residual balancing
+     (the constant rho = 0.1 stayed at 1 after 100000 iterations). */
   collection[FCLIB_TEST(0, LMA_BLOCK)].will_fail = 1;
-  collection[FCLIB_TEST(5, LMA_BLOCK)].will_fail = 1;
   /* GFC3D_ADMM on Spheres-i099-356-679 (default and residual-balancing rho): ADMM reaches
      round-off (primal/dual residuals 1e-14, per-vector error 1e-16), but the default error
      (per contact, relative safeguard delta = 1e-8, docs/devel/NATURAL_MAP_ERROR.md) has a
@@ -102,6 +101,12 @@ int main (int argc, char *argv[])
   /* spheres-in-a-box-98 (scaled residual balancing): the per-contact error is 1e-4 after
      10000 iterations (per-vector 9e-7) and 4e-7 after 20000. */
   collection[0].options->iparam[SICONOS_IPARAM_MAX_ITER] = 30000;
+  /* default options, initial rho DELASSUS, Anderson acceleration: 3300, 6900 and 1100
+     iterations since the scaled residual balancing became the default on rigid bodies
+     (2026-12-14; before: 7e-3, 2e-3 and 2e-5 after 10000 iterations). Mesh-like problems with
+     the default options: TEST_FIRST_ORDER_COLLECTION_FCLIB (LMA_block). */
+  /* spectral rho: 2.4e-5 after 10000 iterations */
+  collection[4].will_fail = 1;
 #endif
 
 #if defined(TEST_NSN_COLLECTION_FCLIB)
@@ -118,8 +123,8 @@ int main (int argc, char *argv[])
      to cycle with rho = 1 (residual ~1e-3 on Box_Stacks, ~1 on Spheres). Since rho is
      computed from the diagonal approximation of W (default rho strategy) and the
      Levenberg--Marquardt fallback is used for one iteration at a time with Marquardt's
-     scaling, they converge (docs/devel/GFC3D_NSN_LM_FALLBACK.md,
-     docs/devel/NSN_FEM_PROFILE.md). The Jean--Moreau presets with line search (12, 16)
+     scaling, they converge (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-lm-fallback,
+     docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile). The Jean--Moreau presets with line search (12, 16)
      still need the fallback. */
 #endif
 

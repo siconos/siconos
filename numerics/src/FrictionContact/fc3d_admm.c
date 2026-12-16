@@ -115,7 +115,7 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
                                 double* restrict reaction, double* restrict velocity,
                                 int* restrict info, SolverOptions* restrict options,
                                 double rho, int is_rho_variable, double norm_q,
-                                LinearSolverPtr linear_solver) {
+                                LinearSolverPtr linear_solver, NumericsMatrix* M_user) {
   /* verbose=2;  */
   /* frictionContactProblem_display(problem); */
   /* int and double parameters */
@@ -126,6 +126,11 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
   /* int n = problem->M->size0; */
   int m = 3 * nc;
   NumericsMatrix* M = NULL;
+  NumericsMatrix* M_sparse_copy = NULL;
+  /* matrix of the problem for the error: the user's (M_user, when problem->M is a symmetrized
+     M) */
+  NumericsMatrix* M_loop = problem->M;
+  NumericsMatrix* M_error = M_user ? M_user : problem->M;
 
   /* if SICONOS_FRICTION_3D_FORCED_SPARSE_STORAGE =
      SICONOS_FRICTION_3D_FORCED_SPARSE_STORAGE, we force the copy into a NM_SPARSE
@@ -137,6 +142,7 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
     DEBUG_PRINT("Force a copy to sparse storage type\n");
     M = NM_copy_to_sparse(problem->M, DBL_EPSILON);
     NSM_diag_indices(M);
+    M_sparse_copy = M;
   } else {
     M = problem->M;
   }
@@ -155,9 +161,9 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
     M = rescaled_problem->M;
     q = rescaled_problem->q;
     norm_q = NV_nrm2(m, problem->q);
-    printf("norm_q = %e\n", norm_q);
+    numerics_printf_verbose(1, "fc3d_admm: norm_q = %e", norm_q);
     norm_q = NV_nrm2(m, rescaled_problem->q);
-    printf("norm_q (rescaled) = %e\n", norm_q);
+    numerics_printf_verbose(1, "fc3d_admm: norm_q (rescaled) = %e", norm_q);
   } else {
     rescaled_problem = problem;
   }
@@ -368,9 +374,10 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
                SICONOS_FRICTION_3D_ADMM_NO_ACCELERATION) {
       tau_k = 1.0;
       e_k = e_k / eta;
-      numerics_printf_verbose(2, "No acceleration and restart tau_k  = %e  \n", tau_k);
-      NV_copy(m, xi_k, xi_hat);
-      NV_copy(m, z_k, z_hat);
+      numerics_printf_verbose(2, "No acceleration tau_k  = %e  \n", tau_k);
+      /* plain ADMM: the next point is the new iterate (the previous one before 2026-12-14) */
+      NV_copy(m, xi, xi_hat);
+      NV_copy(m, z, z_hat);
     } else {
       *info = numerics_error(
           "fc3d_admm",
@@ -461,7 +468,9 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
           SICONOS_FRICTION_3D_RESCALING_SCALAR) {
         norm_q = NV_nrm2(m, problem->q);
       }
+      problem->M = M_error;
       fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error);
+      problem->M = M_loop;
       DEBUG_EXPR(NV_display(velocity, m));
       if (error < dparam[SICONOS_DPARAM_TOL]) {
         hasNotConverged = 0;
@@ -473,10 +482,11 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
                                 "---- FC3D - ADMM  - The tolerance on the  residual is not "
                                 "sufficient to reach accuracy (error =  %14.7e)",
                                 error);
-        tolerance =
-            tolerance *
-            fmax(epsilon_dual / scaling_error_dual, epsilon_primal / scaling_error_primal) /
-            error;
+        /* the relative residuals reached gave this error: aim at residuals smaller by
+           tol / error (the former tolerance * tolerance / error collapsed in two steps, and
+           the residual test was then never met) */
+        tolerance = fmax(r / scaling_error_primal, s / scaling_error_dual) *
+                    dparam[SICONOS_DPARAM_TOL] / error;
         numerics_printf_verbose(
             1, "---- FC3D - ADMM  - We reduce the tolerance on the residual to %14.7e",
             tolerance);
@@ -494,9 +504,11 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
   else
     rescaled_problem = NULL;
 
-  if (iter == itermax) {
+  if (iter == itermax && hasNotConverged) {
     norm_q = NV_nrm2(m, problem->q);
+    problem->M = M_error;
     fc3d_compute_error(problem, reaction, velocity, tolerance, options, &error);
+    problem->M = M_loop;
     if (error < dparam[SICONOS_DPARAM_TOL]) {
       *info = 0;
     }
@@ -505,6 +517,7 @@ static void fc3d_admm_symmetric(FrictionContactProblem* restrict problem,
         error);
   }
   NM_free(W);
+  if (M_sparse_copy) NM_free(M_sparse_copy);
   dparam[SICONOS_DPARAM_RESIDU] = error;
   iparam[SICONOS_IPARAM_ITER_DONE] = iter;
 }
@@ -807,9 +820,10 @@ static void fc3d_admm_asymmetric(FrictionContactProblem* restrict problem,
                SICONOS_FRICTION_3D_ADMM_NO_ACCELERATION) {
       tau_k = 1.0;
       e_k = e_k / eta;
-      numerics_printf_verbose(2, "Restart tau_k  = %e  \n", tau_k);
-      NV_copy(2 * m, xi_k, xi_hat);
-      NV_copy(2 * m, z_k, z_hat);
+      numerics_printf_verbose(2, "No acceleration tau_k  = %e  \n", tau_k);
+      /* plain ADMM: the next point is the new iterate (the previous one before 2026-12-14) */
+      NV_copy(2 * m, xi, xi_hat);
+      NV_copy(2 * m, z, z_hat);
     } else {
       *info = numerics_error(
           "fc3d_admm",
@@ -1017,7 +1031,7 @@ void fc3d_admm(FrictionContactProblem* restrict problem, double* restrict reacti
                            norm_q);
     } else {
       fc3d_admm_symmetric(problem, reaction, velocity, info, options, rho, is_rho_variable,
-                          norm_q, &NM_Cholesky_solve);
+                          norm_q, &NM_Cholesky_solve, NULL);
     }
   } else if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_SYMMETRY] ==
              SICONOS_FRICTION_3D_ADMM_FORCED_SYMMETRY) {
@@ -1033,7 +1047,7 @@ void fc3d_admm(FrictionContactProblem* restrict problem, double* restrict reacti
       }
     }
     fc3d_admm_symmetric(problem, reaction, velocity, info, options, rho, is_rho_variable,
-                        norm_q, &NM_LU_solve);
+                        norm_q, &NM_LU_solve, NULL);
   } else if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_SYMMETRY] ==
              SICONOS_FRICTION_3D_ADMM_FORCED_ASYMMETRY) {
     /* The asymmetric version of the algorithm is used even if
@@ -1051,7 +1065,7 @@ void fc3d_admm(FrictionContactProblem* restrict problem, double* restrict reacti
     problem->M = Msym;
     NM_free(MT);
     fc3d_admm_symmetric(problem, reaction, velocity, info, options, rho, is_rho_variable,
-                        norm_q, &NM_Cholesky_solve);
+                        norm_q, &NM_Cholesky_solve, M); /* error on the user's M */
     problem->M = M;
     NM_free(Msym);
   } else if (options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_SYMMETRY] ==
@@ -1059,7 +1073,7 @@ void fc3d_admm(FrictionContactProblem* restrict problem, double* restrict reacti
     /* The symmetric version of the algorithm is used and we assume
      *  that the data are symmetric */
     fc3d_admm_symmetric(problem, reaction, velocity, info, options, rho, is_rho_variable,
-                        norm_q, &NM_Cholesky_solve);
+                        norm_q, &NM_Cholesky_solve, NULL);
   } else {
     *info = numerics_error(
         "fc3d_admm",
@@ -1092,8 +1106,9 @@ void fc3d_admm_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_INITIAL_RHO] =
       SICONOS_FRICTION_3D_ADMM_INITIAL_RHO_GIVEN;
 
+  /* residual balancing of rho (Boyd et al. 2011, sec. 3.4.1), as GFC3D_ADMM */
   options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_RHO_STRATEGY] =
-      SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_CONSTANT;
+      SICONOS_FRICTION_3D_ADMM_RHO_STRATEGY_RESIDUAL_BALANCING;
 
   options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_GET_PROBLEM_INFO] =
       SICONOS_FRICTION_3D_ADMM_GET_PROBLEM_INFO_NO;
