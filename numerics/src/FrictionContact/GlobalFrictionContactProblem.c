@@ -89,26 +89,26 @@ int globalFrictionContactProblem_printInFile(GlobalFrictionContactProblem* probl
 
 GlobalFrictionContactProblem* globalFrictionContact_newFromFile(FILE* file) {
   GlobalFrictionContactProblem* problem = globalFrictionContactProblem_new();
-  size_t nc = 0, d = 0;
-  int info = check_io(fscanf(file, "%zu\n", &d));
-  problem->dimension = to_int(d);
-  info = check_io(fscanf(file, "%zu\n", &nc));
-  problem->numberOfContacts = to_int(nc);
+  int nc = 0, d = 0;
+  int info = check_io(fscanf(file, "%d\n", &d));
+  problem->dimension = d;
+  info = check_io(fscanf(file, "%d\n", &nc));
+  problem->numberOfContacts = nc;
   problem->M = NM_new_from_file(file);
 
   problem->H = NM_new_from_file(file);
 
-  problem->q = NV_alloc(to_size_t(problem->M->size1));
+  problem->q = NV_alloc(problem->M->size1);
   for (int i = 0; i < problem->M->size1; ++i) {
     info = check_io(fscanf(file, "%lf ", &(problem->q[i])));
   }
-  problem->b = NV_alloc(to_size_t(problem->H->size1));
+  problem->b = NV_alloc(problem->H->size1);
   for (int i = 0; i < problem->H->size1; ++i) {
     info = check_io(fscanf(file, "%lf ", &(problem->b[i])));
   }
 
   problem->mu = NV_alloc(nc);
-  for (size_t i = 0; i < nc; ++i) {
+  for (int i = 0; i < nc; ++i) {
     info = check_io(fscanf(file, "%lf ", &(problem->mu[i])));
   }
 
@@ -247,9 +247,9 @@ GlobalFrictionContactProblem* globalFrictionContact_copy(
     GlobalFrictionContactProblem* problem) {
   if (!problem) return NULL;
 
-  size_t nc = to_size_t(problem->numberOfContacts);
-  size_t n = to_size_t(problem->M->size0);
-  size_t m = to_size_t(problem->dimension) * nc;
+  int nc = problem->numberOfContacts;
+  int n = problem->M->size0;
+  int m = problem->dimension * nc;
   GlobalFrictionContactProblem* new = globalFrictionContactProblem_new();
   new->dimension = problem->dimension;
   new->numberOfContacts = problem->numberOfContacts;
@@ -271,7 +271,7 @@ GlobalFrictionContactProblem* globalFrictionContact_copy(
 
 /* Factorization of M kept by the reduction for the computation of the global velocity. */
 struct GlobalFrictionContactFactors {
-  size_t n;
+  int n;
   css* S;              /* Cholesky: symbolic analysis (fill-reducing permutation) */
   csn* N;              /* Cholesky: P M P^T = L L^T, L = N->L */
   NumericsMatrix* Mlu; /* otherwise: LU-factorized sparse copy of M */
@@ -281,11 +281,11 @@ int globalFrictionContact_computeGlobalVelocity(GlobalFrictionContactProblem* pr
                                                 double* reaction, double* globalVelocity) {
   int info = -1;
 
-  size_t n = to_size_t(problem->M->size0);
-  size_t m = to_size_t(problem->H->size1);
+  int n = problem->M->size0;
+  int m = problem->H->size1;
 
   /* globalVelocity <- problem->q */
-  NV_copy(to_blasint(n), problem->q, globalVelocity);
+  NV_copy(n, problem->q, globalVelocity);
 
   // We add the reaction part only if the problem has contacts
   if (m > 0) {
@@ -300,7 +300,7 @@ int globalFrictionContact_computeGlobalVelocity(GlobalFrictionContactProblem* pr
     double alpha = 1.0;
     double beta2 = 0.0;
     double* vtmp = NV_calloc(n);
-    cblas_dcopy_msan(to_blasint(n), globalVelocity, 1, vtmp, 1);
+    cblas_dcopy_msan(n, globalVelocity, 1, vtmp, 1);
     NM_gemv(alpha, problem->M_inverse, vtmp, beta2, globalVelocity);
     free(vtmp);
   } else {
@@ -316,12 +316,12 @@ int globalFrictionContact_computeGlobalVelocity_with_factors(
     double* reaction, double* globalVelocity) {
   if (!factors)
     return globalFrictionContact_computeGlobalVelocity(problem, reaction, globalVelocity);
-  const size_t n = to_size_t(problem->M->size0);
-  cblas_dcopy(to_blasint(n), problem->q, 1, globalVelocity, 1);
+  const int n = problem->M->size0;
+  NV_copy(n, problem->q, globalVelocity);
   if (problem->H->size1 > 0) NM_gemv(1.0, problem->H, reaction, 1.0, globalVelocity);
   if (factors->Mlu) return NM_LU_solve(factors->Mlu, globalVelocity, 1);
   /* v = P^T L^{-T} L^{-1} P rhs */
-  double* x = (double*)malloc(n * sizeof(double));
+  double* x = NV_alloc(n);
   cs_ipvec(factors->S->pinv, globalVelocity, x, (CS_INT)n);
   cs_lsolve(factors->N->L, x);
   cs_ltsolve(factors->N->L, x);
@@ -341,12 +341,12 @@ int globalFrictionContact_computeGlobalVelocity_with_factors(
  *  (numerically) zero a fallback value of 1.0 is stored.
  */
 static int globalFrictionContact_extract_diagonal_inverse(NumericsMatrix* M, double* Dinv) {
-  const size_t n = to_size_t(M->size0);
+  const int n = M->size0;
 
   switch (M->storageType) {
     case NM_DENSE: {
       const double* Md = M->dense;
-      for (size_t i = 0; i < n; ++i) {
+      for (int i = 0; i < n; ++i) {
         const double d = Md[i * n + i];
         Dinv[i] = (fabs(d) > DBL_EPSILON) ? 1.0 / d : 1.0;
       }
@@ -358,10 +358,10 @@ static int globalFrictionContact_extract_diagonal_inverse(NumericsMatrix* M, dou
         return numerics_error("globalFrictionContact_extract_diagonal_inverse",
                               "unable to get CSC storage of M");
       }
-      for (size_t i = 0; i < n; ++i) {
+      for (int i = 0; i < n; ++i) {
         double d = 0.0;
         for (CS_INT k = csc->p[i]; k < csc->p[i + 1]; ++k) {
-          if ((size_t)csc->i[k] == i) {
+          if (csc->i[k] == i) {
             d = csc->x[k];
             break;
           }
@@ -412,7 +412,7 @@ const double* globalFrictionContact_compute_error_rho(GlobalFrictionContactProbl
   const int nc = problem->numberOfContacts;
   const int dim = problem->dimension;
   if (rho_mode == NATURAL_MAP_ERROR_RHO_ONE || nc <= 0) return NULL;
-  const size_t n = to_size_t(problem->M->size0);
+  const int n = problem->M->size0;
 
   double* Dinv = NV_calloc(n);
   double* x = NV_calloc(n);
@@ -481,22 +481,41 @@ const double* globalFrictionContact_compute_error_rho_cached(
 }
 
 int globalFrictionContact_compute_error_Hq(GlobalFrictionContactProblem* problem, double* Hq) {
-  const size_t n = to_size_t(problem->M->size0);
-  const size_t m = to_size_t(problem->H->size1);
+  const int n = problem->M->size0;
+  const int m = problem->H->size1;
   if (m == 0) return 0;
-  double* z = (double*)malloc(n * sizeof(double));
+  double* z = NV_alloc(n);
   if (!z) return numerics_error("globalFrictionContact_compute_error_Hq", "bad alloc");
   int info = 0;
   if (problem->M_inverse) {
     NM_gemv(1.0, problem->M_inverse, problem->q, 0.0, z);
   } else {
-    /* LU of a copy: the solver may hold a factorization or a preserved copy of M */
-    cblas_dcopy_msan(to_blasint(n), problem->q, 1, z, 1);
+    /* factorization of a copy: the solver may hold a factorization or a preserved copy of M.
+       Cholesky when M is symmetric (about 2 times cheaper than the LU on the FEM mass
+       matrices; sparse Cholesky reads one triangle only, hence the test), LU otherwise or on
+       failure */
+    cblas_dcopy_msan(n, problem->q, 1, z, 1);
     NumericsMatrix* Mlu = NM_copy_to_sparse(problem->M, 0.0);
-    info = Mlu ? NM_LU_solve(Mlu, z, 1) : 1;
+    info = 1;
+    if (Mlu && CSparseMatrix_is_symmetric(NM_csc(Mlu), 1e-12)) {
+      /* CSparse cs_chol: with MUMPS (default solver of a MUMPS build) the copy of an M already
+         factorized by MUMPS is rejected ("Instance Error 1", test_gfc2d_nsn_rho_from_diagonal)
+       */
+      NSM_linear_solver_params* p = NSM_linearSolverParams(Mlu);
+      if (p) p->solver = NSM_CSPARSE;
+      info = NM_Cholesky_solve(Mlu, z, 1);
+      for (int i = 0; i < n && !info; i++)
+        if (!isfinite(z[i])) info = 1;
+      if (info) {
+        NM_free(Mlu);
+        Mlu = NM_copy_to_sparse(problem->M, 0.0);
+        cblas_dcopy_msan(n, problem->q, 1, z, 1);
+      }
+    }
+    if (info) info = Mlu ? NM_LU_solve(Mlu, z, 1) : 1;
     if (Mlu) NM_free(Mlu);
   }
-  for (size_t i = 0; i < n && !info; i++)
+  for (int i = 0; i < n && !info; i++)
     if (!isfinite(z[i])) info = 1;
   if (!info) NM_tgemv(1.0, problem->H, z, 0.0, Hq);
   free(z);
@@ -505,7 +524,7 @@ int globalFrictionContact_compute_error_Hq(GlobalFrictionContactProblem* problem
 
 const double* globalFrictionContact_compute_error_Hq_cached(
     SolverOptions* options, GlobalFrictionContactProblem* problem, double* work) {
-  const int m = (int)problem->H->size1;
+  const int m = problem->H->size1;
   if (m <= 0) return NULL;
   const double* cached =
       natural_map_error_cache_lookup_reference(options, problem->M, problem->H, problem->q, m);
@@ -515,97 +534,86 @@ const double* globalFrictionContact_compute_error_Hq_cached(
                                                  m, work);
 }
 
-int globalFrictionContact_compute_rho_from_diagonal_approximation(
-    GlobalFrictionContactProblem* problem, double* rho) {
-  assert(problem);
-  assert(problem->M);
-  assert(problem->H);
-  assert(rho);
-
+/* rho of the contacts from diagonal blocks W_cc = H_c^T A H_c, with A = diag(Dinv) (Minv NULL)
+ * or the sparse matrix Minv (exact inverse of a block-diagonal M) */
+static int globalFrictionContact_compute_rho_from_blocks(GlobalFrictionContactProblem* problem,
+                                                         const double* Dinv,
+                                                         const CSparseMatrix* Minv,
+                                                         double* rho) {
   const int dim = problem->dimension;
-  if (dim != 2 && dim != 3) {
-    return numerics_error("globalFrictionContact_compute_rho_from_diagonal_approximation",
-                          "only 2D and 3D problems are supported");
-  }
-
-  const size_t n = to_size_t(problem->M->size0);
-  const size_t m = to_size_t(problem->H->size1);
-  const size_t nc = (size_t)problem->numberOfContacts;
-
-  if (m != nc * (size_t)dim) {
-    return numerics_error("globalFrictionContact_compute_rho_from_diagonal_approximation",
-                          "inconsistent problem dimensions: H->size1=%zu, nc=%zu, dim=%d", m,
-                          nc, dim);
-  }
-
-  /* Diagonal inverse of the global mass matrix. */
-  double* Dinv = NV_calloc(n);
-  int info = globalFrictionContact_extract_diagonal_inverse(problem->M, Dinv);
-  if (info != NUMERICS_OK) {
-    free(Dinv);
-    return info;
-  }
+  const int n = problem->M->size0;
+  const int nc = problem->numberOfContacts;
 
   /* Work on a CSC copy of H. */
   NumericsMatrix* H_work = problem->H;
   NumericsMatrix* H_copy = NULL;
   if (H_work->storageType != NM_SPARSE) {
     H_copy = NM_copy_to_sparse(H_work, DBL_EPSILON);
-    if (!H_copy) {
-      free(Dinv);
-      return numerics_error("globalFrictionContact_compute_rho_from_diagonal_approximation",
+    if (!H_copy)
+      return numerics_error("globalFrictionContact_compute_rho_from_blocks",
                             "unable to convert H to sparse storage");
-    }
     H_work = H_copy;
   }
-
   CSparseMatrix* csc = NM_csc(H_work);
-  if (!csc) {
-    free(Dinv);
+  FrictionContactProblem* local3d = (dim == 3) ? fc3d_local_problem_allocate(NM_DENSE) : NULL;
+  double* y = Minv ? NV_calloc(n) : NULL;
+  if (!csc || (dim == 3 && !local3d) || (Minv && !y)) {
+    if (local3d) frictionContactProblem_free(local3d);
+    free(y);
     if (H_copy) {
       NM_clear(H_copy);
       free(H_copy);
     }
-    return numerics_error("globalFrictionContact_compute_rho_from_diagonal_approximation",
-                          "unable to get CSC storage of H");
+    return numerics_error("globalFrictionContact_compute_rho_from_blocks",
+                          "unable to get CSC storage of H or to allocate");
   }
 
-  FrictionContactProblem* local3d = NULL;
-  if (dim == 3) {
-    local3d = fc3d_local_problem_allocate(NM_DENSE);
-    if (!local3d) {
-      free(Dinv);
-      if (H_copy) {
-        NM_clear(H_copy);
-        free(H_copy);
-      }
-      return numerics_error("globalFrictionContact_compute_rho_from_diagonal_approximation",
-                            "unable to allocate 3D local problem");
-    }
-  }
-
-  for (size_t c = 0; c < nc; ++c) {
-    /* Build the dim x dim diagonal block W_{cc} = H_c^T D^{-1} H_c. */
+  for (int c = 0; c < nc; ++c) {
+    /* the dim x dim diagonal block W_cc */
     double block[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
-
-    for (int l1 = 0; l1 < dim; ++l1) {
-      const size_t col1 = c * (size_t)dim + (size_t)l1;
-      const CS_INT s1 = csc->p[col1];
-      const CS_INT e1 = csc->p[col1 + 1];
-      for (int l2 = l1; l2 < dim; ++l2) {
-        const size_t col2 = c * (size_t)dim + (size_t)l2;
-        const CS_INT s2 = csc->p[col2];
-        const CS_INT e2 = csc->p[col2 + 1];
-        double sum = 0.0;
-        for (CS_INT k = s1; k < e1; ++k) {
-          const CS_INT row = csc->i[k];
-          const CS_INT idx = globalFrictionContact_csc_find_row(csc->i, s2, e2, row);
-          if (idx >= 0) {
-            sum += csc->x[k] * Dinv[row] * csc->x[idx];
+    if (!Minv) {
+      for (int l1 = 0; l1 < dim; ++l1) {
+        const int col1 = c * dim + l1;
+        const CS_INT s1 = csc->p[col1];
+        const CS_INT e1 = csc->p[col1 + 1];
+        for (int l2 = l1; l2 < dim; ++l2) {
+          const int col2 = c * dim + l2;
+          const CS_INT s2 = csc->p[col2];
+          const CS_INT e2 = csc->p[col2 + 1];
+          double sum = 0.0;
+          for (CS_INT k = s1; k < e1; ++k) {
+            const CS_INT row = csc->i[k];
+            const CS_INT idx = globalFrictionContact_csc_find_row(csc->i, s2, e2, row);
+            if (idx >= 0) {
+              sum += csc->x[k] * Dinv[row] * csc->x[idx];
+            }
           }
+          block[l1][l2] = sum;
+          block[l2][l1] = sum;
         }
-        block[l1][l2] = sum;
-        block[l2][l1] = sum;
+      }
+    } else {
+      /* y = Minv h_l2 (sparse columns), then block[l1][l2] = h_l1^T y (M may be non
+       * symmetric) */
+      for (int l2 = 0; l2 < dim; ++l2) {
+        const int col2 = c * dim + l2;
+        for (CS_INT k = csc->p[col2]; k < csc->p[col2 + 1]; ++k) {
+          const CS_INT r = csc->i[k];
+          for (CS_INT kk = Minv->p[r]; kk < Minv->p[r + 1]; ++kk)
+            y[Minv->i[kk]] += Minv->x[kk] * csc->x[k];
+        }
+        for (int l1 = 0; l1 < dim; ++l1) {
+          const int col1 = c * dim + l1;
+          double sum = 0.0;
+          for (CS_INT k = csc->p[col1]; k < csc->p[col1 + 1]; ++k)
+            sum += csc->x[k] * y[csc->i[k]];
+          block[l1][l2] = sum;
+        }
+        /* reset the entries of y that were touched */
+        for (CS_INT k = csc->p[col2]; k < csc->p[col2 + 1]; ++k) {
+          const CS_INT r = csc->i[k];
+          for (CS_INT kk = Minv->p[r]; kk < Minv->p[r + 1]; ++kk) y[Minv->i[kk]] = 0.0;
+        }
       }
     }
 
@@ -615,9 +623,9 @@ int globalFrictionContact_compute_rho_from_diagonal_approximation(
     } else {
       /* Copy block into the 3x3 dense local matrix (column-major). */
       double* MLocal = local3d->M->dense;
-      for (int j = 0; j < 3; ++j) {
-        for (int i = 0; i < 3; ++i) {
-          MLocal[i + j * 3] = block[i][j];
+      for (int jj = 0; jj < 3; ++jj) {
+        for (int ii = 0; ii < 3; ++ii) {
+          MLocal[ii + jj * 3] = block[ii][jj];
         }
       }
       if (MLocal[0] > DBL_EPSILON && MLocal[4] > DBL_EPSILON && MLocal[8] > DBL_EPSILON) {
@@ -631,13 +639,78 @@ int globalFrictionContact_compute_rho_from_diagonal_approximation(
   }
 
   if (local3d) frictionContactProblem_free(local3d);
-  free(Dinv);
+  free(y);
   if (H_copy) {
     NM_clear(H_copy);
     free(H_copy);
   }
-
   return NUMERICS_OK;
+}
+
+static int globalFrictionContact_check_rho_dimensions(GlobalFrictionContactProblem* problem,
+                                                      const char* fn) {
+  const int dim = problem->dimension;
+  if (dim != 2 && dim != 3) return numerics_error(fn, "only 2D and 3D problems are supported");
+  const int m = problem->H->size1;
+  const int nc = problem->numberOfContacts;
+  if (m != nc * dim)
+    return numerics_error(fn, "inconsistent problem dimensions: H->size1=%zu, nc=%zu, dim=%d",
+                          m, nc, dim);
+  return NUMERICS_OK;
+}
+
+int globalFrictionContact_compute_rho_from_diagonal_approximation(
+    GlobalFrictionContactProblem* problem, double* rho) {
+  assert(problem);
+  assert(problem->M);
+  assert(problem->H);
+  assert(rho);
+  int info = globalFrictionContact_check_rho_dimensions(
+      problem, "globalFrictionContact_compute_rho_from_diagonal_approximation");
+  if (info != NUMERICS_OK) return info;
+
+  /* Diagonal inverse of the global mass matrix. */
+  double* Dinv = NV_calloc(problem->M->size0);
+  info = globalFrictionContact_extract_diagonal_inverse(problem->M, Dinv);
+  if (info == NUMERICS_OK)
+    info = globalFrictionContact_compute_rho_from_blocks(problem, Dinv, NULL, rho);
+  free(Dinv);
+  return info;
+}
+
+int globalFrictionContact_compute_rho_from_diagonal_blocks(
+    GlobalFrictionContactProblem* problem, double* rho, int* exact) {
+  assert(problem);
+  assert(problem->M);
+  assert(problem->H);
+  assert(rho);
+  assert(exact);
+  *exact = 0;
+  int info = globalFrictionContact_check_rho_dimensions(
+      problem, "globalFrictionContact_compute_rho_from_diagonal_blocks");
+  if (info != NUMERICS_OK) return info;
+
+  size_t block_number = 0;
+  size_t* blocksizes = NULL;
+  if (problem->M->storageType == NM_SPARSE &&
+      NM_is_small_diagonal_block_matrix(problem->M, GLOBAL_FRICTION_RHO_MAX_BLOCK,
+                                        &block_number, &blocksizes)) {
+    NumericsMatrix* Minv =
+        NM_inverse_diagonal_block_matrix(problem->M, (int)block_number, blocksizes);
+    free(blocksizes);
+    CSparseMatrix* Minv_csc = Minv ? NM_csc(Minv) : NULL;
+    if (Minv_csc) {
+      info = globalFrictionContact_compute_rho_from_blocks(problem, NULL, Minv_csc, rho);
+      NM_free(Minv);
+      if (info == NUMERICS_OK) {
+        *exact = 1;
+        return NUMERICS_OK;
+      }
+    } else if (Minv) {
+      NM_free(Minv);
+    }
+  }
+  return globalFrictionContact_compute_rho_from_diagonal_approximation(problem, rho);
 }
 
 /* Largest diagonal block of M inverted by blocks in the reduction (rigid bodies). Above it
@@ -695,8 +768,8 @@ static int gfc_reduce_by_cholesky(NumericsMatrix* M, NumericsMatrix* H, const do
 
   /* P H, then Y = L^{-1} P H column by column */
   CSparseMatrix* PH = cs_permute(NM_csc(H), S->pinv, NULL, 1);
-  CS_INT* xi = (CS_INT*)malloc(2 * (size_t)n * sizeof(CS_INT));
-  double* x = (double*)calloc((size_t)n, sizeof(double));
+  CS_INT* xi = (CS_INT*)malloc((size_t)(2 * n) * sizeof(CS_INT));
+  double* x = NV_calloc(n);
   CS_INT nzmax = 8 * (n > m ? n : m);
   CSparseMatrix* Y = cs_spalloc(n, m, nzmax, 1, 0);
   CS_INT nz = 0;
@@ -746,7 +819,7 @@ static int gfc_reduce_by_cholesky(NumericsMatrix* M, NumericsMatrix* H, const do
   }
   if (factors) {
     *factors = (GlobalFrictionContactFactors*)calloc(1, sizeof(GlobalFrictionContactFactors));
-    (*factors)->n = (size_t)n;
+    (*factors)->n = (int)n;
     (*factors)->S = S;
     (*factors)->N = N;
   } else {
@@ -765,8 +838,8 @@ static int gfc_reduce_by_cholesky(NumericsMatrix* M, NumericsMatrix* H, const do
 static int gfc_reduce_by_solves(NumericsMatrix* M, NumericsMatrix* H, const double* q,
                                 const double* b, int dim, NumericsMatrix* W, double* qloc,
                                 GlobalFrictionContactFactors** factors) {
-  const size_t n = to_size_t(M->size0);
-  const size_t m = to_size_t(H->size1);
+  const int n = M->size0;
+  const int m = H->size1;
   NumericsMatrix* Mlu = NM_copy_to_sparse(M, 0.0);
   int info = NM_LU_factorize(Mlu);
   if (info) {
@@ -779,30 +852,30 @@ static int gfc_reduce_by_solves(NumericsMatrix* M, NumericsMatrix* H, const doub
   const double* Hx = Hc->x;
 
   /* qloc = H^T M^{-1} q + b */
-  double* z = (double*)calloc(n * GFC_REDUCE_SOLVE_BATCH, sizeof(double));
-  cblas_dcopy_msan(to_blasint(n), q, 1, z, 1);
+  double* z = NV_calloc(n * GFC_REDUCE_SOLVE_BATCH);
+  cblas_dcopy_msan(n, q, 1, z, 1);
   info = NM_LU_solve(Mlu, z, 1);
-  for (size_t i = 0; i < m; i++) {
+  for (int i = 0; i < m; i++) {
     double s = b[i];
     for (CS_INT p = Hp[i]; p < Hp[i + 1]; p++) s += Hx[p] * z[Hi[p]];
     qloc[i] = s;
   }
 
-  NM_triplet_alloc(W, (CS_INT)(m > 0 ? m * (size_t)dim : 1));
+  NM_triplet_alloc(W, (CS_INT)(m > 0 ? m * dim : 1));
   W->sparse->origin = NSM_TRIPLET;
-  for (size_t j0 = 0; j0 < m && !info; j0 += GFC_REDUCE_SOLVE_BATCH) {
-    const size_t nrhs = (m - j0 < GFC_REDUCE_SOLVE_BATCH) ? m - j0 : GFC_REDUCE_SOLVE_BATCH;
-    memset(z, 0, n * nrhs * sizeof(double));
-    for (size_t k = 0; k < nrhs; k++)
-      for (CS_INT p = Hp[j0 + k]; p < Hp[j0 + k + 1]; p++) z[k * n + (size_t)Hi[p]] = Hx[p];
-    info = NM_LU_solve(Mlu, z, nrhs);
-    for (size_t k = 0; k < nrhs && !info; k++) {
-      const size_t j = j0 + k;
+  for (int j0 = 0; j0 < m && !info; j0 += GFC_REDUCE_SOLVE_BATCH) {
+    const int nrhs = (m - j0 < GFC_REDUCE_SOLVE_BATCH) ? m - j0 : GFC_REDUCE_SOLVE_BATCH;
+    NV_memzero(z, n * nrhs);
+    for (int k = 0; k < nrhs; k++)
+      for (CS_INT p = Hp[j0 + k]; p < Hp[j0 + k + 1]; p++) z[k * n + Hi[p]] = Hx[p];
+    info = NM_LU_solve(Mlu, z, (size_t)nrhs);
+    for (int k = 0; k < nrhs && !info; k++) {
+      const int j = j0 + k;
       const double* zj = z + k * n;
-      for (size_t i = 0; i < m; i++) {
+      for (int i = 0; i < m; i++) {
         double s = 0.0;
         for (CS_INT p = Hp[i]; p < Hp[i + 1]; p++) s += Hx[p] * zj[Hi[p]];
-        if (s != 0.0 || i / (size_t)dim == j / (size_t)dim) NM_entry(W, i, j, s);
+        if (s != 0.0 || i / dim == j / dim) NM_entry(W, i, j, s);
       }
     }
   }
@@ -844,26 +917,26 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact_with_fac
   NumericsMatrix* M = problem->M;
   NumericsMatrix* H = problem->H;
 
-  const size_t n = to_size_t(M->size0);
-  const size_t m = to_size_t(H->size1);
-  const blasint n_blas = to_blasint(n);
-  const blasint m_blas = to_blasint(m);
+  const int n = M->size0;
+  const int m = H->size1;
+  const blasint n_blas = n;
+  const blasint m_blas = m;
   FrictionContactProblem* localproblem = frictionContactProblem_new();
 
   localproblem->numberOfContacts = problem->numberOfContacts;
   localproblem->dimension = problem->dimension;
-  localproblem->mu = NV_calloc(to_size_t(problem->numberOfContacts));
+  localproblem->mu = NV_calloc(problem->numberOfContacts);
   cblas_dcopy_msan(problem->numberOfContacts, problem->mu, 1, localproblem->mu, 1);
 #ifdef OUTPUT_DEBUG
   FILE* fileout;
 #endif
   if (M->storageType == NM_DENSE) {
-    const size_t nm = n * m;
+    const int nm = n * m;
 
     double* Htmp = NV_calloc(nm);
     // compute W = H^T M^-1 H
     // Copy Htmp <- H
-    cblas_dcopy_msan(to_blasint(nm), H->dense, 1, Htmp, 1);
+    cblas_dcopy_msan(nm, H->dense, 1, Htmp, 1);
 
     // Compute Htmp   <- M^-1 Htmp
 #ifdef USE_LAPACK_DGETRS
@@ -878,7 +951,7 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact_with_fac
     // NM_gesv_expert_multiple_rhs(M,Htmp,m,NM_KEEP_FACTORS);
     /* preserved: the factorization must not replace the M of the problem (used afterwards
      * by globalFrictionContact_computeGlobalVelocity() and the error) */
-    NM_LU_solve(NM_preserve(M), Htmp, m);
+    NM_LU_solve(NM_preserve(M), Htmp, (size_t)m);
 #endif
 
     /* assert(!infoDGETRS); */
@@ -887,8 +960,8 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact_with_fac
     localproblem->M = NM_new();
     NumericsMatrix* Wnum = localproblem->M;
     Wnum->storageType = 0;
-    Wnum->size0 = to_int(m);
-    Wnum->size1 = to_int(m);
+    Wnum->size0 = m;
+    Wnum->size1 = m;
     Wnum->dense = NV_calloc(m * m);
     Wnum->sparse_block = NULL;
     Wnum->sparse = NULL;
@@ -1051,9 +1124,9 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact_with_fac
       localproblem->M = NM_multiply(Htrans, MinvH);
 
       /* localq <- H^T M^(-1) q + b */
-      double* qtmp = (double*)calloc(n, sizeof(double));
+      double* qtmp = NV_calloc(n);
       NM_gemv(1.0, Minv, problem->q, 0.0, qtmp);
-      localproblem->q = (double*)calloc(m, sizeof(double));
+      localproblem->q = NV_calloc(m);
       cblas_dcopy_msan(m_blas, problem->b, 1, localproblem->q, 1);
       NM_gemv(1.0, Htrans, qtmp, 1.0, localproblem->q);
       free(qtmp);
@@ -1062,8 +1135,8 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact_with_fac
       NM_free(MinvH);
       NM_free(Htrans);
     } else {
-      localproblem->M = NM_create(NM_SPARSE, to_int(m), to_int(m));
-      localproblem->q = (double*)calloc(m, sizeof(double));
+      localproblem->M = NM_create(NM_SPARSE, m, m);
+      localproblem->q = NV_calloc(m);
       int info_reduce = gfc_reduce_by_cholesky(M, H, problem->q, problem->b, localproblem->M,
                                                localproblem->q, factors);
       if (!info_reduce)
@@ -1088,7 +1161,7 @@ FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact_with_fac
       /* W of an elastic body is full: dense storage, so that the solvers on W use dense
        * kernels (LAPACK LU of the Newton matrix AW + B in the NSN, dense rows in NSGS). */
       if ((double)NM_nnz(localproblem->M) >= GFC_REDUCE_DENSE_FILL * (double)m * (double)m) {
-        NumericsMatrix* Wd = NM_create(NM_DENSE, to_int(m), to_int(m));
+        NumericsMatrix* Wd = NM_create(NM_DENSE, m, m);
         NM_to_dense(localproblem->M, Wd);
         NM_free(localproblem->M);
         localproblem->M = Wd;

@@ -45,7 +45,8 @@ extern "C" {
 unsigned ball_projection(double* x, int dim, double R);
 
 /** An element of the generalized Jacobian of the projection on \f$ B_R \f$:
-    \f$ I \f$ inside, \f$ (R/\|x\|)(I - x x^T/\|x\|^2) \f$ outside.
+    \f$ I \f$ inside (boundary included), \f$ (R/\|x\|)(I - x x^T/\|x\|^2) \f$ outside,
+    0 for \f$ R \leq 0 \f$ (the projection on \f$ \{0\} \f$ is constant, also at x = 0).
 
     \param[out] J dim x dim Jacobian, column-major
     \param[in] x the point (not modified)
@@ -65,7 +66,9 @@ unsigned ball_projection_jacobian(double* J, const double* x, int dim, double R)
 */
 unsigned cylinder_projection(double* x, int dim, double R);
 
-/** An element of the generalized Jacobian of the projection on \f$ C_R \f$.
+/** An element of the generalized Jacobian of the projection on \f$ C_R \f$: 1 on the
+    first component, the Jacobian of the projection on \f$ B_R \f$ (see
+    ball_projection_jacobian(), 0 for \f$ R \leq 0 \f$) on the others.
 
     \param[out] J dim x dim Jacobian, column-major
     \param[in] x the point (not modified)

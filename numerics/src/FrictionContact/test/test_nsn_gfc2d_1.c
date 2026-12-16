@@ -17,6 +17,8 @@ typedef struct {
   int formulation;
   int line_search;
   int warm_start;
+  int regularization_no; /* 1: plain LU of the Newton matrix (REGULARIZATION_NO) instead of
+                            the default ZERO_DIAGONAL */
 } Gfc2dNsnOptionPreset;
 
 TestCase* build_test_collection(int n_data, const char** data_collection,
@@ -51,7 +53,10 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
        SICONOS_FRICTION_2D_NSN_WARM_START_AUTO},
       {"JM_LSGP_WSAUTO", SICONOS_FRICTION_2D_NSN_FORMULATION_JEAN_MOREAU,
        SICONOS_FRICTION_3D_NSN_LINESEARCH_GOLDSTEINPRICE,
-       SICONOS_FRICTION_2D_NSN_WARM_START_AUTO}};
+       SICONOS_FRICTION_2D_NSN_WARM_START_AUTO},
+      {"AC_default_REGNO", SICONOS_FRICTION_2D_NSN_FORMULATION_ALART_CURNIER,
+       SICONOS_FRICTION_3D_NSN_LINESEARCH_GOLDSTEINPRICE,
+       SICONOS_FRICTION_2D_NSN_WARM_START_NO, 1}};
 
   int n_presets = (int)(sizeof(presets) / sizeof(presets[0]));
 
@@ -73,12 +78,17 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
       collection[current].options->iparam[SICONOS_FRICTION_2D_NSN_WARM_START_STRATEGY] =
           presets[p].warm_start;
       collection[current].options->iparam[SICONOS_FRICTION_2D_NSN_WARM_START_MAX_ITER] = 50;
+      if (presets[p].regularization_no)
+        collection[current].options->iparam[SICONOS_FRICTION_2D_NSN_REGULARIZATION] =
+            SICONOS_FRICTION_2D_NSN_REGULARIZATION_NO;
 
       /* The 230-contact granular-flow problem has a very ill-conditioned mass
-       * matrix.  On this problem the Newton solver needs both the Goldstein--
-       * Price line search and the VI fixed-point warm start to keep the
-       * Jacobian factorizable. */
-      if (d == 2 && presets[p].warm_start == SICONOS_FRICTION_2D_NSN_WARM_START_NO) {
+       * matrix.  With the plain LU of the Newton matrix (REGULARIZATION_NO), the
+       * Newton solver needs the VI fixed-point warm start to keep the Jacobian
+       * factorizable; with the default regularization (regul on the zero diagonal
+       * of the contact block + refinement) every preset converges. */
+      if (d == 2 && presets[p].regularization_no &&
+          presets[p].warm_start == SICONOS_FRICTION_2D_NSN_WARM_START_NO) {
         collection[current].will_fail = 1;
       } else {
         collection[current].will_fail = 0;

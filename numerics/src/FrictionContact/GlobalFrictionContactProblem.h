@@ -182,6 +182,38 @@ int globalFrictionContact_computeGlobalVelocity(GlobalFrictionContactProblem* pr
 int globalFrictionContact_compute_rho_from_diagonal_approximation(
     GlobalFrictionContactProblem* problem, double* rho);
 
+/** Largest diagonal block of M for which
+ *  globalFrictionContact_compute_rho_from_diagonal_blocks() inverts M exactly (rigid bodies:
+ *  blocks of size 6) */
+#define GLOBAL_FRICTION_RHO_MAX_BLOCK 64
+
+/** rho of the contacts from the exact diagonal blocks of the Delassus matrix when M is block
+ *  diagonal with blocks of size at most ::GLOBAL_FRICTION_RHO_MAX_BLOCK (rigid bodies):
+ *  \f$W_{cc} = H_c^T M^{-1} H_c\f$ with the dense inverse of each block of M, then the same
+ *  rule as globalFrictionContact_compute_rho_from_diagonal_approximation(), which is used
+ *  otherwise (FEM: M connected, or not NM_SPARSE).
+ *
+ *  \param[in] problem the global friction-contact problem
+ *  \param[out] rho vector of rho values, size \c problem->dimension *
+ *              problem->numberOfContacts
+ *  \param[out] exact 1 if the blocks are exact, 0 for the diagonal approximation
+ *  \return 0 on success, a numerics error code otherwise
+ */
+int globalFrictionContact_compute_rho_from_diagonal_blocks(
+    GlobalFrictionContactProblem* problem, double* rho, int* exact);
+
+/** Factor applied by the global NSN solvers (GFC2D_NSN_AC, GFC3D_NSN_AC) to the rho of
+ *  globalFrictionContact_compute_rho_from_diagonal_approximation() with their default rho
+ *  strategy (SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_SPLIT_SPECTRAL_NORM). For a
+ *  symmetric positive definite M, (M^{-1})_{ii} >= 1/M_{ii}: the approximation underestimates
+ *  W_ii and overestimates rho, by 2 to 13 on the elastic LMA benchmark (exact for a diagonal
+ *  M). Too large a rho makes the Newton iteration fail without line search, while rho between
+ *  0.01/W_ii and 1/W_ii works (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile). Not
+ * applied when the blocks are exact (globalFrictionContact_compute_rho_from_diagonal_blocks(),
+ * block-diagonal M): there it made rho 20 times too small for rigid bodies (FCLIB Spheres: 8
+ * of 20 solved instead of 16, docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-ac-rigid). */
+#define GLOBAL_FRICTION_NSN_RHO_DIAGONAL_FACTOR 0.05
+
 /** Balance of the units of the scaled natural-map error of a global friction-contact
  *  problem (natural_map_error.h, ::NATURAL_MAP_ERROR_RHO): per contact c,
  *  \f$\rho_c = 1/\|W_{cc}\|_F\f$ with \f$W \approx H^T \mathrm{diag}(M)^{-1} H\f$ the

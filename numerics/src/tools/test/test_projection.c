@@ -6,6 +6,7 @@
 // of non smooth dynamical systems.
 
 #include <assert.h>                   // for assert
+#include <projection_ball.h>          // for ball_projection_jacobian
 #include <projection_rolling_cone.h>  // for rolling_cone_projection_status_display
 #include <stdio.h>                    // for printf
 
@@ -125,6 +126,25 @@ int main(void) {
   status = test_projection(reaction, mu, mur);
   if (status != ROLLING_CONE_PROJECTION_BOUNDARY_FRICTION_ROLLING) {
     info += 1;
+  }
+
+  /* zero radius: the projection on {0} is constant, its Jacobian is 0, also at x = 0 (it was
+     I there, and the tangential block of the cylinder too) */
+  {
+    double x[3] = {0.0, 0.0, 0.0}, J[9];
+    ball_projection_jacobian(J, x, 3, 0.0);
+    for (int k = 0; k < 9; k++)
+      if (J[k] != 0.0) info += 1;
+    x[0] = 2.0;
+    cylinder_projection_jacobian(J, x, 3, 0.0);
+    for (int k = 0; k < 9; k++)
+      if (J[k] != (k == 0 ? 1.0 : 0.0)) info += 1;
+    /* positive radius, point inside: identity */
+    x[0] = 0.0;
+    ball_projection_jacobian(J, x, 3, 1.0);
+    for (int k = 0; k < 9; k++)
+      if (J[k] != ((k % 4 == 0) ? 1.0 : 0.0)) info += 1;
+    printf("zero-radius ball/cylinder Jacobians: %s\n", info ? "wrong" : "ok");
   }
 
   return info;

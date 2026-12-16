@@ -379,7 +379,11 @@ void computeAlartCurnierSTDOld(double R[3], double velocity[3], double mu, doubl
   DEBUG_PRINTF("Radius=%le\n", Radius);
   DEBUG_PRINTF("RV=%le\n", RV);
 
-  if (RV <= Radius)  // We are in the disk and Radius is positive
+  /* A zero radius (open contact, or mu = 0) is the zero-radius branch below, also when
+   * RV = 0: there the tangential part is F_t = R_t, smooth, with A_t = 0, B_t = I. Testing
+   * RV <= Radius alone sent RV = 0 to the disk branch (A_t = rho_t I, B_t = 0), not an
+   * element of the generalized Jacobian. */
+  if (Radius > 0.0 && RV <= Radius)  // We are in the disk and Radius is positive
   {
     DEBUG_PRINT("We are in the disk\n");
     F[1] = RhoT * (velocity[1]);
@@ -396,7 +400,7 @@ void computeAlartCurnierSTDOld(double R[3], double velocity[3], double mu, doubl
       B[2 + 3 * 1] = 0.0;
       B[2 + 3 * 2] = 0.0;
     }
-  } else if (RV > Radius)  // We are out the disk and Radius is postive
+  } else  // out of the disk, or zero radius
   {
     if (Radius > 0) {
       DEBUG_PRINT("We are out the disk and Radius is positive\n");
@@ -563,7 +567,11 @@ void computeAlartCurnierSTD(double R[3], double velocity[3], double mu, double r
   DEBUG_PRINTF("Radius=%le\n", Radius);
   DEBUG_PRINTF("RV=%le\n", RV);
 
-  if (RV <= Radius)  // We are in the disk and Radius is positive
+  /* A zero radius (open contact, or mu = 0) is the zero-radius branch below, also when
+   * RV = 0: there the tangential part is F_t = R_t, smooth, with A_t = 0, B_t = I. Testing
+   * RV <= Radius alone sent RV = 0 to the disk branch (A_t = rho_t I, B_t = 0), not an
+   * element of the generalized Jacobian. */
+  if (Radius > 0.0 && RV <= Radius)  // We are in the disk and Radius is positive
   {
     DEBUG_PRINT("We are in the disk\n");
 
@@ -581,7 +589,7 @@ void computeAlartCurnierSTD(double R[3], double velocity[3], double mu, double r
       *B21 = 0.0;
       *B22 = 0.0;
     }
-  } else if (RV > Radius)  // We are out the disk and Radius is positive
+  } else  // out of the disk, or zero radius
   {
     if (Radius > 0) {
       DEBUG_PRINT("We are out the disk and Radius is positive\n");

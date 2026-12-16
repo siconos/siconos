@@ -27,7 +27,9 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
 
   /* Grid of options used to compare the Alart--Curnier and Jean--Moreau
    * formulations and to find the best combination of line-search / warm-start
-   * settings for GFC3D_NSN_AC.
+   * settings for GFC3D_NSN_AC. The *_default presets use the default regularization
+   * (regul on the zero diagonal of the contact block + refinement), the others the plain LU
+   * of the Newton matrix (REGULARIZATION_NO) or regul * I (REG).
    *
    * We avoid the combination "warm start without line search" because it is
    * prone to cycling on the larger problems. */
@@ -37,8 +39,8 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
           SICONOS_FRICTION_3D_NSN_FORMULATION_ALARTCURNIER_STD,
           SICONOS_FRICTION_3D_NSN_LINESEARCH_GOLDSTEINPRICE,
           SICONOS_FRICTION_3D_NSN_WARM_START_NO,
-          SICONOS_FRICTION_3D_NSN_REGULARIZATION_NO,
-          0.0,
+          SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL,
+          1e-6,
       },
       {
           "AC_LSno_WSno",
@@ -61,8 +63,8 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
           SICONOS_FRICTION_3D_NSN_FORMULATION_JEANMOREAU_STD,
           SICONOS_FRICTION_3D_NSN_LINESEARCH_GOLDSTEINPRICE,
           SICONOS_FRICTION_3D_NSN_WARM_START_NO,
-          SICONOS_FRICTION_3D_NSN_REGULARIZATION_NO,
-          0.0,
+          SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL,
+          1e-6,
       },
       {
           "JM_LSno_WSno",

@@ -26,6 +26,9 @@ unsigned ball_projection(double* x, int dim, double R) {
 unsigned ball_projection_jacobian(double* J, const double* x, int dim, double R) {
   double n = sqrt(squared_norm(x, dim));
   for (int i = 0; i < dim * dim; i++) J[i] = 0.0;
+  /* R <= 0: the projection is the constant 0 (also at x = 0), J = 0; the test n <= R alone
+     gave I at x = 0, and the formula below 0/0 */
+  if (R <= 0.0) return BALL_PROJECTION_BOUNDARY;
   if (n <= R) {
     for (int i = 0; i < dim; i++) J[i + dim * i] = 1.0;
     return BALL_PROJECTION_INSIDE;
@@ -47,6 +50,9 @@ unsigned cylinder_projection_jacobian(double* J, const double* x, int dim, doubl
   J[0] = 1.0;
   int m = dim - 1;
   double nT = sqrt(squared_norm(x + 1, m));
+  /* R <= 0: the tangential projection is the constant 0, J_T = 0 (see
+     ball_projection_jacobian) */
+  if (R <= 0.0) return BALL_PROJECTION_BOUNDARY;
   if (nT <= R) {
     for (int i = 1; i < dim; i++) J[i + dim * i] = 1.0;
     return BALL_PROJECTION_INSIDE;

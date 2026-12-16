@@ -123,6 +123,14 @@
 /* Goldstein--Price line-search tuning constants. */
 static const double GFC3D_NSN_AC_LS_INITIAL_ALPHA_MIN = 1e-16;
 static const double GFC3D_NSN_AC_LS_INITIAL_ALPHA_MAX = 1e10;
+/* Maximum number of refinement corrections with
+ * SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL (2 to 4 are enough for regul from 1e-4
+ * to 1e-14 on the 3D LMA block). */
+static const int GFC3D_NSN_AC_MAX_REFINEMENT = 10;
+/* Upper bound of the proximal coefficient tau of
+ * SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL (B is dimensionless: its diagonal entries
+ * are between 0 and 1). */
+static const double GFC3D_NSN_AC_TAU_MAX = 1.0;
 static const double GFC3D_NSN_AC_LS_SLOPE_LOWER = 0.01;
 static const double GFC3D_NSN_AC_LS_SLOPE_UPPER = 0.99;
 
@@ -359,6 +367,74 @@ static void update_jacobian_blocks(CSparseMatrix* mass_matrix, CSparseMatrix* co
       assert(jacobian->nz <= jacobian->nzmax);
     }
   }
+}
+
+/**
+ * \brief Newton matrix regularized on the zero diagonal entries of the contact block B.
+ *
+ * J = [-M 0 H; H^T -I 0; 0 A B]: B is zero on the normal component of the closed contacts
+ * and on the stuck tangential components, and update_jacobian_blocks() does not store these
+ * entries. A structurally zero diagonal makes the sparse LU pivot off the diagonal and leave
+ * its fill-reducing order. regul is added on these entries; the Newton system is then solved
+ * by iterative refinement on the exact J (NM_LU_solve_refined), so that the direction is
+ * unchanged (SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL).
+ *
+ * \param[in] jacobian the Newton matrix J
+ * \param[in] jac_B the blocks of B, 3x3 column-major per contact
+ * \param[in] num_global_dofs n
+ * \param[in] num_contact_dofs m
+ * \param[in] regul the value added on the zero diagonal entries
+ * \return a new matrix J + regul E (E: the zero diagonal entries of B), or \a jacobian if B
+ * has no zero diagonal entry
+ */
+static NumericsMatrix* zero_diagonal_regularization(NumericsMatrix* jacobian,
+                                                    const double* jac_B, int num_global_dofs,
+                                                    int num_contact_dofs, double regul) {
+  const int d = 3;
+  int count = 0;
+  for (int j = 0; j < num_contact_dofs; ++j)
+    if (fabs(jac_B[d * d * (j / d) + (d + 1) * (j % d)]) <= DBL_EPSILON) ++count;
+  if (count == 0) return jacobian;
+  NumericsMatrix* E = NM_create(NM_SPARSE, jacobian->size0, jacobian->size1);
+  NM_triplet_alloc(E, count);
+  for (int j = 0; j < num_contact_dofs; ++j)
+    if (fabs(jac_B[d * d * (j / d) + (d + 1) * (j % d)]) <= DBL_EPSILON) {
+      const int k = num_global_dofs + num_contact_dofs + j;
+      NM_entry(E, k, k, regul);
+    }
+  NumericsMatrix* J = NM_add(1.0, jacobian, 1.0, E);
+  NM_free(E);
+  return J;
+}
+
+/**
+ * \brief Newton matrix with the proximal term on the reactions.
+ *
+ * J + tau D, D = diag(s) on the reaction unknowns (diagonal of the contact block B of
+ * J = [-M 0 H; H^T -I 0; 0 A B]): the linearization of Phi_AC(u, r) + tau D (r - r_k) = 0
+ * (SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL). On a stuck component the row reads
+ * rho_i du_i + tau s_i dr_i with du_i ~ W_ii dr_i: s_i = rho_i W_ii makes tau relative to
+ * the other term of the row, whatever the scale of rho and W.
+ *
+ * \param[in] jacobian the Newton matrix J
+ * \param[in] num_global_dofs n
+ * \param[in] num_contact_dofs m
+ * \param[in] tau the proximal coefficient (> 0)
+ * \param[in] scale s, size m
+ * \return a new matrix J + tau D
+ */
+static NumericsMatrix* proximal_regularization(NumericsMatrix* jacobian, int num_global_dofs,
+                                               int num_contact_dofs, double tau,
+                                               const double* scale) {
+  NumericsMatrix* E = NM_create(NM_SPARSE, jacobian->size0, jacobian->size1);
+  NM_triplet_alloc(E, num_contact_dofs);
+  for (int j = 0; j < num_contact_dofs; ++j) {
+    const int k = num_global_dofs + num_contact_dofs + j;
+    NM_entry(E, k, k, tau * scale[j]);
+  }
+  NumericsMatrix* J = NM_add(1.0, jacobian, 1.0, E);
+  NM_free(E);
+  return J;
 }
 
 /**
@@ -737,8 +813,8 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
       printf("conditioning = %g\n", cond(Mdense->dense, problem->M->size0, problem->M->size1));
       Mdense = NM_free(Mdense););
 
-  assert((int)num_contact_dofs == problem->numberOfContacts * problem->dimension);
-  assert((int)num_global_dofs == problem->H->size0);
+  assert(num_contact_dofs == problem->numberOfContacts * problem->dimension);
+  assert(num_global_dofs == problem->H->size0);
 
   /* ====================================================================== *
    * Select the 3x3 Alart--Curnier function
@@ -897,6 +973,8 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   NumericsMatrix* reg_eye = NULL;
   const int regularization = options->iparam[SICONOS_FRICTION_3D_NSN_REGULARIZATION];
   const double regul = options->dparam[SICONOS_FRICTION_3D_NSN_REGUL];
+  const double tau_coef = options->dparam[SICONOS_FRICTION_3D_NSN_TAU];
+  double* tau_scale = NULL; /* s_i = rho_i W_ii of the proximal term */
   if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_YES) {
     reg_eye = NM_eye(nm_jacobian->size0);
   }
@@ -920,18 +998,35 @@ restart:
   info[0] = 1; /* Default to non-convergence. */
   iteration = 0;
 
-  /* Initialize rho from the diagonal approximation of the reduced problem when
-   * the corresponding warm-start strategy is selected.  Otherwise use the
-   * current NSN rho parameter or a user-provided vector. */
-  if (options->iparam[SICONOS_FRICTION_3D_NSN_WARM_START_STRATEGY] ==
-      SICONOS_FRICTION_3D_NSN_WARM_START_RHO_FROM_DIAGONAL) {
-    globalFrictionContact_compute_rho_from_diagonal_approximation(problem, rho);
+  /* rho: by default (SICONOS_FRICTION_3D_NSN_RHO_STRATEGY = SPLIT_SPECTRAL_NORM), per contact
+   * from the diagonal approximation W_ii ~ H_i^T diag(M)^{-1} H_i of the reduced problem, so
+   * that rho W is of order 1 whatever the scale of M (rho = 1 failed on stiff elastic
+   * problems, see docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile). After an automatic
+   * warm start, the rho of VI_FPP (dparam[SICONOS_FRICTION_3D_NSN_RHO]) is kept. */
+  const int rho_from_diagonal =
+      options->iparam[SICONOS_FRICTION_3D_NSN_WARM_START_STRATEGY] ==
+          SICONOS_FRICTION_3D_NSN_WARM_START_RHO_FROM_DIAGONAL ||
+      (options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY] ==
+           SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_SPLIT_SPECTRAL_NORM &&
+       !warm_start_done);
+  int rho_exact = 0;
+  if (rho_from_diagonal &&
+      !globalFrictionContact_compute_rho_from_diagonal_blocks(problem, rho, &rho_exact)) {
+    /* the factor compensates the diagonal approximation of W (FEM); exact blocks (block
+       diagonal M, rigid bodies) are used as they are */
+    if (!rho_exact && options->iparam[SICONOS_FRICTION_3D_NSN_WARM_START_STRATEGY] !=
+                          SICONOS_FRICTION_3D_NSN_WARM_START_RHO_FROM_DIAGONAL)
+      for (int i = 0; i < num_contact_dofs; ++i)
+        rho[i] *= GLOBAL_FRICTION_NSN_RHO_DIAGONAL_FACTOR;
+    numerics_printf_verbose(1, "---- GFC3D - NSN_AC - rho from the %s diagonal blocks of W",
+                            rho_exact ? "exact" : "approximated");
   } else if (options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY] ==
              SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_USER_PROVIDED) {
     if (!options->solverData) {
       *info = numerics_error("gfc3d_nonsmooth_Newton_AlartCurnier",
                              "USER_PROVIDED rho strategy selected but options->solverData is "
                              "NULL.");
+      free(tau_scale);
       return;
     }
     NV_memcpy(rho, options->solverData, num_contact_dofs);
@@ -943,6 +1038,23 @@ restart:
 
   DEBUG_EXPR(for (int i = 0; i < num_contact_dofs; ++i) printf("rho[%i]=%e\t", i, rho[i]);
              printf("\n"););
+
+  /* Scale of the proximal term: s_i = rho_i W_ii, with 1 / W_ii the reference rho of the
+   * split rule (exact diagonal blocks of W when M is block diagonal, otherwise the diagonal
+   * approximation): 1 for the default rho on rigid bodies, the factor
+   * GLOBAL_FRICTION_NSN_RHO_DIAGONAL_FACTOR on meshes. */
+  if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL) {
+    if (!tau_scale) tau_scale = (double*)malloc((size_t)num_contact_dofs * sizeof(double));
+    int exact = 0;
+    if (globalFrictionContact_compute_rho_from_diagonal_blocks(problem, tau_scale, &exact)) {
+      for (int i = 0; i < num_contact_dofs; ++i) tau_scale[i] = 1.0;
+    } else {
+      for (int i = 0; i < num_contact_dofs; ++i) {
+        const double s = rho[i] / tau_scale[i];
+        tau_scale[i] = (isfinite(s) && s > 0.0) ? s : 1.0;
+      }
+    }
+  }
 
   /* Initialize the Newton direction to zero. */
   for (int i = 0; i < system_size; ++i) newton_direction[i] = 0.;
@@ -1004,6 +1116,7 @@ restart:
   const double lm_coef = options->dparam[SICONOS_FRICTION_3D_NSN_LM_COEF];
   double previous_residual_norm = INFINITY;
   int lm_stalled_iterations = 0;
+  int previous_was_lm = 0;
 
   /* ====================================================================== *
    * Main Newton loop
@@ -1048,18 +1161,41 @@ restart:
     NumericsMatrix* J_to_solve = nm_jacobian;
     if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_YES) {
       J_to_solve = NM_add(regul, reg_eye, 1.0, nm_jacobian);
+    } else if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL) {
+      J_to_solve = zero_diagonal_regularization(nm_jacobian, jac_B, num_global_dofs,
+                                                num_contact_dofs, regul);
+    } else if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL) {
+      /* tau = min(1, c * relative error of the previous iterate), 1 at the first iteration
+       * (the error of the iterate is computed at the end of each iteration) */
+      const double previous_error =
+          (iteration == 1 || !isfinite(options->dparam[SICONOS_DPARAM_RESIDU]))
+              ? 1.0
+              : options->dparam[SICONOS_DPARAM_RESIDU];
+      const double tau = fmin(GFC3D_NSN_AC_TAU_MAX, tau_coef * previous_error);
+      J_to_solve = proximal_regularization(nm_jacobian, num_global_dofs, num_contact_dofs, tau,
+                                           tau_scale);
+      numerics_printf_verbose(2, "---- GFC3D - NSN_AC iteration %d, proximal tau = %e",
+                              iteration, tau);
     }
 
     /* Stalled Newton iteration (residual decreased by less than 1% during the last
      * NONSMOOTH_NEWTON_LM_STALL_ITERATIONS iterations): use the
      * Levenberg--Marquardt direction instead of the Newton direction. */
-    const int use_lm = lm_fallback && lm_coef > 0.0 &&
-                       nonsmooth_newton_lm_is_stalled(residual_norm, previous_residual_norm,
-                                                      &lm_stalled_iterations);
+    /* The LM direction is used for one iteration only: the next one tries Newton again. A
+     * slow LM iteration (less than 1% decrease) would otherwise select LM again, and the
+     * iteration stayed on the damped LM steps (3D LMA block with rho = 1: error 5.8 after
+     * 200 iterations, 46 iterations with Newton alone,
+     * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile). The scaled LM damps each unknown
+     * relative to its own column of J (velocities and reactions have very different scales).
+     */
+    const int stalled = nonsmooth_newton_lm_is_stalled(residual_norm, previous_residual_norm,
+                                                       &lm_stalled_iterations);
+    const int use_lm = lm_fallback && lm_coef > 0.0 && stalled && !previous_was_lm;
+    previous_was_lm = use_lm;
     int lm_info = 1;
     if (use_lm) {
-      lm_info = nonsmooth_newton_lm_direction(nm_jacobian, system_residual,
-                                              lm_coef * residual_norm, newton_direction);
+      lm_info = nonsmooth_newton_lm_direction_scaled(
+          nm_jacobian, system_residual, lm_coef * residual_norm, newton_direction);
       numerics_printf_verbose(1,
                               "---- GFC3D - NSN_AC iteration %d, Newton stalled (residual "
                               "%e, previous %e): Levenberg--Marquardt direction, info = %d",
@@ -1074,10 +1210,24 @@ restart:
     /* NM_preserve/unpreserve ensures that the internal factorization of
      * the Jacobian used by the linear solver is invalidated because the
      * underlying triplet data has changed since the previous iteration. */
-    const int linear_solver_info =
-        (use_lm && lm_info == 0)
-            ? 0
-            : NM_LU_solve(NM_preserve(NM_unpreserve(J_to_solve)), newton_direction, 1);
+    int linear_solver_info = 0;
+    if (!(use_lm && lm_info == 0)) {
+      if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL &&
+          J_to_solve != nm_jacobian) {
+        /* factors of the regularized matrix, refinement on the exact Jacobian */
+        double refinement_residual = 0.0;
+        int refinement_solves = 0;
+        linear_solver_info = NM_LU_solve_refined(
+            NM_preserve(NM_unpreserve(J_to_solve)), nm_jacobian, newton_direction,
+            GFC3D_NSN_AC_MAX_REFINEMENT, &refinement_residual, &refinement_solves);
+        numerics_printf_verbose(2,
+                                "---- GFC3D - NSN_AC iteration %d, zero-diagonal "
+                                "regularization: %d solves, relative residual %e",
+                                iteration, refinement_solves, refinement_residual);
+      } else
+        linear_solver_info =
+            NM_LU_solve(NM_preserve(NM_unpreserve(J_to_solve)), newton_direction, 1);
+    }
 
     if (J_to_solve != nm_jacobian) {
       NM_free(J_to_solve);
@@ -1263,6 +1413,7 @@ restart:
     NM_free(reg_eye);
   }
   free(previous_contact_status);
+  free(tau_scale);
 }
 
 /**
@@ -1280,7 +1431,7 @@ void gfc3d_nonsmooth_newton_alart_curnier_set_default(SolverOptions* options) {
   /* Alart--Curnier by default: on the FCLIB problems (Box_Stacks, Spheres) the Jean--Moreau
    * formulation (former default) stalled at a non-solution point with a nearly singular
    * Jacobian, while Alart--Curnier converged with every line-search setting (see
-   * docs/devel/GFC3D_NSN_LM_FALLBACK.md). */
+   * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-lm-fallback). */
   options->iparam[SICONOS_FRICTION_3D_NSN_FORMULATION] =
       SICONOS_FRICTION_3D_NSN_FORMULATION_ALARTCURNIER_STD;
   options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH] =
@@ -1290,7 +1441,9 @@ void gfc3d_nonsmooth_newton_alart_curnier_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_NSN_LM_FALLBACK] = 1;
   options->dparam[SICONOS_FRICTION_3D_NSN_LM_COEF] = 1.0;
 
-  options->dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.; /* default rho */
+  options->dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.; /* rho of the CONSTANT strategy */
+  options->iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY] =
+      SICONOS_FRICTION_3D_NSN_FORMULATION_RHO_STRATEGY_SPLIT_SPECTRAL_NORM;
 
   /* Warm start with SICONOS_GLOBAL_FRICTION_3D_VI_FPP before launching the Newton solver.
    * By default the warm start is automatic: it is triggered only if the
@@ -1299,9 +1452,13 @@ void gfc3d_nonsmooth_newton_alart_curnier_set_default(SolverOptions* options) {
       SICONOS_FRICTION_3D_NSN_WARM_START_AUTO;
   options->iparam[SICONOS_FRICTION_3D_NSN_WARM_START_MAX_ITER] = 50;
 
-  /* Jacobian regularization: disabled by default. */
+  /* Jacobian regularization: proximal term tau (r - r_k) on the reactions, tau = min(1, c
+   * error), c = 1 (rank-deficient H on rigid bodies; also removes the zero diagonal of the
+   * contact block, see docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-proximal). regul is the value
+   * of ZERO_DIAGONAL and YES. */
   options->iparam[SICONOS_FRICTION_3D_NSN_REGULARIZATION] =
-      SICONOS_FRICTION_3D_NSN_REGULARIZATION_NO;
+      SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL;
+  options->dparam[SICONOS_FRICTION_3D_NSN_TAU] = 1.0;
   options->dparam[SICONOS_FRICTION_3D_NSN_REGUL] = 1e-6;
 
   /* Weight for SICONOS_FRICTION_3D_SCALING_CONE_WEIGHTED (default 1.0). */
@@ -1344,6 +1501,6 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_NSN_AC, "GFC3D_NSN_AC",
                      gfc3d_nsn_ac_init_wrap, gfc3d_nsn_ac_solve_wrap, gfc3d_nsn_ac_free_wrap,
                      NULL,                                             /* error function */
                      gfc3d_nonsmooth_newton_alart_curnier_set_default, /* set_default */
-                     100,                                              /* default_max_iter */
+                     1000,                                             /* default_max_iter */
                      1e-6,                                             /* default_tol */
                      0 /* is_local_solver */);

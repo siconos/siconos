@@ -34,7 +34,7 @@
  * instead of amplifying them. Since \f$ \lambda \to 0 \f$ with \f$ \|\Psi\| \f$, the fast
  * local convergence of Newton is recovered as soon as the iteration progresses again.
  *
- * See docs/devel/GFC3D_NSN_LM_FALLBACK.md.
+ * See docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-lm-fallback.
  */
 
 #include "NumericsFwd.h"  // for NumericsMatrix
@@ -76,6 +76,27 @@ int nonsmooth_newton_lm_is_stalled(double residual_norm, double previous_residua
  */
 int nonsmooth_newton_lm_direction(NumericsMatrix* jacobian, const double* residual,
                                   double lambda, double* direction);
+
+/** Levenberg--Marquardt direction with Marquardt's scaling:
+ *  \f$ (J^\top J + \lambda D) d = -J^\top \Psi \f$, \f$ D = \mathrm{diag}(J^\top J) \f$
+ *  (squared column norms of J, 1 for a zero column).
+ *
+ * The damping of each unknown is relative to its own scale, and the direction does not depend
+ * on a scaling of the unknowns. With the identity (nonsmooth_newton_lm_direction()), a
+ * system whose unknowns have very different scales is damped unevenly: in the global
+ * friction-contact NSN, the velocity block of \f$ J^\top J \f$ is of order \f$ \|M\|^2 \f$
+ * (1e10 for an elastic body) and the reaction block of order 1, so \f$ \lambda \approx
+ * \|\Psi\| \f$ suppressed the reaction components and the iteration stagnated (see
+ * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile).
+ *
+ * \param[in] jacobian the (square) Jacobian J
+ * \param[in] residual the residual \f$ \Psi \f$
+ * \param[in] lambda the damping parameter \f$ \lambda > 0 \f$
+ * \param[out] direction the direction d (size of J)
+ * \return the info of the linear solver (0 on success)
+ */
+int nonsmooth_newton_lm_direction_scaled(NumericsMatrix* jacobian, const double* residual,
+                                         double lambda, double* direction);
 
 #if defined(__cplusplus)
 }

@@ -421,7 +421,11 @@ enum SICONOS_FRICTION_3D_RESCALING_CONE {
 
 /** Indices for NSN solver integer parameters */
 enum SICONOS_FRICTION_3D_NSN_IPARAM {
-  /** Strategy for computing the rho parameter (see SICONOS_FRICTION_3D_NSN_RHO_STRATEGY_ENUM)
+  /** Strategy for computing the rho parameter (see SICONOS_FRICTION_3D_NSN_RHO_STRATEGY_ENUM).
+   * Global solvers SICONOS_GLOBAL_FRICTION_3D_NSN_AC and SICONOS_GLOBAL_FRICTION_2D_NSN_AC:
+   * default SPLIT_SPECTRAL_NORM, i.e. rho_i = GLOBAL_FRICTION_NSN_RHO_DIAGONAL_FACTOR /
+   * (H_i^T diag(M)^{-1} H_i) per component (diagonal approximation of W); CONSTANT uses
+   * dparam[SICONOS_FRICTION_3D_NSN_RHO] (see docs/devel/NSN_FEM_PROFILE.md).
    */
   SICONOS_FRICTION_3D_NSN_RHO_STRATEGY = 9,
   /** Complementarity formulation (see SICONOS_FRICTION_3D_NSN_FORMULATION_ENUM) */
@@ -448,16 +452,18 @@ enum SICONOS_FRICTION_3D_NSN_IPARAM {
   /** Maximum number of warm-start iterations for SICONOS_GLOBAL_FRICTION_3D_NSN_AC */
   SICONOS_FRICTION_3D_NSN_WARM_START_MAX_ITER = 21,
   /** Jacobian regularization strategy for SICONOS_GLOBAL_FRICTION_3D_NSN_AC
-   *  (see SICONOS_FRICTION_3D_NSN_REGULARIZATION)
+   *  (see SICONOS_FRICTION_3D_NSN_REGULARIZATION; default PROXIMAL)
    */
   SICONOS_FRICTION_3D_NSN_REGULARIZATION = 22,
   /** Levenberg--Marquardt fallback of SICONOS_GLOBAL_FRICTION_3D_NSN_AC (default 1) and
    * SICONOS_FRICTION_3D_NSN_AC/FB/NM (default 0): 0 off, 1 on. When the Newton iteration
    * stalls (the residual decreases by less than 1% from one iteration to the next), the
    * direction of the iteration is computed from
-   *  \f$ (J^\top J + \lambda I) d = -J^\top \Psi \f$ with
+   *  \f$ (J^\top J + \lambda D) d = -J^\top \Psi \f$ with
    *  \f$ \lambda \f$ = SICONOS_FRICTION_3D_NSN_LM_COEF \f$ \times \|\Psi\| \f$
    *  instead of \f$ J d = -\Psi \f$ (see docs/devel/GFC3D_NSN_LM_FALLBACK.md).
+   *  Global solvers: D = diag(J^T J) (Marquardt's scaling) and one LM iteration at a time
+   *  (the next one tries Newton again); reduced solvers: D = I, LM as long as stalled.
    */
   SICONOS_FRICTION_3D_NSN_LM_FALLBACK = 23
 
@@ -471,7 +477,8 @@ enum SICONOS_FRICTION_2D_NSN_IPARAM {
   SICONOS_FRICTION_2D_NSN_WARM_START_STRATEGY = 20,
   /** Maximum number of warm-start iterations */
   SICONOS_FRICTION_2D_NSN_WARM_START_MAX_ITER = 21,
-  /** Jacobian regularization strategy (see SICONOS_FRICTION_2D_NSN_REGULARIZATION) */
+  /** Jacobian regularization strategy (see SICONOS_FRICTION_2D_NSN_REGULARIZATION; default
+   * ZERO_DIAGONAL) */
   SICONOS_FRICTION_2D_NSN_REGULARIZATION = 22,
   /** Complementarity formulation for the 2D NSN solver
    *  (see SICONOS_FRICTION_2D_NSN_FORMULATION_ENUM)
@@ -512,16 +519,52 @@ enum SICONOS_FRICTION_3D_NSN_WARM_START {
 enum SICONOS_FRICTION_3D_NSN_REGULARIZATION {
   /** No Jacobian regularization */
   SICONOS_FRICTION_3D_NSN_REGULARIZATION_NO = 0,
-  /** Add regul * I to the Jacobian before each linear solve */
+  /** Add regul * I to the Jacobian before each linear solve (approximate Newton direction) */
   SICONOS_FRICTION_3D_NSN_REGULARIZATION_YES = 1,
+  /** Add regul on the zero diagonal entries of the contact block B of the Newton
+   * matrix J = [-M 0 H; H^T -I 0; 0 A B] (normal component of the closed contacts, stuck
+   * tangential components), factorize this matrix, and solve J d = -Psi by iterative
+   * refinement on the exact J (NM_LU_solve_refined): the Newton direction is unchanged (to
+   * round-off). The zero diagonals forced the sparse LU to pivot off the diagonal and to
+   * leave its fill-reducing order: 2 to 4 times the fill and 4 to 10 times the time of the
+   * factorization on the 3D LMA block (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile
+   * §10). Default until 2026-12-15.
+   */
+  SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL = 2,
+  /** Default. Proximal term on the reactions: \f$ \tau_k D (r - r_k) \f$ is added to the
+   * Alart--Curnier equations, i.e. \f$ \tau_k s_i \f$ on the diagonal of the contact block B,
+   * and \f$ (J + \tau_k D) d = -\Psi \f$ is solved exactly (D = diag(s) on the reaction
+   * unknowns), with \f$ \tau_k = \min(1, c\, \varepsilon_{k-1}) \f$,
+   * c = dparam[SICONOS_FRICTION_3D_NSN_TAU] (default 1), \f$ \varepsilon_{k-1} \f$ the
+   * relative error of the previous iterate (1 at the first iteration), and
+   * \f$ s_i = \rho_i W_{ii} \f$ (W_ii from the exact diagonal blocks of W when M is block
+   * diagonal, otherwise from its diagonal approximation): on a stuck component the row is
+   * \f$ \rho_i du_i + \tau_k s_i dr_i \f$ with \f$ du_i \approx W_{ii} dr_i \f$, so that
+   * \f$ \tau_k \f$ is relative to the other term whatever the scales of rho and W. When H is
+   * rank deficient (several contact points between two flat faces: the friction forces are not
+   * unique), J is singular on the stuck contacts; the proximal term selects the solution
+   * closest to r_k and vanishes with the error. It also removes the zero diagonal entries of
+   * B. FCLIB Global/siconos at 1e-8: 335 of 1106 problems solved instead of 206 with
+   * ZERO_DIAGONAL (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-proximal).
+   */
+  SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL = 3,
 };
 
 /** Jacobian regularization values for SICONOS_GLOBAL_FRICTION_2D_NSN_AC */
 enum SICONOS_FRICTION_2D_NSN_REGULARIZATION {
   /** No Jacobian regularization */
   SICONOS_FRICTION_2D_NSN_REGULARIZATION_NO = 0,
-  /** Add regul * I to the Jacobian before each linear solve */
+  /** Add regul * I to the Jacobian before each linear solve (approximate Newton direction) */
   SICONOS_FRICTION_2D_NSN_REGULARIZATION_YES = 1,
+  /** Default. Add regul on the zero diagonal entries of the contact block B of the Newton
+   * matrix J = [-M 0 H; H^T -I 0; 0 A B] (normal component of the closed contacts, stuck
+   * tangential components), factorize this matrix, and solve J d = -Psi by iterative
+   * refinement on the exact J (NM_LU_solve_refined): the Newton direction is unchanged (to
+   * round-off). The zero diagonals forced the sparse LU to pivot off the diagonal and to
+   * leave its fill-reducing order: 2 to 4 times the fill and 4 to 10 times the time of the
+   * factorization on the 3D LMA block (docs/devel/NSN_FEM_PROFILE.md §10).
+   */
+  SICONOS_FRICTION_2D_NSN_REGULARIZATION_ZERO_DIAGONAL = 2,
 };
 
 /** Formulation variants for the GFC2D NSN solver */
@@ -540,18 +583,26 @@ enum SICONOS_FC3D_NSN_LINEAR_SOLVER {
 enum SICONOS_FRICTION_3D_NSN_DPARAM {
   /** index in dparam to store the rho value for projection formulation */
   SICONOS_FRICTION_3D_NSN_RHO = 3,
-  /** Jacobian regularization coefficient (regul * I added to the Jacobian) */
+  /** Jacobian regularization coefficient (default 1e-6): regul * I added to the Jacobian
+   * (REGULARIZATION_YES) or regul on its zero diagonal entries (REGULARIZATION_ZERO_DIAGONAL)
+   */
   SICONOS_FRICTION_3D_NSN_REGUL = 4,
   /** Weight for SICONOS_FRICTION_3D_SCALING_CONE_WEIGHTED (default 1.0) */
   SICONOS_FRICTION_3D_SCALING_ALPHA = NATURAL_MAP_ERROR_DPARAM_ALPHA,
   /** Coefficient c of the Levenberg--Marquardt fallback of SICONOS_GLOBAL_FRICTION_3D_NSN_AC:
    *  \f$ \lambda = c \|\Psi\| \f$ (default 1.0, see SICONOS_FRICTION_3D_NSN_LM_FALLBACK) */
   SICONOS_FRICTION_3D_NSN_LM_COEF = 6,
+  /** Coefficient c of the proximal term of SICONOS_GLOBAL_FRICTION_3D_NSN_AC,
+   *  \f$ \tau_k = \min(1, c\, \varepsilon_{k-1}) \f$ (default 1.0, see
+   *  SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL) */
+  SICONOS_FRICTION_3D_NSN_TAU = 7,
 };
 
 /** Double parameters for global 2D NSN solver */
 enum SICONOS_FRICTION_2D_NSN_DPARAM {
-  /** Jacobian regularization coefficient (regul * I added to the Jacobian) */
+  /** Jacobian regularization coefficient (default 1e-6): regul * I added to the Jacobian
+   * (REGULARIZATION_YES) or regul on its zero diagonal entries (REGULARIZATION_ZERO_DIAGONAL)
+   */
   SICONOS_FRICTION_2D_NSN_REGUL = 4,
   /** Weight for SICONOS_FRICTION_2D_SCALING_CONE_WEIGHTED (default 1.0) */
   SICONOS_FRICTION_2D_SCALING_ALPHA = NATURAL_MAP_ERROR_DPARAM_ALPHA,
