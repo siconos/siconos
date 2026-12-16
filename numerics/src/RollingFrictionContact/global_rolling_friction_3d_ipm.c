@@ -22,7 +22,7 @@
 #include "SolverOptions.h"
 #include "cs.h"
 #include "float.h"
-#include "gfc3d_ipm.h"  // for primalResidual, dualResidual, ...
+#include "gfc3d_ipm_tools.h"  // for primalResidual, dualResidual, ...
 #include "global_rolling_friction_3d_Solvers.h"
 #include "global_rolling_friction_3d_compute_error.h"  // for global_rolling_friction_3d_compute_error
 #include "numerics_errors.h"
@@ -77,7 +77,8 @@ typedef struct {
 // Note FP: these functions (getStepLength ...) are also defined in gfc3d_ipm with the same
 // names. They are almost the same. These might lead to quite a mess ... To be reviewed by
 // whoever is concerned with the ipm implementation.
-/* Returns the maximum step-length to the boundary reduced by a factor gamma. Uses long double.
+/* Returns the maximum step-length to the boundary reduced by a factor gamma. Computed in
+ * float_type.
  */
 static double global_rolling_friction_3d_ipm_get_step_length(const double* const x,
                                                              const double* const dx,
@@ -108,10 +109,10 @@ static double global_rolling_friction_3d_ipm_get_step_length(const double* const
     dL = bL * bL - aL * cL;
     if (aL < 0 || (bL < 0 && dL > 0))
       if (bL > 0)
-        alphaL = -(bL + sqrtl(dL)) / aL;
+        alphaL = -(bL + ft_sqrt(dL)) / aL;
       else
-        alphaL = cL / (-bL + sqrtl(dL));
-    else if ((fabsl(aL) == 0.0) && (bL < 0))
+        alphaL = cL / (-bL + ft_sqrt(dL));
+    else if ((ft_fabs(aL) == 0.0) && (bL < 0))
       alphaL = -cL / bL / 2;
     else
       alphaL = DBL_MAX;
@@ -290,7 +291,7 @@ static void family_of_f(const double* const x, const double* const z, const int 
   for (int i = 0; i < vecSize; i += dimension) {
     gamx = ld_gammal(x + i, dimension);
     gamz = ld_gammal(z + i, dimension);
-    w = sqrtl(gamz / gamx);
+    w = ft_sqrt(gamz / gamx);
 
     wf[i / dimension] = w;
     if (F2 || Finv2) w2 = gamz / gamx;
@@ -420,8 +421,8 @@ static NumericsMatrix* pinv_f(const double* const f, const double* const g,
     tmp2 = 2 * f[i * dim] * dnrm2l(dim - 1, f + i * dim + 1) / dnrm2l(dim, f + i * dim);
     tmp3 = dnrm2l(dim, g + i * dim);
     tmp4 = 2 * g[i * dim] * dnrm2l(dim - 1, g + i * dim + 1) / dnrm2l(dim, g + i * dim);
-    out15->dense[0] = (double)(1. / sqrtl((tmp1 - tmp2) * (tmp1 + tmp2) / (wf[i] * wf[i]) +
-                                          (tmp3 - tmp4) * (tmp3 + tmp4) / (wg[i] * wg[i])));
+    out15->dense[0] = (double)(1. / ft_sqrt((tmp1 - tmp2) * (tmp1 + tmp2) / (wf[i] * wf[i]) +
+                                            (tmp3 - tmp4) * (tmp3 + tmp4) / (wg[i] * wg[i])));
 
     coef = 2 * f[i * dim] * out15->dense[0] / dnrm2sqrl(dim, f + i * dim);
     for (int k = 1; k < dim; k++) {
@@ -506,8 +507,8 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
     nz2 = dnrm2sqrl(d3, z + id3);
 
     p0inv = nx * nz /
-            sqrtl((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) * nz2 +
-                  (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
+            ft_sqrt((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) * nz2 +
+                    (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
 
     // Assign data for out[0,0]
     cs_entry(out_triplet, id5, id5, (double)p0inv);
@@ -533,21 +534,21 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
     det_r = (r1[id3] + nrb) * (r1[id3] - nrb);
     // det_r = r1[id3]-nrb;
     if (det_r < 0.)
-      det_r = fabsl(det_r);
+      det_r = ft_fabs(det_r);
     else if (det_r == 0.)
       det_r = (r1[id3] + nrb) * 1e-20;
 
     det_u = (u1[id3] + nub) * (u1[id3] - nub);
     // det_u = u1[id3]-nub;
     if (det_u < 0.)
-      det_u = fabsl(det_u);
+      det_u = ft_fabs(det_u);
     else if (det_u == 0.)
       det_u = (u1[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
       for (int l = 1; l < d3; l++) {
         data = (x[id3 + k] * x[id3 + l] / nx +
-                powl(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
+                ft_pow(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
                dnrm2sqrl(d3 - 1, x + id3 + 1);
         cs_entry(out_triplet, id5 + k, id5 + l, (double)data);
       }
@@ -562,21 +563,21 @@ static NumericsMatrix* pinv(const double* u1, const double* r1, const double* u2
     det_r = (r2[id3] + nrb) * (r2[id3] - nrb);
     // det_r = r2[id3]-nrb;
     if (det_r < 0.)
-      det_r = fabsl(det_r);
+      det_r = ft_fabs(det_r);
     else if (det_r == 0.)
       det_r = (r2[id3] + nrb) * 1e-20;
 
     det_u = (u2[id3] + nub) * (u2[id3] - nub);
     // det_u = u2[id3]-nub;
     if (det_u < 0.)
-      det_u = fabsl(det_u);
+      det_u = ft_fabs(det_u);
     else if (det_u == 0.)
       det_u = (u2[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
       for (int l = 1; l < d3; l++) {
         data = (z[id3 + k] * z[id3 + l] / nz +
-                powl(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
+                ft_pow(det_r / det_u, 0.25) * othor[k - 1] * othor[l - 1]) /
                dnrm2sqrl(d3 - 1, z + id3 + 1);
         cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, (double)data);
       }
@@ -626,8 +627,8 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
     nz2 = dnrm2sqrl(d3, z + id3);
 
     p0inv = nx * nz /
-            sqrtl((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) * nz2 +
-                  (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
+            ft_sqrt((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) * nz2 +
+                    (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
 
     // out[0,0]
     out[id5] =
@@ -644,21 +645,21 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
     det_r = (r1[id3] + nrb) * (r1[id3] - nrb);
     // det_r = r1[id3]-nrb;
     if (det_r < 0.)
-      det_r = fabsl(det_r);
+      det_r = ft_fabs(det_r);
     else if (det_r == 0.)
       det_r = (r1[id3] + nrb) * 1e-20;
 
     det_u = (u1[id3] + nub) * (u1[id3] - nub);
     // det_u = u1[id3]-nub;
     if (det_u < 0.)
-      det_u = fabsl(det_u);
+      det_u = ft_fabs(det_u);
     else if (det_u == 0.)
       det_u = (u1[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
       out[id5 + k] = (double)((NV_dot(d3 - 1, x + id3 + 1, y + id5 + 1) * x[id3 + k] / nx +
-                               powl(det_r / det_u, 0.25) * NV_dot(d3 - 1, othor, y + id5 + 1) *
-                                   othor[k - 1]) /
+                               ft_pow(det_r / det_u, 0.25) *
+                                   NV_dot(d3 - 1, othor, y + id5 + 1) * othor[k - 1]) /
                               dnrm2sqrl(d3 - 1, x + id3 + 1));
     }
 
@@ -671,20 +672,20 @@ static void pinv_y(const double* u1, const double* r1, const double* u2, const d
     det_r = (r2[id3] + nrb) * (r2[id3] - nrb);
     // det_r = r2[id3]-nrb;
     if (det_r < 0.)
-      det_r = fabsl(det_r);
+      det_r = ft_fabs(det_r);
     else if (det_r == 0.)
       det_r = (r2[id3] + nrb) * 1e-20;
 
     det_u = (u2[id3] + nub) * (u2[id3] - nub);
     // det_u = u2[id3]-nub;
     if (det_u < 0.)
-      det_u = fabsl(det_u);
+      det_u = ft_fabs(det_u);
     else if (det_u == 0.)
       det_u = (u2[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
       out[id5 + k + 2] = (double)((NV_dot(d3 - 1, z + id3 + 1, y + id5 + 3) * z[id3 + k] / nz +
-                                   powl(det_r / det_u, 0.25) *
+                                   ft_pow(det_r / det_u, 0.25) *
                                        NV_dot(d3 - 1, othor, y + id5 + 3) * othor[k - 1]) /
                                   dnrm2sqrl(d3 - 1, z + id3 + 1));
     }
@@ -731,8 +732,8 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
     nz2 = dnrm2sqrl(d3, z + id3);
 
     p0inv = nx * nz /
-            sqrtl((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) * nz2 +
-                  (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
+            ft_sqrt((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) * nz2 +
+                    (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) * nx2);
 
     // out[0,0]
     out[id5] = (double)(p0inv * y[id5]);
@@ -746,22 +747,22 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
     det_r = (r1[id3] + nrb) * (r1[id3] - nrb);
     // det_r = r1[id3]-nrb;
     if (det_r < 0.)
-      det_r = fabsl(det_r);
+      det_r = ft_fabs(det_r);
     else if (det_r == 0.)
       det_r = (r1[id3] + nrb) * 1e-20;
 
     det_u = (u1[id3] + nub) * (u1[id3] - nub);
     // det_u = u1[id3]-nub;
     if (det_u < 0.)
-      det_u = fabsl(det_u);
+      det_u = ft_fabs(det_u);
     else if (det_u == 0.)
       det_u = (u1[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
       out[id5 + k] = (double)(-2. * x[id3] * y[id5] * p0inv * x[id3 + k] / nx2 +
                               (NV_dot(d3 - 1, x + id3 + 1, y + id5 + 1) * x[id3 + k] / nx +
-                               powl(det_r / det_u, 0.25) * NV_dot(d3 - 1, othor, y + id5 + 1) *
-                                   othor[k - 1]) /
+                               ft_pow(det_r / det_u, 0.25) *
+                                   NV_dot(d3 - 1, othor, y + id5 + 1) * othor[k - 1]) /
                                   dnrm2sqrl(d3 - 1, x + id3 + 1));
     }
 
@@ -774,21 +775,21 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
     det_r = (r2[id3] + nrb) * (r2[id3] - nrb);
     // det_r = r2[id3]-nrb;
     if (det_r < 0.)
-      det_r = fabsl(det_r);
+      det_r = ft_fabs(det_r);
     else if (det_r == 0.)
       det_r = (r2[id3] + nrb) * 1e-20;
 
     det_u = (u2[id3] + nub) * (u2[id3] - nub);
     // det_u = u2[id3]-nub;
     if (det_u < 0.)
-      det_u = fabsl(det_u);
+      det_u = ft_fabs(det_u);
     else if (det_u == 0.)
       det_u = (u2[id3] + nub) * 1e-20;
 
     for (int k = 1; k < d3; k++) {
       out[id5 + k + 2] = (double)(-2. * z[id3] * y[id5] * p0inv * z[id3 + k] / nz2 +
                                   (NV_dot(d3 - 1, z + id3 + 1, y + id5 + 3) * z[id3 + k] / nz +
-                                   powl(det_r / det_u, 0.25) *
+                                   ft_pow(det_r / det_u, 0.25) *
                                        NV_dot(d3 - 1, othor, y + id5 + 3) * othor[k - 1]) /
                                       dnrm2sqrl(d3 - 1, z + id3 + 1));
     }
@@ -868,18 +869,18 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 
 //       id5 = (int64_t)(i * d5);
 
-//       // p0inv = 1./sqrtl( dnrm2sqrl(d3,x+id3) + dnrm2sqrl(d3,z+id3)
+//       // p0inv = 1./ft_sqrt( dnrm2sqrl(d3,x+id3) + dnrm2sqrl(d3,z+id3)
 //       // - 4.*x[id3]*x[id3]*dnrm2sqrl(d3-1,x+id3+1)/dnrm2sqrl(d3,x+id3)
 //       // - 4.*z[id3]*z[id3]*dnrm2sqrl(d3-1,z+id3+1)/dnrm2sqrl(d3,z+id3) ); p0inv =
 //       //
-//       dnrm2l(d3,x+id3)*dnrm2l(d3,z+id3)/sqrtl((x[id3]-dnrm2l(d3-1,x+id3+1))*(x[id3]-dnrm2l(d3-1,x+id3+1))*(x[id3]+dnrm2l(d3-1,x+id3+1))*(x[id3]+dnrm2l(d3-1,x+id3+1))*dnrm2sqrl(d3,z+id3)
+//       dnrm2l(d3,x+id3)*dnrm2l(d3,z+id3)/ft_sqrt((x[id3]-dnrm2l(d3-1,x+id3+1))*(x[id3]-dnrm2l(d3-1,x+id3+1))*(x[id3]+dnrm2l(d3-1,x+id3+1))*(x[id3]+dnrm2l(d3-1,x+id3+1))*dnrm2sqrl(d3,z+id3)
 //       // +
 //       //
 //       (z[id3]-dnrm2l(d3-1,z+id3+1))*(z[id3]-dnrm2l(d3-1,z+id3+1))*(z[id3]+dnrm2l(d3-1,z+id3+1))*(z[id3]+dnrm2l(d3-1,z+id3+1))*dnrm2sqrl(d3,x+id3));
 //       nxb = dnrm2l(d3 - 1, x + id3 + 1);
 //       nzb = dnrm2l(d3 - 1, z + id3 + 1);
 //       p0inv = dnrm2l(d3, x + id3) * dnrm2l(d3, z + id3) /
-//               sqrtl((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) *
+//               ft_sqrt((x[id3] - nxb) * (x[id3] - nxb) * (x[id3] + nxb) * (x[id3] + nxb) *
 //                         dnrm2sqrl(d3, z + id3) +
 //                     (z[id3] - nzb) * (z[id3] - nzb) * (z[id3] + nzb) * (z[id3] + nzb) *
 //                         dnrm2sqrl(d3, x + id3));
@@ -972,11 +973,11 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 //               multiplied = 1;
 //               if (j == 1)
 //                 outx[nz] += (x[id3 + 1] * x[id3 + 1] / dnrm2l(d3, x + id3) +
-//                              powl(det_r1 / det_u1, 0.25) * othor1[0] * othor1[0]) *
+//                              ft_pow(det_r1 / det_u1, 0.25) * othor1[0] * othor1[0]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, x + id3 + 1);  // 1st row of A^-1/2
 //               if (j == 2)
 //                 outx[nz] += (x[id3 + 2] * x[id3 + 1] / dnrm2l(d3, x + id3) +
-//                              powl(det_r1 / det_u1, 0.25) * othor1[1] * othor1[0]) *
+//                              ft_pow(det_r1 / det_u1, 0.25) * othor1[1] * othor1[0]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, x + id3 + 1);  // 2nd row
 //             }
 
@@ -984,11 +985,11 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 //               multiplied = 1;
 //               if (j == 1)
 //                 outx[nz] += (x[id3 + 1] * x[id3 + 2] / dnrm2l(d3, x + id3) +
-//                              powl(det_r1 / det_u1, 0.25) * othor1[0] * othor1[1]) *
+//                              ft_pow(det_r1 / det_u1, 0.25) * othor1[0] * othor1[1]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, x + id3 + 1);  // 1st row of A^-1/2
 //               if (j == 2)
 //                 outx[nz] += (x[id3 + 2] * x[id3 + 2] / dnrm2l(d3, x + id3) +
-//                              powl(det_r1 / det_u1, 0.25) * othor1[1] * othor1[1]) *
+//                              ft_pow(det_r1 / det_u1, 0.25) * othor1[1] * othor1[1]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, x + id3 + 1);  // 2nd row
 //             }
 //           }  // end rows of H
@@ -1008,11 +1009,11 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 //               multiplied = 1;
 //               if (j == 3)
 //                 outx[nz] += (z[id3 + 1] * z[id3 + 1] / dnrm2l(d3, z + id3) +
-//                              powl(det_r2 / det_u2, 0.25) * othor2[0] * othor2[0]) *
+//                              ft_pow(det_r2 / det_u2, 0.25) * othor2[0] * othor2[0]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, z + id3 + 1);  // 1st row of C^-1/2
 //               if (j == 4)
 //                 outx[nz] += (z[id3 + 2] * z[id3 + 1] / dnrm2l(d3, z + id3) +
-//                              powl(det_r2 / det_u2, 0.25) * othor2[1] * othor2[0]) *
+//                              ft_pow(det_r2 / det_u2, 0.25) * othor2[1] * othor2[0]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, z + id3 + 1);  // 2nd row
 //             }
 
@@ -1020,11 +1021,11 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 //               multiplied = 1;
 //               if (j == 3)
 //                 outx[nz] += (z[id3 + 1] * z[id3 + 2] / dnrm2l(d3, z + id3) +
-//                              powl(det_r2 / det_u2, 0.25) * othor2[0] * othor2[1]) *
+//                              ft_pow(det_r2 / det_u2, 0.25) * othor2[0] * othor2[1]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, z + id3 + 1);  // 1st row of C^-1/2
 //               if (j == 4)
 //                 outx[nz] += (z[id3 + 2] * z[id3 + 2] / dnrm2l(d3, z + id3) +
-//                              powl(det_r2 / det_u2, 0.25) * othor2[1] * othor2[1]) *
+//                              ft_pow(det_r2 / det_u2, 0.25) * othor2[1] * othor2[1]) *
 //                             Hx[p] / dnrm2sqrl(d3 - 1, z + id3 + 1);  // 2nd row
 //             }
 //           }  // end rows of H
@@ -1169,7 +1170,7 @@ static void pinv_ty(const double* u1, const double* r1, const double* u2, const 
 //     p = c[k]++;
 //     Li[p] = k; /* store L(k,k) = sqrt (d) in column k */
 //     // Lx [p] = sqrt (d) ;
-//     Lx[p] = sqrtl(d);
+//     Lx[p] = ft_sqrt(d);
 //     if (iteration == 8)
 //       printf("k=%lld, p2=%lld, Li[p]=%lld, Lp[p]=%lld, Lx [p]=%5.40e\n", k, p, Li[p], Lp[p],
 //              Lx[p]);
@@ -1240,7 +1241,7 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
     for (int k = 1; k < d3; k++) {
       for (int l = 1; l < d3; l++) {
         if (k == l)
-          data = sqrtl(det_u / det_r) + 2. * x[id3 + k] * x[id3 + l];
+          data = ft_sqrt(det_u / det_r) + 2. * x[id3 + k] * x[id3 + l];
         else
           data = 2. * x[id3 + k] * x[id3 + l];
         cs_entry(out_triplet, id5 + k, id5 + l, (double)data);
@@ -1268,7 +1269,7 @@ static NumericsMatrix* compute_j_qinv2_jt(const double* u1, const double* r1, co
     for (int k = 1; k < d3; k++) {
       for (int l = 1; l < d3; l++) {
         if (k == l)
-          data = sqrtl(det_u / det_r) + 2. * z[id3 + k] * z[id3 + l];
+          data = ft_sqrt(det_u / det_r) + 2. * z[id3 + k] * z[id3 + l];
         else
           data = 2. * z[id3 + k] * z[id3 + l];
         cs_entry(out_triplet, id5 + k + 2, id5 + l + 2, (double)data);
@@ -1544,8 +1545,8 @@ static NumericsMatrix* compute_factor_u(const double* u1, const double* r1, cons
     detx = (x[id3] - nxb) * (x[id3] + nxb);
     detz = (z[id3] - nzb) * (z[id3] + nzb);
 
-    if (detx <= 0.) detx = fabsl(detx);
-    if (detz <= 0.) detz = fabsl(detz);
+    if (detx <= 0.) detx = ft_fabs(detx);
+    if (detz <= 0.) detz = ft_fabs(detz);
 
     tmpx = x[id3] * x[id3] + x[id3 + 2] * x[id3 + 2] -
            x[id3 + 1] * x[id3 + 1];  // tmp = x0^2 - x1^2 + x2^2
@@ -1555,33 +1556,33 @@ static NumericsMatrix* compute_factor_u(const double* u1, const double* r1, cons
     nz2 = dnrm2sqrl(d3, z + id3);
 
     // out[0,0]
-    p0 = sqrtl(detx * detx * nz2 + detz * detz * nx2) /
+    p0 = ft_sqrt(detx * detx * nz2 + detz * detz * nx2) /
          (dnrm2l(d3, x + id3) * dnrm2l(d3, z + id3));
     cs_entry(out_triplet, id5, id5, (double)p0);
 
     // out[0, 1:2]
     // if (detx <= 0.) detx = EPS;
     cs_entry(out_triplet, id5, id5 + 1,
-             (double)(2 * x[id3] * x[id3 + 1] * sqrtl(detx / (nx2 * tmpx))));
-    cs_entry(out_triplet, id5, id5 + 2, (double)(2 * x[id3] * x[id3 + 2] / sqrtl(tmpx)));
+             (double)(2 * x[id3] * x[id3 + 1] * ft_sqrt(detx / (nx2 * tmpx))));
+    cs_entry(out_triplet, id5, id5 + 2, (double)(2 * x[id3] * x[id3 + 2] / ft_sqrt(tmpx)));
 
     // out[1:2, 1:2]
-    cs_entry(out_triplet, id5 + 1, id5 + 1, (double)sqrtl(nx2 * detx / tmpx));
+    cs_entry(out_triplet, id5 + 1, id5 + 1, (double)ft_sqrt(nx2 * detx / tmpx));
     cs_entry(out_triplet, id5 + 1, id5 + 2,
-             (double)(2 * x[id3 + 1] * x[id3 + 2] / sqrtl(tmpx)));
-    cs_entry(out_triplet, id5 + 2, id5 + 2, (double)sqrtl(tmpx));
+             (double)(2 * x[id3 + 1] * x[id3 + 2] / ft_sqrt(tmpx)));
+    cs_entry(out_triplet, id5 + 2, id5 + 2, (double)ft_sqrt(tmpx));
 
     // out[0, 3:4]
     // if (detz <= 0.) detz = EPS;
     cs_entry(out_triplet, id5, id5 + 3,
-             (double)(2 * z[id3] * z[id3 + 1] * sqrtl(detz / (nz2 * tmpz))));
-    cs_entry(out_triplet, id5, id5 + 4, (double)(2 * z[id3] * z[id3 + 2] / sqrtl(tmpz)));
+             (double)(2 * z[id3] * z[id3 + 1] * ft_sqrt(detz / (nz2 * tmpz))));
+    cs_entry(out_triplet, id5, id5 + 4, (double)(2 * z[id3] * z[id3 + 2] / ft_sqrt(tmpz)));
 
     // out[3:4, 3:4]
-    cs_entry(out_triplet, id5 + 3, id5 + 3, (double)sqrtl(nz2 * detz / tmpz));
+    cs_entry(out_triplet, id5 + 3, id5 + 3, (double)ft_sqrt(nz2 * detz / tmpz));
     cs_entry(out_triplet, id5 + 3, id5 + 4,
-             (double)(2 * z[id3 + 1] * z[id3 + 2] / sqrtl(tmpz)));
-    cs_entry(out_triplet, id5 + 4, id5 + 4, (double)sqrtl(tmpz));
+             (double)(2 * z[id3 + 1] * z[id3 + 2] / ft_sqrt(tmpz)));
+    cs_entry(out_triplet, id5 + 4, id5 + 4, (double)ft_sqrt(tmpz));
   }
   free(x);
   free(z);
@@ -2110,7 +2111,7 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
     for (int k = 1; k < d3; k++) {
       for (int l = 1; l < d3; l++) {
         if (k == l)
-          data = powl(det_u / det_r, 0.25) + 2. * x[id3 + k] * x[id3 + l];
+          data = ft_pow(det_u / det_r, 0.25) + 2. * x[id3 + k] * x[id3 + l];
         else
           data = 2. * x[id3 + k] * x[id3 + l];
         cs_entry(out_triplet, id5 + k, id3 + l, (double)data);
@@ -2148,7 +2149,7 @@ static NumericsMatrix* compute_j_qinv(const double* u1, const double* r1, const 
     for (int k = 1; k < d3; k++) {
       for (int l = 1; l < d3; l++) {
         if (k == l)
-          data = powl(det_u / det_r, 0.25) + 2. * z[id3 + k] * z[id3 + l];
+          data = ft_pow(det_u / det_r, 0.25) + 2. * z[id3 + k] * z[id3 + l];
         else
           data = 2. * z[id3 + k] * z[id3 + l];
         cs_entry(out_triplet, id5 + k + 2, id3 + l + nx3, (double)data);

@@ -30,7 +30,7 @@
 #include "fc3d_onecontact_nonsmooth_Newton_solvers.h"  // for fc3d_onecontac...
 #include "fc3d_projection.h"                           // for fc3d_projectio...
 #include "fc3d_unitary_enumerative.h"
-#include "gfc3d_ipm.h"
+#include "gfc3d_ipm_tools.h"
 #include "naming_conventions.h"
 #include "natural_map_error.h"  // for the local error
 #include "nsgs_utils.h"
@@ -666,7 +666,7 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
       SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE;
   /* the local solvers compute their residual only if the filter reads it (its cost is not
      negligible for cheap local solvers) */
-  natural_map_error_request_local_residual(local_opts, with_filter_local_solution);
+  natural_map_error_request_local_residual(local_opts, (int)with_filter_local_solution);
   /* loose local solves (local tolerance driven by NSGS): scheduled full-error checks */
   const int with_full_check_schedule =
       options->iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] !=
@@ -882,7 +882,7 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
       double light_error_sum = 0.0;
       if (hooks && hooks->start_sweep) hooks->start_sweep(hooks->data, iter, reaction);
 
-      fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
+      fc3d_set_internalsolver_tolerance((int)nc, options, local_opts, incr_error);
       natural_map_error_pass_local_smin(options, local_opts);
 
       int number_of_freezed_contact = 0;

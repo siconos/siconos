@@ -5,6 +5,16 @@
 // Siconos is a program dedicated to modeling, simulation and control
 // of non smooth dynamical systems.
 
+/* FC3D_IPM_SNM: interior point method with a semismooth Newton treatment of the De Saxce
+ *  term s = |u_T|, for the (local) friction-contact problem.
+ *
+ *  Reference:
+ *  V. Acary, P. Armand, H. M. Nguyen. Solving contact problems with Coulomb friction using an
+ *  interior point algorithm and path following techniques. Computer Methods in Applied
+ *  Mechanics and Engineering 461:119227, 2026. doi:10.1016/j.cma.2026.119227,
+ *  https://hal.science/hal-05551912
+ */
+
 #include <assert.h>
 #include <float.h>
 #include <math.h>
@@ -23,7 +33,7 @@
 #include "SolverOptions.h"
 #include "fc3d_Solvers.h"
 #include "fc3d_compute_error.h"
-#include "gfc3d_ipm.h"
+#include "gfc3d_ipm_tools.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "safe_casts.h"
@@ -171,6 +181,13 @@ static void fc3d_ipm_snm_free(FrictionContactProblem* problem, Gfc3d_IPM_init_da
   data->internal_params = NULL;
 
   free(data);
+}
+
+/* read n doubles separated by white space (debug loader of a starting point); 0 on success */
+static int fc3d_ipm_snm_read_doubles(FILE* f, double* x, int n) {
+  for (int i = 0; i < n; i++)
+    if (fscanf(f, "%lf ", x + i) != 1) return 1;
+  return 0;
 }
 
 void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict reaction,
@@ -322,11 +339,12 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
 
   // Read problem names
   FILE* f_problem_name = fopen("problem_names.res", "r");
-  char problem_name[100];
+  char problem_name[100] = "";
   if (!f_problem_name)
     printf("\n\nProblem names data file is not available!!! \n\n");
   else {
-    fscanf(f_problem_name, "%s\n", problem_name);
+    if (fscanf(f_problem_name, "%99s", problem_name) != 1) problem_name[0] = '\0';
+    fclose(f_problem_name);
   }
 
   char* str = (char*)malloc(200);
@@ -372,25 +390,18 @@ void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict rea
       printf("\n\nSolution data file is not available!!! \n\n");
     else {
       // load u
-      for (int i = 0; i < nd; i++) {
-        fscanf(sol_file, "%lf ", velocity + i);
-      }
-      fscanf(sol_file, "\n");
+      if (fc3d_ipm_snm_read_doubles(sol_file, velocity, nd))
+        printf("fc3d_ipm_snm: cannot read velocity in the starting point file\n");
 
       // load r
-      for (int i = 0; i < nd; i++) {
-        fscanf(sol_file, "%lf ", reaction + i);
-      }
-      fscanf(sol_file, "\n");
+      if (fc3d_ipm_snm_read_doubles(sol_file, reaction, nd))
+        printf("fc3d_ipm_snm: cannot read reaction in the starting point file\n");
 
       // load s
-      for (int i = 0; i < n; i++) {
-        fscanf(sol_file, "%lf ", s + i);
-      }
-      fscanf(sol_file, "\n");
+      if (fc3d_ipm_snm_read_doubles(sol_file, s, n))
+        printf("fc3d_ipm_snm: cannot read s in the starting point file\n");
+      fclose(sol_file);
     }
-
-    fclose(sol_file);
 
     // Sol perturbation
     for (int i = 0; i < nd; i++) {

@@ -21,7 +21,7 @@
 #include "gfc3d_Solvers.h"            // for gfc3d_checkTrivialCaseGlobal
 #include "gfc3d_balancing.h"
 #include "gfc3d_compute_error.h"  // for gfc3d_compute_error
-#include "gfc3d_ipm.h"
+#include "gfc3d_ipm_tools.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "projection_soc.h"  // for soc_dual_projection_3d

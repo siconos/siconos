@@ -123,6 +123,15 @@ int main (int argc, char *argv[])
      still need the fallback. */
 #endif
 
+#if defined(TEST_IPM_SNM_COLLECTION_FCLIB)
+  /* GFC3D_IPM_SNM stops on the error of the original problem (gfc3d_compute_error) since
+     2026-12-09. Tests 0-2 with the NSN polishing (default) reach tol 1e-10; without it (tests
+     3-5), the IPM alone stalls at 5.5e-10 and 1.2e-9 on Box_Stacks-i0122-82-5 and
+     Spheres-i099-356-679 (its former absolute test accepted 1e-10): tolerance 1e-8. */
+  collection[3].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
+  collection[4].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
+#endif
+
 #if defined(TEST_WR_COLLECTION_FCLIB)
   collection[0].will_fail = 1;
 //    collection[10].will_fail = 1;

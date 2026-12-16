@@ -329,8 +329,14 @@ void fc3d_nonsmooth_Newton_AlartCurnier_reformulated(FrictionContactProblem* pro
 
 void fc3d_nonsmooth_newton_alart_curnier_reformulated_set_default(SolverOptions* options);
 
-/*
- * Info to complete
+/** Interior point method with a semismooth Newton treatment of the De Saxce term
+ *  (s = ||u_T|| as an extra variable) for the friction-contact 3D problem.
+ *
+ *  Reference:
+ *  V. Acary, P. Armand, H. M. Nguyen. Solving contact problems with Coulomb friction using an
+ *  interior point algorithm and path following techniques. Computer Methods in Applied
+ *  Mechanics and Engineering 461:119227, 2026. doi:10.1016/j.cma.2026.119227,
+ *  https://hal.science/hal-05551912
  */
 void fc3d_IPM_SNM(FrictionContactProblem* problem, double* reaction, double* velocity,
                   int* info, SolverOptions* options);

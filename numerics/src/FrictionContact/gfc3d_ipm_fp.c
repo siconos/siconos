@@ -10,6 +10,19 @@
  * rolling friction contact problems. 2022. https://hal.inria.fr/hal-03741048
  */
 
+/* GFC3D_IPM_FP: interior point method on the second-order cone (convex) problem associated
+ *  with the friction-contact problem, with a fixed point on s = |u_T|.
+ *
+ *  References:
+ *  V. Acary, P. Armand, H. M. Nguyen, M. Shpakovych. Second-order cone programming for
+ *  frictional contact mechanics using interior point algorithm. Optimization Methods and
+ *  Software 39(3):634-663, 2024. doi:10.1080/10556788.2023.2296438,
+ *  https://hal.science/hal-03913568
+ *
+ *  V. Acary, P. Armand, H. M. Nguyen. High-accuracy computation of rolling friction contact
+ *  problems. 2022. https://hal.inria.fr/hal-03741048
+ */
+
 #include <assert.h>
 #include <float.h>
 #include <math.h>
@@ -36,492 +49,19 @@
 /* #define DEBUG_STDOUT */
 #include <time.h>
 
-#include "gfc3d_ipm.h"
+#include "gfc3d_ipm_fp_internal.h"
+#include "gfc3d_ipm_kkt.h"
+#include "gfc3d_ipm_tools.h"
+#ifdef SICONOS_HAS_CHOLMOD
+#include "NumericsMatrix_internal.h"  // NM_CHOLMOD_*
+#endif
 #include "siconos_debug.h"
-
-/* ------------------------- Helper functions implementation ------------------------------ */
-
-/* Returns the maximum step-length to the boundary reduced by a factor gamma. Uses long double.
- */
-double getStepLength(const double* const x, const double* const dx, const int vecSize,
-                     const int varsCount, const double gamma) {
-  int dimension = vecSize / varsCount;
-  int pos;
-  float_type aL, bL, cL, dL, alphaL;
-  double min_alpha;
-
-  min_alpha = 1e20;  // 1.0;
-
-  for (int i = 0; i < varsCount; ++i) {
-    pos = i * dimension;
-    aL = dnrm2l(dimension - 1, dx + pos + 1);
-    aL = (dx[pos] - aL) * (dx[pos] + aL);
-    bL = x[pos] * dx[pos];
-    for (int k = 1; k < dimension; bL -= x[pos + k] * dx[pos + k], k++);
-    cL = dnrm2l(dimension - 1, x + pos + 1);
-    cL = (x[pos] - cL) * (x[pos] + cL);
-    dL = bL * bL - aL * cL;
-    if (aL < 0 || (bL < 0 && dL > 0))
-      if (bL > 0)
-        alphaL = -(bL + sqrtl(dL)) / aL;
-      else
-        alphaL = cL / (-bL + sqrtl(dL));
-    else if ((fabsl(aL) == 0.0) && (bL < 0))
-      alphaL = -cL / bL / 2;
-    else
-      alphaL = DBL_MAX;
-
-    min_alpha = (double)((alphaL < min_alpha) ? alphaL : min_alpha);
-  }
-  min_alpha = gamma * min_alpha;
-  min_alpha = ((min_alpha < 1.0) ? min_alpha : 1.0);
-  return min_alpha;
-}
-
-/* Returns the primal constraint vector for global fricprob: out = velocity - H x
- * globalVelocity - w */
-/* and the relative 2-norm of this vector: |out|/max{|velocity|, |H x globalVelocity|, |w|} */
-void primalResidual(const double* velocity, NumericsMatrix* H, const double* globalVelocity,
-                    const double* w, double* out, double* rnorm, const double tol) {
-  int nd = H->size0;
-  double rn;
-
-  /* The memory for the result vectors should be allocated using calloc
-   * since H is a sparse matrix. In other case the behaviour will be undefined.*/
-  //  double *Hv = NV_calloc(nd);
-  // double *u_minus_Hv = NV_calloc(nd);
-
-  NM_gemv(-1.0, H, globalVelocity, 0.0, out);
-  rn = NV_nrm2(nd, out);
-  NV_axpy(nd, 1.0, velocity, out);
-  NV_axpy(nd, -1.0, w, out);
-  rn = fmax(rn, NV_nrm2(nd, velocity));
-  rn = fmax(rn, NV_nrm2(nd, w));
-  *rnorm = (rn > tol ? NV_nrm2(nd, out) / rn : NV_nrm2(nd, out));
-
-  /* *rnorm = NV_nrm2(nd, out);  */
-  // printf("rn = %e, tol = %e\n", rn, tol);
-}
-
-void primalResidual_type(const double* velocity, NumericsMatrix* H,
-                         const double* globalVelocity, const double* w, double* out,
-                         double* rnorm, const double tol, const int type) {
-  int nd = H->size0;
-  double rn;
-
-  /* The memory for the result vectors should be allocated using calloc
-   * since H is a sparse matrix. In other case the behaviour will be undefined.*/
-  //  double *Hv = NV_calloc(nd);
-  // double *u_minus_Hv = NV_calloc(nd);
-
-  NM_gemv(-1.0, H, globalVelocity, 0.0, out);
-  rn = NV_norm_type(nd, out, type);
-  NV_axpy(nd, 1.0, velocity, out);
-  NV_axpy(nd, -1.0, w, out);
-  rn = fmax(rn, NV_norm_type(nd, velocity, type));
-  rn = fmax(rn, NV_norm_type(nd, w, type));
-  *rnorm = (rn > tol ? NV_norm_type(nd, out, type) : NV_norm_type(nd, out, type));
-}
-
-/* Returns the dual constraint vector for global fricprob ( M*globalVelocity - f - H'*reaction
- * ) */
-void dualResidual(NumericsMatrix* M, const double* globalVelocity, NumericsMatrix* H,
-                  const double* reaction, const double* f, double* out, double* rnorm,
-                  const double tol) {
-  int m = H->size1;
-  double* HTr = NV_calloc(m);
-  double rn;
-
-  NM_gemv(1.0, M, globalVelocity, 0.0, out);
-  rn = NV_nrm2(m, out);
-  NV_axpy(m, -1.0, f, out);
-  NM_tgemv(1.0, H, reaction, 0.0, HTr);
-  NV_axpy(m, -1.0, HTr, out);
-  rn = fmax(rn, NV_nrm2(m, f));
-  rn = fmax(rn, NV_nrm2(m, HTr));
-  *rnorm = (rn > tol ? NV_nrm2(m, out) / rn : NV_nrm2(m, out));
-  /* *rnorm = NV_nrm2(m, out); */
-  free(HTr);
-}
-
-void dualResidual_type(NumericsMatrix* M, const double* globalVelocity, NumericsMatrix* H,
-                       const double* reaction, const double* f, double* out, double* rnorm,
-                       const double tol, const int type) {
-  int m = H->size1;
-  double* HTr = NV_calloc(m);
-  double rn;
-
-  NM_gemv(1.0, M, globalVelocity, 0.0, out);
-  rn = NV_norm_type(m, out, type);
-  NV_axpy(m, -1.0, f, out);
-  NM_tgemv(1.0, H, reaction, 0.0, HTr);
-  NV_axpy(m, -1.0, HTr, out);
-  rn = fmax(rn, NV_norm_type(m, f, type));
-  rn = fmax(rn, NV_norm_type(m, HTr, type));
-  *rnorm = (rn > tol ? NV_norm_type(m, out, type) : NV_norm_type(m, out, type));
-  free(HTr);
-}
-
-double NV_norm_type(const int vecSize, const double* const vec, const int type) {
-  double norm = -1;
-
-  if (type == NORM_2)  // L-2 norm
-  {
-    norm = NV_nrm2(vecSize, vec);
-  }
-
-  else if (type == NORM_INF)  // L-inf norm
-  {
-    int maxIndex = NV_iamax(vecSize, vec);
-    norm = fabs(vec[maxIndex]);
-  }
-
-  else {
-    fprintf(stderr, "NV_norm_type: type = %d is undefined.\n", type);
-    return -1;
-  }
-
-  return norm;
-}
-
-double xdoty_type(const int varsCount, const int vecSize, const double* x, const double* y,
-                  const int type) {
-  double xdoty = -1;
-
-  if (type == NORM_2)
-    xdoty = NV_dot(vecSize, x, y);
-
-  else if (type == NORM_INF)
-    for (int i = 0; i < varsCount; i++) {
-      xdoty = fmax(xdoty, fabs(NV_dot(3, x + i * 3, y + i * 3)));
-    }
-
-  else if (type == NORM_2_INF) {
-    double* xioyi = NV_calloc(3);
-    for (int i = 0; i < varsCount; i++) {
-      JA_prod(x + i * 3, y + i * 3, 3, 1, xioyi);
-      xdoty = fmax(xdoty, NV_nrm2(3, xioyi));
-    }
-    free(xioyi);
-  }
-
-  else {
-    fprintf(stderr, "xdoty_type: type = %d is undefined.\n", type);
-    return -1;
-  }
-
-  return xdoty;
-}
-
-/* Returns the 2-norm of the complementarity residual vector = 2-norm of the Jordan product
- * velocity o reaction  */
-double complemResidualNorm(const double* const velocity, const double* const reaction,
-                           const int vecSize, const int varsCount) {
-  double* resid = NV_calloc(vecSize);
-  JA_prod(velocity, reaction, vecSize, varsCount, resid);
-  double norm2 = NV_nrm2(vecSize, resid);
-  free(resid);
-  return norm2;
-}
-
-/* Returns the type-norm of the complementarity residual vector = type-norm of the Jordan
- * product velocity o reaction  */
-double complemResidualNorm_type(const double* const velocity, const double* const reaction,
-                                const int vecSize, const int varsCount, const int type) {
-  double* resid = NULL;
-  double norm = -1;
-  int d = vecSize / varsCount;
-
-  if (type == NORM_2) {
-    resid = NV_calloc(vecSize);
-    JA_prod(velocity, reaction, vecSize, varsCount, resid);
-    norm = NV_nrm2(vecSize, resid);
-  }
-
-  else if (type == NORM_2_INF) {
-    resid = NV_calloc(d);
-
-    for (int i = 0; i < vecSize; i += d) {
-      JA_prod(velocity + i, reaction + i, d, 1, resid);
-      norm = fmax(norm, NV_nrm2(d, resid));
-    }
-  }
-
-  else {
-    numerics_error_log("complemResidualNorm_type", "unknown norm type");
-    return NAN;
-  }
-
-  if (resid) free(resid);
-  return norm;
-}
-
-/* Returns the 2-norm of the complementarity residual vector = 2-norm of the Jordan product
- * (Qp*velocity) o (Qp_inv * reaction)  */
-double complemResidualNorm_p(const double* const velocity, const double* const reaction,
-                             const int vecSize, const int varsCount) {
-  double* resid = NV_calloc(vecSize);
-  double* u_p = NV_calloc(vecSize);
-  double* r_p = NV_calloc(vecSize);
-  double* a = NV_calloc(vecSize);
-  double* b = NV_calloc(vecSize);
-
-  Qx05y(velocity, reaction, vecSize, varsCount, a);
-  Jsqrtinv(a, vecSize, varsCount, b);
-  Qx05y(velocity, b, vecSize, varsCount, a);
-
-  Qx50y(a, velocity, vecSize, varsCount, u_p);
-  Qx05y(a, reaction, vecSize, varsCount, r_p);
-  JA_prod(u_p, r_p, vecSize, varsCount, resid);
-
-  double norm2 = NV_nrm2(vecSize, resid);
-
-  free(resid);
-  free(u_p);
-  free(r_p);
-  free(a);
-  free(b);
-
-  return norm2;
-}
-
-/* Returns the 2-norm of the complementarity residual vector = 2-norm of the Jordan product
- * (Qp*velocity) o (Qp_inv * reaction)  */
-/* This computation is done with the formula "F" */
-double complemResidualNorm_p_F(NumericsMatrix* Qp, NumericsMatrix* Qpinv,
-                               const double* const velocity, const double* const reaction,
-                               const int vecSize, const int varsCount) {
-  double* resid = NV_calloc(vecSize);
-  double* u_p = NV_calloc(vecSize);
-  double* r_p = NV_calloc(vecSize);
-
-  NM_gemv(1.0, Qp, velocity, 0.0, u_p);
-  NM_gemv(1.0, Qpinv, reaction, 0.0, r_p);
-  JA_prod(u_p, r_p, vecSize, varsCount, resid);
-  double norm2 = NV_nrm2(vecSize, resid);
-  free(resid);
-  free(u_p);
-  free(r_p);
-  return norm2;
-}
-
-/* computation of the duality gap  */
-/* dualgap = gapVal / (1 + (abs(primal value) + abs(dual value))/2) */
-double dualGap(NumericsMatrix* M, const double* f, const double* w,
-               const double* globalVelocity, const double* reaction, const int nd,
-               const int m) {
-  double* Mv = NV_calloc(m);
-  double vMv, pval, dval;
-
-  NM_gemv(0.5, M, globalVelocity, 0.0, Mv);
-  vMv = NV_dot(m, globalVelocity, Mv);
-  free(Mv);
-  pval = vMv - NV_dot(m, f, globalVelocity);
-  dval = -vMv - NV_dot(nd, w, reaction);
-  return (pval - dval) / (1 + (fabs(pval) + fabs(dval)) / 2);
-}
-
-/* Rel gap = gapVal / (1 + abs(primal value) + abs(dual value)) */
-double relGap(NumericsMatrix* M, const double* f, const double* w,
-              const double* globalVelocity, const double* reaction, const int nd, const int m,
-              const double gapVal) {
-  double* Mv = NV_calloc(m);
-  double vMv, pval, dval;
-
-  NM_gemv(0.5, M, globalVelocity, 0.0, Mv);
-  vMv = NV_dot(m, globalVelocity, Mv);
-  free(Mv);
-  pval = vMv - NV_dot(m, f, globalVelocity);
-  dval = -vMv - NV_dot(nd, w, reaction);
-  return gapVal / (1 + fabs(pval) + fabs(dval));
-}
-
-/* Computation of the projection error |r - proj(r-u)|/max{|r|, |u|} */
-double projectionError(const double* velocity, const double* reaction, const int nc,
-                       const double tol) {
-  double worktmp[3];
-  double out = 0.0;
-  double norm_u, norm_r, relative_scaling;
-
-  for (int ic = 0; ic < nc; ic++) {
-    worktmp[0] = reaction[3 * ic] - velocity[3 * ic];
-    worktmp[1] = reaction[3 * ic + 1] - velocity[3 * ic + 1];
-    worktmp[2] = reaction[3 * ic + 2] - velocity[3 * ic + 2];
-    soc_projection_3d(worktmp, 1.0);
-    worktmp[0] = reaction[3 * ic] - worktmp[0];
-    worktmp[1] = reaction[3 * ic + 1] - worktmp[1];
-    worktmp[2] = reaction[3 * ic + 2] - worktmp[2];
-    out += worktmp[0] * worktmp[0] + worktmp[1] * worktmp[1] + worktmp[2] * worktmp[2];
-  }
-  out = sqrt(out);
-  norm_u = NV_nrm2(3 * nc, velocity);
-  norm_r = NV_nrm2(3 * nc, reaction);
-  relative_scaling = fmax(norm_u, norm_r);
-  relative_scaling = 1.;
-  // if(relative_scaling > tol)
-  if (relative_scaling > DBL_EPSILON) out = out / relative_scaling;
-  return out;
-}
-
-/* Computation of the projection error |r - proj(r-u)|_inf */
-double projectionError_norm_infinity_conic(const double* velocity, const double* reaction,
-                                           const int nc) {
-  double worktmp[3];
-  double out = -1.0;
-
-  for (int ic = 0; ic < nc; ic++) {
-    worktmp[0] = reaction[3 * ic] - velocity[3 * ic];
-    worktmp[1] = reaction[3 * ic + 1] - velocity[3 * ic + 1];
-    worktmp[2] = reaction[3 * ic + 2] - velocity[3 * ic + 2];
-    soc_projection_3d(worktmp, 1.0);
-    worktmp[0] = reaction[3 * ic] - worktmp[0];
-    worktmp[1] = reaction[3 * ic + 1] - worktmp[1];
-    worktmp[2] = reaction[3 * ic + 2] - worktmp[2];
-    out =
-        fmax(out, worktmp[0] * worktmp[0] + worktmp[1] * worktmp[1] + worktmp[2] * worktmp[2]);
-  }
-
-  return sqrt(out);
-}
-
-/* Computation of the projection error max { |ri - proj(ri-ui)| / max { |ri|, |ui| } } */
-double projectionError_relative_norm_infinity_conic(const double* velocity,
-                                                    const double* reaction, const int nc) {
-  double worktmp[3];
-  double out = -1.0;
-  double nr = -1.0, nu = -1.0, error;
-  int idx = 0;
-
-  for (int ic = 0; ic < nc; ic++) {
-    idx = 3 * ic;
-
-    nr = NV_nrm2(3, reaction + idx);
-    nu = NV_nrm2(3, velocity + idx);
-
-    worktmp[0] = reaction[idx] - velocity[idx];
-    worktmp[1] = reaction[idx + 1] - velocity[idx + 1];
-    worktmp[2] = reaction[idx + 2] - velocity[idx + 2];
-    soc_projection_3d(worktmp, 1.0);
-    worktmp[0] = reaction[idx] - worktmp[0];
-    worktmp[1] = reaction[idx + 1] - worktmp[1];
-    worktmp[2] = reaction[idx + 2] - worktmp[2];
-
-    error = NV_nrm2(3, worktmp) / fmax(nr, nu);
-
-    out = fmax(out, error);
-  }
-
-  return out;
-}
-
-/* Computation of the projection error on dual cone |u - proj(u-r)|_inf */
-double projectionError_dual_norm_infinity_conic(const double* velocity, const double* reaction,
-                                                const int nc) {
-  double worktmp[3];
-  double out = 0.0;
-
-  for (int ic = 0; ic < nc; ic++) {
-    worktmp[0] = velocity[3 * ic] - reaction[3 * ic];
-    worktmp[1] = velocity[3 * ic + 1] - reaction[3 * ic + 1];
-    worktmp[2] = velocity[3 * ic + 2] - reaction[3 * ic + 2];
-    soc_dual_projection_3d(worktmp, 1.0);
-    worktmp[0] = velocity[3 * ic] - worktmp[0];
-    worktmp[1] = velocity[3 * ic + 1] - worktmp[1];
-    worktmp[2] = velocity[3 * ic + 2] - worktmp[2];
-    out =
-        fmax(out, worktmp[0] * worktmp[0] + worktmp[1] * worktmp[1] + worktmp[2] * worktmp[2]);
-  }
-
-  return sqrt(out);
-}
-
-/* Computation of the projection error with recomputation of u and v */
-double projectionError_based_reaction_norm_infinity_conic(NumericsMatrix* H, NumericsMatrix* M,
-                                                          const double* f, const double* w,
-                                                          const double* reaction,
-                                                          const int varsCount,
-                                                          const int on_dual_cone,
-                                                          Gfc3d_IPM_init_data* data) {
-  int m = M->size0;
-  int d = 3;
-  int nd = varsCount * d;
-
-  double* globalVelocity = NV_calloc(m);
-  double* velocity = NV_calloc(nd);
-
-  // Re-compute v = M\(H'*r+f)
-  NV_copy(m, f, globalVelocity);
-  NM_tgemv(1.0, H, reaction, 1.0, globalVelocity);
-  if (!data->cholesky_failed) {
-    int info_cholesky = NM_Cholesky_solve(NM_preserve(M), globalVelocity, 1);
-    if (info_cholesky) {
-      data->cholesky_failed = 1;
-      numerics_error_log("projectionError_based_reaction_norm_infinity_conic",
-                         "NM_Cholesky_solve failed, we switch to LU");
-      int info_lu = NM_LU_solve(NM_preserve(M), globalVelocity, 1);
-      if (info_lu) {
-        numerics_error_log("projectionError_based_reaction_norm_infinity_conic",
-                           "NM_LU_solve failed");
-      }
-    }
-  } else {
-    numerics_printf_verbose(2,
-                            "projectionError_based_reaction_norm_infinity_conic: using LU "
-                            "after previous Cholesky failure");
-    int info_lu = NM_LU_solve(NM_preserve(M), globalVelocity, 1);
-    if (info_lu) {
-      numerics_error_log("projectionError_based_reaction_norm_infinity_conic",
-                         "NM_LU_solve failed");
-    }
-  }
-  // Re-compute u = Hv + w + phi(Hv + w)
-  NV_copy(nd, w, velocity);
-  NM_gemv(1, H, globalVelocity, 1.0, velocity);
-  for (int i = 0; i < nd; i += d) {
-    velocity[i] += NV_nrm2(2, velocity + i + 1);
-  }
-
-  double out = -1;
-
-  if (on_dual_cone) {
-    out = projectionError_dual_norm_infinity_conic(velocity, reaction, varsCount);
-  } else {
-    out = projectionError_norm_infinity_conic(velocity, reaction, varsCount);
-  }
-
-  free(globalVelocity);
-  free(velocity);
-
-  return out;
-}
-
-void setErrorArray(double* error, const double pinfeas, const double dinfeas,
-                   const double udotr, const double dualgap, const double complem,
-                   const double projerr) {
-  error[0] = pinfeas;
-  error[1] = dinfeas;
-  error[2] = udotr;
-  error[3] = dualgap;
-  error[4] = complem;
-  error[5] = projerr;
-}
-
-/* Return the 2-norm of the difference between two vectors */
-double norm2VecDiff(const double* vec1, const double* vec2, const int vecSize) {
-  double* vecDiff;
-  double nvd;
-  vecDiff = NV_calloc(vecSize);
-  NV_copy(vecSize, vec1, vecDiff);
-  NV_axpy(vecSize, -1.0, vec2, vecDiff);
-  nvd = NV_nrm2(vecSize, vecDiff);
-  free(vecDiff);
-  return nvd;
-}
 
 /* Returns the product Q_{p}*H where p is the NT vector related to the pair (x,y) and H is the
  * matrix of the linear constraint. */
-static NumericsMatrix* qnt_ph(const double* const x, const double* const y, NumericsMatrix* H,
-                              const int vecSize, const int varsCount) {
+NumericsMatrix* gfc3d_ipm_fp_qnt_ph(const double* const x, const double* const y,
+                                    NumericsMatrix* H, const int vecSize,
+                                    const int varsCount) {
   double* a = NV_calloc(vecSize);
   double* b = NV_calloc(vecSize);
 
@@ -748,301 +288,6 @@ static void print_data_prob_matlab_file(NumericsMatrix* M, double* f, NumericsMa
 //   return;
 // }
 
-void classify_BNRT(const double* velocity, const double* reaction, const int vecSize,
-                   const int varsCount, int* nB, int* nN, int* nR, int* nT) {
-  int d = vecSize / varsCount;
-  if (d != 3) {
-    assert(0);
-  }
-
-  FrictionContactProblem_count_contact_statuses_3d_bnrt(velocity, reaction, (size_t)varsCount,
-                                                        nB, nN, nR, nT);
-}
-
-/* Return the classification BNRT of the input: orignal u (uN;uT) and r (rN; rT)
- * We need first a change of velocity : u_tilde = (uN + mu*|uT|; mu*uT)
- * these u_tilde and r belong to friction cones
- */
-void classify_BNRT_velocity_original(const double* mu, const double* velocity,
-                                     const double* reaction, const int vecSize,
-                                     const int varsCount, int* nB, int* nN, int* nR, int* nT) {
-  int d = vecSize / varsCount;
-  if (d != 3) {
-    assert(0);
-  }
-
-  double* velocity_no_mu = NV_calloc(vecSize);  // = (uN + mu*|uT|; mu*uT)
-  double* reaction_no_mu = NV_calloc(vecSize);  // = (rN          ; rT/mu)
-
-  for (int i = 0; i < vecSize; i += d) {
-    velocity_no_mu[i] = velocity[i] + mu[i / d] * NV_nrm2(2, velocity + i + 1);
-    velocity_no_mu[i + 1] = mu[i / d] * velocity[i + 1];
-    velocity_no_mu[i + 2] = mu[i / d] * velocity[i + 2];
-
-    reaction_no_mu[i] = reaction[i];
-    reaction_no_mu[i + 1] = reaction[i + 1] / mu[i / d];
-    reaction_no_mu[i + 2] = reaction[i + 2] / mu[i / d];
-  }
-
-  classify_BNRT(velocity_no_mu, reaction_no_mu, vecSize, varsCount, nB, nN, nR, nT);
-
-  free(velocity_no_mu);
-  free(reaction_no_mu);
-}
-
-/* Return the classification BNRT of the input: modified u (uN + mu*|uT|; uT) and r (rN; rT)
- * We need first a change of velocity : u_tilde = (uN + mu*|uT|; mu*uT)
- * these u_tilde and r belong to friction cones
- */
-void classify_BNRT_velocity_modified(const double* mu, const double* velocity,
-                                     const double* reaction, const int vecSize,
-                                     const int varsCount, int* nB, int* nN, int* nR, int* nT) {
-  int d = vecSize / varsCount;
-  if (d != 3) {
-    assert(0);
-  }
-
-  double* velocity_no_mu = NV_calloc(vecSize);  // = (uN + mu*|uT|; mu*uT)
-  double* reaction_no_mu = NV_calloc(vecSize);  // = (rN          ; rT/mu)
-
-  for (int i = 0; i < vecSize; i += d) {
-    velocity_no_mu[i] = velocity[i];
-    velocity_no_mu[i + 1] = mu[i / d] * velocity[i + 1];
-    velocity_no_mu[i + 2] = mu[i / d] * velocity[i + 2];
-
-    reaction_no_mu[i] = reaction[i];
-    reaction_no_mu[i + 1] = reaction[i + 1] / mu[i / d];
-    reaction_no_mu[i + 2] = reaction[i + 2] / mu[i / d];
-  }
-
-  classify_BNRT(velocity_no_mu, reaction_no_mu, vecSize, varsCount, nB, nN, nR, nT);
-
-  free(velocity_no_mu);
-  free(reaction_no_mu);
-}
-
-// By defaut, array setR is set to 0. If a cone is classified in R, the corresponding index in
-// setR is set to 1.
-void classify_indices_R(const double* velocity, const double* reaction, const int vecSize,
-                        const int varsCount, int* nR, int* setR) {
-  // Note that setR must be allocated varsCount memory space
-  // Reset setR
-  for (int i = 0; i < varsCount; i++) {
-    setR[i] = 0;
-  }
-  *nR = 0;
-
-  int d = vecSize / varsCount;
-  if (d != 3) {
-    assert(0);
-  }
-
-  for (int i = 0; i < varsCount; i++) {
-    int status = FrictionContactProblem_compute_contact_status_3d_bnrt(&velocity[3 * i],
-                                                                       &reaction[3 * i]);
-    if (status == SICONOS_FRICTION_CONTACT_STATUS_R) {
-      setR[i] = 1;
-      (*nR)++;
-    }
-  }
-
-  // for (int i = 0; i < varsCount; i++)
-  // {
-  //   printf("classify_indices_R: setR[%d] = %d\n", i, setR[i]);
-  // }
-}
-
-// cl: classify
-void printBlockVec(double* vec, int vecSize, int sizeBlock, int cl) {
-  if (cl > 0) {
-    for (int i = 0; i < vecSize; i++) {
-      if (i % sizeBlock == 0) printf("\n%4i-%4i: ", i, i + sizeBlock - 1);
-      printf(" %.8e,", vec[i]);
-      if ((i + 1) % sizeBlock == 0)
-        printf("\t\t x0 - |xb| = %.2e",
-               vec[((i + 1) / sizeBlock - 1) * sizeBlock] -
-                   NV_nrm2(sizeBlock - 1, vec + ((i + 1) / sizeBlock - 1) * sizeBlock + 1));
-    }
-  }
-
-  else {
-    for (int i = 0; i < vecSize; i++) {
-      if (i % sizeBlock == 0) printf("\n%4d-%4d: ", i, i + sizeBlock - 1);
-      printf(" %.15e", vec[i]);
-    }
-  }
-  return;
-}
-
-/* --------------------------- Interior-point method implementation
- * ------------------------------ */
-/*
- * Implementation contains the following functions:
- *  - gfc3d_IPM_init - initialize solver (allocate memory)
- *  - gfc3d_IPM_free - deallocate memory
- *  - gfc3d_IPM_setDefaultSolverOptions - setup default solver parameters
- *  - gfc3d_IPM - optimization method
- */
-void gfc3d_IPM_init(GlobalFrictionContactProblem* problem, SolverOptions* options,
-                    size_t work_size) {
-  int m = problem->M->size0;
-  int nd = problem->H->size1;
-  int d = problem->dimension;
-
-  if (!options->dWork || options->dWorkSize < work_size) {
-    double* p = (double*)realloc(options->dWork, work_size * sizeof(double));
-    if (!p) {
-      numerics_error_log("gfc3d init", "bad alloc");
-    }
-    options->dWork = p;
-    options->dWorkSize = work_size;
-  }
-
-  /* ------------- initialize starting point ------------- */
-  options->solverData = (Gfc3d_IPM_init_data*)malloc(sizeof(Gfc3d_IPM_init_data));
-  Gfc3d_IPM_init_data* data = (Gfc3d_IPM_init_data*)options->solverData;
-
-  /* --------- allocate memory for tmp point ----------- */
-  data->tmp_point = (IPM_tmp_point*)malloc(sizeof(IPM_tmp_point));
-  data->tmp_point->t_globalVelocity = NV_calloc(m);
-  data->tmp_point->t_velocity = NV_calloc(nd);
-  data->tmp_point->t_reaction = NV_calloc(nd);
-
-  /* 1. v */
-  data->starting_point = (IPM_starting_point*)malloc(sizeof(IPM_starting_point));
-  data->starting_point->globalVelocity = NV_calloc(m);
-  for (int i = 0; i < m; ++i) data->starting_point->globalVelocity[i] = 0.01;
-
-  /* 2. u */
-  data->starting_point->velocity = NV_calloc(nd);
-  for (int i = 0; i < nd; ++i) {
-    data->starting_point->velocity[i] = 0.01;
-    if (i % d == 0) data->starting_point->velocity[i] = 0.1;
-  }
-
-  /* 3. r */
-  data->starting_point->reaction = NV_calloc(nd);
-  for (int i = 0; i < nd; ++i) {
-    data->starting_point->reaction[i] = 0.01;                 // 0.0351;
-    if (i % d == 0) data->starting_point->reaction[i] = 0.1;  // 0.2056;
-  }
-
-  /* ------ initialize the change of variable matrix P_mu ------- */
-  data->P_mu = (IPM_change_of_variable*)malloc(sizeof(IPM_change_of_variable));
-  data->P_mu->mat = NM_create(NM_SPARSE, nd, nd);
-  NM_triplet_alloc(data->P_mu->mat, nd);
-  data->P_mu->mat->sparse->origin = NSM_TRIPLET;
-  for (int i = 0; i < nd; ++i)
-    if (i % d == 0) /* NM_entry(data->P_mu->mat, i, i, 1. / problem->mu[(int)(i/d)]); */
-      NM_entry(data->P_mu->mat, i, i, 1.);
-    else
-      /* NM_entry(data->P_mu->mat, i, i, 1.); */
-      NM_entry(data->P_mu->mat, i, i, problem->mu[i / d]);
-
-  /* ------ initialize the inverse P_mu_inv of the change of variable matrix P_mu ------- */
-  data->P_mu->inv_mat = NM_create(NM_SPARSE, nd, nd);
-  NM_triplet_alloc(data->P_mu->inv_mat, nd);
-  data->P_mu->inv_mat->sparse->origin = NSM_TRIPLET;
-  for (int i = 0; i < nd; ++i)
-    if (i % d == 0) /* NM_entry(data->P_mu->inv_mat, i, i, problem->mu[(int)(i/d)]); */
-      NM_entry(data->P_mu->inv_mat, i, i, 1.);
-    else
-      /* NM_entry(data->P_mu->inv_mat, i, i, 1.); */
-      NM_entry(data->P_mu->inv_mat, i, i, 1.0 / problem->mu[i / d]);
-  /* ------ initial parameters initialization ---------- */
-  data->internal_params = (IPM_internal_params*)malloc(sizeof(IPM_internal_params));
-  data->internal_params->alpha_primal = 1.0;
-  data->internal_params->alpha_dual = 1.0;
-  data->internal_params->sigma = 0.1;
-  data->internal_params->barr_param = 1.0;
-
-  /* ----- temporary vaults initialization ------- */
-  data->tmp_vault_nd = (double**)malloc(17 * sizeof(double*));
-  for (int i = 0; i < 17; ++i) data->tmp_vault_nd[i] = NV_calloc(nd);
-
-  data->tmp_vault_m = (double**)malloc(2 * sizeof(double*));
-  for (int i = 0; i < 2; ++i) data->tmp_vault_m[i] = NV_calloc(m);
-}
-
-// /* check the solution of the linear system A*x = b  */
-// /* return |A*x[p:p+n-1]-b|/|b[p:p+n-1]|            */
-// static double relative_error_linear_system_solution(NumericsMatrix* const A, const double*
-// x,
-//                                                     const double* b, int b_size, int p,
-//                                                     int n) {
-//   double out;
-//   double norm_b = NV_nrm2(n, b + p);
-//   double* rhs = NV_calloc(b_size);
-//   NV_copy(b_size, b, rhs);
-//   NM_gemv(1.0, A, x, -1.0, rhs);
-//   out = NV_nrm2(n, rhs + p);
-//   printf("out=%9.2e\n", out);
-//   out = out / norm_b;
-//   free(rhs);
-//   return out;
-// }
-
-void gfc3d_IPM_free(GlobalFrictionContactProblem* problem, SolverOptions* options) {
-  if (options->solverData) {
-    Gfc3d_IPM_init_data* data = (Gfc3d_IPM_init_data*)options->solverData;
-
-    if (data->starting_point) {
-      free(data->starting_point->globalVelocity);
-      data->starting_point->globalVelocity = NULL;
-
-      free(data->starting_point->velocity);
-      data->starting_point->velocity = NULL;
-
-      free(data->starting_point->reaction);
-      data->starting_point->reaction = NULL;
-
-      free(data->starting_point);
-    }
-    data->starting_point = NULL;
-
-    if (data->P_mu) {
-      data->P_mu->mat = NM_free(data->P_mu->mat);
-
-      data->P_mu->inv_mat = NM_free(data->P_mu->inv_mat);
-
-      free(data->P_mu);
-    }
-    data->P_mu = NULL;
-
-    if (data->tmp_vault_nd) {
-      for (int i = 0; i < 17; ++i) free(data->tmp_vault_nd[i]);
-      free(data->tmp_vault_nd);
-    }
-    data->tmp_vault_nd = NULL;
-
-    if (data->tmp_vault_m) {
-      for (int i = 0; i < 2; ++i) free(data->tmp_vault_m[i]);
-      free(data->tmp_vault_m);
-    }
-    data->tmp_vault_m = NULL;
-
-    if (data->tmp_point) {
-      free(data->tmp_point->t_globalVelocity);
-      data->tmp_point->t_globalVelocity = NULL;
-
-      free(data->tmp_point->t_velocity);
-      data->tmp_point->t_velocity = NULL;
-
-      free(data->tmp_point->t_reaction);
-      data->tmp_point->t_reaction = NULL;
-
-      free(data->tmp_point);
-    }
-    data->tmp_point = NULL;
-
-    if (data->internal_params) free(data->internal_params);
-    data->internal_params = NULL;
-
-    free(options->solverData);
-  }
-  options->solverData = NULL;
-}
-
 /* Prepare the problem matrices: symmetrize M, optionally force sparse storage, and compute the
  * block-diagonal inverse Minv needed by the 1x1 QPH formulation. Outputs M (may point to
  * problem->M or a fresh copy), the original problem->M if it was symmetrized (NULL otherwise),
@@ -1055,7 +300,7 @@ static void gfc3d_ipm_prepare_problem(GlobalFrictionContactProblem* problem,
   /* symmetrization of the matrix M */
   *M_original_out = NULL;
   if (!(NM_is_symmetric(problem->M))) {
-    printf("#################### SYMMETRIZATION ####################\n");
+    numerics_printf_verbose(1, "gfc3d_ipm_fp: M is not symmetric, (M + M^T)/2 is used");
     NumericsMatrix* MT = NM_transpose(problem->M);
     NumericsMatrix* MSym = NM_add(1 / 2., problem->M, 1 / 2., MT);
     *M_original_out = problem->M; /* keep the user-provided matrix for restoration */
@@ -1070,9 +315,7 @@ static void gfc3d_ipm_prepare_problem(GlobalFrictionContactProblem* problem,
           SICONOS_FRICTION_3D_FORCED_SPARSE_STORAGE &&
       problem->M->storageType == NM_SPARSE_BLOCK) {
     DEBUG_PRINT("Force a copy to sparse storage type\n");
-    printf(
-        "\n\n\n######################### FORCE SPARSE STORAGE "
-        "#########################\n\n\n");
+    numerics_printf_verbose(1, "gfc3d_ipm_fp: force sparse storage");
     *M_out = NM_copy_to_sparse(problem->M, DBL_EPSILON);
   } else {
     *M_out = problem->M;
@@ -1176,63 +419,8 @@ static void gfc3d_ipm_compute_starting_point(int m, int nd, int d, NumericsMatri
       velocity[i] = 0.01;
 }
 
-/* Bundle of resources that must be released at the end of gfc3d_IPM and gfc3d_IPM_fixed.
- * Keeping them in one place guarantees a single cleanup path for both functions. */
-typedef struct {
-  GlobalFrictionContactProblem* problem;
-  SolverOptions* options;
-  int internal_allocation;
-  int hasNotConverged;
-  int restore_scaling;
-  int write_matlab_footer;
-  int m;
-  int nd;
-  int iteration;
-  double* velocity;
-  double* reaction;
-  NumericsMatrix* M;
-  NumericsMatrix* M_original;
-  double* globalVelocity;
-  double* s;
-  double* diff_fixp_vec;
-  double totalresidual;
-  NumericsMatrix* P_mu;
-  NumericsMatrix* P_mu_inv;
-  NumericsMatrix* H_tilde;
-  NumericsMatrix* H;
-  NumericsMatrix* minus_H;
-  NumericsMatrix* Minv;
-  NumericsMatrix* minus_M;
-  NumericsMatrix* minus_Ht;
-  NumericsMatrix* eye_nd;
-  NumericsMatrix* Ht;
-  FILE* iterates;
-
-  /* extra workspace used by gfc3d_IPM */
-  double* r_rhs;
-  double* r_rhs_2;
-  double* r_dv;
-  double* r_du;
-  double* r_dr;
-  double* r_adu;
-  double* r_adr;
-  double* r_dr_a;
-  double* r_du_a;
-  double* r_dv_a;
-  double* Hvw;
-  double* rhs_2;
-  double* sr_rhs;
-  double* sr_rhs_2;
-  double* phiu;
-  double* d_globalVelocity;
-  double* d_velocity;
-  double* d_reaction;
-  short* a_velo;
-  short* a_reac;
-} gfc3d_IPM_cleanup_data;
-
 /* Single cleanup routine for gfc3d_IPM and gfc3d_IPM_fixed. */
-static void gfc3d_ipm_cleanup(gfc3d_IPM_cleanup_data* cd, int* info) {
+void gfc3d_ipm_fp_cleanup(gfc3d_IPM_cleanup_data* cd, int* info) {
   Gfc3d_IPM_init_data* data = (Gfc3d_IPM_init_data*)cd->options->solverData;
 
   if (cd->restore_scaling) {
@@ -1249,6 +437,13 @@ static void gfc3d_ipm_cleanup(gfc3d_IPM_cleanup_data* cd, int* info) {
     NV_copy(cd->nd, cd->velocity, data->starting_point->velocity);
     NV_copy(cd->nd, cd->reaction, data->starting_point->reaction);
     NV_copy(cd->m, cd->globalVelocity, data->starting_point->globalVelocity);
+  }
+
+  /* returned local velocity u = H^T v + b, as the other global solvers (the IPM works with the
+     modified velocity u + mu ||u_T|| e_N, kept above for the warm start) */
+  if (cd->globalVelocity) {
+    NV_copy(cd->nd, cd->problem->b, cd->velocity);
+    NM_tgemv(1.0, cd->problem->H, cd->globalVelocity, 1.0, cd->velocity);
   }
 
   if (cd->s) free(cd->s);
@@ -1310,72 +505,158 @@ static void gfc3d_ipm_cleanup(gfc3d_IPM_cleanup_data* cd, int* info) {
   *info = cd->hasNotConverged;
 }
 
-/* Workspace used by gfc3d_IPM and gfc3d_IPM_fixed.  Grouping the state in one struct lets us
- * split the per-linear-system-formulation switch bodies into separate functions without
- * passing dozens of arguments. */
-typedef struct {
-  /* problem dimensions */
-  int m, nd, d, n;
-  int type;
-  double tol;
-  int max_iter;
+/* ---- Schur complement on v of the form LS_2X2_QPH ----
+   JR = [-M, B^T; B, I] with B = Qp H (Nesterov-Todd scaling) is symmetric quasi-definite.
+   Eliminating the second block row gives K = M + B^T B, symmetric positive definite (M SPD):
+     JR [x; y] = [b1; b2]  <=>  K x = B^T b2 - b1,  y = b2 - B x.
+   With SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION = SCHUR_CHOLMOD (default when
+   CHOLMOD is built), K is factorized by CHOLMOD (simplicial, AMD or METIS ordering) instead of
+   the LDL^T of JR: on the 3D LMA block meshes K has the pattern of M and the factorization is
+   1.4 to 2 times faster (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems). On rigid
+   bodies M is (block) diagonal and B^T B couples the bodies in contact: nnz(K) is 7 to 20
+   times nnz(M) (Capsules, Spheres) and the LDL^T of JR is cheaper. The Schur complement is
+   therefore used only when nnz(K) <= GFC3D_IPM_FP_SCHUR_FILL nnz(M), decided at the first
+   iteration. When K cannot be factorized (not positive definite in floating point, M not
+   NM_SPARSE), the iteration uses the LDL^T of JR. */
+#define GFC3D_IPM_FP_SCHUR_FILL 2
+static void gfc3d_ipm_fp_schur_release(gfc3d_IPM_workspace* ws) {
+  if (ws->schur_B) ws->schur_B = cs_spfree(ws->schur_B);
+  if (ws->schur_Bt) ws->schur_Bt = cs_spfree(ws->schur_Bt);
+  ws->schur_ok = 0;
+}
 
-  /* handles */
-  GlobalFrictionContactProblem* problem;
-  SolverOptions* options;
-  Gfc3d_IPM_init_data* data;
+static void gfc3d_ipm_fp_schur_free(gfc3d_IPM_workspace* ws) {
+  gfc3d_ipm_fp_schur_release(ws);
+#ifdef SICONOS_HAS_CHOLMOD
+  NM_CHOLMOD_free((NM_CHOLMOD_WS*)ws->schur_chol);
+#endif
+  ws->schur_chol = NULL;
+}
 
-  /* algorithm parameters */
-  double sgmp1, sgmp2, sgmp3;
-  double gmmp1, gmmp2;
-  double gmm;
+/* Choice of the factorization of JR for this iteration (form LS_2X2_QPH), called in the
+   predictor after the assembly of JR: with AUTO or MUMPS, MUMPS LDL^T of JR on a mesh-like
+   problem when numerics is built with MUMPS (gfc3d_ipm_use_mumps, decided at the first
+   iteration); otherwise, with AUTO or SCHUR_CHOLMOD, the Schur complement on v by CHOLMOD
+   (when nnz(K) <= GFC3D_IPM_FP_SCHUR_FILL nnz(M)); LDL^T of JR by the default sparse solver
+   in the other cases. */
+static void gfc3d_ipm_fp_schur_factorize(gfc3d_IPM_workspace* ws, NumericsMatrix* QpH,
+                                         NumericsMatrix* JR) {
+  gfc3d_ipm_fp_schur_release(ws);
+  const int mode = ws->options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION];
+  if (ws->jr_mumps == 0) ws->jr_mumps = gfc3d_ipm_use_mumps(ws->options, ws->M, QpH) ? 1 : -1;
+  if (ws->jr_mumps > 0) {
+    NSM_linear_solver_params* p = NSM_linearSolverParams(JR);
+    if (p) p->solver = p->LDLT_solver = NSM_MUMPS;
+    return;
+  }
+  if (mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO) {
+    /* not mesh-like: LDL^T of CSparse even when MUMPS is the default sparse solver of the
+       build (1.6 times faster on Spheres) */
+    NSM_linear_solver_params* p = NSM_linearSolverParams(JR);
+    if (p) p->LDLT_solver = NSM_CSPARSE;
+  }
+#ifdef SICONOS_HAS_CHOLMOD
+  if ((mode != SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_SCHUR_CHOLMOD &&
+       mode != SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO &&
+       mode != SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_MUMPS) ||
+      ws->schur_use < 0 || ws->M->storageType != NM_SPARSE || !QpH ||
+      QpH->storageType != NM_SPARSE)
+    return;
+  CSparseMatrix* Mc = NM_csc(ws->M);
+  CSparseMatrix* B = NM_csc(QpH);
+  if (!Mc || !B) return;
+  ws->schur_Bt = cs_transpose(B, 1);
+  ws->schur_B = ws->schur_Bt ? cs_transpose(ws->schur_Bt, 1) : NULL; /* copy, sorted */
+  CSparseMatrix* BtB = ws->schur_B ? cs_multiply(ws->schur_Bt, ws->schur_B) : NULL;
+  CSparseMatrix* K0 = BtB ? cs_add(Mc, BtB, 1.0, 1.0) : NULL;
+  /* sorted columns: the same pattern gives the same arrays (analysis kept) */
+  CSparseMatrix* Kt = K0 ? cs_transpose(K0, 1) : NULL;
+  CSparseMatrix* K = Kt ? cs_transpose(Kt, 1) : NULL;
+  if (BtB) cs_spfree(BtB);
+  if (K0) cs_spfree(K0);
+  if (Kt) cs_spfree(Kt);
+  if (K && ws->schur_use == 0) {
+    ws->schur_use = K->p[K->n] <= GFC3D_IPM_FP_SCHUR_FILL * Mc->p[Mc->n] ? 1 : -1;
+    numerics_printf_verbose(
+        1, "gfc3d_ipm_fp: nnz(K) %ld, nnz(M) %ld: %s", (long)K->p[K->n], (long)Mc->p[Mc->n],
+        ws->schur_use > 0 ? "Schur complement on v (CHOLMOD)" : "LDL^T of the 2x2 matrix");
+    if (ws->schur_use < 0) {
+      cs_spfree(K);
+      gfc3d_ipm_fp_schur_release(ws);
+      return;
+    }
+  }
+  if (!ws->schur_chol) ws->schur_chol = NM_CHOLMOD_new();
+  const int fail = !K || !ws->schur_chol || NM_CHOLMOD_factorize(ws->schur_chol, K);
+  if (K) cs_spfree(K);
+  if (fail) {
+    numerics_printf_verbose(1, "gfc3d_ipm_fp: Cholesky of the Schur complement failed, LDL^T");
+    gfc3d_ipm_fp_schur_release(ws);
+    return;
+  }
+  ws->schur_ok = 1;
+#else
+  (void)QpH;
+  (void)mode;
+#endif
+}
 
-  /* matrices */
-  NumericsMatrix *M, *H_tilde, *H, *minus_H, *minus_Ht, *Ht, *minus_M, *Minv, *eye_nd;
-  NumericsMatrix *J, *JR, *Qp2;
+/* b := JR^-1 b with the factors of K (ws->schur_ok) */
+static int gfc3d_ipm_fp_schur_solve(gfc3d_IPM_workspace* ws, double* b) {
+#ifdef SICONOS_HAS_CHOLMOD
+  const int m = ws->m;
+  double* b2 = b + m;
+  double* x = NV_alloc(m);
+  if (!x) return 1;
+  for (int i = 0; i < m; i++) x[i] = -b[i];
+  CSparseMatrix_aaxpby(1.0, ws->schur_Bt, b2, 1.0, x); /* x = B^T b2 - b1 */
+  int info = NM_CHOLMOD_solve((NM_CHOLMOD_WS*)ws->schur_chol, x);
+  CSparseMatrix_aaxpby(-1.0, ws->schur_B, x, 1.0, b2); /* y = b2 - B x */
+  NV_copy(m, x, b);
+  free(x);
+  return info;
+#else
+  (void)ws;
+  (void)b;
+  return 1;
+#endif
+}
 
-  /* vectors */
-  double *w, *w_tilde, *f;
-  double *reaction, *velocity, *globalVelocity;
-  double *primalConstraint, *dualConstraint, *complemConstraint;
-  double *rhs, *rhs_2;
-  double *v_plus_dv, *r_plus_dr, *dvdr_jprod;
-  double *r_rhs, *r_rhs_2, *sr_rhs, *sr_rhs_2;
-  double *d_globalVelocity, *d_velocity, *d_reaction;
-  double* Hvw;
-  double* p2;
-  double *velocity_t, *d_velocity_t, *d_reaction_t, *velocity_t_inv;
-  double *d_s, *s;
-  double* phiu;
-  double *r_dv, *r_du, *r_dr, *r_dv_a, *r_du_a, *r_dr_a, *r_adu, *r_adr;
-  short *a_velo, *a_reac;
-
-  /* gfc3d_IPM_fixed specific */
-  double* diff_fixp_vec;
-  double *r_Qp_u, *r_Qp_u_inv;
-
-  /* iteration state */
-  int internal_allocation;
-  int hasNotConverged;
-  int iteration;
-  int jacobian_is_nan;
-  double pinfeas, dinfeas, complem, udotr, dualgap, projerr;
-  double totalresidual, totalresidual_Jor, totalresidual_mu, diff_fixp;
-  double barr_param, barr_param_a, sigma, e;
-  double alpha_primal, alpha_dual, alpha_tmp;
-  double LS_norm_p, LS_norm_d, LS_norm_c;
-  double norm_f, norm_w;
-  long J_nzmax, JR_nzmax;
-  size_t H_nzmax;
-  int nB, nN, nR, nT;
-  double nub, unitur;
-
-  /* misc */
-  FILE* iterates;
-  char fws;
-  char* str;
-  char* strToken;
-} gfc3d_IPM_workspace;
+/* Solve JR x = b of the form LS_2X2_QPH (b overwritten by x): Schur complement when
+   ws->schur_ok, LDL^T of JR otherwise; with refine, iterative refinement on JR (relative
+   residual tol, at most 10 corrections) */
+static void gfc3d_ipm_fp_solve_2x2_qph(gfc3d_IPM_workspace* ws, NumericsMatrix* JR, double* b,
+                                       int refine, double tol) {
+  const int size = ws->m + ws->nd;
+  if (!ws->schur_ok) {
+    if (refine) {
+      double* rhs_save = NV_calloc(size);
+      NV_copy(size, b, rhs_save);
+      NM_LDLT_refine(JR, b, rhs_save, 1, tol, 10, 0);
+      free(rhs_save);
+    } else {
+      NM_LDLT_solve(JR, b, 1);
+    }
+    return;
+  }
+  if (!refine) {
+    gfc3d_ipm_fp_schur_solve(ws, b);
+    return;
+  }
+  double* b0 = NV_alloc(2 * size);
+  double* r = b0 + size;
+  NV_copy(size, b, b0);
+  gfc3d_ipm_fp_schur_solve(ws, b);
+  const double nb = NV_nrm2(size, b0);
+  for (int k = 0; k < 10; k++) {
+    NV_copy(size, b0, r);
+    NM_gemv(-1.0, JR, b, 1.0, r);
+    if (!(NV_nrm2(size, r) > tol * nb)) break;
+    gfc3d_ipm_fp_schur_solve(ws, r);
+    NV_axpy(size, 1.0, r, b);
+  }
+  free(b0);
+}
 
 /* ---- per-linear-system-formulation step helpers ---- */
 /* Each helper unpacks the whole workspace: -Wunused-variable is ignored up to the end of the
@@ -1534,7 +815,7 @@ static void gfc3d_ipm_predictor_3x3_noscal(gfc3d_IPM_workspace* ws) {
 
       jacobian_is_nan = NM_isnan(J);
       if (jacobian_is_nan) {
-        numerics_printf_verbose(0, "The Jacobian matrix J contains NaN");
+        numerics_printf_verbose(1, "The Jacobian matrix J contains NaN");
         break;
       }
 
@@ -1734,7 +1015,7 @@ static void gfc3d_ipm_predictor_3x3_qp2(gfc3d_IPM_workspace* ws) {
 
       jacobian_is_nan = NM_isnan(J);
       if (jacobian_is_nan) {
-        numerics_printf_verbose(0, "The Jacobian matrix J contains NaN");
+        numerics_printf_verbose(1, "The Jacobian matrix J contains NaN");
         break;
       }
 
@@ -1916,7 +1197,7 @@ static void gfc3d_ipm_predictor_3x3_qph(gfc3d_IPM_workspace* ws) {
       NM_triplet_alloc(J, J_nzmax);
       J->sparse->origin = NSM_TRIPLET;
 
-      NumericsMatrix* minusQpH = qnt_ph(velocity, reaction, H, nd, n);
+      NumericsMatrix* minusQpH = gfc3d_ipm_fp_qnt_ph(velocity, reaction, H, nd, n);
       NM_scal(-1.0, minusQpH);
       NumericsMatrix* minusQpHt = NM_transpose(minusQpH);
 
@@ -1948,7 +1229,7 @@ static void gfc3d_ipm_predictor_3x3_qph(gfc3d_IPM_workspace* ws) {
       free(Qp_primalConstraint);
       jacobian_is_nan = NM_isnan(J);
       if (jacobian_is_nan) {
-        numerics_printf_verbose(0, "The Jacobian matrix J contains NaN");
+        numerics_printf_verbose(1, "The Jacobian matrix J contains NaN");
         break;
       }
 
@@ -2141,7 +1422,7 @@ static void gfc3d_ipm_predictor_2x2_qp2(gfc3d_IPM_workspace* ws) {
 
       jacobian_is_nan = NM_isnan(JR);
       if (jacobian_is_nan) {
-        numerics_printf_verbose(0, "The Jacobian matrix J contains NaN");
+        numerics_printf_verbose(1, "The Jacobian matrix J contains NaN");
         break;
       }
 
@@ -2322,48 +1603,55 @@ static void gfc3d_ipm_predictor_2x2_qph(gfc3d_IPM_workspace* ws) {
     case 0: {
       // t1 = clock();
       // First linear linear system
-      JR = NM_create(NM_SPARSE, m + nd, m + nd);
-      JR_nzmax = (long)((size_t)((d * d) * (m / d)) + H_nzmax + H_nzmax + (size_t)nd);
-      NM_triplet_alloc(JR, JR_nzmax);
-      JR->sparse->origin = NSM_TRIPLET;
+      /* JR = [-M, QpH^T; QpH, I] has a fixed pattern: it is built once and its values are
+         updated in place, with the Nesterov-Todd vector of the iteration computed once
+         (gfc3d_ipm_kkt.h). The arrays of JR are those of the matrix assembled before at each
+         iteration by NM_insert and cs_compress: same ordering, same factors. */
+      if (!ws->nt_p2) ws->nt_p2 = NV_alloc(nd);
+      if (!ws->kkt) ws->kkt = gfc3d_ipm_kkt_new(minus_M, H, n);
+      if (!ws->kkt || !ws->nt_p2) {
+        numerics_printf_verbose(1, "gfc3d_ipm_fp: the Newton matrix cannot be built");
+        jacobian_is_nan = 1;
+        break;
+      }
+      Nesterov_Todd_vector(3, velocity, reaction, nd, n, ws->nt_p2);
+      gfc3d_ipm_kkt_update(ws->kkt, H, ws->nt_p2);
+      JR = gfc3d_ipm_kkt_JR(ws->kkt);
 
-      NumericsMatrix* QpH = qnt_ph(velocity, reaction, H, nd, n);
-      NumericsMatrix* QpHt = NM_transpose(QpH);
+      /* MUMPS, or K = M + QpH^T QpH (CHOLMOD) */
+      gfc3d_ipm_fp_schur_factorize(ws, gfc3d_ipm_kkt_QpH(ws->kkt), JR);
 
-      NM_insert(JR, minus_M, 0, 0);
-      NM_insert(JR, QpH, m, 0);
-      NM_insert(JR, QpHt, 0, m);
-      NM_insert(JR, eye_nd, m, m);
-
-      if (QpH) QpH = NM_free(QpH);
-      if (QpHt) QpHt = NM_free(QpHt);
-
-      jacobian_is_nan = NM_isnan(JR);
+      jacobian_is_nan = gfc3d_ipm_kkt_isnan(ws->kkt);
       if (jacobian_is_nan) {
-        numerics_printf_verbose(0, "The Jacobian matrix J contains NaN");
+        numerics_printf_verbose(1, "The Jacobian matrix J contains NaN");
+        JR = NULL; /* owned by ws->kkt */
+        break;
+      }
+      /* LDL^T of JR when the Schur complement is not used: numeric factorization only after
+         the first iteration */
+      if (!ws->schur_ok && gfc3d_ipm_kkt_factorize(ws->kkt)) {
+        /* zero pivot in the LDL^T of JR: no Newton step (stops as for a NaN Jacobian) */
+        numerics_printf_verbose(1, "gfc3d_ipm_fp: the LDL^T factorization of JR failed");
+        jacobian_is_nan = 1;
+        JR = NULL; /* owned by ws->kkt */
         break;
       }
 
       NV_insert(r_rhs, m + nd, dualConstraint, m, 0);
       NM_gemv(1.0, H, globalVelocity, 0.0, Hvw);
-      NV_axpy(nd, 1.0, w, Hvw);  // Hvw will be used for the computation of r_du
-      QNTpz(velocity, reaction, Hvw, nd, n, r_rhs + m);
+      NV_axpy(nd, 1.0, w, Hvw);                // Hvw will be used for the computation of r_du
+      Qx50y(ws->nt_p2, Hvw, nd, n, r_rhs + m); /* Qp (H v + w) */
       NV_scal(nd, -1.0, r_rhs + m);
 
       NV_copy(m + nd, r_rhs, r_rhs_2);
 
-      if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
-          SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES) {
-        double* rhs_save = NV_calloc(m + nd);
-        NV_copy(m + nd, r_rhs, rhs_save);
-        NM_LDLT_refine(JR, r_rhs, rhs_save, 1, 1e-14, 10, 0);
-        free(rhs_save);
-      } else {
-        NM_LDLT_solve(JR, r_rhs, 1);
-      }
+      gfc3d_ipm_fp_solve_2x2_qph(ws, JR, r_rhs,
+                                 options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
+                                     SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES,
+                                 1e-14);
 
       NV_copy(m, r_rhs, d_globalVelocity);
-      QNTpz(velocity, reaction, r_rhs + m, nd, n, d_reaction);
+      Qx50y(ws->nt_p2, r_rhs + m, nd, n, d_reaction);
       NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity <- H*dv
       NV_axpy(nd, 1.0, Hvw, d_velocity);                   // d_velocity <- H*v + w + H*dv
       NV_axpy(nd, -1.0, velocity, d_velocity);             // d_velocity <- H*(v + dv) + w  - u
@@ -2537,7 +1825,7 @@ static void gfc3d_ipm_predictor_1x1_qph(gfc3d_IPM_workspace* ws) {
       NumericsMatrix* JR_a = NULL;
       NumericsMatrix* JR_b = NULL;
 
-      NumericsMatrix* QpH = qnt_ph(velocity, reaction, H, nd, n);
+      NumericsMatrix* QpH = gfc3d_ipm_fp_qnt_ph(velocity, reaction, H, nd, n);
       NumericsMatrix* QpHt = NM_transpose(QpH);
 
       JR_a = NM_multiply(Minv, QpHt);
@@ -2548,7 +1836,7 @@ static void gfc3d_ipm_predictor_1x1_qph(gfc3d_IPM_workspace* ws) {
 
       jacobian_is_nan = NM_isnan(JR);
       if (jacobian_is_nan) {
-        numerics_printf_verbose(0, "The Jacobian matrix J contains NaN");
+        numerics_printf_verbose(1, "The Jacobian matrix J contains NaN");
         break;
       }
 
@@ -3547,9 +2835,9 @@ static void gfc3d_ipm_corrector_2x2_qph(gfc3d_IPM_workspace* ws) {
       double* r_dudr = NV_calloc(nd);
       double* r_ududr = NV_calloc(nd);
 
-      QNTpz(velocity, reaction, velocity, nd, n, r_Qp_u);  // r_Qp_u <- u_hat  (Qp formula)
-      NV_copy(nd, r_Qp_u, r_Qp_du);                        // r_Qp_du <- u_hat
-      NV_axpy(nd, 1.0, r_rhs + m, r_Qp_du);                // r_Qp_du <- dr_check + u_hat
+      Qx50y(ws->nt_p2, velocity, nd, n, r_Qp_u);  // r_Qp_u <- u_hat  (Qp formula)
+      NV_copy(nd, r_Qp_u, r_Qp_du);               // r_Qp_du <- u_hat
+      NV_axpy(nd, 1.0, r_rhs + m, r_Qp_du);       // r_Qp_du <- dr_check + u_hat
       NV_scal(nd, -1.0,
               r_Qp_du);  // r_Qp_du <- -(dr_check + u_hat) = du_hat.
                          // Here we use the following formula satisfied by the affine step
@@ -3567,34 +2855,34 @@ static void gfc3d_ipm_corrector_2x2_qph(gfc3d_IPM_workspace* ws) {
       NV_axpy(nd, -1.0, r_ududr, r_rhs_2 + m);  // r_rhs_2+m <- -Qp*(Hv+w) - u_hat^{-1} o
                                                 // (du_hat o dr_check) + 2*sigma*mu*u_hat^{-1}
 
-      double* rhs_tmp = NV_calloc(m + nd);
-      NV_copy(m + nd, r_rhs_2, rhs_tmp);
+      /* right-hand side kept for the residuals of the log */
+      double* rhs_tmp = verbose >= 1 ? NV_alloc(m + nd) : NULL;
+      if (rhs_tmp) NV_copy(m + nd, r_rhs_2, rhs_tmp);
 
-      if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
-          SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES) {
-        double* rhs_save = NV_calloc(m + nd);
-        NV_copy(m + nd, r_rhs_2, rhs_save);
-        NM_LDLT_refine(JR, r_rhs_2, rhs_save, 1, 1e-14, 10, 0);
-        free(rhs_save);
-      } else {
-        NM_LDLT_solve(JR, r_rhs_2, 1);
-      }
+      gfc3d_ipm_fp_solve_2x2_qph(ws, JR, r_rhs_2,
+                                 options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
+                                     SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES,
+                                 1e-14);
 
       NV_copy(m, r_rhs_2, d_globalVelocity);
-      QNTpz(velocity, reaction, r_rhs_2 + m, nd, n, d_reaction);
+      Qx50y(ws->nt_p2, r_rhs_2 + m, nd, n, d_reaction);
       NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);
       NV_axpy(nd, 1.0, Hvw, d_velocity);
       NV_axpy(nd, -1.0, velocity, d_velocity);
 
-      NM_gemv(1.0, JR, r_rhs_2, -1.0, rhs_tmp);
-      LS_norm_d = NV_nrm2(m, rhs_tmp);
-      LS_norm_c = NV_nrm2(nd, rhs_tmp + m);
+      /* residuals of the second system, for the log only */
+      if (rhs_tmp) {
+        NM_gemv(1.0, JR, r_rhs_2, -1.0, rhs_tmp);
+        LS_norm_d = NV_nrm2(m, rhs_tmp);
+        LS_norm_c = NV_nrm2(nd, rhs_tmp + m);
+      }
       free(rhs_tmp);
 
       // t2 = clock();
       // total_time += (double)(t2 - t1) / (double)clk_tck;
 
-      if (JR) JR = NM_free(JR);
+      JR = NULL; /* owned by ws->kkt, kept for the next iteration */
+      gfc3d_ipm_fp_schur_release(ws);
       free(r_Qp_u);
       free(r_Qp_du);
       free(r_dudr);
@@ -3851,9 +3139,9 @@ static void gfc3d_ipm_corrector_1x1_qph(gfc3d_IPM_workspace* ws) {
 }
 #pragma GCC diagnostic pop
 
-void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
-               double* restrict velocity, double* restrict globalVelocity, int* restrict info,
-               SolverOptions* restrict options) {
+void gfc3d_IPM_FP(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
+                  double* restrict velocity, double* restrict globalVelocity,
+                  int* restrict info, SolverOptions* restrict options) {
   // verbose = 3;
 
   // int type = NORM_2;
@@ -4056,10 +3344,10 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
       // numerics_printf_verbose(1,"LS solution: 2x2 NT scaling with QpH\n");
       if (type == NORM_2)
         numerics_printf_verbose(
-            -1, "LS solution: 2x2 NT scaling with QpH,\t stopping test: norm 2\n");
+            1, "LS solution: 2x2 NT scaling with QpH,\t stopping test: norm 2\n");
       else if (type == NORM_INF)
         numerics_printf_verbose(
-            -1, "LS solution: 2x2 NT scaling with QpH,\t stopping test: norm inf\n");
+            1, "LS solution: 2x2 NT scaling with QpH,\t stopping test: norm inf\n");
       else
         numerics_printf_verbose(1, "LS solution: 2x2 NT scaling with QpH\n");
       break;
@@ -4154,6 +3442,22 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
   ws.n = n;
   ws.type = type;
   ws.tol = tol;
+
+  /* stopping test on the original problem (gfc3d_ipm_original_error, gfc3d_ipm_tools.h): the
+     IPM test (absolute residuals of the scaled problem, <= ipm_tol) is a necessary condition
+   */
+  SolverOptions* error_options = gfc3d_ipm_error_options_new(options);
+  const double norm_q = NV_nrm2(m, problem->q);
+  const double norm_b = NV_nrm2(nd, problem->b);
+  double* error_r = NV_alloc(2 * nd);
+  double* error_u = error_r + nd;
+  double original_error = INFINITY;
+  double ipm_tol = tol;
+  int checking = 0; /* the IPM test was met once but not the error of the original problem */
+  double best_error = INFINITY;
+  int since_best = 0;
+  /* iterate of smallest error (IPM variables), returned if the error is not met */
+  double* best_point = NV_alloc(2 * nd + m);
   ws.max_iter = max_iter;
   ws.problem = problem;
   ws.options = options;
@@ -4282,7 +3586,6 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
             w[i] = w_tilde[i] + NV_nrm2(2, velocity + i + 1);
           }
         }
-        printf("\n");
         numerics_printf_verbose(1,
                                 "| it  |  dualgap | pinfeas | dinfeas |  <u, r> | complem | "
                                 "prj err | barpram | alpha_p | alpha_d |  sigma  |  |dv|   |  "
@@ -4355,17 +3658,63 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
     }
 
     if (alpha_primal < 1e-10) {
-      printf("\nSMALL Step-length\n");
+      numerics_printf_verbose(1, "gfc3d_ipm_fp: small step length");
       break;
     }
 
     // double worktmp[3];
     // if ( totalresidual <= tol )
-    if (totalresidual_Jor <= tol)
-    // if ( projerr <= tol )
-    // if ( fmax(totalresidual,projerr) <= tol )
-    // if ( fmax(fmax(totalresidual,projerr),complem) <= tol )
     {
+      /* error of the original problem at each iteration, as GFC3D_IPM_SNM: the solver stops
+         as soon as it is <= tol (the IPM residuals of the scaled problem are stricter: waiting
+         for them gave errors 10 to 100 times below tol). Unlike GFC3D_IPM_SNM, the stall test
+         (GFC3D_IPM_STALL_ITERATIONS) applies only once the IPM test has been met: before, the
+         error may stay flat for more than 50 iterations while the IPM still converges (FCLIB
+         Spheres-ndof-12000-nc-2152-6278, BoxStacks-ndof-450-nc-644-12) */
+      const int ipm_test_met = (totalresidual_Jor <= ipm_tol);
+      /* the error only near convergence of the IPM, and every GFC3D_IPM_ERROR_PERIOD
+         iterations for the best point (GFC3D_IPM_ERROR_GATE, gfc3d_ipm_tools.h); once the IPM
+         test is met (ipm_tol <= tol), at each iteration */
+      const int evaluate = ipm_test_met || totalresidual_Jor <= GFC3D_IPM_ERROR_GATE * tol ||
+                           iteration % GFC3D_IPM_ERROR_PERIOD == 0;
+      if (evaluate)
+        original_error =
+            gfc3d_ipm_original_error(problem, M_original, P_mu, reaction, globalVelocity, nd,
+                                     tol, error_options, norm_q, norm_b, error_r, error_u);
+      if (evaluate && original_error > tol) {
+        if (ipm_test_met && !checking) {
+          checking = 1; /* the IPM test is met for the first time: new stall window */
+          since_best = 0;
+        }
+        if (original_error < GFC3D_IPM_STALL_DECREASE * best_error) {
+          best_error = original_error;
+          since_best = 0;
+          if (best_point) {
+            NV_copy(nd, reaction, best_point);
+            NV_copy(nd, velocity, best_point + nd);
+            NV_copy(m, globalVelocity, best_point + 2 * nd);
+          }
+        } else {
+          since_best++;
+        }
+        if ((checking && since_best >= GFC3D_IPM_STALL_ITERATIONS) ||
+            (ipm_test_met && ipm_tol <= GFC3D_IPM_MIN_INTERNAL_TOL)) {
+          numerics_printf_verbose(1, "gfc3d_ipm_fp: error %.2e > tol %.2e, stalled",
+                                  original_error, tol);
+          hasNotConverged = 1;
+          if (Qp) Qp = NM_free(Qp);
+          if (Qpinv) Qpinv = NM_free(Qpinv);
+          break;
+        }
+        if (ipm_test_met) {
+          ipm_tol = fmax(ipm_tol * 0.1, GFC3D_IPM_MIN_INTERNAL_TOL);
+          numerics_printf_verbose(1, "gfc3d_ipm_fp: error %.2e > tol %.2e, IPM tolerance %.1e",
+                                  original_error, tol, ipm_tol);
+        }
+      }
+    }
+
+    if (original_error <= tol) {
       numerics_printf_verbose(1, "| %3i%c| %8.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e |",
                               iteration, fws, dualgap, pinfeas, dinfeas, udotr, complem,
                               projerr, barr_param);
@@ -4374,7 +3723,7 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
       for (int i = 0; i < n; i++) {
         unitur = NV_dot(3, velocity + 3 * i, reaction + 3 * i);
         // unitur = NV_dot(3, u_plus_phiu+3*i, reaction+3*i);
-        if (unitur < 0) printf("UR NEGATIF %9.2e\n", unitur);
+        if (unitur < 0) numerics_printf_verbose(1, "gfc3d_ipm_fp: u.r < 0: %9.2e", unitur);
       }
 
       hasNotConverged = 0;
@@ -4667,6 +4016,10 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
     iteration++;
 
   }  // while loop
+  gfc3d_ipm_fp_schur_free(&ws);        /* CHOLMOD factors (SCHUR_CHOLMOD) */
+  ws.kkt = gfc3d_ipm_kkt_free(ws.kkt); /* QpH, JR and its factors (LS_2X2_QPH) */
+  free(ws.nt_p2);
+  ws.nt_p2 = NULL;
   free(d_s);
   /* Checking strict complementarity */
   double ns = 0.0;
@@ -4675,22 +4028,32 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
       velocity, reaction, (size_t)n, &nB, &nN, &nR, &ns, &norm_sum, 0);
   (void)norm_sum;
   if (nsc < n)
-    printf("Ratio of Strict complementarity solutions: %4i / %4d = %4.2f\n", nsc, n,
-           (double)nsc / n);
+    numerics_printf_verbose(1, "Ratio of Strict complementarity solutions: %4i / %4d = %4.2f",
+                            nsc, n, (double)nsc / n);
   else
-    printf("Strict complementarity satisfied: %4i / %4d  %9.2e %9.2e  %4i %4i %4i\n", nsc, n,
-           ns, ns / NV_nrm2(3, s), nB, nN, nR);
+    numerics_printf_verbose(
+        1, "Strict complementarity satisfied: %4i / %4d  %9.2e %9.2e  %4i %4i %4i", nsc, n, ns,
+        ns / NV_nrm2(3, s), nB, nN, nR);
   free(s);
-  if (hasNotConverged == 0)
-    printf("test IPM: success, ");
-  else
-    printf("test IPM: failure, ");
-
-  printf("%.1e  %.1e,     iter=%3d, n=%4d, \t%s \n", totalresidual, projerr, iteration, n,
-         strToken);
-
-  printf("\n\n");
+  numerics_printf_verbose(1, "test IPM: %s, %.1e  %.1e,     iter=%3d, n=%4d, \t%s",
+                          hasNotConverged == 0 ? "success" : "failure", totalresidual, projerr,
+                          iteration, n, strToken);
   // classify_BNRT(velocity, reaction, nd, n, &nB, &nN, &nR, &nT);
+
+  if (hasNotConverged != 0 && best_point && isfinite(best_error)) {
+    /* not converged: return the iterate of smallest error of the original problem */
+    NV_copy(nd, best_point, reaction);
+    NV_copy(nd, best_point + nd, velocity);
+    NV_copy(m, best_point + 2 * nd, globalVelocity);
+    original_error = best_error;
+  }
+  free(best_point);
+  if (hasNotConverged != 0 || !isfinite(original_error))
+    original_error =
+        gfc3d_ipm_original_error(problem, M_original, P_mu, reaction, globalVelocity, nd, tol,
+                                 error_options, norm_q, norm_b, error_r, error_u);
+  free(error_r);
+  gfc3d_ipm_error_options_free(error_options);
 
   /* ----- cleanup: restore scaling and free memory ------ */
   gfc3d_IPM_cleanup_data cd = {0};
@@ -4705,7 +4068,8 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
   cd.iteration = iteration;
   cd.velocity = velocity;
   cd.reaction = reaction;
-  cd.totalresidual = totalresidual;
+  cd.totalresidual =
+      original_error; /* dparam[SICONOS_DPARAM_RESIDU]: error of the original problem */
   cd.M = M;
   cd.M_original = M_original;
   cd.P_mu = P_mu;
@@ -4740,626 +4104,9 @@ void gfc3d_IPM(GlobalFrictionContactProblem* restrict problem, double* restrict 
   cd.d_velocity = d_velocity;
   cd.d_reaction = d_reaction;
 
-  gfc3d_ipm_cleanup(&cd, info);
-  free(str);
-}
-
-static void gfc3d_ipm_fixed_step(gfc3d_IPM_workspace* ws) {
-  /* problem dimensions, handles, matrices, vectors and scalars */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-variable"
-  const int m = ws->m;
-  const int nd = ws->nd;
-  const int d = ws->d;
-  const int n = ws->n;
-  const int type = ws->type;
-  const double tol = ws->tol;
-  SolverOptions* options = ws->options;
-  GlobalFrictionContactProblem* problem = ws->problem;
-  Gfc3d_IPM_init_data* data = ws->data;
-  const double sgmp1 = ws->sgmp1;
-  const double sgmp2 = ws->sgmp2;
-  const double sgmp3 = ws->sgmp3;
-  const double gmmp1 = ws->gmmp1;
-  const double gmmp2 = ws->gmmp2;
-  NumericsMatrix* M = ws->M;
-  NumericsMatrix* H_tilde = ws->H_tilde;
-  NumericsMatrix* H = ws->H;
-  NumericsMatrix* minus_H = ws->minus_H;
-  NumericsMatrix* minus_Ht = ws->minus_Ht;
-  NumericsMatrix* Ht = ws->Ht;
-  NumericsMatrix* minus_M = ws->minus_M;
-  NumericsMatrix* Minv = ws->Minv;
-  NumericsMatrix* eye_nd = ws->eye_nd;
-  NumericsMatrix* J = ws->J;
-  NumericsMatrix* JR = ws->JR;
-  NumericsMatrix* Qp2 = ws->Qp2;
-  double* w = ws->w;
-  double* w_tilde = ws->w_tilde;
-  double* f = ws->f;
-  double* reaction = ws->reaction;
-  double* velocity = ws->velocity;
-  double* globalVelocity = ws->globalVelocity;
-  double* primalConstraint = ws->primalConstraint;
-  double* dualConstraint = ws->dualConstraint;
-  double* complemConstraint = ws->complemConstraint;
-  double* rhs = ws->rhs;
-  double* rhs_2 = ws->rhs_2;
-  double* v_plus_dv = ws->v_plus_dv;
-  double* r_plus_dr = ws->r_plus_dr;
-  double* dvdr_jprod = ws->dvdr_jprod;
-  double* r_rhs = ws->r_rhs;
-  double* r_rhs_2 = ws->r_rhs_2;
-  double* sr_rhs = ws->sr_rhs;
-  double* sr_rhs_2 = ws->sr_rhs_2;
-  double* d_globalVelocity = ws->d_globalVelocity;
-  double* d_velocity = ws->d_velocity;
-  double* d_reaction = ws->d_reaction;
-  double* Hvw = ws->Hvw;
-  double* p2 = ws->p2;
-  double* velocity_t = ws->velocity_t;
-  double* d_velocity_t = ws->d_velocity_t;
-  double* d_reaction_t = ws->d_reaction_t;
-  double* velocity_t_inv = ws->velocity_t_inv;
-  double* d_s = ws->d_s;
-  double* s = ws->s;
-  double* phiu = ws->phiu;
-  double* r_dv = ws->r_dv;
-  double* r_du = ws->r_du;
-  double* r_dr = ws->r_dr;
-  double* r_dv_a = ws->r_dv_a;
-  double* r_du_a = ws->r_du_a;
-  double* r_dr_a = ws->r_dr_a;
-  double* r_adu = ws->r_adu;
-  double* r_adr = ws->r_adr;
-  short* a_velo = ws->a_velo;
-  short* a_reac = ws->a_reac;
-  double* diff_fixp_vec = ws->diff_fixp_vec;
-  double* r_Qp_u = ws->r_Qp_u;
-  double* r_Qp_u_inv = ws->r_Qp_u_inv;
-  int iteration = ws->iteration;
-  int hasNotConverged = ws->hasNotConverged;
-  int jacobian_is_nan = ws->jacobian_is_nan;
-  double pinfeas = ws->pinfeas;
-  double dinfeas = ws->dinfeas;
-  double complem = ws->complem;
-  double udotr = ws->udotr;
-  double dualgap = ws->dualgap;
-  double projerr = ws->projerr;
-  double totalresidual = ws->totalresidual;
-  double totalresidual_Jor = ws->totalresidual_Jor;
-  double totalresidual_mu = ws->totalresidual_mu;
-  double diff_fixp = ws->diff_fixp;
-  double barr_param = ws->barr_param;
-  double barr_param_a = ws->barr_param_a;
-  double sigma = ws->sigma;
-  double e = ws->e;
-  double alpha_primal = ws->alpha_primal;
-  double alpha_dual = ws->alpha_dual;
-  double alpha_tmp = ws->alpha_tmp;
-  double gmm = ws->gmm;
-  double LS_norm_p = ws->LS_norm_p;
-  double LS_norm_d = ws->LS_norm_d;
-  double LS_norm_c = ws->LS_norm_c;
-  double norm_f = ws->norm_f;
-  double norm_w = ws->norm_w;
-  long J_nzmax = ws->J_nzmax;
-  long JR_nzmax = ws->JR_nzmax;
-  size_t H_nzmax = ws->H_nzmax;
-  int nB = ws->nB;
-  int nN = ws->nN;
-  int nR = ws->nR;
-  int nT = ws->nT;
-  double nub = ws->nub;
-  double unitur = ws->unitur;
-  FILE* iterates = ws->iterates;
-  char fws = ws->fws;
-  char* str = ws->str;
-  char* strToken = ws->strToken;
-
-  switch (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S]) {
-    case SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S_EXTERNAL: {
-      if (iteration == 0) {
-        for (int i = 0; i < nd; i += d) {
-          nub = NV_nrm2(2, velocity + i + 1);
-          w[i] = w_tilde[i] + nub;
-          s[i / d] = nub;
-        }
-      }
-
-      primalResidual(velocity, H, globalVelocity, w, primalConstraint, &pinfeas,
-                     tol);  // primalConstraint = u - H*v -w
-      dualResidual(M, globalVelocity, H, reaction, f, dualConstraint, &dinfeas,
-                   tol);  // dualConstraint =  M*v - H'*r - f
-      dualgap = dualGap(M, f, w, globalVelocity, reaction, nd, m);
-      JA_prod(velocity, reaction, nd, n, complemConstraint);
-      for (int k = 0; k < nd; complemConstraint[k] -= 2. * barr_param, k += d);
-      complem = NV_nrm2(nd, complemConstraint);
-      udotr = NV_dot(nd, velocity, reaction);
-      projerr = projectionError(velocity, reaction, n, tol);
-      for (int i = 0; i < nd; i += d) {
-        nub = NV_nrm2(2, velocity + i + 1);
-        diff_fixp_vec[i / d] = s[i / d] - nub;
-      }
-      diff_fixp = NV_nrm2(n, diff_fixp_vec);
-
-      totalresidual_mu = fmax(fmax(pinfeas, dinfeas), complem);
-      totalresidual = fmax(totalresidual_mu, diff_fixp);
-
-      if (totalresidual <= tol)  // SUCCESS => need to quit the main loop
-      {
-        numerics_printf_verbose(
-            1, "| %3i | %8.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e |", iteration,
-            dualgap, pinfeas, dinfeas, udotr, diff_fixp, complem, projerr, barr_param);
-
-        for (int i = 0; i < n; i++) {
-          unitur = NV_dot(3, velocity + 3 * i, reaction + 3 * i);
-          if (unitur < 0) printf("Cone %d: UR NEGATIF ui'ri = %9.2e\n", i, unitur);
-        }
-
-        hasNotConverged = 0;
-      }
-
-      else if (totalresidual_mu <= tol)  // Finish solving ls (1 time) => update s after
-      {
-        numerics_printf_verbose(
-            1, "| %3i | %8.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e |", iteration,
-            dualgap, pinfeas, dinfeas, udotr, diff_fixp, complem, projerr, barr_param);
-
-        printf("\n");
-        numerics_printf_verbose(1,
-                                "| it  |  dualgap | pinfeas | dinfeas |  <u, r> |  |s-ub| | "
-                                "complem | prj err | barpram |  2*n*mu |  alpha  |  |dv|   "
-                                "|  |du|   |  |dr|   | ls prim | ls dual | ls comp |");
-
-        // update s
-        for (int i = 0; i < nd; i += d) {
-          nub = NV_nrm2(2, velocity + i + 1);
-          w[i] = w_tilde[i] + nub;
-          s[i / d] = nub;
-        }
-      }
-
-      break;
-    }
-
-    case SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S_INTERNAL: {
-      // update s
-      for (int i = 0; i < nd; i += d) {
-        nub = NV_nrm2(2, velocity + i + 1);
-        w[i] = w_tilde[i] + nub;
-        s[i / d] = nub;
-      }
-      diff_fixp = 0.;
-
-      primalResidual(velocity, H, globalVelocity, w, primalConstraint, &pinfeas,
-                     tol);  // primalConstraint = u - H*v -w
-      dualResidual(M, globalVelocity, H, reaction, f, dualConstraint, &dinfeas,
-                   tol);  // dualConstraint =  M*v - H'*r - f
-      dualgap = dualGap(M, f, w, globalVelocity, reaction, nd, m);
-      JA_prod(velocity, reaction, nd, n, complemConstraint);
-      for (int k = 0; k < nd; complemConstraint[k] -= 2. * barr_param, k += d);
-      complem = NV_nrm2(nd, complemConstraint);
-      udotr = NV_dot(nd, velocity, reaction);
-      projerr = projectionError(velocity, reaction, n, tol);
-
-      totalresidual = fmax(fmax(pinfeas, dinfeas), complem);
-
-      if (totalresidual <= tol)  // SUCCESS => need to quit the main loop
-      {
-        numerics_printf_verbose(
-            1, "| %3i | %8.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e |", iteration,
-            dualgap, pinfeas, dinfeas, udotr, diff_fixp, complem, projerr, barr_param);
-
-        for (int i = 0; i < n; i++) {
-          unitur = NV_dot(3, velocity + 3 * i, reaction + 3 * i);
-          if (unitur < 0) printf("Cone %d: UR NEGATIF ui'ri = %9.2e\n", i, unitur);
-        }
-
-        hasNotConverged = 0;
-      }
-      break;
-    }
-
-    default: {
-      printf("gfc3d_IPM_fixed: update_s strategy is unknown. \n\n");
-    }
-  }
-
-  /* ---- copy back modified state ---- */
-  ws->hasNotConverged = hasNotConverged;
-  ws->pinfeas = pinfeas;
-  ws->dinfeas = dinfeas;
-  ws->complem = complem;
-  ws->dualgap = dualgap;
-  ws->udotr = udotr;
-  ws->projerr = projerr;
-  ws->totalresidual = totalresidual;
-  ws->totalresidual_mu = totalresidual_mu;
-  ws->diff_fixp = diff_fixp;
-  ws->nub = nub;
-  ws->unitur = unitur;
-}
-#pragma GCC diagnostic pop
-
-void gfc3d_IPM_fixed(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
-                     double* restrict velocity, double* restrict globalVelocity,
-                     int* restrict info, SolverOptions* restrict options, double barr_param,
-                     const char* problem_name) {
-  int m = problem->M->size0;
-  int nd = problem->H->size1;
-  int d = problem->dimension;
-  int n = problem->numberOfContacts;
-
-  int no_m = 0, no_nd = 0;
-
-  NumericsMatrix* M = NULL;
-  NumericsMatrix* M_original = NULL;
-  NumericsMatrix* H_tilde = NULL;
-  NumericsMatrix* eye_nd = NM_eye(nd);
-
-  /* symmetrization of the matrix M */
-  if (!(NM_is_symmetric(problem->M))) {
-    printf("#################### SYMMETRIZATION ####################\n");
-    NumericsMatrix* MT = NM_transpose(problem->M);
-    NumericsMatrix* MSym = NM_add(1 / 2., problem->M, 1 / 2., MT);
-    M_original = problem->M; /* keep the user-provided matrix for restoration */
-    problem->M = MSym;
-    NM_free(MT);
-  }
-
-  M = problem->M;
-  H_tilde = NM_transpose(problem->H);
-
-  NumericsMatrix* minus_M = NM_copy(M);
-  NM_scal(-1.0, minus_M);
-
-  // initialize solver if it is not set
-  int internal_allocation = 0;
-  size_t work_size = (size_t)(m + nd + nd);
-  if (!options->dWork || (options->dWorkSize < work_size)) {
-    gfc3d_IPM_init(problem, options, work_size);
-    internal_allocation = 1;
-  }
-
-  Gfc3d_IPM_init_data* data = (Gfc3d_IPM_init_data*)options->solverData;
-  data->cholesky_failed = 0;
-  NumericsMatrix* P_mu = data->P_mu->mat;
-  // NumericsMatrix* P_mu_inv = data->P_mu->inv_mat;
-
-  double* w_tilde = problem->b;
-  double* w = data->tmp_vault_nd[no_nd++];
-  double* f = problem->q;
-
-  NumericsMatrix* H = NM_multiply(P_mu, H_tilde);
-  NM_gemv(1.0, P_mu, w_tilde, 0.0, w);
-
-  double alpha_primal = data->internal_params->alpha_primal;
-  double alpha_dual = data->internal_params->alpha_dual;
-
-  // Copy the initial data into executive vars
-  NV_copy(nd, data->starting_point->reaction, reaction);
-  NV_copy(nd, data->starting_point->velocity, velocity);
-  NV_copy(m, data->starting_point->globalVelocity, globalVelocity);
-
-  // // computation of the global velocity vector: v = M\(H'*r+f)
-  // for (int  i = 0; i<m; i++) globalVelocity[i] = f[i];
-  // NM_tgemv(1.0, H, reaction, 1.0, globalVelocity);
-  // NM_Cholesky_solve(NM_preserve(M), globalVelocity, 1);
-
-  double tol = options->dparam[SICONOS_DPARAM_TOL];
-  int max_iter = options->iparam[SICONOS_IPARAM_MAX_ITER];
-
-  double gmmp1 = options->dparam[SICONOS_FRICTION_3D_IPM_GAMMA_PARAMETER_1];
-  double gmmp2 = options->dparam[SICONOS_FRICTION_3D_IPM_GAMMA_PARAMETER_2];
-
-  int hasNotConverged = 1;
-  int iteration = 0;
-  double pinfeas = 1e300;
-  double dinfeas = 1e300;
-  double complem = 1e300;
-  double dualgap = 1e300;
-  double udotr = 1e300;
-  double projerr = 1e300;
-  double unitur = 1e300;
-  double totalresidual = 1e300, totalresidual_mu = 1e300;
-  double diff_fixp = 1e300, nub = 1e300;
-  double* diff_fixp_vec = NV_calloc(n);
-
-  double* primalConstraint = data->tmp_vault_nd[no_nd++];
-  double* dualConstraint = data->tmp_vault_m[no_m++];
-  double* complemConstraint = data->tmp_vault_nd[no_nd++];
-
-  double gmm = gmmp1 + gmmp2;
-  // double barr_param_a, e;
-  // double norm_f = NV_nrm2(m, f);
-  // double norm_w = NV_nrm2(nd, w);
-
-  double* d_globalVelocity = data->tmp_vault_m[no_m++];
-  double* d_velocity = data->tmp_vault_nd[no_nd++];
-  double* d_reaction = data->tmp_vault_nd[no_nd++];
-  double* s = NV_calloc(n);
-
-  double* rhs = options->dWork;
-  double* rhs_2 = NV_calloc(m + 2 * nd);
-
-  double* Hvw = data->tmp_vault_nd[no_nd++];
-  double* r_Qp_u = data->tmp_vault_nd[no_nd++];
-  double* r_Qp_u_inv = data->tmp_vault_nd[no_nd++];
-
-  // double norm_q = NV_nrm2(m, problem->q);
-  // double norm_b = NV_nrm2(nd, problem->b);
-
-  /* norm of the residuals of teh second linear system */
-  double LS_norm_d = 0;  // dual feaqsibility
-  double LS_norm_c = 0;  // complementarity
-
-  NumericsMatrix* J = NULL;
-  long J_nzmax = 0;
-  size_t H_nzmax = NM_nnz(H);
-
-  numerics_printf_verbose(1, "LS solution: 2x2 NT scaling with QpH, mu fixed, s fixed\n");
-
-  numerics_printf_verbose(
-      1,
-      "| it  |  dualgap | pinfeas | dinfeas |  <u, r> |  |s-ub| | complem | prj err | barpram "
-      "|  2*n*mu |  alpha  |  |dv|   |  |du|   |  |dr|   | ls dual | ls comp |");
-  numerics_printf_verbose(
-      1,
-      "---------------------------------------------------------------------------------------"
-      "-----------------------------------------------------------------------");
-
-  FILE* iterates = NULL;
-
-  char* str = strdup(problem_name);
-  const char* separators = "/";
-  char* strToken = strtok(str, separators);
-  for (int i = 0; i < 5; i++) {
-    if (strToken != NULL) strToken = strtok(NULL, separators);
-  }
-  strToken = strtok(strToken, ".");
-
-  char matlab_name[100];
-
-  /* writing data in a Matlab file */
-  if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_MATLAB_FILE]) {
-    snprintf(matlab_name, sizeof(matlab_name), "iterates_muF_sF.m");
-    iterates = fopen(matlab_name, "a+");
-    fprintf(iterates, "data(end+1).name = \"%s\";\n", strToken);
-    fprintf(iterates, "data(end).val = [\n");
-  }
-
-  /* ---- Pack all workspace into a single struct for the fixed step function ---- */
-  gfc3d_IPM_workspace ws = {0};
-  ws.m = m;
-  ws.nd = nd;
-  ws.d = d;
-  ws.n = n;
-  ws.type = NORM_2;
-  ws.tol = tol;
-  ws.max_iter = max_iter;
-  ws.problem = problem;
-  ws.options = options;
-  ws.data = data;
-  ws.gmmp1 = gmmp1;
-  ws.gmmp2 = gmmp2;
-  ws.gmm = gmm;
-  ws.M = M;
-  ws.H_tilde = H_tilde;
-  ws.H = H;
-  ws.minus_M = minus_M;
-  ws.eye_nd = eye_nd;
-  ws.J = J;
-  ws.w_tilde = w_tilde;
-  ws.w = w;
-  ws.f = f;
-  ws.reaction = reaction;
-  ws.velocity = velocity;
-  ws.globalVelocity = globalVelocity;
-  ws.primalConstraint = primalConstraint;
-  ws.dualConstraint = dualConstraint;
-  ws.complemConstraint = complemConstraint;
-  ws.d_globalVelocity = d_globalVelocity;
-  ws.d_velocity = d_velocity;
-  ws.d_reaction = d_reaction;
-  ws.s = s;
-  ws.rhs = rhs;
-  ws.rhs_2 = rhs_2;
-  ws.Hvw = Hvw;
-  ws.r_Qp_u = r_Qp_u;
-  ws.r_Qp_u_inv = r_Qp_u_inv;
-  ws.diff_fixp_vec = diff_fixp_vec;
-  ws.internal_allocation = internal_allocation;
-  ws.hasNotConverged = hasNotConverged;
-  ws.iteration = iteration;
-  ws.pinfeas = pinfeas;
-  ws.dinfeas = dinfeas;
-  ws.complem = complem;
-  ws.udotr = udotr;
-  ws.dualgap = dualgap;
-  ws.projerr = projerr;
-  ws.totalresidual = totalresidual;
-  ws.totalresidual_mu = totalresidual_mu;
-  ws.diff_fixp = diff_fixp;
-  ws.barr_param = barr_param;
-  ws.alpha_primal = alpha_primal;
-  ws.alpha_dual = alpha_dual;
-  ws.LS_norm_d = LS_norm_d;
-  ws.LS_norm_c = LS_norm_c;
-  ws.J_nzmax = J_nzmax;
-  ws.H_nzmax = H_nzmax;
-  ws.nub = nub;
-  ws.unitur = unitur;
-  ws.iterates = iterates;
-  ws.str = str;
-  ws.strToken = strToken;
-
-  while (iteration < max_iter) {
-    gfc3d_ipm_fixed_step(&ws);
-
-    /* ---- sync main-loop locals from workspace ---- */
-    hasNotConverged = ws.hasNotConverged;
-    pinfeas = ws.pinfeas;
-    dinfeas = ws.dinfeas;
-    complem = ws.complem;
-    udotr = ws.udotr;
-    dualgap = ws.dualgap;
-    projerr = ws.projerr;
-    totalresidual = ws.totalresidual;
-    totalresidual_mu = ws.totalresidual_mu;
-    diff_fixp = ws.diff_fixp;
-    nub = ws.nub;
-    unitur = ws.unitur;
-
-    if (hasNotConverged == 0) {
-      if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_MATLAB_FILE]) {
-        fprintf(
-            iterates,
-            "%d %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e;\n",
-            iteration, pinfeas, dinfeas, udotr, complem, projerr, barr_param, alpha_primal,
-            fabs(d_globalVelocity[NV_iamax(m, d_globalVelocity)]),
-            fabs(d_velocity[NV_iamax(nd, d_velocity)]),
-            fabs(d_reaction[NV_iamax(nd, d_reaction)]), LS_norm_d, LS_norm_c);
-      }
-      break;
-    }
-
-    J = NM_create(NM_SPARSE, m + nd, m + nd);
-    J_nzmax = (long)((size_t)((d * d) * (m / d)) + H_nzmax + H_nzmax + (size_t)nd);
-    NM_triplet_alloc(J, J_nzmax);
-    J->sparse->origin = NSM_TRIPLET;
-
-    NumericsMatrix* QpH = qnt_ph(velocity, reaction, H, nd, n);
-    NumericsMatrix* QpHt = NM_transpose(QpH);
-
-    NM_insert(J, minus_M, 0, 0);
-    NM_insert(J, QpH, m, 0);
-    NM_insert(J, QpHt, 0, m);
-    NM_insert(J, eye_nd, m, m);
-
-    if (QpH) QpH = NM_free(QpH);
-    if (QpHt) QpHt = NM_free(QpHt);
-
-    if (NM_isnan(J)) {
-      numerics_printf_verbose(0, "The Jacobian matrix J contains NaN");
-      hasNotConverged = 2;
-      if (J) J = NM_free(J);
-      break;
-    }
-
-    QNTpz(velocity, reaction, velocity, nd, n, r_Qp_u);  // r_Qp_u <- u_hat
-    JA_inv(r_Qp_u, nd, n, r_Qp_u_inv);                   // r_Qp_u_inv <- u_hat_inv
-    NV_scal(nd, -2. * barr_param, r_Qp_u_inv);           // r_Qp_u_inv <= -2 * mu * u_hat_inv
-
-    NV_copy(m, dualConstraint, rhs);
-    NM_gemv(1.0, H, globalVelocity, 0.0, Hvw);
-    NV_axpy(nd, 1.0, w, Hvw);  // Hvw will be used for the computation of r_du
-    QNTpz(velocity, reaction, Hvw, nd, n, rhs + m);
-    NV_axpy(nd, 1.0, r_Qp_u_inv, rhs + m);
-    NV_scal(nd, -1.0, rhs + m);
-
-    NV_copy(m + nd, rhs, rhs_2);
-
-    NSM_linearSolverParams(J)->solver = NSM_HSL;
-    NM_LDLT_solve(J, rhs, 1);
-
-    NV_copy(m, rhs, d_globalVelocity);
-    QNTpz(velocity, reaction, rhs + m, nd, n, d_reaction);
-    NM_gemv(1.0, H, d_globalVelocity, 0.0, d_velocity);  // d_velocity <- H*dv
-    NV_axpy(nd, 1.0, Hvw, d_velocity);                   // d_velocity <- H*v + w + H*dv
-    NV_axpy(nd, -1.0, velocity, d_velocity);             // d_velocity <- H*(v + dv) + w  - u
-
-    double* rhs_tmp = NV_calloc(m + nd);
-    NV_copy(m + nd, rhs_2, rhs_tmp);
-    NM_gemv(1.0, J, rhs, -1.0, rhs_tmp);
-    LS_norm_d = NV_nrm2(m, rhs_tmp);
-    LS_norm_c = NV_nrm2(nd, rhs_tmp + m);
-
-    free(rhs_tmp);
-
-    if (J) J = NM_free(J);
-
-    /* computing the affine step-length */
-    alpha_primal = getStepLength(velocity, d_velocity, nd, n, gmm);
-    alpha_dual = getStepLength(reaction, d_reaction, nd, n, gmm);
-
-    if (alpha_primal < alpha_dual)
-      alpha_dual = alpha_primal;
-    else
-      alpha_primal = alpha_dual;
-
-    /* updating the gamma parameter used to compute the step-length */
-    gmm = gmmp1 + gmmp2 * fmin(alpha_primal, alpha_dual);
-
-    numerics_printf_verbose(1,
-                            "| %3i | %8.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e | "
-                            "%.1e | %.1e | %.1e | %.1e | %.1e | %.1e | %.1e |",
-                            iteration, dualgap, pinfeas, dinfeas, udotr, diff_fixp, complem,
-                            projerr, barr_param, 2 * n * barr_param, alpha_primal,
-                            fabs(d_globalVelocity[NV_iamax(m, d_globalVelocity)]),
-                            fabs(d_velocity[NV_iamax(nd, d_velocity)]),
-                            fabs(d_reaction[NV_iamax(nd, d_reaction)]), LS_norm_d, LS_norm_c);
-
-    if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_MATLAB_FILE]) {
-      fprintf(iterates,
-              "%d %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e;\n",
-              iteration, pinfeas, dinfeas, udotr, complem, projerr, barr_param, alpha_primal,
-              fabs(d_globalVelocity[NV_iamax(m, d_globalVelocity)]),
-              fabs(d_velocity[NV_iamax(nd, d_velocity)]),
-              fabs(d_reaction[NV_iamax(nd, d_reaction)]), LS_norm_d, LS_norm_c);
-    }
-
-    /* ----- Update variables ----- */
-
-    if (NV_isnan(d_globalVelocity, m) | NV_isnan(d_velocity, nd) | NV_isnan(d_reaction, nd)) {
-      hasNotConverged = 2;
-      break;
-    }
-    NV_axpy(m, alpha_primal, d_globalVelocity, globalVelocity);
-    NV_axpy(nd, alpha_primal, d_velocity, velocity);
-    NV_axpy(nd, alpha_dual, d_reaction, reaction);
-
-    iteration++;
-  }  // while loop
-
-  int nB = 0, nN = 0, nR = 0;
-  double ns = 0.0;
-  double somme_norm = 0.0;
-  int nsc = FrictionContactProblem_compute_strict_complementarity_3d_bnrt(
-      velocity, reaction, (size_t)n, &nB, &nN, &nR, &ns, &somme_norm, 0);
-  if (nsc < n)
-    printf("Ratio of Strict complementarity solutions: %4i / %4d = %4.2f\n", nsc, n,
-           (double)nsc / n);
-  else
-    printf("Strict complementarity satisfied: %4i / %4d  %9.2e %9.2e  %4i %4i %4i\n", nsc, n,
-           ns, ns / somme_norm, nB, nN, nR);
-
-  /* ----- cleanup: save starting point and free memory ------ */
-  gfc3d_IPM_cleanup_data cd = {0};
-  cd.problem = problem;
-  cd.options = options;
-  cd.internal_allocation = internal_allocation;
-  cd.hasNotConverged = hasNotConverged;
-  cd.m = m;
-  cd.nd = nd;
-  cd.iteration = iteration;
-  cd.velocity = velocity;
-  cd.reaction = reaction;
-  cd.globalVelocity = globalVelocity;
-  cd.s = s;
-  cd.diff_fixp_vec = diff_fixp_vec;
-  cd.totalresidual = totalresidual;
-  cd.M = M;
-  cd.M_original = M_original;
-  cd.H_tilde = H_tilde;
-  cd.H = H;
-  cd.minus_M = minus_M;
-  cd.eye_nd = eye_nd;
-  cd.iterates = iterates;
-  cd.write_matlab_footer = 1;
-  cd.restore_scaling = 0;
-
-  gfc3d_ipm_cleanup(&cd, info);
+  gfc3d_ipm_fp_cleanup(&cd, info);
+  /* NSN polishing when the error is above tol (the problem holds the user's data again) */
+  gfc3d_ipm_polish(problem, reaction, velocity, globalVelocity, info, options);
   free(str);
 }
 
@@ -5367,7 +4114,7 @@ void gfc3d_IPM_fixed(GlobalFrictionContactProblem* restrict problem, double* res
 #include "numerics_errors.h"
 #include "solver_registry.h"
 
-void gfc3d_ipm_set_default(SolverOptions* options) {
+void gfc3d_ipm_fp_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_GET_PROBLEM_INFO] =
       SICONOS_FRICTION_3D_IPM_GET_PROBLEM_INFO_NO;
 
@@ -5397,6 +4144,11 @@ void gfc3d_ipm_set_default(SolverOptions* options) {
       SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_NO;
   // options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] =
   // SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES;
+  /* LS_2X2_QPH: MUMPS on mesh-like problems when it is built, else the Cholesky of the Schur
+     complement on v by CHOLMOD when it is built and pays, LDL^T of the 2x2 matrix otherwise
+     (gfc3d_ipm_fp_schur_factorize) */
+  options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION] =
+      SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO;
 
   options->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
   options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
@@ -5405,12 +4157,13 @@ void gfc3d_ipm_set_default(SolverOptions* options) {
   options->dparam[SICONOS_FRICTION_3D_IPM_SIGMA_PARAMETER_3] = 1.;
   options->dparam[SICONOS_FRICTION_3D_IPM_GAMMA_PARAMETER_1] = 0.9;
   options->dparam[SICONOS_FRICTION_3D_IPM_GAMMA_PARAMETER_2] = 0.09;  // 0.095
+  gfc3d_ipm_polish_set_default(options);
 }
 
 /* ===========================================================================
  * Solver Registration
  * ===========================================================================
- * This registers SICONOS_GLOBAL_FRICTION_3D_IPM in the global solver registry, enabling:
+ * This registers SICONOS_GLOBAL_FRICTION_3D_IPM_FP in the global solver registry, enabling:
  * - Dynamic solver lookup by ID
  * - Runtime solver introspection
  * - Elimination of giant switch statements in drivers
@@ -5426,8 +4179,8 @@ static int gfc3d_ipm_init_wrap(void* problem, SolverOptions* options) {
 static int gfc3d_ipm_solve_wrap(void* problem, double* reaction, double* velocity,
                                 double* globalVelocity, SolverOptions* options) {
   int info = NUMERICS_OK;
-  gfc3d_IPM((GlobalFrictionContactProblem*)problem, reaction, velocity, globalVelocity, &info,
-            options);
+  gfc3d_IPM_FP((GlobalFrictionContactProblem*)problem, reaction, velocity, globalVelocity,
+               &info, options);
   return info;
 }
 
@@ -5437,11 +4190,11 @@ static void gfc3d_ipm_free_wrap(void* problem, SolverOptions* options) {
   (void)options;
 }
 
-REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_IPM, "GFC3D_IPM",
-                     "Interior Point Method for 3D Global Friction Contact",
+REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_IPM_FP, "GFC3D_IPM_FP",
+                     "Interior Point Method for 3D Global Friction Contact, fixed point on s",
                      gfc3d_ipm_init_wrap, gfc3d_ipm_solve_wrap, gfc3d_ipm_free_wrap,
-                     NULL,                  /* error function */
-                     gfc3d_ipm_set_default, /* set_default */
-                     1000,                  /* default_max_iter */
-                     1e-8,                  /* default_tol */
+                     NULL,                     /* error function */
+                     gfc3d_ipm_fp_set_default, /* set_default */
+                     1000,                     /* default_max_iter */
+                     1e-8,                     /* default_tol */
                      0 /* is_local_solver */);

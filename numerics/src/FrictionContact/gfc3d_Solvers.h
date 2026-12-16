@@ -222,13 +222,17 @@ void gfc3d_AVI_gams_path(GlobalFrictionContactProblem* problem, double* reaction
 void gfc3d_AVI_gams_pathvi(GlobalFrictionContactProblem* problem, double* reaction,
                            double* velocity, int* info, SolverOptions* options);
 
-/* This routine is a short version of gfc3d_IPM. It allows to solve the convex model with fixed
- * barrier parameter and s parameter. Param s will be updated (s = || u_bar ||) according to
- * different strategies. SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S_EXTERNAL: after solving the
- * system with a desired tolerance SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S_INTERNAL: at each
- * iteration Currently, gfc3d_IPM_fixed solves the optimaltily system under format 2X2_QPH
- * (more detail in the paper/documentation) 03 inputs reaction, velocity, globalVelocity must
- * be assigned values before
+/** Research code (gfc3d_ipm_fp_fixed.c, convex model of Acary, Armand, Nguyen, Shpakovych,
+ * Optimization Methods and Software 39(3), 2024, doi:10.1080/10556788.2023.2296438): damped
+ * Newton method on the barrier system of the convex model at a FIXED barrier parameter
+ * barr_param (no Mehrotra predictor-corrector), so that the iterates converge to the point u o
+ * r = 2 barr_param e of the central path, not to the solution of the friction problem. The
+ * parameter s = |u_T| of the model is updated according to
+ * iparam[SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S]: after the convergence of the fixed-s
+ * problem (SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S_EXTERNAL) or at each iteration
+ * (SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S_INTERNAL). The Newton system is the 2X2_QPH one,
+ * solved by MA57: the function runs only in builds with HSL. reaction, velocity and
+ * globalVelocity must be initialized. Not a registered solver (no solver id).
  */
 void gfc3d_IPM_fixed(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                      double* globalVelocity, int* info, SolverOptions* options,
@@ -255,13 +259,75 @@ void gfc3d_VI_FixedPointProjection(GlobalFrictionContactProblem* problem, double
                                    double* velocity, double* globalVelocity, int* info,
                                    SolverOptions* options);
 
-/*
- * Info to complete
+/** Interior point method with a semismooth Newton treatment of the De Saxce term
+ *  (u + mu ||u_T|| e_N, with s = ||u_T|| as an extra variable).
+ *
+ *  Reference:
+ *  V. Acary, P. Armand, H. M. Nguyen. Solving contact problems with Coulomb friction using an
+ *  interior point algorithm and path following techniques. Computer Methods in Applied
+ *  Mechanics and Engineering 461:119227, 2026. doi:10.1016/j.cma.2026.119227,
+ *  https://hal.science/hal-05551912
+ *
+ *  Stopping test (since 2026-12-09, docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-stopping): the
+ * IPM test (absolute primal, dual, |s - ||u_T|||, complementarity residuals of its scaled
+ * problem, <= tol) is a necessary condition; the solver returns info = 0 only when the error
+ * of the original problem (gfc3d_compute_error, natural-map parameters of the options, the
+ * user's M even if it is not symmetric) is <= tol. When the IPM test is met but not the error,
+ * the IPM tolerance is divided by 10 (down to 1e-16) and the error is checked at each
+ * following iteration; info = 1 when it has not decreased by 10 % in 20 iterations, and the
+ * iterate of smallest error is returned. M is not symmetrized: the Newton systems are solved
+ * by LU and hold M itself, so a non-symmetric M (rotational terms) is the problem solved; the
+ * solves with M (starting point, projection error) use LU instead of Cholesky for it.
+ *
+ *  On return: velocity = H^T v + b (not the modified velocity of the IPM),
+ *  dparam[SICONOS_DPARAM_RESIDU] = the error of the original problem,
+ *  iparam[SICONOS_IPARAM_ITER_DONE] = the number of iterations. Output only for verbose >= 1.
  */
 void gfc3d_IPM_SNM(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                    double* globalVelocity, int* info, SolverOptions* options);
 
 void gfc3d_IPM_SNM_set_default(SolverOptions* options);
+
+/** Interior point method with a continuation of the central path by the asymptotic numerical
+ *  method (ANM), docs/devel/GFC3D_IPM_ANM.md.
+ *
+ *  Reference:
+ *  V. Acary, P. Armand, H. M. Nguyen. Solving contact problems with Coulomb friction using an
+ *  interior point algorithm and path following techniques. Computer Methods in Applied
+ *  Mechanics and Engineering 461:119227, 2026. doi:10.1016/j.cma.2026.119227,
+ *  https://hal.science/hal-05551912
+ *
+ *  Unknowns x = (u, r, s, v), with the friction-coefficient scaling P = diag(1, mu, mu) per
+ *  contact: u - P H^T v - P b - E s = 0, u o r = 2 mu e, s^2 = |u_T|^2, M v - H P r - q = 0.
+ *  The starting point x0 (iparam/dparam of SICONOS_FRICTION_3D_IPM_ANM_DPARAM) is put on the
+ *  path of the homotopy R(x) = mu (F + R0) with F = (0, 2 e, 0, 0) and R0 = R(x0)/mu0 - F.
+ *  Each step computes the Taylor series of (x, mu) in an arc-length parameter a up to the
+ *  degree SICONOS_FRICTION_3D_IPM_ANM_IPARAM_DEGREE (one LU of the Jacobian, one solve per
+ *  order) and goes to a_max = (tol_series |x_1| / |x_N|)^(1/(N-1)), or further with the Pade
+ *  approximant [N-1/N-1] of the series (common denominator; dparam
+ *  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL, default 1e-6: the largest step where the
+ *  approximants of orders N and N-1 agree to this tolerance relative to the increment, the
+ *  homotopy residual stays within 10 times that of the polynomial point and the point stays
+ *  inside the cones; 2 to 3.4 times a_max on Chute). The solves are not refined by default
+ *  (iparam SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT). Since a is not mu, the
+ *  path is followed through the turning points of mu(a): a change of monotony of mu(a) rolls
+ *  back to the previous step, and turns the direction if the next step sees it again. A
+ *  roll-back (also every 10 steps while the error is above 1e-5, then every 50, and when a
+ *  step leaves the cones or s < 0) brings the previous point back to the central path by a
+ *  fixed-mu IPM and updates R0.
+ *
+ *  Stopping test: the error of the original problem (gfc3d_compute_error) <= tol. On return:
+ *  reaction and velocity = H^T v + b in the original variables, dparam[SICONOS_DPARAM_RESIDU]
+ *  = the error (of the best step if not converged), iparam[SICONOS_IPARAM_ITER_DONE] = the
+ *  number of steps. The continuation also stops when it is stuck: 10 consecutive steps
+ *  without progress (a step from a mu already started from in the last 16 steps, or a step
+ *  that moves x and mu by less than 1e-10 relative). Then NSN polishing as for the other IPMs
+ * (gfc3d_ipm_polish), with at most 100 iterations by default: at the end of the path, contacts
+ * where r_i and u_i are both nonzero (degenerate, both ~ sqrt(mu)) are still undecided. */
+void gfc3d_IPM_ANM(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
+                   double* globalVelocity, int* info, SolverOptions* options);
+
+void gfc3d_IPM_ANM_set_default(SolverOptions* options);
 
 void gfc3d_ipm_snm_wr(GlobalFrictionContactProblem* problem, double* reaction,
                       double* velocity, double* globalVelocity, int* info,
@@ -281,16 +347,37 @@ void gfc3d_ADMM_init(GlobalFrictionContactProblem* problem, SolverOptions* optio
 
 void gfc3d_ADMM_free(GlobalFrictionContactProblem* problem, SolverOptions* options);
 
-/** solver based on Interior Point Method (IPM) for friction-contact 3D problem based on an AVI
- * reformulation Vincent Acary, Paul Armand, Hoang Minh NGUYEN. High-accuracy computation of
- * rolling friction contact problems. 2022. https://hal.inria.fr/hal-03741048
+/** solver based on Interior Point Method (IPM) for friction-contact 3D problem, on the
+ * associated second-order cone (convex) problem, or on an AVI reformulation.
+ *
+ * References:
+ *  V. Acary, P. Armand, H. M. Nguyen, M. Shpakovych. Second-order cone programming for
+ *  frictional contact mechanics using interior point algorithm. Optimization Methods and
+ *  Software 39(3):634-663, 2024. doi:10.1080/10556788.2023.2296438,
+ *  https://hal.science/hal-03913568
+ *
+ *  V. Acary, P. Armand, H. M. Nguyen. High-accuracy computation of rolling friction contact
+ *  problems. 2022. https://hal.inria.fr/hal-03741048
+ *
+ * GFC3D_IPM_FP (formerly GFC3D_IPM, renamed 2026-12-09; SICONOS_GLOBAL_FRICTION_3D_IPM is kept
+ * as a deprecated alias): the De Saxce term is handled by a fixed point on s = ||u_T||
+ * (w_N = b_N + s updated inside the iterations, SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S =
+ * INTERNAL by default, or EXTERNAL); with UPDATE_S = 0 the solver solves the associated
+ * (convex, second-order cone) problem.
+ *
+ * Stopping test: as GFC3D_IPM_SNM (gfc3d_ipm_tools.h, GFC3D_IPM_MIN_INTERNAL_TOL): info = 0
+ * only when the error of the original problem (gfc3d_compute_error, the user's M) is <= tol;
+ * the iterate of smallest error is returned otherwise. M is still symmetrized here.
+ *
+ * On return velocity = H^T v + b (since 2026-12-09; the IPM works with the modified velocity
+ * u + mu ||u_T|| e_N, kept as its warm start).
  */
-void gfc3d_IPM(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
-               double* globalVelocity, int* info, SolverOptions* options);
+void gfc3d_IPM_FP(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
+                  double* globalVelocity, int* info, SolverOptions* options);
 
 void gfc3d_IPM_free(GlobalFrictionContactProblem* problem, SolverOptions* options);
 
-void gfc3d_ipm_set_default(SolverOptions* options);
+void gfc3d_ipm_fp_set_default(SolverOptions* options);
 
 /** \addtogroup SetSolverOptions
  * @{

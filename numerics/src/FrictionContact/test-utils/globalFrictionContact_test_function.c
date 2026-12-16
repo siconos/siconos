@@ -22,7 +22,7 @@
 #include "SiconosBlas.h"                   // for cblas_dnrm2
 #include "SolverOptions.h"                 // for SolverOptions, SICONOS_DPA...
 #include "frictionContact_test_utils.h"    // for globalFrictionContact_test...
-#include "gfc3d_ipm.h"                     // for classify_BNRT_velocity_original, ...
+#include "gfc3d_ipm_tools.h"               // for classify_BNRT_velocity_original, ...
 #include "test_utils.h"                    // for TestCase
 
 void print_problem_data_in_Matlab_file(GlobalFrictionContactProblem* problem, FILE* file);
@@ -158,9 +158,9 @@ int globalFrictionContact_test_function(TestCase* current) {
   // classification BNRT
   int nB, nN, nR, nT;
   if (current->options->solverId == SICONOS_GLOBAL_FRICTION_3D_IPM_SNM ||
-      current->options->solverId == SICONOS_GLOBAL_FRICTION_3D_IPM) {
-    // Take projerr value from test
-    classify_BNRT_velocity_modified(problem->mu, velocity, reaction, (size_t)(NC * dim),
+      current->options->solverId == SICONOS_GLOBAL_FRICTION_3D_IPM_FP) {
+    /* the IPMs return u = H^T v + b (not the modified velocity) */
+    classify_BNRT_velocity_original(problem->mu, velocity, reaction, (size_t)(NC * dim),
                                     (size_t)NC, &nB, &nN, &nR, &nT);
     printf("\nsumry: %d  %.2e    %5i %5i   %4i %4i %4i %4i    %.6f   %s\n", info,
            current->options->dparam[SICONOS_DPARAM_RESIDU],

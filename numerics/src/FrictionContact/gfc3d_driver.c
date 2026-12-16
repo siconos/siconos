@@ -23,7 +23,7 @@
 #include "gfc3d_Solvers.h"  // for gfc3d_ACLMFixedPoint, gfc3...
 #include "gfc3d_balancing.h"
 #include "gfc3d_compute_error.h"
-#include "gfc3d_ipm.h"
+#include "gfc3d_ipm_tools.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "siconos_debug.h"
@@ -228,13 +228,13 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
       gfc3d_admm_wr(problem, reaction, velocity, globalVelocity, &info, options);
       break;
     }
-    case SICONOS_GLOBAL_FRICTION_3D_IPM: {
+    case SICONOS_GLOBAL_FRICTION_3D_IPM_FP: {
       GlobalFrictionContactProblem* balanced_problem =
           gfc3d_balancing_problem(problem, options);
       gfc3d_balancing_go_to_balanced_variables(balanced_problem, options, reaction, velocity,
                                                globalVelocity);
 
-      gfc3d_IPM(balanced_problem, reaction, velocity, globalVelocity, &info, options);
+      gfc3d_IPM_FP(balanced_problem, reaction, velocity, globalVelocity, &info, options);
 
       gfc3d_balancing_check_drift(balanced_problem, problem, reaction, velocity,
                                   globalVelocity, options);
@@ -249,6 +249,7 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
     }
     case SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_PROX: {
       gfc3d_IPM_SNM(problem, reaction, velocity, globalVelocity, &info, options);
+      const int ipm_iter_done = options->iparam[SICONOS_IPARAM_ITER_DONE];
 
       SolverOptions* nsn_options = options->internalSolvers[0];
 
@@ -270,15 +271,25 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
             nsn_options->iparam[SICONOS_FRICTION_3D_PROXIMAL_IPARAM_CUMULATIVE_ITER_DONE]);
       }
 
+      /* IPM iterations + Newton iterations of the proximal stage (iparam[0] is the maximum
+         number of iterations, not the number done) */
       options->iparam[SICONOS_IPARAM_ITER_DONE] =
-          options->iparam[0] +
+          ipm_iter_done +
           nsn_options->iparam[SICONOS_FRICTION_3D_PROXIMAL_IPARAM_CUMULATIVE_ITER_DONE];
       options->dparam[SICONOS_DPARAM_RESIDU] = nsn_options->dparam[SICONOS_DPARAM_RESIDU];
+      /* the info of the proximal stage is that of the reduced problem: stop on the error of
+         the original problem (gfc3d_compute_error in gfc3d_proximal_wr), as the IPMs do */
+      if (!(options->dparam[SICONOS_DPARAM_RESIDU] <= options->dparam[SICONOS_DPARAM_TOL]))
+        info = 1;
 
       break;
     }
     case SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_WR: {
       gfc3d_ipm_snm_wr(problem, reaction, velocity, globalVelocity, &info, options);
+      break;
+    }
+    case SICONOS_GLOBAL_FRICTION_3D_IPM_ANM: {
+      gfc3d_IPM_ANM(problem, reaction, velocity, globalVelocity, &info, options);
       break;
     }
     default: {

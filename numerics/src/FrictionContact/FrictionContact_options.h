@@ -189,11 +189,20 @@ enum FRICTION_SOLVER {
   SICONOS_GLOBAL_FRICTION_3D_ACLMFP = 612,
   SICONOS_GLOBAL_FRICTION_3D_ADMM = 613,
   SICONOS_GLOBAL_FRICTION_3D_ADMM_WR = 614,
-  SICONOS_GLOBAL_FRICTION_3D_IPM = 615,
+  /** Interior point method, s = ||u_T|| of the De Saxce term updated by a fixed point
+      (SICONOS_FRICTION_3D_IPM_IPARAM_UPDATE_S; UPDATE_S = 0: the associated convex problem) */
+  SICONOS_GLOBAL_FRICTION_3D_IPM_FP = 615,
+  /** deprecated name of SICONOS_GLOBAL_FRICTION_3D_IPM_FP */
+  SICONOS_GLOBAL_FRICTION_3D_IPM = SICONOS_GLOBAL_FRICTION_3D_IPM_FP,
   SICONOS_GLOBAL_FRICTION_3D_IPM_WR = 616,
   SICONOS_GLOBAL_FRICTION_3D_IPM_SNM = 617,
   SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_WR = 618,
-  /** IPM-SNM with proximal regularization */
+  /** Interior point method, continuation of the central path by the asymptotic numerical
+      method (power series in an arc-length parameter, docs/devel/GFC3D_IPM_ANM.md) */
+  SICONOS_GLOBAL_FRICTION_3D_IPM_ANM = 619,
+  /** GFC3D_IPM_SNM, then the proximal point method (FC3D_PROX, internalSolvers[0], at the
+      tolerance of the IPM) on the reduced problem from the IPM end point; the NSN polishing of
+      GFC3D_IPM_SNM is off (gfc3d_driver) */
   SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_PROX = 620,
 
   /* -----------------------------------------------------------------------
@@ -822,7 +831,61 @@ enum SICONOS_FRICTION_3D_IPM_IPARAM {
   /** index in iparam to print iterates (including problem data) into a Python file */
   SICONOS_FRICTION_3D_IPM_IPARAM_ITERATES_PYTHON_FILE = 7,
   /** index in iparam to perform Mehrotra scheme **/
-  SICONOS_FRICTION_3D_IPM_IPARAM_MEHROTRA = 6
+  SICONOS_FRICTION_3D_IPM_IPARAM_MEHROTRA = 6,
+  /** index in iparam of the polishing of GFC3D_IPM_SNM and GFC3D_IPM_FP
+   *  (SICONOS_FRICTION_3D_IPM_POLISH, default YES) */
+  SICONOS_FRICTION_3D_IPM_IPARAM_POLISH = 20,
+  /** index in iparam of the number of iterations of the polishing (output, 0 when it did not
+   *  run); SICONOS_IPARAM_ITER_DONE counts the IPM iterations only */
+  SICONOS_FRICTION_3D_IPM_IPARAM_POLISH_ITER_DONE = 21,
+  /** index in iparam of the factorization of the Newton matrix
+   *  (SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION, default AUTO): GFC3D_IPM_SNM, form
+   *  LS_4X4_NOSCAL; GFC3D_IPM_FP, form LS_2X2_QPH */
+  SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION = 23
+};
+
+/** Factorization of the Newton matrix (docs/devel/GFC3D_IPM_LINEAR_SYSTEMS.md).
+ *  GFC3D_IPM_SNM, form LS_4X4_NOSCAL (values NEW, REFACTORIZE, KLU_REFACTORIZE, AUTO, MUMPS):
+ * the sparsity pattern of J is the same at every iteration (the entries are rewritten in
+ * place), and the sparse LU pivots on its diagonal: the pivot order of the previous
+ * factorization can be kept (NM_LU_refactorize). The pattern of J is compared with the
+ * factorized one, and a new factorization is done when it differs (first iterations) or when
+ * the refactorization is unstable (KLU). */
+enum SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION {
+  /** new factorization at each iteration, with the default sparse solver
+   *  (NSM_default_linear_solver) */
+  SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_NEW = 0,
+  /** pivot order kept across iterations, default sparse solver */
+  SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_REFACTORIZE = 1,
+  /** pivot order kept across iterations, KLU when it is built (default sparse solver
+   *  otherwise; used by AUTO when MUMPS is not): 1.5 times faster than CSparse per
+   * factorization on the FEM problems */
+  SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_KLU_REFACTORIZE = 2,
+  /** GFC3D_IPM_FP, form LS_2X2_QPH (used by AUTO when MUMPS is not): the 2x2 matrix
+   *  JR = [-M, (Qp H)^T; Qp H, I] is solved through its Schur complement on the velocities
+   *  K = M + H^T Qp^2 H, symmetric positive definite, by CHOLMOD (simplicial Cholesky, AMD or
+   *  METIS ordering) when it is built; LDL^T of JR otherwise, and on the iterations where K
+   *  cannot be factorized. The other values: LDL^T of JR. */
+  SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_SCHUR_CHOLMOD = 3,
+  /** default of GFC3D_IPM_SNM and GFC3D_IPM_FP: MUMPS (multifrontal; LU of J for SNM, LDL^T of
+   *  JR for FP, a new factorization at each iteration) when numerics is built with MUMPS and
+   *  the problem is mesh-like, nnz(M + H H^T) <= 2 nnz(M) (finite elements: 2 to 6 times
+   * faster than KLU / CHOLMOD on the 3D LMA block meshes, 2.5 to 30 times slower on rigid
+   * bodies); otherwise KLU_REFACTORIZE for SNM and SCHUR_CHOLMOD for FP */
+  SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO = 4,
+  /** MUMPS whatever the problem, when numerics is built with it (AUTO otherwise) */
+  SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_MUMPS = 5
+};
+
+/** Polishing after the IPM (docs/devel/GFC3D_IPM_STOPPING.md). An interior-point method stays
+ *  inside the cones: on the contacts that are barely open it leaves r_i ~ mu/|u_i| instead of
+ *  0, and the per-contact relative error can stay above tol when mu reaches round-off. When
+ *  the error of the original problem is above tol at the end of the IPM, the nonsmooth Newton
+ *  method of internalSolvers[0] (GFC3D_NSN_AC, at most 10 iterations by default) starts from
+ * the returned point; its point is kept only if its error is smaller. */
+enum SICONOS_FRICTION_3D_IPM_POLISH {
+  SICONOS_FRICTION_3D_IPM_POLISH_NO = 0,
+  SICONOS_FRICTION_3D_IPM_POLISH_YES = 1
 };
 
 enum SICONOS_FRICTION_3D_IPM_DPARAM {
@@ -862,8 +925,46 @@ enum SICONOS_FRICTION_3D_IPM_IPARAM_LS_FORM {
   SICONOS_FRICTION_3D_IPM_IPARAM_LS_2X2_JQJ = 7,
   SICONOS_FRICTION_3D_IPM_IPARAM_LS_2X2_invPH = 8,
   SICONOS_FRICTION_3D_IPM_IPARAM_LS_3X3_JQinv = 9,
+  /** GFC3D_IPM_SNM, Newton matrix on (v, u, r, t) without scaling. Its block rows are ordered
+   *  equilibrium, primal, complementarity, fixed point, so that its diagonal blocks are
+   *  M, I, Arrow(u), I: no structurally zero diagonal block, the sparse LU keeps its
+   *  fill-reducing order (docs/devel/GFC3D_IPM_LINEAR_SYSTEMS.md) */
   SICONOS_FRICTION_3D_IPM_IPARAM_LS_4X4_NOSCAL = 10,
+  /** GFC3D_IPM_SNM, Newton matrix on (v, u, r, t) with the Nesterov-Todd scaling Qp2, same
+   *  block row order (diagonal blocks M, I, I, I) */
   SICONOS_FRICTION_3D_IPM_IPARAM_LS_4X4_QP2 = 11,
+};
+
+/** Integer parameters of GFC3D_IPM_ANM (continuation of the central path by the asymptotic
+ *  numerical method, docs/devel/GFC3D_IPM_ANM.md); it also uses
+ *  SICONOS_FRICTION_3D_IPM_IPARAM_POLISH and SICONOS_FRICTION_3D_IPM_IPARAM_POLISH_ITER_DONE
+ */
+enum SICONOS_FRICTION_3D_IPM_ANM_IPARAM {
+  /** degree of the power series of a continuation step (default 25) */
+  SICONOS_FRICTION_3D_IPM_ANM_IPARAM_DEGREE = 22,
+  /** maximum number of iterative refinement steps of each solve with the Jacobian (default
+   *  0: none; on Chute the refinement did not change the steps nor the end point and took 2/3
+   *  of the solve time) */
+  SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT = 27
+};
+
+/** Real parameters of GFC3D_IPM_ANM */
+enum SICONOS_FRICTION_3D_IPM_ANM_DPARAM {
+  /** tolerance on the series: the step length a_max makes the last term this tolerance times
+   *  the first one (default 1e-16) */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_TOL_SERIES = 12,
+  /** norm of the first-order term x_1 of the series at the first step (arc length; default 1)
+   */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_ARC_LENGTH = 13,
+  /** starting point: u = c (1, 0.1, -0.1), r = c (1, -0.1, 0.1) in each cone (scaled
+   *  variables), c = this parameter (default 10) */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_STARTING_POINT = 14,
+  /** tolerance of the fixed-mu IPM of the roll-backs (default 1e-16, at most 10 iterations) */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_TOL_REFINEMENT = 15,
+  /** Pade step: tolerance on the difference of the Pade approximants of orders N and N-1,
+   *  relative to the increment (default 1e-6; 0: polynomial step, length a_max).
+   *  docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-chute */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL = 16
 };
 
 enum SICONOS_FRICTION_3D_IPM_IPARAM_MEHROTRA {

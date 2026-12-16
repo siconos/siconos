@@ -409,7 +409,7 @@ float_type dnrm2l(const int n, const double* x) {
     ssq = 1.0;
     for (int i = 0; i < n; i++) {
       if (x[i] != 0) {
-        absxi = fabsl(x[i]);
+        absxi = ft_fabs(x[i]);
         if (scale < absxi) {
           quo = scale / absxi;
           ssq = 1.0 + ssq * (quo * quo);
@@ -420,7 +420,7 @@ float_type dnrm2l(const int n, const double* x) {
         }
       }
       if (ssq < 0.) printf("\n dnrm2l. NaN\n");
-      norm = scale * sqrtl(ssq);
+      norm = scale * ft_sqrt(ssq);
     }
   }
   return norm;
@@ -433,7 +433,7 @@ float_type dnrm2sqrl(const int n, const double* x) {
   if (n < 1)
     norm = 0.0;
   else if (n == 1)
-    norm = fabsl(x[0]);
+    norm = ft_fabs(x[0]);
   else {
     scale = 0.0;
     ssq = 1.0;
@@ -463,7 +463,7 @@ void Qx05y(const double* const x, const double* const y, const int vecSize,
   int j;
   float_type* xb = (float_type*)calloc((size_t)(dimension - 1), sizeof(float_type));
 
-  for (int i = 0; i < dimension - 1; xb[i] = 1 / sqrtl(dimension - 1), i++);
+  for (int i = 0; i < dimension - 1; xb[i] = 1 / ft_sqrt(dimension - 1), i++);
 
   for (int i = 0; i < varsCount; i++) {
     j = i * dimension;
@@ -473,13 +473,14 @@ void Qx05y(const double* const x, const double* const y, const int vecSize,
     l1 = x[j] + nxb;
     l2 = x[j] - nxb;
     // if (l2 <= 0.) {printf("Qx05y. i = %d: l2 = %3.50Le => l2 = EPS\n", i, l2); l2 = EPS;}
-    // // to avoid negative number b/c of different data types if (l2 <= 0.) l2 = fabsl(l2); //
-    // to avoid negative number b/c of different data types if (l2 <= 0.) {printf("Qx05y. i =
-    // %d: l2 = %3.50Le => l2 = fabsl(l2)\n", i, l2); l2 = fabsl(l2);} // to avoid negative
-    // number b/c of different data types if (l2 <= 0.) {printf("Qx05y. i = %d: l2 = %3.50Le
-    // => l2 = fabsl(l2)/10\n", i, l2); l2 = fabsl(l2)/10.;} // to avoid negative number b/c of
-    // different data types
-    dx = sqrtl(l1 * l2);
+    // // to avoid negative number b/c of different data types if (l2 <= 0.) l2 = ft_fabs(l2);
+    // // to avoid negative number b/c of different data types if (l2 <= 0.) {printf("Qx05y. i
+    // = %d: l2 = %3.50Le => l2 = ft_fabs(l2)\n", i, l2); l2 = ft_fabs(l2);} // to avoid
+    // negative number b/c of different data types if (l2 <= 0.) {printf("Qx05y. i = %d: l2 =
+    // %3.50Le
+    // => l2 = ft_fabs(l2)/10\n", i, l2); l2 = ft_fabs(l2)/10.;} // to avoid negative number
+    // b/c of different data types
+    dx = ft_sqrt(l1 * l2);
     c1y = y[j];
     for (int k = 0; k < dimension - 1; c1y += xb[k] * y[j + 1 + k], k++);
     c2y = 2 * y[j] - c1y;
@@ -502,7 +503,7 @@ void Qx50y(const double* const x, const double* const y, const int vecSize,
   int j;
   float_type* xb = (float_type*)calloc((size_t)(dimension - 1), sizeof(float_type));
 
-  for (int i = 0; i < dimension - 1; xb[i] = 1 / sqrtl(dimension - 1), i++);  // useful ?
+  for (int i = 0; i < dimension - 1; xb[i] = 1 / ft_sqrt(dimension - 1), i++);  // useful ?
 
   for (int i = 0; i < varsCount; i++) {
     j = i * dimension;
@@ -520,12 +521,12 @@ void Qx50y(const double* const x, const double* const y, const int vecSize,
     l2 = x[j] - nxb;
     // if (l2 <= 0.) {printf("Qx50y. i = %d: l2 = %3.50Le => l2 = EPS\n", i, l2); l2 = EPS;}
     // // to avoid negative number b/c of different data types
-    //  if (l2 <= 0.) l2 = fabsl(l2); // to avoid negative number b/c of different data types
-    //  if (l2 <= 0.) {printf("Qx50y. i = %d: l2 = %3.50Le => l2 = fabsl(l2)\n", i, l2); l2 =
-    //  fabsl(l2);} // to avoid negative number b/c of different data types if (l2 <= 0.)
-    //  {printf("Qx50y. i = %d: l2 = %3.50Le => l2 = fabsl(l2)/10\n", i, l2); l2 =
-    //  fabsl(l2)/10.;} // to avoid negative number b/c of different data types
-    dx = 1 / sqrtl(l1 * l2);
+    //  if (l2 <= 0.) l2 = ft_fabs(l2); // to avoid negative number b/c of different data types
+    //  if (l2 <= 0.) {printf("Qx50y. i = %d: l2 = %3.50Le => l2 = ft_fabs(l2)\n", i, l2); l2 =
+    //  ft_fabs(l2);} // to avoid negative number b/c of different data types if (l2 <= 0.)
+    //  {printf("Qx50y. i = %d: l2 = %3.50Le => l2 = ft_fabs(l2)/10\n", i, l2); l2 =
+    //  ft_fabs(l2)/10.;} // to avoid negative number b/c of different data types
+    dx = 1 / ft_sqrt(l1 * l2);
     /* if (isnan(dx)) */
     /*   { */
     /* 	printf("%Le %Le\n",l1,l2); */
@@ -574,18 +575,18 @@ void Jsqrt(const double* const x, const int vecSize, const int varsCount, double
 
   for (int j = 0; j < vecSize; j += dimension) {
     normx = dnrm2l(dimension - 1, x + j + 1);
-    l1 = sqrtl(x[j] + normx) / 2;
-    l2 = sqrtl(x[j] - normx) / 2;
+    l1 = ft_sqrt(x[j] + normx) / 2;
+    l2 = ft_sqrt(x[j] - normx) / 2;
     // l2 = x[j]-normx;
     // if (l2 <= 0.) {printf("Jsqrt. i = %d: l2 = %3.50Le => l2 = EPS\n", j, l2); l2 = EPS;}
-    // else l2 = sqrtl(x[j]-normx)/2;// to avoid negative number b/c of different data types if
-    // (l2 <= 0.) l2 = sqrtl(fabsl(l2))/2; else l2 = sqrtl(l2)/2;// to avoid negative number
-    // b/c of different data types if (l2 <= 0.) {printf("Jsqrt. i = %d: l2 = %3.50Le => l2 =
-    // sqrtl(fabsl(x[j]-normx))/2\n", j, l2); l2 = sqrtl(fabsl(x[j]-normx))/2;} else l2 =
-    // sqrtl(x[j]-normx)/2;// to avoid negative number b/c of different data types if (l2 <=
-    // 0.) {printf("Jsqrt. i = %d: l2 = %3.50Le => l2 = sqrtl(fabsl(x[j]-normx)/10)/2\n", j,
-    // l2); l2 = sqrtl(fabsl(x[j]-normx)/10.)/2;} else l2 = sqrtl(x[j]-normx)/2;// to avoid
-    // negative number b/c of different data types
+    // else l2 = ft_sqrt(x[j]-normx)/2;// to avoid negative number b/c of different data types
+    // if (l2 <= 0.) l2 = ft_sqrt(ft_fabs(l2))/2; else l2 = ft_sqrt(l2)/2;// to avoid negative
+    // number b/c of different data types if (l2 <= 0.) {printf("Jsqrt. i = %d: l2 = %3.50Le =>
+    // l2 = ft_sqrt(ft_fabs(x[j]-normx))/2\n", j, l2); l2 = ft_sqrt(ft_fabs(x[j]-normx))/2;}
+    // else l2 = ft_sqrt(x[j]-normx)/2;// to avoid negative number b/c of different data types
+    // if (l2 <= 0.) {printf("Jsqrt. i = %d: l2 = %3.50Le => l2 =
+    // ft_sqrt(ft_fabs(x[j]-normx)/10)/2\n", j, l2); l2 = ft_sqrt(ft_fabs(x[j]-normx)/10.)/2;}
+    // else l2 = ft_sqrt(x[j]-normx)/2;// to avoid negative number b/c of different data types
     out[j] = (double)(l1 + l2);
     for (int k = 1; k < dimension;
          out[j + k] = (double)(l1 * (x[j + k] / normx) - l2 * (x[j + k] / normx)), k++);
@@ -600,18 +601,18 @@ void Jsqrtinv(const double* const x, const int vecSize, const int varsCount, dou
   for (int i = 0; i < varsCount; i++) {
     j = i * dimension;
     normx = dnrm2l(dimension - 1, x + j + 1);
-    l1 = 1 / sqrtl(x[j] + normx) / 2;
-    l2 = 1 / sqrtl(x[j] - normx) / 2;
+    l1 = 1 / ft_sqrt(x[j] + normx) / 2;
+    l2 = 1 / ft_sqrt(x[j] - normx) / 2;
     // l2 = x[j]-normx;
-    // if (l2 <= 0.) {printf("Jsqrtinv. i = %d: l2 = %3.50Le => l2 = 1./sqrtl(EPS)\n", i, l2);
-    // l2 = 1./sqrtl(EPS);} else l2 = 1./sqrtl(x[j]-normx)/2;// to avoid negative number b/c of
-    // different data types if (l2 <= 0.) l2 = 1./sqrtl(fabsl(l2))/2; else l2
-    // = 1./sqrtl(l2)/2;// to avoid negative number b/c of different data types if (l2 <= 0.)
-    // {printf("Jsqrtinv. i = %d: l2 = %3.50Le => l2 = 1./sqrtl(fabsl(x[j]-normx))/2\n", i,
-    // l2); l2 = 1./sqrtl(fabsl(x[j]-normx))/2;} else l2 = 1./sqrtl(x[j]-normx)/2;// to avoid
-    // negative number b/c of different data types if (l2 <= 0.) {printf("Jsqrtinv. i = %d: l2
-    // = %3.50Le => l2 = 1./sqrtl(fabsl(x[j]-normx)/10)/2\n", i, l2); l2
-    // = 1./sqrtl(fabsl(x[j]-normx)/10.)/2;} else l2 = 1./sqrtl(x[j]-normx)/2;// to avoid
+    // if (l2 <= 0.) {printf("Jsqrtinv. i = %d: l2 = %3.50Le => l2 = 1./ft_sqrt(EPS)\n", i,
+    // l2); l2 = 1./ft_sqrt(EPS);} else l2 = 1./ft_sqrt(x[j]-normx)/2;// to avoid negative
+    // number b/c of different data types if (l2 <= 0.) l2 = 1./ft_sqrt(ft_fabs(l2))/2; else l2
+    // = 1./ft_sqrt(l2)/2;// to avoid negative number b/c of different data types if (l2 <= 0.)
+    // {printf("Jsqrtinv. i = %d: l2 = %3.50Le => l2 = 1./ft_sqrt(ft_fabs(x[j]-normx))/2\n", i,
+    // l2); l2 = 1./ft_sqrt(ft_fabs(x[j]-normx))/2;} else l2 = 1./ft_sqrt(x[j]-normx)/2;// to
+    // avoid negative number b/c of different data types if (l2 <= 0.) {printf("Jsqrtinv. i =
+    // %d: l2 = %3.50Le => l2 = 1./ft_sqrt(ft_fabs(x[j]-normx)/10)/2\n", i, l2); l2
+    // = 1./ft_sqrt(ft_fabs(x[j]-normx)/10.)/2;} else l2 = 1./ft_sqrt(x[j]-normx)/2;// to avoid
     // negative number b/c of different data types
 
     /* if (x[j]-normx<1e-14) */
@@ -768,12 +769,12 @@ void Jxinvprody(const double* const x, const double* const y, const int vecSize,
     detx = (x[j] + nxb) * (x[j] - nxb);
     // detx = x[j]-nxb;
     // if (detx <= 0.) {printf("Jxinvprody. i = %d: l2 = %3.50Le => l2 = EPS\n", i, detx);
-    // detx = (x[j] + nxb) * EPS;} if (detx <= 0.) detx = fabsl(detx); if (detx <= 0.)
-    // {printf("Jxinvprody. i = %d: l2 = %3.50Le => det = (x[j] + nxb) * fabsl(x[j]-nxb)\n",
-    // i, detx); detx = (x[j] + nxb) * fabsl(x[j]-nxb);} if (detx <= 0.) {printf("Jxinvprody. i
-    // = %d: l2 = %3.50Le => det = (x[j] + nxb) * fabsl(x[j]-nxb)/10\n", i, detx); detx =
-    // (x[j] + nxb) * fabsl(x[j]-nxb)/10.;} else detx = (x[j] + nxb) * (x[j] - nxb);// to avoid
-    // divide by 0 b/c of different data types
+    // detx = (x[j] + nxb) * EPS;} if (detx <= 0.) detx = ft_fabs(detx); if (detx <= 0.)
+    // {printf("Jxinvprody. i = %d: l2 = %3.50Le => det = (x[j] + nxb) * ft_fabs(x[j]-nxb)\n",
+    // i, detx); detx = (x[j] + nxb) * ft_fabs(x[j]-nxb);} if (detx <= 0.) {printf("Jxinvprody.
+    // i = %d: l2 = %3.50Le => det = (x[j] + nxb) * ft_fabs(x[j]-nxb)/10\n", i, detx); detx =
+    // (x[j] + nxb) * ft_fabs(x[j]-nxb)/10.;} else detx = (x[j] + nxb) * (x[j] - nxb);// to
+    // avoid divide by 0 b/c of different data types
 
     tmp = x[j] * y[j];
     for (int k = 1; k < dimension; tmp -= x[j + k] * y[j + k], k++);
@@ -821,13 +822,14 @@ float_type ld_gammal(const double* const x, const int dimension) {
   detx = (x[0] + nxb) * (x[0] - nxb);
   // detx = x[0]-nxb;
   // if (detx <= 0.) {printf("ld_gammal. l2 = %3.50Le => l2 = EPS\n", detx); detx = (x[0] +
-  // nxb) * EPS;} if (detx <= 0.) detx = fabsl(detx); if (detx <= 0.) {printf("ld_gammal. l2 =
-  // %3.50Le => detx = (x[0] + nxb) * fabsl(x[0]-nxb)\n", detx); detx = (x[0] + nxb) *
-  // fabsl(x[0]-nxb);} if (detx <= 0.) {printf("ld_gammal. l2 = %3.50Le => detx = (x[0] + nxb)
-  // * fabsl(x[0]-nxb)/10\n", detx); detx = (x[0] + nxb) * fabsl(x[0]-nxb)/10.;} else detx =
-  // (x[0] + nxb) * (x[0] - nxb);// to avoid negative number b/c of different data types
+  // nxb) * EPS;} if (detx <= 0.) detx = ft_fabs(detx); if (detx <= 0.) {printf("ld_gammal. l2
+  // = %3.50Le => detx = (x[0] + nxb) * ft_fabs(x[0]-nxb)\n", detx); detx = (x[0] + nxb) *
+  // ft_fabs(x[0]-nxb);} if (detx <= 0.) {printf("ld_gammal. l2 = %3.50Le => detx = (x[0] +
+  // nxb)
+  // * ft_fabs(x[0]-nxb)/10\n", detx); detx = (x[0] + nxb) * ft_fabs(x[0]-nxb)/10.;} else detx
+  // = (x[0] + nxb) * (x[0] - nxb);// to avoid negative number b/c of different data types
 
-  return (sqrtl(detx));
+  return (ft_sqrt(detx));
 }
 
 /*
@@ -851,7 +853,7 @@ NumericsMatrix* NTmat(const double* const x, const double* const z, const int ve
   for (int i = 0; i < vecSize; i += dimension) {
     gamx = ld_gammal(x + i, dimension);
     gamz = ld_gammal(z + i, dimension);
-    double w = (double)sqrtl(gamz / gamx);
+    double w = (double)ft_sqrt(gamz / gamx);
     t[0] = z[i] / w + w * x[i];
     for (int j = 1; j < dimension; ++j) {
       t[j] = z[i + j] / w - w * x[i + j];
@@ -898,7 +900,7 @@ NumericsMatrix* NTmatinv(const double* const x, const double* const z, const int
   for (int i = 0; i < vecSize; i += dimension) {
     gamx = ld_gammal(x + i, dimension);
     gamz = ld_gammal(z + i, dimension);
-    double w = (double)sqrtl(gamz / gamx);
+    double w = (double)ft_sqrt(gamz / gamx);
     t[0] = z[i] / w + w * x[i];
     for (int j = 1; j < dimension; ++j) {
       t[j] = z[i + j] / w - w * x[i + j];
@@ -946,7 +948,7 @@ NumericsMatrix* NTmatsqr(const double* const x, const double* const z, const int
     gamx = ld_gammal(x + i, dimension);
     gamz = ld_gammal(z + i, dimension);
     double w2 = (double)(gamz / gamx);
-    double w = (double)sqrtl(w2);
+    double w = (double)ft_sqrt(w2);
     t[0] = z[i] / w + w * x[i];
     for (int j = 1; j < dimension; ++j) {
       t[j] = z[i + j] / w - w * x[i + j];

@@ -17,7 +17,13 @@
 
 TestCase* build_test_collection(int n_data, const char** data_collection,
                                 int* number_of_tests) {
-  int n_solvers = 1;
+  /* GFC3D_IPM_SNM with the NSN polishing (default), then without; GFC3D_IPM_ANM (continuation
+     of the central path, docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-anm) with its polishing;
+     GFC3D_IPM_SNM_PROX (the IPM, then the proximal point method on the reduced problem);
+     GFC3D_IPM_SNM with a new factorization of its Newton matrix at each iteration (default
+     sparse solver) instead of the KLU refactorization
+     (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems) */
+  int n_solvers = 5;
   *number_of_tests = n_data * n_solvers;
   TestCase* collection = (TestCase*)malloc((*number_of_tests) * sizeof(TestCase));
 
@@ -30,21 +36,40 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
     current++;
   }
-  // for(int d =0; d <n_data; d++)
-  // {
-  //   // GFC3D,IPM
-  //   collection[current].filename = data_collection[d];
-  //   collection[current].options =
-  //   solver_options_create(SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_PROX);
-  //   //   collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
-  //   // collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
-  //   SolverOptions * nsn_options = collection[current].options->internalSolvers[0];
-  //   nsn_options->dparam[0] = 1e-13;
-  //   nsn_options->iparam[0] = 200;
-  //   nsn_options->internalSolvers[0]->iparam[0] = 50;
-  //   //nsn_options->internalSolvers[0]->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH] =
-  //   SICONOS_FRICTION_3D_NSN_LINESEARCH_ARMIJO; current++;
-  // }
+  for (int d = 0; d < n_data; d++) {
+    // GFC3D,IPM, without the NSN polishing: the IPM alone
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(SICONOS_GLOBAL_FRICTION_3D_IPM_SNM);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_POLISH] =
+        SICONOS_FRICTION_3D_IPM_POLISH_NO;
+    current++;
+  }
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(SICONOS_GLOBAL_FRICTION_3D_IPM_ANM);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+    current++;
+  }
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options =
+        solver_options_create(SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_PROX);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
+    collection[current].options->internalSolvers[0]->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+    current++;
+  }
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(SICONOS_GLOBAL_FRICTION_3D_IPM_SNM);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION] =
+        SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_NEW;
+    current++;
+  }
 
   return collection;
 }

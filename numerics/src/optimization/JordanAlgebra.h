@@ -13,9 +13,27 @@
 */
 
 #include "NumericsMatrix.h"  // IWYU pragma: keep - For NM_Types
+#include "SiconosConfig.h"   // for SICONOS_IPM_EXTENDED_PRECISION
 
+/** Floating-point type of the Jordan algebra and of the step lengths of the interior point
+ *  solvers (GFC3D_IPM_*, the rolling friction IPM): long double when Siconos is configured
+ * with SICONOS_IPM_EXTENDED_PRECISION (default ON), double otherwise. long double is the same
+ * as double with Apple clang on arm64 (macOS), 80-bit extended precision on x86_64 Linux and
+ *  128-bit quadruple precision, computed in software, on arm64 Linux. ft_sqrt, ft_fabs, ft_pow
+ *  and ft_exp are the functions of this type. */
+#ifdef SICONOS_IPM_EXTENDED_PRECISION
 typedef long double float_type;
-/* typedef double float_type; */
+#define ft_sqrt sqrtl
+#define ft_fabs fabsl
+#define ft_pow powl
+#define ft_exp expl
+#else
+typedef double float_type;
+#define ft_sqrt sqrt
+#define ft_fabs fabs
+#define ft_pow pow
+#define ft_exp exp
+#endif
 
 /** \return the Arrow representation matrix from vector.
  * \param[in] vec pointer to the vector data.
@@ -139,14 +157,14 @@ void JA_inv(const double* const vec, const int vecSize, const int varsCount, dou
  */
 void JA_det(const double* const vec, const int vecSize, const int varsCount, double* out);
 
-/** Euclidean 2-norm of a vector, computed in long double precision.
+/** Euclidean 2-norm of a vector, computed in float_type.
  * \param n size of the vector
  * \param x input vector
  * \return long-double value ||x||_2
  */
 float_type dnrm2l(const int n, const double* x);
 
-/** Squared Euclidean 2-norm of a vector, computed in long double precision.
+/** Squared Euclidean 2-norm of a vector, computed in float_type.
  * \param n size of the vector
  * \param x input vector
  * \return long-double value ||x||_2^2

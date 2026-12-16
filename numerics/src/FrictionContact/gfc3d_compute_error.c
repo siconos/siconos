@@ -19,7 +19,7 @@
 #include "error_computation.h"             // for error_compute_alloc_pair
 #include "fc3d_compute_error.h"            // for fc3d_unitary_compute_and_a...
 #include "friction_error_toolkit.h"        // for friction_error_toolkit_...
-#include "gfc3d_ipm.h"                     // for gfc3d_compute_error_r
+#include "gfc3d_ipm_tools.h"               // for gfc3d_compute_error_r
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 #include "projection_soc.h"

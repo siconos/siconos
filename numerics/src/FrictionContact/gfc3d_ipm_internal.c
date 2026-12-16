@@ -15,7 +15,7 @@
 #include "NumericsMatrix.h"
 #include "NumericsVector.h"
 #include "SiconosBlas.h"
-#include "gfc3d_ipm.h"
+#include "gfc3d_ipm_tools.h"
 #include "safe_casts.h"
 
 /* Returns the array of step-lengths to the boundary reduced by a factor gamma. Uses long
@@ -39,10 +39,10 @@ double* array_getStepLength(const double* const x, const double* const dx, const
     dL = bL * bL - aL * cL;
     if (aL < 0 || (bL < 0 && dL > 0))
       if (bL > 0)
-        alphaL = -(bL + sqrtl(dL)) / aL;
+        alphaL = -(bL + ft_sqrt(dL)) / aL;
       else
-        alphaL = cL / (-bL + sqrtl(dL));
-    else if ((fabsl(aL) == 0.0) && (bL < 0))
+        alphaL = cL / (-bL + ft_sqrt(dL));
+    else if ((ft_fabs(aL) == 0.0) && (bL < 0))
       alphaL = -cL / bL / 2;
     else
       alphaL = DBL_MAX;
