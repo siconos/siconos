@@ -85,6 +85,28 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
                        SolverOptions* options, double* error);
 
 /**
+    fc3d_compute_error() with the product Mz given by the caller.
+
+    Used when M is not assembled, e.g. by the velocity-update NSGS of the global problem
+    (gfc3d_nsgs()), where Mz = H^T M^{-1} H z is obtained from the global velocity. Only the
+    diagonal blocks of problem->M are read (for the balance rho of the units, see
+    natural_map_error_rho()), together with problem->q and problem->mu. Same value as
+    fc3d_compute_error() when Mz is the product with the assembled matrix.
+
+    \param problem the friction-contact problem (q, mu and the diagonal blocks of M)
+    \param z the reaction
+    \param Mz the product M z (size 3 nc)
+    \param[out] w the velocity Mz + q
+    \param tolerance value for error computation
+    \param options the solver options (error scaling)
+    \param[in,out] error value
+    \return 0 if the error is below the tolerance
+*/
+int fc3d_compute_error_given_Mz(FrictionContactProblem* problem, double* z, const double* Mz,
+                                double* w, double tolerance, SolverOptions* options,
+                                double* error);
+
+/**
     Compute the modified local velocity for a stack of 3D friction cones.
 
     For each contact i, the modified velocity is

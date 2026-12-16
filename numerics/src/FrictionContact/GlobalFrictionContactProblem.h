@@ -212,10 +212,62 @@ const double* globalFrictionContact_compute_error_rho_cached(
 /** Reduce the global friction-contact problem to a local FrictionContactProblem.
  *
  *  This eliminates the global velocity by computing the reduced matrix and
- *  vector of the equivalent local problem.
+ *  vector of the equivalent local problem: W = H^T M^{-1} H, q = H^T M^{-1} q + b.
+ *
+ *  - NM_DENSE M: LU of a copy of M, solves with the columns of H.
+ *  - NM_SPARSE_BLOCK M: blockwise inverse of the diagonal blocks.
+ *  - NM_SPARSE M: the given problem->M_inverse if any; otherwise, if M is block diagonal
+ *    with contiguous blocks of at most 64 dofs (NM_is_small_diagonal_block_matrix: rigid
+ *    bodies), the blockwise inverse; otherwise (FEM) one sparse LU of a copy of M and m solves
+ *    with the columns of H, W being formed by batches of columns without storing M^{-1} or
+ *    M^{-1} H (exact zeros of W outside the diagonal contact blocks are dropped). This W is
+ *    returned NM_DENSE when at least half of its entries are nonzero (an elastic body), else
+ *    NM_SPARSE.
+ *
+ *  The problem is not modified.
+ *  \return the reduced problem, or NULL if M could not be inverted or factorized
  */
 FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact(
     GlobalFrictionContactProblem* problem);
+
+/** Factorization of M kept by globalFrictionContact_reduce_to_FrictionContact_with_factors()
+ *  (opaque): sparse Cholesky of M, or LU of a sparse copy of M. */
+typedef struct GlobalFrictionContactFactors GlobalFrictionContactFactors;
+
+/** globalFrictionContact_reduce_to_FrictionContact() that also returns the factorization of M
+ *  it computed, to be reused by globalFrictionContact_computeGlobalVelocity_with_factors().
+ *
+ *  For an NM_SPARSE M that is not made of small diagonal blocks, W is computed by a sparse
+ *  Cholesky factorization P M P^T = L L^T when M is symmetric (to 1e-12 relative) and
+ *  positive definite: W = Y^T Y with Y = L^{-1} P H, one sparse triangular solve with a
+ *  sparse right-hand side per column of H. Otherwise by a sparse LU of M and m solves.
+ *
+ *  \param[in] problem the global problem (not modified)
+ *  \param[out] factors the factorization of M, or NULL when none was computed (other
+ *              storages, block-diagonal M, given M_inverse); may be NULL. To be freed with
+ *              globalFrictionContact_factors_free().
+ *  \return the reduced problem, or NULL on failure
+ */
+FrictionContactProblem* globalFrictionContact_reduce_to_FrictionContact_with_factors(
+    GlobalFrictionContactProblem* problem, GlobalFrictionContactFactors** factors);
+
+/** globalFrictionContact_computeGlobalVelocity() with the factorization of M of the
+ *  reduction: v = M^{-1}(q + H r) without a new factorization of M.
+ *
+ *  \param[in] problem the global problem
+ *  \param[in] factors from globalFrictionContact_reduce_to_FrictionContact_with_factors();
+ *             if NULL, globalFrictionContact_computeGlobalVelocity() is called
+ *  \param[in] reaction the reaction r
+ *  \param[out] globalVelocity the global velocity v
+ *  \return 0 on success
+ */
+int globalFrictionContact_computeGlobalVelocity_with_factors(
+    GlobalFrictionContactProblem* problem, GlobalFrictionContactFactors* factors,
+    double* reaction, double* globalVelocity);
+
+/** Free the factorization returned by
+ *  globalFrictionContact_reduce_to_FrictionContact_with_factors() (NULL accepted). */
+void globalFrictionContact_factors_free(GlobalFrictionContactFactors* factors);
 
 /* Backward compatibility function name (deprecated) */
 FrictionContactProblem* globalFrictionContact_reformulation_FrictionContact(

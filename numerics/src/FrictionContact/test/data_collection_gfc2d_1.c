@@ -20,6 +20,12 @@ const char** data_collection() {
   data_collection_1[n_data++] = "./data/GFC3D_Example0_2d.dat";
   data_collection_1[n_data++] = "./data/GFC3D_Example1_2d.dat";
   data_collection_1[n_data++] = "./data/GFC3D_OneContact_2d.dat";
+  /* LMA benchmark (Raous et al. 1988), static, 32 contacts (test_gfc2d_lma_block.c) */
+  data_collection_1[n_data++] = "./data/GFC2D_LMA_block_mu1_F10_f-5.dat";
+  data_collection_1[n_data++] = "./data/GFC2D_LMA_block_mu1_F15_f-5.dat";
+  data_collection_1[n_data++] = "./data/GFC2D_LMA_block_mu0.2_F10_f-5.dat";
+  data_collection_1[n_data++] = "./data/GFC2D_LMA_block_mu0.2_F10_f-15.dat";
+  data_collection_1[n_data++] = "./data/GFC2D_LMA_block_mu0.2_F10_f-25.dat";
   data_collection_1[n_data++] = "---";
   return data_collection_1;
 }

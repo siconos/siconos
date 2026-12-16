@@ -147,13 +147,18 @@ void FC3D_unitary_enum_factorize2x2(double* a, double* b, double* c, double* l1,
       *l1, VM_Vt[0], VM_Vt[1], VM_Vt[2], *l2, VM_Vt[3]);
 #endif
 }
+/* The local solver only reads the matrix of the local problem, which belongs to the local
+ * problem (fc3d_local_problem_allocate(): a buffer for NM_DENSE, a pointer to the diagonal
+ * block of the problem for NM_SPARSE_BLOCK / NM_SPARSE, released by
+ * fc3d_local_problem_free()). Freeing it here freed the diagonal blocks of a block-sparse
+ * problem, and the buffer allocated by the initialization was lost at the first fill. */
 void fc3d_unitary_enumerative_free(FrictionContactProblem* localproblem,
                                    SolverOptions* dummy2) {
-  free(localproblem->M->dense);
-  localproblem->M->dense = NULL;
+  (void)localproblem;
+  (void)dummy2;
 }
 void fc3d_unitary_enumerative_initialize(FrictionContactProblem* localproblem) {
-  if (!localproblem->M->dense) localproblem->M->dense = NV_alloc(9);
+  (void)localproblem;
 }
 
 int fc3d_unitary_enumerative_test_non_sliding(FrictionContactProblem* problem,

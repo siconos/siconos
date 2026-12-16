@@ -152,22 +152,28 @@ void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* react
                             SolverOptions* options);
 
 /**
-   Non-Smooth Gauss Seidel solver  for friction-contact 3D problem
+   Non-Smooth Gauss-Seidel with velocity update for the global friction-contact 3D problem
+   (SICONOS_GLOBAL_FRICTION_3D_NSGS).
 
-   \param problem the friction-contact 3D problem to solve
-   \param velocity global vector (n), in-out parameter
-   \param reaction global vector (n), in-out parameters
-   \param globalVelocity global vector (m), in-out parameters
-   \param info return 0 if the solution is found
-   \param options the solver options :
-   iparam[0] : Maximum iteration number
-   iparam[4] ; local strategy
-   dparam[0] : tolerance
-   dparam[2] : localtolerance
-   dparam[1] : (out) error
-   \todo Implement ProdTransSBM
-   \todo Improve the splitting Algorithm with a smaller granularity
-   \todo Use a global projection perhaps
+   Same iterates as SICONOS_GLOBAL_FRICTION_3D_NSGS_WR (fc3d_nsgs() on the reduced problem
+   W = H^T M^{-1} H, q_red = H^T M^{-1} q + b), up to rounding, without forming W. The
+   global velocity v = M^{-1}(q + H r) is kept up to date: for contact i the local problem
+   is built from W_ii = H_i^T Z_i and q_i = H_i^T v + b_i - W_ii r_i, and after a change
+   delta_i of the reaction, v += Z_i delta_i, with Z = M^{-1} H computed once (sparse, exact
+   nonzeros: as sparse as H for a block-diagonal M, one LU factorization and 3 solves per
+   contact otherwise, or problem->M_inverse when given). The loop, the options and the local
+   solvers are those of fc3d_nsgs(); the error during the iterations is the one of the
+   reduced problem (fc3d_compute_error_given_Mz()), the final one is gfc3d_compute_error().
+   See docs/devel/GFC3D_NSGS_VELOCITY.md.
+
+   \param problem the global friction-contact 3D problem to solve
+   \param[in,out] reaction the reaction r (m = 3 nc), initial guess and solution
+   \param[out] velocity the local velocity u = H^T v + b (m)
+   \param[out] globalVelocity the global velocity v (n)
+   \param[out] info 0 if the solution is found
+   \param options the options of fc3d_nsgs() and
+   iparam[SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V]: v recomputed from r every k
+   sweeps (0: never; default 1)
 */
 void gfc3d_nsgs(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                 double* globalVelocity, int* info, SolverOptions* options);

@@ -253,6 +253,15 @@ enum SICONOS_FRICTION_3D_IPARAM {
   SICONOS_FRICTION_3D_IPARAM_SPARSE_STORAGE = 27,
 };
 
+/** Indices of the parameters of the velocity-update NSGS of the global problem
+ *  (SICONOS_GLOBAL_FRICTION_3D_NSGS, gfc3d_nsgs()); the other parameters are those of
+ *  fc3d_nsgs(). */
+enum SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM {
+  /** the global velocity v = M^{-1}(q + H r) is recomputed from r every k sweeps
+   *  (k = iparam[...], 0: never, only updated contact by contact); default 1 */
+  SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V = 20,
+};
+
 /** Sparse storage strategy values for friction-contact 3D solvers. */
 enum SICONOS_FRICTION_3D_STORAGE {
   /** Keep the original storage type of the problem matrices. */

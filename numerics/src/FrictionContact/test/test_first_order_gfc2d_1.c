@@ -45,10 +45,12 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     current++;
   }
   /* The VI extra-gradient solver does not reach the requested tolerance on
-   * several of the small 2D problems and on two of the granular-flow problems. */
+   * several of the small 2D problems, on two of the granular-flow problems and on the
+   * static LMA benchmark (stiff elastic K, error 1e-2 to 1e-1 after 1000 iterations). */
   for (int d = 0; d < n_data; ++d) {
     int idx_eg = 2 * n_data + d;
-    if (strstr(data_collection[d], "GFC3D_Example1_2d") ||
+    if (strstr(data_collection[d], "GFC2D_LMA_block") ||
+        strstr(data_collection[d], "GFC3D_Example1_2d") ||
         strstr(data_collection[d], "GFC3D_OneContact_2d") ||
         strstr(data_collection[d], "granularflowonwall_00069") ||
         strstr(data_collection[d], "granularflowonwall_00230")) {

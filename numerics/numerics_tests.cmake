@@ -313,6 +313,10 @@ if(WITH_TESTING)
   # GFC3D problems solved with NSGS.
   new_test(NAME test_compare_gfc3d_error SOURCES test_compare_gfc3d_error.c)
 
+  # GFC3D_NSGS (velocity update, W never formed) gives the iterates of GFC3D_NSGS_WR
+  # (fc3d_nsgs on the assembled W) up to rounding, for several local solvers and variants.
+  new_test(NAME test_gfc3d_nsgs_vs_wr SOURCES test_gfc3d_nsgs_vs_wr.c)
+
   # Closed-form academic FC3D regimes: compare all scaling options under
   # exact/perturbed, balanced/extreme-magnitude conditions.
   new_test(NAME test_scaling_regimes SOURCES test_scaling_regimes.c)
@@ -322,6 +326,9 @@ if(WITH_TESTING)
 
   # Compare GFC2D_NSN_AC vs reduced FC2D_NSGS velocities on a large problem.
   new_test(NAME test_gfc2d_nsn_vs_fc2d_nsgs SOURCES test_gfc2d_nsn_vs_fc2d_nsgs.c)
+
+  # LMA benchmark (Raous et al. 1988): contact states of Table 1 (NSN_AC, NSGS_WR).
+  new_test(NAME test_gfc2d_lma_block SOURCES test_gfc2d_lma_block.c)
 
   # Compare NSN behavior with constant rho vs rho-from-diagonal warm start.
   new_test(NAME test_gfc2d_nsn_rho_from_diagonal SOURCES test_gfc2d_nsn_rho_from_diagonal.c)

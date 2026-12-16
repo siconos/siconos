@@ -43,8 +43,9 @@ void gfc2d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     // Reformulation
     numerics_printf_verbose(1,
                             "Reformulation info a reduced problem onto local variables ...\n");
+    GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
-        globalFrictionContact_reduce_to_FrictionContact(problem);
+        globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
 
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
     if (verbose) {
@@ -53,7 +54,8 @@ void gfc2d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     // call nsgs solver for the local problem
     fc2d_nsgs(reduced_problem, reaction, velocity, info, options);
 
-    globalFrictionContact_computeGlobalVelocity(problem, reaction, globalVelocity);
+    globalFrictionContact_computeGlobalVelocity_with_factors(problem, factors, reaction,
+                                                             globalVelocity);
 
     /* Number of contacts */
     int nc = problem->numberOfContacts;
@@ -69,6 +71,7 @@ void gfc2d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
 
     frictionContactProblem_free(reduced_problem);
+    globalFrictionContact_factors_free(factors);
   } else {
     globalFrictionContact_computeGlobalVelocity(problem, reaction, globalVelocity);
     *info = 0;

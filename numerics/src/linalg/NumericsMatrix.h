@@ -1258,6 +1258,23 @@ struct connectedcomponent_node* NM_compute_connectedcomponents(NumericsMatrix* A
 
 int NM_is_diagonal_block_matrix(NumericsMatrix* A, size_t* block_number, size_t** blocksizes);
 
+/** Finest partition of a sparse matrix into contiguous diagonal blocks of bounded size.
+ *
+ * One pass over the CSC form, O(nnz). Unlike NM_is_diagonal_block_matrix, a matrix that is
+ * one connected component (a FEM stiffness or mass matrix) is not accepted as one block of
+ * size n: the test fails as soon as a block exceeds max_block, so that a caller does not
+ * invert it as a dense matrix.
+ *
+ * \param[in] A a NM_SPARSE matrix (any pattern); other storages return 0
+ * \param[in] max_block largest accepted block size
+ * \param[out] block_number number of blocks (set only on success)
+ * \param[out] blocksizes sizes of the blocks, allocated (malloc) on success, to be freed by
+ * the caller
+ * \return 1 if A is block diagonal with contiguous blocks of size at most max_block, else 0
+ */
+int NM_is_small_diagonal_block_matrix(NumericsMatrix* A, size_t max_block,
+                                      size_t* block_number, size_t** blocksizes);
+
 /** Set the submatrix B into the matrix A on the position defined in
  *  (start_i, start_j) position.
  *

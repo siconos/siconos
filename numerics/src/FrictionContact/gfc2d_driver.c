@@ -148,14 +148,16 @@ static int gfc2d_driver_body(GlobalFrictionContactProblem* problem, double* reac
         // Reformulation
         numerics_printf_verbose(
             1, "Reformulation info a reduced problem onto local variables ...\n");
+        GlobalFrictionContactFactors* factors = NULL;
         FrictionContactProblem* localproblem =
-            globalFrictionContact_reduce_to_FrictionContact(problem);
+            globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
         DEBUG_EXPR(frictionContactProblem_display(localproblem););
 
         // call solver for the local problem
         info = fc2d_driver(localproblem, reaction, velocity, options);
 
-        globalFrictionContact_computeGlobalVelocity(problem, reaction, globalVelocity);
+        globalFrictionContact_computeGlobalVelocity_with_factors(problem, factors, reaction,
+                                                                 globalVelocity);
 
         /* /\* Number of contacts *\/ */
         /* int nc = problem->numberOfContacts; */
@@ -169,6 +171,7 @@ static int gfc2d_driver_body(GlobalFrictionContactProblem* problem, double* reac
          * options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error); */
 
         frictionContactProblem_free(localproblem);
+        globalFrictionContact_factors_free(factors);
       } else {
         globalFrictionContact_computeGlobalVelocity(problem, reaction, globalVelocity);
         info = 0;

@@ -26,6 +26,7 @@
 #include "fc3d_Path.h"                                 // for fc3d_Path_init...
 #include "fc3d_compute_error.h"                        // for fc3d_compute_e...
 #include "fc3d_local_problem_tools.h"                  // for fc3d_local_pro...
+#include "fc3d_nsgs_hooks.h"                           // for FC3D_NSGS_Hooks
 #include "fc3d_onecontact_nonsmooth_Newton_solvers.h"  // for fc3d_onecontac...
 #include "fc3d_projection.h"                           // for fc3d_projectio...
 #include "fc3d_unitary_enumerative.h"
@@ -539,8 +540,8 @@ static int determine_convergence_with_full_final(FrictionContactProblem* problem
   return result;
 }
 
-void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* velocity, int* info,
-               SolverOptions* options) {
+void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, double* velocity,
+                          int* info, SolverOptions* options, const FC3D_NSGS_Hooks* hooks) {
   /* verbose=1; */
 
   /* Number of contacts */
@@ -606,6 +607,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
 
   fc3d_nsgs_initialize_local_solver(localProblemFunctionToolkit, &computeError, problem,
                                     localproblem, options);
+  if (hooks && hooks->compute_error) computeError = hooks->compute_error;
 
   /* localProblemFunctionToolkit_display(localProblemFunctionToolkit); */
   scontacts = alloc_shuffled_contacts(problem, options);
@@ -690,6 +692,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;
       double light_error_sum = 0.0;
+      if (hooks && hooks->start_sweep) hooks->start_sweep(hooks->data, iter, reaction);
 
       fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
 
@@ -732,6 +735,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
         /* Solve directly into local_solutions[contact] to avoid the extra
            localreaction -> local_solutions copy. copyLocalReaction still
            writes the old reaction into that slot before the solver runs. */
+        if (hooks && hooks->before_local) hooks->before_local(hooks->data, contact, reaction);
         solve_local_reaction(localProblemFunctionToolkit->update_local_problem,
                              localProblemFunctionToolkit->local_solver,
                              localProblemFunctionToolkit->copy_local_reaction, contact,
@@ -746,6 +750,8 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
         else
           accept_local_reaction_unconditionally(contact, reaction,
                                                 &local_solutions[contact * 3]);
+        if (hooks && hooks->reaction_changed)
+          hooks->reaction_changed(hooks->data, contact, &reaction_old[contact * 3], reaction);
       }
 
       /* Pass 2: error and freezing state.
@@ -793,7 +799,11 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
 
           localProblemFunctionToolkit->perform_relaxation(&local_solutions[contact * 3],
                                                           &reaction_old[contact * 3], omega);
+          double r_accepted[3];
+          NV_memcpy(r_accepted, &reaction[contact * 3], 3);
           NV_memcpy(&reaction[contact * 3], &local_solutions[contact * 3], 3);
+          if (hooks && hooks->reaction_changed)
+            hooks->reaction_changed(hooks->data, contact, r_accepted, reaction);
         }
       }
 
@@ -847,6 +857,7 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
     while ((iter < itermax) && (hasNotConverged > 0)) {
       ++iter;
       double light_error_sum = 0.0;
+      if (hooks && hooks->start_sweep) hooks->start_sweep(hooks->data, iter, reaction);
 
       fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
 
@@ -882,8 +893,8 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
           }
         }
 
+        if (hooks && hooks->before_local) hooks->before_local(hooks->data, contact, reaction);
         solve_local_reaction(localProblemFunctionToolkit->update_local_problem,
-
                              localProblemFunctionToolkit->local_solver,
                              localProblemFunctionToolkit->copy_local_reaction, contact,
                              problem, localproblem, reaction, local_opts, localreaction);
@@ -939,11 +950,16 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
           }
         }
 
+        double r_old[3];
+        if (hooks && hooks->reaction_changed)
+          memcpy(r_old, &reaction[contact * 3], sizeof(double) * 3);
         if (with_filter_local_solution)
           accept_local_reaction_filtered(localproblem, local_opts, contact, iter, reaction,
                                          localreaction);
         else
           accept_local_reaction_unconditionally(contact, reaction, localreaction);
+        if (hooks && hooks->reaction_changed)
+          hooks->reaction_changed(hooks->data, contact, r_old, reaction);
       }
 
       if (with_error_evaluation_light) {
@@ -1030,6 +1046,11 @@ void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* veloci
   if (scontacts) free(scontacts);
 }
 
+void fc3d_nsgs(FrictionContactProblem* problem, double* reaction, double* velocity, int* info,
+               SolverOptions* options) {
+  fc3d_nsgs_with_hooks(problem, reaction, velocity, info, options, NULL);
+}
+
 void fc3d_nsgs_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] =
       SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL;
@@ -1097,6 +1118,6 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_NSGS, "FC3D_NSGS",
                 "Non-smooth Gauss-Seidel for 3D Friction Contact", fc3d_nsgs_init_wrap,
                 fc3d_nsgs_solve_wrap, fc3d_nsgs_free_wrap, NULL, /* error function */
                 fc3d_nsgs_set_default,                           /* set_default */
-                1000,                                            /* default_max_iter */
+                10000,                                           /* default_max_iter */
                 1e-4,                                            /* default_tol */
                 0 /* is_local_solver */);

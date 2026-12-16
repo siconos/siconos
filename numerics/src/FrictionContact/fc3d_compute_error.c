@@ -93,26 +93,16 @@ void fc3d_unitary_compute_dual_and_add_error(double* restrict r, double* restric
   *error += worktmp[0] * worktmp[0] + worktmp[1] * worktmp[1] + worktmp[2] * worktmp[2];
 }
 
-int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, double tolerance,
-                       SolverOptions* options, double* error) {
-  DEBUG_BEGIN("fc3d_compute_error(...)\n");
-  CHECK_NULL(problem);
-  CHECK_NULL(z);
-  CHECK_NULL(w);
-  CHECK_NULL(error);
-  CHECK_MATRIX(problem->M);
-  CHECK_NULL(problem->q);
-  CHECK_NULL(problem->mu);
-
-  /* Computes w = Mz + q */
+/* Error from w_ref = Mz (array of n + nc doubles; the last nc are a work array for rho):
+ * w = Mz + q, then the scaled natural-map error. w_ref is overwritten. */
+static int fc3d_compute_error_from_Mz(FrictionContactProblem* problem, double* z,
+                                      double* w_ref, double* w, double tolerance,
+                                      SolverOptions* options, double* error) {
   int nc = problem->numberOfContacts;
   int n = nc * 3;
   double* mu = problem->mu;
 
   /* w = Mz + q, and its reference |Mz| + |q| for the scale of the error */
-  double* w_ref = NV_calloc(n + nc); /* + rho */
-  if (!w_ref) return numerics_error("fc3d_compute_error", "bad alloc");
-  NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
   natural_map_error_affine_terms(n, w_ref, problem->q, w);
 
   DEBUG_PRINTF("norm of the reaction %e\n", NV_nrm2(n, z));
@@ -127,8 +117,7 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   double* comp_work = NULL;
   double* comp_tmp = NULL;
-  if (error_compute_alloc_pair((size_t)nc, (size_t)n, &comp_work, &comp_tmp)) {
-    free(w_ref);
+  if (error_compute_alloc_pair(nc, n, &comp_work, &comp_tmp)) {
     return numerics_error("fc3d_compute_error", "bad alloc");
   }
   const double* rho =
@@ -137,13 +126,57 @@ int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, do
       fc3d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, &sc, comp_work, comp_tmp);
   free(comp_work);
   free(comp_tmp);
-  free(w_ref);
   DEBUG_PRINTF("scaled error in complementarity = %12.8e\n", *error);
 
-  DEBUG_END("fc3d_compute_error(...)\n");
   if (*error > tolerance) return 1;
-
   return 0;
+}
+
+int fc3d_compute_error(FrictionContactProblem* problem, double* z, double* w, double tolerance,
+                       SolverOptions* options, double* error) {
+  DEBUG_BEGIN("fc3d_compute_error(...)\n");
+  CHECK_NULL(problem);
+  CHECK_NULL(z);
+  CHECK_NULL(w);
+  CHECK_NULL(error);
+  CHECK_MATRIX(problem->M);
+  CHECK_NULL(problem->q);
+  CHECK_NULL(problem->mu);
+
+  int nc = problem->numberOfContacts;
+  int n = nc * 3;
+
+  double* w_ref = NV_calloc(n + nc); /* + rho */
+  if (!w_ref) return numerics_error("fc3d_compute_error", "bad alloc");
+  NM_prod_mv_3x3(n, n, problem->M, z, w_ref);  // w_ref = Mz
+  int info = fc3d_compute_error_from_Mz(problem, z, w_ref, w, tolerance, options, error);
+  free(w_ref);
+
+  DEBUG_END("fc3d_compute_error(...)\n");
+  return info;
+}
+
+int fc3d_compute_error_given_Mz(FrictionContactProblem* problem, double* z, const double* Mz,
+                                double* w, double tolerance, SolverOptions* options,
+                                double* error) {
+  CHECK_NULL(problem);
+  CHECK_NULL(z);
+  CHECK_NULL(Mz);
+  CHECK_NULL(w);
+  CHECK_NULL(error);
+  CHECK_MATRIX(problem->M);
+  CHECK_NULL(problem->q);
+  CHECK_NULL(problem->mu);
+
+  int nc = problem->numberOfContacts;
+  int n = nc * 3;
+
+  double* w_ref = NV_calloc(n + nc); /* + rho */
+  if (!w_ref) return numerics_error("fc3d_compute_error_given_Mz", "bad alloc");
+  NV_memcpy(w_ref, Mz, n);
+  int info = fc3d_compute_error_from_Mz(problem, z, w_ref, w, tolerance, options, error);
+  free(w_ref);
+  return info;
 }
 
 int fc3d_compute_error_norm_infinity_conic(FrictionContactProblem* problem, double* z,

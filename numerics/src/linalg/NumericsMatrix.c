@@ -7229,6 +7229,39 @@ struct connectedcomponent_node* NM_compute_connectedcomponents(NumericsMatrix* A
   return connectedcomponents;
 }
 
+int NM_is_small_diagonal_block_matrix(NumericsMatrix* A, size_t max_block,
+                                      size_t* block_number, size_t** blocksizes) {
+  if (!A || A->storageType != NM_SPARSE) return 0;
+  const CSparseMatrix* Ac = NM_csc(A);
+  if (!Ac) return 0;
+  const CS_INT n = Ac->n;
+  size_t nb = 0;
+  size_t* sizes = (size_t*)malloc((size_t)(n > 0 ? n : 1) * sizeof(size_t));
+  CS_INT start = 0, end = 0;
+  for (CS_INT j = 0; j < n; j++) {
+    if (j > end) end = j;
+    for (CS_INT p = Ac->p[j]; p < Ac->p[j + 1]; p++) {
+      const CS_INT i = Ac->i[p];
+      if (i < start) { /* coupling with a previous block */
+        free(sizes);
+        return 0;
+      }
+      if (i > end) end = i;
+    }
+    if ((size_t)(end - start + 1) > max_block) {
+      free(sizes);
+      return 0;
+    }
+    if (j == end) { /* block [start, end] closed */
+      sizes[nb++] = (size_t)(end - start + 1);
+      start = end = j + 1;
+    }
+  }
+  *block_number = nb;
+  *blocksizes = sizes;
+  return 1;
+}
+
 int NM_is_diagonal_block_matrix(NumericsMatrix* A, size_t* block_number, size_t** blocksizes) {
   CHECK_NULL(A);
   struct connectedcomponent_node* connectedcomponents = NM_compute_connectedcomponents(A);
