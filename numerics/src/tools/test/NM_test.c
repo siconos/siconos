@@ -1488,6 +1488,48 @@ static int NM_insert_sparse_test() {
   // NM_display(A_sparse);
   if (!NM_equal(A_sparse, AB_sparse)) info = 1;
 
+  /* B with distinct values, in CSC and in CSR origin: inserted at the right place, and B is
+     not modified (origin kept, no triplet added) */
+  NumericsMatrix* Bt = NM_create(NM_SPARSE, Bsize0, Bsize1);
+  NM_triplet_alloc(Bt, 5);
+  Bt->sparse->origin = NSM_TRIPLET;
+  NM_entry(Bt, 0, 0, 1.0);
+  NM_entry(Bt, 0, 2, 2.0);
+  NM_entry(Bt, 1, 0, 3.0);
+  NM_entry(Bt, 2, 1, 4.0);
+  NM_entry(Bt, 2, 2, 5.0);
+  CSparseMatrix* Bcsc = cs_compress(Bt->sparse->triplet);
+  for (int origin = 0; origin < 2; origin++) {
+    NumericsMatrix* B = NM_create(NM_SPARSE, Bsize0, Bsize1);
+    NumericsSparseMatrix* Bs = numericsSparseMatrix(B);
+    if (origin == 0) {
+      Bs->csc = cs_compress(Bt->sparse->triplet);
+      Bs->origin = NSM_CSC;
+    } else {
+      /* the CSR of B is the CSC of B^T */
+      Bs->csr = cs_transpose(Bcsc, 1);
+      Bs->csr->m = Bsize0;
+      Bs->csr->n = Bsize1;
+      Bs->csr->nz = -2;
+      Bs->origin = NSM_CSR;
+    }
+    NumericsMatrix* A2 = NM_copy(A_sparse);
+    NumericsMatrix* expected = NM_copy(A_sparse);
+    for (int i = 0; i < Bsize0; i++)
+      for (int j = 0; j < Bsize1; j++) {
+        const double v = NM_get_value(Bt, i, j);
+        if (v != 0.0) NM_entry(expected, i + start_i, j + start_j, v);
+      }
+    NM_insert(A2, B, start_i, start_j);
+    if (!NM_equal(A2, expected)) info = 1;
+    if (Bs->origin != (origin == 0 ? NSM_CSC : NSM_CSR) || Bs->triplet) info = 1;
+    NM_free(A2);
+    NM_free(expected);
+    NM_free(B);
+  }
+  cs_spfree(Bcsc);
+  NM_free(Bt);
+
   NM_free(A_sparse);
   NM_free(B_sparse);
   NM_free(AB_sparse);

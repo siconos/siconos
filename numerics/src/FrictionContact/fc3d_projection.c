@@ -163,8 +163,8 @@ void fc3d_projectionWithDiagonalization_update(int contact,
   } else {
     /* NM_SPARSE (the assert(0) used to leave qLocal = q_i in release builds): rows of the
      * other blocks, then the off-diagonal terms of the diagonal block, as above */
-    CHECK_RETURN(NM_row_prod_no_diag3(to_size_t(n), contact, to_size_t(in), MGlobal, reaction,
-                                      qLocal, false) == NUMERICS_OK);
+    CHECK_RETURN(NM_row_prod_no_diag3(n, contact, in, MGlobal, reaction, qLocal, false) ==
+                 NUMERICS_OK);
     qLocal[0] += MLocal[3] * reaction[it] + MLocal[6] * reaction[is];
     qLocal[1] += MLocal[1] * reaction[in] + MLocal[7] * reaction[is];
     qLocal[2] += MLocal[2] * reaction[in] + MLocal[5] * reaction[it];

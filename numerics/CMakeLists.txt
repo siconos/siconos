@@ -305,6 +305,19 @@ if(SuiteSparse_KLU_FOUND)
   message(STATUS "numerics: KLU found (sparse LU NSM_KLU)")
 endif()
 
+# - CHOLMOD (SuiteSparse) -
+# Sparse Cholesky of the Schur complement of GFC3D_IPM_FP (NM_CHOLMOD.c), optional. Only the
+# simplicial factorization is called: the modules used (Core, Cholesky, Partition) are
+# LGPL-2.1+; the Supernodal module, GPL, is not used.
+find_package(SuiteSparse COMPONENTS CHOLMOD)
+if(SuiteSparse_CHOLMOD_FOUND)
+  target_sources(numerics PRIVATE src/linalg/optional/NM_CHOLMOD.c)
+  target_link_libraries(numerics PRIVATE SuiteSparse::CHOLMOD)
+  # build interface: also seen by the numerics tests, not exported
+  target_compile_definitions(numerics PUBLIC $<BUILD_INTERFACE:SICONOS_HAS_CHOLMOD>)
+  message(STATUS "numerics: CHOLMOD found (simplicial Cholesky, GFC3D_IPM_FP)")
+endif()
+
 # - UMFPack -
 if(WITH_UMFPACK)
   find_package(UMFPACK REQUIRED)
@@ -358,6 +371,10 @@ if(WITH_MUMPS)
     find_package(MUMPS REQUIRED COMPONENTS PAR)
   else()
     find_package(MUMPS REQUIRED COMPONENTS SEQ)
+    # the MPI stub of sequential MUMPS before any real mpi.h (see FindMUMPS.cmake)
+    if(MUMPS_SEQ_MPI_INCLUDE_DIR)
+      target_include_directories(numerics BEFORE PUBLIC $<BUILD_INTERFACE:${MUMPS_SEQ_MPI_INCLUDE_DIR}>)
+    endif()
   endif()
   target_link_libraries(numerics PUBLIC MUMPS::MUMPS)
 endif()
@@ -479,5 +496,8 @@ ${${COMPONENT}_DIRS} # All .hpp are installed
 
 # List header files (in dir above) that must not be installed
 list(APPEND ${COMPONENT}_HDRS_EXCLUDE src/FrictionContact/Generated/funcodegen.h)
+# internal headers of the GFC3D interior point methods
+list(APPEND ${COMPONENT}_HDRS_EXCLUDE src/FrictionContact/gfc3d_ipm_fp_internal.h
+  src/FrictionContact/gfc3d_ipm_kkt.h)
 
 siconos_component_install_setup(${COMPONENT})

@@ -39,7 +39,7 @@
   executable, and python/conftest.py.in for the python tests): per block is the stricter test,
   used to validate the solvers; per vector measures each block against the whole vector, so
   that lightly loaded contacts do not decide the stop
-  (docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md). Some solvers set the scope of their own
+  (docs/devel/NATURAL_MAP_ERROR.md#default-scope). Some solvers set the scope of their own
   options in their set_default (plasticity: per element; GenericMechanical: per block, since
   the large reactions of the joints would set a single scale; the local problems of the mixed
   NSGS: per block).

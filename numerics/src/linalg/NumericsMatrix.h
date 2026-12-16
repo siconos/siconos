@@ -988,7 +988,29 @@ int NM_LU_factorize(NumericsMatrix* A);
    \return 0 on success
 */
 int NM_LU_refactorize(NumericsMatrix* A);
+
+/**
+   LDL^T factorization of a symmetric sparse matrix (NM_SPARSE, compressed-column form) whose
+   values have changed since its last factorization but not its pattern (same CSC column
+   pointers and row indices, explicit zeros included). With the LDL package (LDLT_solver
+   NSM_CSPARSE) the symbolic analysis kept with the factors is reused (AMD ordering,
+   elimination tree, pattern of L: CSparseMatrix_ldlt_refactorization) and only the numeric
+   factorization is redone; the factors are those of a new NM_LDLT_factorize. A zero pivot
+   makes it fail (return 1, factors freed) without a new factorization, which would use the
+   same ordering. Without a
+   previous factorization, for the other solvers and storages: NM_LDLT_factorize (the kept
+   factors are freed first). The flag of NM_LDLT_factorized is set on success, so that
+   NM_LDLT_solve uses the new factors.
+
+   \param[in] A the NumericsMatrix
+   \return 0 on success
+*/
+int NM_LDLT_refactorize(NumericsMatrix* A);
 int NM_Cholesky_factorize(NumericsMatrix* A);
+/** LDL^T factorization of A (dense: DSYTRF; sparse: LDLT_solver of its linear solver
+    parameters). With the LDL package (NSM_CSPARSE), a zero pivot makes it fail and the
+    incomplete factors are freed.
+    \return 0 on success */
 int NM_LDLT_factorize(NumericsMatrix* A);
 
 /** Solve linear system with multiple right hand size. A call to
@@ -1006,6 +1028,27 @@ int NM_LDLT_factorize(NumericsMatrix* A);
 int NM_LU_solve(NumericsMatrix* A, double* b, size_t nrhs);
 int NM_LU_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B);
 int NM_LU_refine(NumericsMatrix* A, double* x, double tol, int max_iter, double* residu);
+
+/** Solve A x = b with the LU factors of an approximation P of A, by iterative refinement:
+ *  \f$ x_0 = P^{-1} b, \; x_{k+1} = x_k + P^{-1}(b - A x_k) \f$.
+ *  P is factorized once (NM_LU_solve) and its factors are reused for the corrections. The
+ *  refinement stops at round-off (\f$ \|b - A x\| \le 10\,\epsilon \|b\| \f$), when a
+ *  correction no longer halves the residual, or after max_iter corrections.
+ *  Use: P = A plus a small regularization that lets the sparse LU keep its fill-reducing
+ *  order (zero diagonals of a Newton matrix, see
+ * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile §10).
+ *
+ *  \param[in,out] P the approximation of A (factorized; preserve it with NM_preserve to keep
+ *  its values)
+ *  \param[in] A the matrix of the system (only products A x)
+ *  \param[in,out] b the right-hand side, replaced by the solution
+ *  \param[in] max_iter maximum number of corrections
+ *  \param[out] relative_residual \f$ \|b - A x\| / \|b\| \f$ of the last residual computed
+ *  \param[out] iterations number of solves with P
+ *  \return 0 if the solves with P succeeded (the info of NM_LU_solve otherwise)
+ */
+int NM_LU_solve_refined(NumericsMatrix* P, NumericsMatrix* A, double* b, int max_iter,
+                        double* relative_residual, int* iterations);
 int NM_Cholesky_solve(NumericsMatrix* A, double* b, size_t nrhs);
 int NM_Cholesky_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B);
 int NM_LDLT_solve(NumericsMatrix* A, double* b, size_t nrhs);
@@ -1276,10 +1319,11 @@ int NM_is_small_diagonal_block_matrix(NumericsMatrix* A, size_t max_block,
                                       size_t* block_number, size_t** blocksizes);
 
 /** Set the submatrix B into the matrix A on the position defined in
- *  (start_i, start_j) position.
+ *  (start_i, start_j) position. A sparse A is converted to (and kept in) triplet form; B is
+ *  not modified (its entries are read in its origin storage).
  *
- *  \param[in] A a pointer to NumerixMatrix
- *  \param[in] B a pointer toNumericsMatrix
+ *  \param[in,out] A a pointer to NumerixMatrix
+ *  \param[in] B a pointer to NumericsMatrix
  *  \param[in] start_i a start row index
  *  \param[in] start_j a start column index
  */

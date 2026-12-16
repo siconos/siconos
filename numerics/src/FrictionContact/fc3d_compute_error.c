@@ -129,7 +129,7 @@ static int fc3d_compute_error_from_Mz(FrictionContactProblem* problem, double* z
   NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
   double* comp_work = NULL;
   double* comp_tmp = NULL;
-  if (error_compute_alloc_pair(nc, n, &comp_work, &comp_tmp)) {
+  if (error_compute_alloc_pair((size_t)nc, (size_t)n, &comp_work, &comp_tmp)) {
     return numerics_error("fc3d_compute_error", "bad alloc");
   }
   const double* rho =

@@ -96,7 +96,7 @@ void gmp_set_default(SolverOptions* options) {
      step, so at an impact (joint reactions x40) it allows a larger joint drift; at 1e-4 the
      bounces of NE_3DS_3Knee_1Prism_GMP changed branch (deviation 1.8 from the exactly solved
      trajectory), at 1e-6 it stays at 1.2e-5 for +46 % sweeps
-     (docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md) */
+     (docs/devel/NATURAL_MAP_ERROR.md#default-scope) */
   options->dparam[SICONOS_DPARAM_TOL] = 1e-6;
   /*Useful parameter for relaxation*/
   options->dparam[SICONOS_DPARAM_GMP_RELAXATION_COEFF] = 1.0;
@@ -104,7 +104,7 @@ void gmp_set_default(SolverOptions* options) {
      the other problems): the large reactions of the equality (joint) blocks set the scale of
      the whole vector and the other blocks are then solved loosely (NE_3DS_3Knee_1Prism_GMP at
      tol 1e-4: 1.1e-2 from the tight trajectory at t = 1 per vector, 1.2e-3 per block;
-     docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md) */
+     docs/devel/NATURAL_MAP_ERROR.md#default-scope) */
   options->iparam[NATURAL_MAP_ERROR_IPARAM_SCOPE] = NATURAL_MAP_ERROR_SCOPE_PER_BLOCK;
 
   if (options->numberOfInternalSolvers == 0) {

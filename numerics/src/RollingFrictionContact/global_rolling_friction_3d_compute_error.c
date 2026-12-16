@@ -73,7 +73,7 @@ int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem
     return numerics_error("global_rolling_friction_3d_compute_error", "null input");
   const int nc = problem->numberOfContacts;
   const int nd = nc * 5;
-  const size_t m = problem->M->size0;
+  const size_t m = (size_t)problem->M->size0;
   NumericsMatrix* H = problem->H;
   NumericsMatrix* M = problem->M;
 

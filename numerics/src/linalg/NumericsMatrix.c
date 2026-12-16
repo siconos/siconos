@@ -2625,11 +2625,13 @@ int NM_insert(NumericsMatrix* A, const NumericsMatrix* const B, const int start_
           break;
         }
         case NSM_CSC: {
+          if (A->sparse->triplet) cs_spfree(A->sparse->triplet); /* stale copy */
           A->sparse->triplet = NM_csc_to_triplet(A->sparse->csc);
           NSM_set_version(A->sparse, NSM_TRIPLET, NSM_version(A->sparse, NSM_CSC));
           break;
         }
         case NSM_CSR: {
+          if (A->sparse->triplet) cs_spfree(A->sparse->triplet); /* stale copy */
           A->sparse->triplet = NM_csr_to_triplet(A->sparse->csr);
           NSM_set_version(A->sparse, NSM_TRIPLET, NSM_version(A->sparse, NSM_CSR));
 
@@ -2653,40 +2655,42 @@ int NM_insert(NumericsMatrix* A, const NumericsMatrix* const B, const int start_
   }
   /* DEBUG_PRINTF("NM_insert -- B->storageType = %i\n", B->storageType); */
 
-  /* We transform B into triplet to simplify: could be optimized */
+  /* the entries of B are read in its origin storage: B is not modified */
   switch (B->storageType) {
     case NM_SPARSE: {
+      const CSparseMatrix* Bs = NULL;
       switch (B->sparse->origin) {
-        case NSM_TRIPLET: {
-          assert(B->sparse->triplet);
+        case NSM_TRIPLET:
+          Bs = B->sparse->triplet;
           break;
-        }
-        case NSM_CSC: {
-          B->sparse->triplet = NM_csc_to_triplet(B->sparse->csc);
-          NSM_set_version(B->sparse, NSM_TRIPLET, NSM_version(B->sparse, NSM_CSC));
-
+        case NSM_CSC:
+          Bs = B->sparse->csc;
           break;
-        }
-        case NSM_CSR: {
-          B->sparse->triplet = NM_csr_to_triplet(B->sparse->csr);
-          NSM_set_version(B->sparse, NSM_TRIPLET, NSM_version(B->sparse, NSM_CSR));
+        case NSM_CSR:
+          Bs = B->sparse->csr;
           break;
-        }
         default: {
           return numerics_error("NM_insert", "unknown origin %d for matrix B\n",
                                 B->sparse->origin);
         }
       }
-
-      B->sparse->origin = NSM_TRIPLET;
-      assert(NSM_max_version(B->sparse) == NSM_version(B->sparse, B->sparse->origin));
-
-      CS_INT* Bi = B->sparse->triplet->i;
-      CS_INT* Bp = B->sparse->triplet->p;
-      double* Bx = B->sparse->triplet->x;
-      // loop over the values of B
-      for (int idx = 0; idx < B->sparse->triplet->nz; idx++) {
-        NM_entry(A, (int)Bi[idx] + start_i, (int)Bp[idx] + start_j, Bx[idx]);
+      assert(Bs);
+      const CS_INT* Bp = Bs->p;
+      const CS_INT* Bi = Bs->i;
+      const double* Bx = Bs->x;
+      if (B->sparse->origin == NSM_TRIPLET) {
+        /* entry k: row Bi[k], column Bp[k] */
+        for (CS_INT k = 0; k < Bs->nz; k++)
+          NM_entry(A, (int)Bi[k] + start_i, (int)Bp[k] + start_j, Bx[k]);
+      } else {
+        /* compressed: Bp indexes the columns (CSC) or the rows (CSR), Bi the other index */
+        const int csc = (B->sparse->origin == NSM_CSC);
+        const CS_INT outer = csc ? Bs->n : Bs->m;
+        for (CS_INT o = 0; o < outer; o++)
+          for (CS_INT k = Bp[o]; k < Bp[o + 1]; k++) {
+            const int row = (int)(csc ? Bi[k] : o), col = (int)(csc ? o : Bi[k]);
+            NM_entry(A, row + start_i, col + start_j, Bx[k]);
+          }
       }
       break;
     }
@@ -4777,6 +4781,48 @@ int NM_LU_refine(NumericsMatrix* Ao, double* x, double tol, int max_iter, double
   // free(x_origin); x_origin = NULL;
   return iteration;
 }
+
+int NM_LU_solve_refined(NumericsMatrix* P, NumericsMatrix* A, double* b, int max_iter,
+                        double* relative_residual, int* iterations) {
+  assert(P->size0 == P->size1 && A->size0 == A->size1 && P->size0 == A->size0);
+  const int n = A->size0;
+  *iterations = 0;
+  const double norm_b = NV_nrm2(n, b);
+  if (norm_b == 0.0) {
+    *relative_residual = 0.0;
+    return 0;
+  }
+  double* x = (double*)malloc((size_t)n * sizeof(double));
+  double* r = (double*)malloc((size_t)n * sizeof(double));
+  NV_copy(n, b, x);
+  int info = NM_LU_solve(P, x, 1); /* x = P^{-1} b (P is factorized here) */
+  double rel = INFINITY;
+  if (!info) {
+    *iterations = 1;
+    for (int k = 0; k < max_iter; ++k) {
+      NV_copy(n, b, r);
+      NM_gemv(-1.0, A, x, 1.0, r); /* r = b - A x */
+      const double rel_k = NV_nrm2(n, r) / norm_b;
+      /* stop at round-off, or when the correction no longer halves the residual */
+      if (!(rel_k < 0.5 * rel)) {
+        rel = rel_k;
+        break;
+      }
+      rel = rel_k;
+      if (rel <= 10.0 * DBL_EPSILON) break;
+      info = NM_LU_solve(P, r, 1); /* the factors of P are reused */
+      if (info) break;
+      NV_axpy(n, 1.0, r, x);
+      ++*iterations;
+    }
+    NV_copy(n, x, b);
+  }
+  *relative_residual = rel;
+  free(x);
+  free(r);
+  return info;
+}
+
 NumericsMatrix* NM_LU_inv(NumericsMatrix* A) {
   DEBUG_BEGIN("NM_LU_inv(NumericsMatrix* A, double *b, unsigned keep)\n");
   assert(A->size0 == A->size1);
@@ -5844,6 +5890,41 @@ int NM_Cholesky_solve_matrix_rhs(NumericsMatrix* Ao, NumericsMatrix* B) {
   return info;
 }
 
+/* frees the LDL^T factors (and their work vector) kept in p */
+static void NM_LDLT_drop_factors(NSM_linear_solver_params* p) {
+  if (p->linear_solver_data && p->solver_free_hook) p->solver_free_hook(p);
+  p->linear_solver_data = NULL;
+  p->solver_free_hook = NULL;
+  if (p->dWork) {
+    free(p->dWork);
+    p->dWork = NULL;
+    p->dWorkSize = 0;
+  }
+}
+
+int NM_LDLT_refactorize(NumericsMatrix* Ao) {
+  NumericsMatrix* A = Ao->destructible;
+  if (A->storageType == NM_SPARSE) {
+    NSM_linear_solver_params* p = NSM_linearSolverParams(A);
+    if (p->linear_solver_data && p->dWork && p->LDLT_solver == NSM_CSPARSE &&
+        p->solver_free_hook == &NSM_clear_p && NM_internalData(A)->isLDLTfactorized) {
+      const CS_INT info = CSparseMatrix_ldlt_refactorization(
+          NM_csc(A), (CSparseMatrix_factors*)p->linear_solver_data);
+      if (info == 0) return 0;
+      if (info > 0) {
+        /* zero pivot: a new factorization of the same pattern would use the same ordering */
+        NM_LDLT_drop_factors(p);
+        NM_set_LDLT_factorized(Ao, false);
+        return 1;
+      }
+    }
+    /* no kept LDL^T factors, or another solver: new factorization */
+    NM_LDLT_drop_factors(p);
+  }
+  NM_set_LDLT_factorized(Ao, false);
+  return NM_LDLT_factorize(Ao);
+}
+
 int NM_LDLT_factorize(NumericsMatrix* Ao) {
   DEBUG_BEGIN("int NM_LDLT_factorize(NumericsMatrix* Ao) \n");
   lapack_int info = 0;
@@ -5930,12 +6011,14 @@ int NM_LDLT_factorize(NumericsMatrix* Ao) {
 
             info = !CSparseMatrix_ldlt_factorization(1, NM_csc(A), cs_ldlt_A);
 
+            assert(!p->linear_solver_data);
+            p->linear_solver_data = cs_ldlt_A;
             if (info) {
               numerics_printf_verbose(
                   2, "NM_LDLT_factorize: LDL (SuiteSparse) factorization failed.");
+              /* incomplete factors (zero pivot): freed, so that a next call starts afresh */
+              NM_LDLT_drop_factors(p);
             }
-            assert(!p->linear_solver_data);
-            p->linear_solver_data = cs_ldlt_A;
             break;
           }
 #ifdef WITH_MA57
@@ -7266,19 +7349,18 @@ int NM_is_diagonal_block_matrix(NumericsMatrix* A, size_t* block_number, size_t*
   CHECK_NULL(A);
   struct connectedcomponent_node* connectedcomponents = NM_compute_connectedcomponents(A);
   size_t n_component = len_connectedcomponents(connectedcomponents);
-  /* print_connectedcomponents(connectedcomponents); */
 
   int is_diagonal_block_matrix = 1;
 
   *block_number = 0;
   *blocksizes = (size_t*)malloc(n_component * sizeof(size_t));
+  /* first index of each component: the components are not found in the order of their
+   * indices, and the block sizes must be listed in that order */
+  size_t* first = (size_t*)malloc(n_component * sizeof(size_t));
 
   struct connectedcomponent_node* temp = connectedcomponents;
   while (temp != NULL) {
-    /* printf("connected component number %i :\n", *block_number); */
     struct node* connectedcomponent = temp->connectedcomponent;
-    /* print_connectedcomponent(connectedcomponent); */
-
     size_t len = len_connectedcomponent(connectedcomponent);
     int* indices = NA_alloc(len);
 
@@ -7286,36 +7368,44 @@ int NM_is_diagonal_block_matrix(NumericsMatrix* A, size_t* block_number, size_t*
     int i = 0;
     while (temp1 != NULL) {
       indices[i] = temp1->vertex;
-
       temp1 = temp1->next;
       i++;
     }
     NA_sort_bubble(indices, (int)len);
-    /* NA_display(indices,len); */
 
     for (size_t k = 1; k < len; k++) {
       if (indices[k] != indices[k - 1] + 1) {
         is_diagonal_block_matrix = 0;
-        free(indices);
-        indices = NULL;
-        free(*blocksizes);
-        *blocksizes = NULL;
         break;
       }
     }
-
-    if (is_diagonal_block_matrix == 0) break;
-
-    (*blocksizes)[*block_number] = len;
+    if (is_diagonal_block_matrix) {
+      first[*block_number] = (size_t)indices[0];
+      (*blocksizes)[*block_number] = len;
+      (*block_number)++;
+    }
     free(indices);
-
+    if (is_diagonal_block_matrix == 0) break;
     temp = temp->next;
-    (*block_number)++;
   }
 
-  /* printf("block_number = %i\n", *block_number ); */
-  /* for (size_t k = 0; k < n_component; k++) */
-  /*   printf("blocksize[%i] = %i\n", k , (*blocksizes)[k]); */
+  if (is_diagonal_block_matrix) {
+    /* sort the blocks by first index (insertion sort) */
+    for (size_t k = 1; k < *block_number; k++) {
+      size_t f = first[k], l = (*blocksizes)[k], j = k;
+      for (; j > 0 && first[j - 1] > f; j--) {
+        first[j] = first[j - 1];
+        (*blocksizes)[j] = (*blocksizes)[j - 1];
+      }
+      first[j] = f;
+      (*blocksizes)[j] = l;
+    }
+  } else {
+    free(*blocksizes);
+    *blocksizes = NULL;
+    *block_number = 0;
+  }
+  free(first);
 
   connectedcomponents = free_connectedcomponents(connectedcomponents);
 

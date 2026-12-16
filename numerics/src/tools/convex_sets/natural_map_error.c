@@ -84,7 +84,7 @@ static inline double cone_coefficient(const ConvexSet* K, int i) {
 }
 
 /* default scope of the errors: per vector for the users, per block in the tests
-   (docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md) */
+   (docs/devel/NATURAL_MAP_ERROR.md#default-scope) */
 static int natural_map_error_default_scope_value = NATURAL_MAP_ERROR_SCOPE_PER_VECTOR;
 
 void natural_map_error_set_default_scope(int scope) {

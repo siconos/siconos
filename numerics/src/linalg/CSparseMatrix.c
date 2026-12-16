@@ -91,6 +91,23 @@ bool CSparseMatrix_is_equal(const CSparseMatrix* A, const CSparseMatrix* B, doub
   return true;
 }
 
+bool CSparseMatrix_is_symmetric(const CSparseMatrix* A, double rtol) {
+  if (!A || A->nz != -1 || A->m != A->n) return false;
+  CSparseMatrix* At = cs_transpose(A, 1);
+  if (!At) return false;
+  CSparseMatrix* D = cs_add(A, At, 1.0, -1.0);
+  bool sym = false;
+  if (D) {
+    double amax = 0.0, dmax = 0.0;
+    for (CS_INT p = 0; p < A->p[A->n]; p++) amax = fmax(amax, fabs(A->x[p]));
+    for (CS_INT p = 0; p < D->p[D->n]; p++) dmax = fmax(dmax, fabs(D->x[p]));
+    sym = dmax <= rtol * amax;
+    cs_spfree(D);
+  }
+  cs_spfree(At);
+  return sym;
+}
+
 /* y = alpha*A*x+beta*y */
 int CSparseMatrix_aaxpby(const double alpha, const CSparseMatrix* A, const double* restrict x,
                          const double beta, double* restrict y) {
@@ -339,7 +356,8 @@ bool CSparseMatrix_ldlt_factorization(CS_INT order, const cs* A,
   cs_ldlt_A->N->B = D =
       cs_malloc(n, sizeof(CS_ENTRY)); /* We use cs_ldlt_A->N->B  for storing D !! */
   CS_ENTRY* Y = cs_malloc(n, sizeof(CS_ENTRY));
-  LDL_numeric(n, Ap, Ai, Ax, Lp, Parent, Lnz, Li, Lx, D, Y, Flag, Pattern, Perm, PermInv);
+  const CS_INT d =
+      LDL_numeric(n, Ap, Ai, Ax, Lp, Parent, Lnz, Li, Lx, D, Y, Flag, Pattern, Perm, PermInv);
 
   DEBUG_EXPR(cs_print(cs_ldlt_A->N->L, 1););
   DEBUG_EXPR(NV_display(D, n));
@@ -350,7 +368,82 @@ bool CSparseMatrix_ldlt_factorization(CS_INT order, const cs* A,
   cs_free(Pattern);
   cs_free(Y);
 
+  /* d < n: zero pivot D[d], LDL_numeric stopped there (the columns d+1, ... of L and D are
+     not computed) */
+  if (d < n) {
+    numerics_printf_verbose(1, "CSparseMatrix_ldlt_factorization: zero pivot in column %ld",
+                            (long)d);
+    return false;
+  }
   return (S && cs_ldlt_A->N);
+}
+
+CS_INT CSparseMatrix_ldlt_refactorization(const cs* A, CSparseMatrix_factors* cs_ldlt_A) {
+  CHECK_NULL(A);
+  if (!cs_ldlt_A || !cs_ldlt_A->S || !cs_ldlt_A->N || !cs_ldlt_A->N->L || cs_ldlt_A->n != A->n)
+    return -1;
+  const CS_INT n = A->n;
+  cs* L = cs_ldlt_A->N->L;
+  CS_INT* Perm = cs_ldlt_A->N->pinv; /* pinv stores Perm, see the factorization */
+  CS_INT* Parent = cs_ldlt_A->S->parent;
+  CS_ENTRY* D = cs_ldlt_A->N->B; /* B stores D */
+  if (!L->p || !L->i || !L->x || !Perm || !Parent || !D) return -1;
+
+  /* work arrays of LDL_numeric: Lnz, Flag, Pattern, PermInv in one block, then Y */
+  CS_INT* iwork = cs_malloc(4 * n + 1, sizeof(CS_INT));
+  CS_ENTRY* Y = cs_malloc(n + 1, sizeof(CS_ENTRY));
+  if (!iwork || !Y) {
+    cs_free(iwork);
+    cs_free(Y);
+    return -1;
+  }
+  CS_INT* Lnz = iwork;
+  CS_INT* Flag = iwork + n;
+  CS_INT* Pattern = iwork + 2 * n;
+  CS_INT* PermInv = iwork + 3 * n;
+  for (CS_INT k = 0; k < n; k++) PermInv[Perm[k]] = k;
+  /* same call as in CSparseMatrix_ldlt_factorization, with the kept Lp and Parent: the
+     factors are those of a new factorization of A */
+  const CS_INT d = LDL_numeric(n, A->p, A->i, A->x, L->p, Parent, Lnz, L->i, L->x, D, Y, Flag,
+                               Pattern, Perm, PermInv);
+  cs_free(iwork);
+  cs_free(Y);
+  /* d < n: zero pivot D[d], LDL_numeric stopped there */
+  if (d < n) {
+    numerics_printf_verbose(1, "CSparseMatrix_ldlt_refactorization: zero pivot in column %ld",
+                            (long)d);
+    return d + 1;
+  }
+  return 0;
+}
+
+CS_INT* CSparseMatrix_compress_map(const CSparseMatrix* T, const CSparseMatrix* C) {
+  if (!T || !C || T->nz < 0 || C->nz != -1 || T->n != C->n || T->m != C->m ||
+      C->p[C->n] != T->nz)
+    return NULL;
+  const CS_INT n = C->n;
+  const CS_INT nz = T->nz;
+  CS_INT* w = cs_malloc(n + 1, sizeof(CS_INT));
+  CS_INT* map = cs_malloc(nz + 1, sizeof(CS_INT));
+  if (!w || !map) {
+    cs_free(w);
+    cs_free(map);
+    return NULL;
+  }
+  for (CS_INT j = 0; j < n; j++) w[j] = C->p[j];
+  /* cs_compress: entry k of the triplet goes to the next free place of its column */
+  for (CS_INT k = 0; k < nz; k++) {
+    const CS_INT j = T->p[k];
+    const CS_INT q = (j >= 0 && j < n) ? w[j]++ : -1;
+    if (q < 0 || q >= C->p[j + 1] || C->i[q] != T->i[k]) {
+      cs_free(w);
+      cs_free(map);
+      return NULL; /* C is not cs_compress(T) */
+    }
+    map[k] = q;
+  }
+  cs_free(w);
+  return map;
 }
 
 void CSparseMatrix_free_lu_factors(CSparseMatrix_factors* cs_lu_A) {

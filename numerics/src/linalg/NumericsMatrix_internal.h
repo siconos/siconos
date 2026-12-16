@@ -130,6 +130,49 @@ int NM_KLU_lusol(NumericsMatrix* A, double* b);
 void NM_KLU_free(void* p);
 #endif
 
+#ifdef SICONOS_HAS_CHOLMOD
+/** \struct NM_CHOLMOD_WS NumericsMatrix_internal.h
+ * Sparse Cholesky factorization K = L L^T of a symmetric positive definite matrix by CHOLMOD
+ * (SuiteSparse), simplicial (the LGPL modules Core, Cholesky and Partition only: the
+ * supernodal factorization is GPL). The symbolic analysis (the ordering of smallest fill
+ * among AMD and METIS) is kept while the pattern of K does not change
+ * (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems).
+ */
+typedef struct NM_CHOLMOD_WS NM_CHOLMOD_WS;
+
+/** \return a new CHOLMOD workspace (nothing factorized), NULL on failure */
+NM_CHOLMOD_WS* NM_CHOLMOD_new(void);
+
+/** factorize K = L L^T, keeping the symbolic analysis of the previous call when the pattern
+ * of K is the same (a new analysis otherwise)
+ * \param ws the workspace
+ * \param K the matrix (csc, symmetric: both triangles stored, only the lower one is read)
+ * \return 0 on success, 1 if K is not positive definite or on failure
+ */
+int NM_CHOLMOD_factorize(NM_CHOLMOD_WS* ws, const CSparseMatrix* K);
+
+/** solve K x = b with the factors of the last successful NM_CHOLMOD_factorize
+ * \param ws the workspace
+ * \param b right-hand side, overwritten by x
+ * \return 0 on success
+ */
+int NM_CHOLMOD_solve(NM_CHOLMOD_WS* ws, double* b);
+
+/** cost of the factorization of the last analysis (deterministic, for the choice of how
+ *  often a factorization may be redone, e.g. the penalty updates of GFC3D_ADMM)
+ * \param ws the workspace
+ * \param[out] flops floating-point operations of one numerical factorization
+ * \param[out] lnz number of nonzeros of the factor L (a solve costs about 4 lnz flops)
+ * \return 0 on success, 1 if no analysis was done
+ */
+int NM_CHOLMOD_cost(const NM_CHOLMOD_WS* ws, double* flops, double* lnz);
+
+/** free the workspace and its factors
+ * \param ws the workspace (may be NULL)
+ */
+void NM_CHOLMOD_free(NM_CHOLMOD_WS* ws);
+#endif
+
 #ifdef WITH_SUPERLU
 
 typedef struct NM_SuperLU_WS NM_SuperLU_WS;

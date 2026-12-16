@@ -67,7 +67,7 @@ int gmp_driver(GenericMechanicalProblem* problem, double* reaction, double* velo
  *  relaxation, natural-map error per block (gmp_compute_error). The error is relative to the
  *  reactions of each step: at an impact, where the joint reactions are much larger, a looser
  *  tolerance lets the joints drift enough to change the trajectory of sensitive systems
- *  (docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md).
+ *  (docs/devel/NATURAL_MAP_ERROR.md#default-scope).
  *
  *  \param[in,out] options the SolverOptions structure to initialize
  */

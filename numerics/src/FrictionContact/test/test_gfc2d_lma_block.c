@@ -27,6 +27,7 @@
 #include "FrictionContact_options.h"
 #include "GlobalFrictionContactProblem.h"
 #include "NonSmoothDrivers.h"
+#include "NumericsVector.h"  // for NV_calloc
 #include "SolverOptions.h"
 
 int main(void) {
@@ -53,9 +54,9 @@ int main(void) {
         return 1;
       }
       const int nc = p->numberOfContacts, m = 2 * nc, n = p->M->size0;
-      double* r = calloc(m, sizeof(double));
-      double* u = calloc(m, sizeof(double));
-      double* v = calloc(n, sizeof(double));
+      double* r = NV_calloc(m);
+      double* u = NV_calloc(m);
+      double* v = NV_calloc(n);
       SolverOptions* o = solver_options_create(solvers[s]);
       o->dparam[SICONOS_DPARAM_TOL] = 1e-10;
       if (solvers[s] == SICONOS_GLOBAL_FRICTION_2D_NSGS_WR)

@@ -573,9 +573,9 @@ int globalFrictionContact_fclib_read_solution(const char* path, double* globalVe
   free(problem);
   fclib_solution* solution = fclib_read_solution(path);
   if (!solution) return 0;
-  if (globalVelocity && solution->v) memcpy(globalVelocity, solution->v, n * sizeof(double));
-  if (velocity && solution->u) memcpy(velocity, solution->u, m * sizeof(double));
-  if (reaction && solution->r) memcpy(reaction, solution->r, m * sizeof(double));
+  if (globalVelocity && solution->v) NV_memcpy(globalVelocity, solution->v, n);
+  if (velocity && solution->u) NV_memcpy(velocity, solution->u, m);
+  if (reaction && solution->r) NV_memcpy(reaction, solution->r, m);
   fclib_delete_solutions(solution, 1);
   return 1;
 }

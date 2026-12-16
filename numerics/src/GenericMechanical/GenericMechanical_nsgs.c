@@ -24,6 +24,7 @@
 #include "GenericMechanical_cst.h"      // for SICONOS_GENERIC_MECHANICAL...
 #include "LCP_Solvers.h"                // for lcp_compute_error_only
 #include "NonSmoothDrivers.h"           // for fc3d_driver, linearComplem...
+#include "NumericsArrays.h"             // for NA_alloc
 #include "NumericsFwd.h"                // for SolverOptions
 #include "NumericsMatrix.h"             // for NM_row_prod_no_diag, NM_ex...
 #include "NumericsVector.h"             // for NV_alloc, NV_memcpy...
@@ -287,14 +288,15 @@ static double gmp_natural_map_error(const GenericMechanicalProblem* problem,
                      : (int)local->size;
   }
   /* v (n, De Saxce velocity), vref (n), rho (nelements) */
-  double* buffer = (double*)malloc((2 * (size_t)n + (size_t)nelements + 1) * sizeof(double));
-  unsigned int* index = (unsigned int*)malloc(((size_t)nelements + 1) * sizeof(unsigned int));
+  double* buffer = NV_alloc(2 * n + nelements + 1);
+  int* index = NA_alloc(nelements + 1);
   ConvexSet* sets = (ConvexSet*)malloc(((size_t)nblocks + 1) * sizeof(ConvexSet));
   if (!buffer || !index || !sets) {
     free(buffer);
     free(index);
     free(sets);
-    (void)numerics_error("gmp_compute_error", "bad alloc");
+    int err = numerics_error("gmp_compute_error", "bad alloc");
+    (void)err; /* the message; the caller returns its own failure */
     return INFINITY;
   }
   double *v = buffer, *vref = buffer + n, *rho_work = buffer + 2 * n;
@@ -303,7 +305,7 @@ static double gmp_natural_map_error(const GenericMechanicalProblem* problem,
     vref[i] = fabs(velocity[i] - problem->q[i]) + fabs(problem->q[i]);
   }
   int b = 0, e = 0;
-  size_t offset = 0;
+  int offset = 0;
   for (GMP_LocalProblem* local = problem->firstLocal; local; local = local->next, b++) {
     const int size = (int)local->size;
     switch (local->type) {
@@ -316,7 +318,7 @@ static double gmp_natural_map_error(const GenericMechanicalProblem* problem,
         else
           fc2d_compute_modified_local_velocity(1, v + offset, fc->mu, v + offset, &work);
         sets[b] = convex_set(CONVEX_SET_SOC, size, 1, fc->mu, NULL);
-        index[e++] = (unsigned int)offset;
+        index[e++] = offset;
         break;
       }
       case SICONOS_NUMERICS_PROBLEM_RELAY: {
@@ -333,10 +335,10 @@ static double gmp_natural_map_error(const GenericMechanicalProblem* problem,
     }
     if (local->type != SICONOS_NUMERICS_PROBLEM_FC3D &&
         local->type != SICONOS_NUMERICS_PROBLEM_FC2D)
-      for (int k = 0; k < size; k++) index[e++] = (unsigned int)(offset + (size_t)k);
-    offset += (size_t)size;
+      for (int k = 0; k < size; k++) index[e++] = offset + k;
+    offset += size;
   }
-  index[nelements] = (unsigned int)n;
+  index[nelements] = n;
 
   const NaturalMapErrorScaling defaults = NATURAL_MAP_ERROR_DEFAULT_SCALING;
   NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
@@ -359,7 +361,7 @@ static double gmp_natural_map_error(const GenericMechanicalProblem* problem,
         natural_map_error_add(&scaling, &sets[b], reaction + offset, v + offset, vref + offset,
                               rho_b, &sum);
       e += sets[b].nblocks;
-      offset += local->size;
+      offset += (int)local->size;
     }
   }
   double error = natural_map_error_value(&scaling, &sum);

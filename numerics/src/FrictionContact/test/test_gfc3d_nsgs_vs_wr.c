@@ -23,6 +23,7 @@
 #include "FrictionContact_options.h"
 #include "GlobalFrictionContactProblem.h"  // for globalFrictionContact_new_from_filename
 #include "NumericsMatrix.h"                // for NumericsMatrix
+#include "NumericsVector.h"                // for NV_calloc
 #include "SolverOptions.h"                 // for solver_options_create
 #include "gfc3d_Solvers.h"                 // for gfc3d_nsgs, gfc3d_nsgs_wr
 
@@ -83,7 +84,7 @@ static void couple_mass_matrix(GlobalFrictionContactProblem* problem, int mode) 
   const int n0 = problem->M->size0;
   const int m = problem->H->size1;
   const int n = (mode == 2 || mode == 3) ? n0 + GFC_TEST_EXTRA : n0;
-  double* Mx = (double*)calloc((size_t)n * n, sizeof(double));
+  double* Mx = NV_calloc(n * n);
   {
     NumericsMatrix* M0 = NM_create(NM_DENSE, n0, n0);
     NM_to_dense(problem->M, M0);

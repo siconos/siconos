@@ -1,3 +1,4 @@
+#include <math.h>   // for fabs
 #include <stdio.h>  // for printf, fclose, fopen, FILE, NULL
 
 // SPDX-FileCopyrightText: INRIA
@@ -539,6 +540,66 @@ clean_mem:
   return info;
 }
 
+/* zero pivot: CSparseMatrix_ldlt_factorization fails, CSparseMatrix_ldlt_refactorization
+   returns the column + 1, NM_LDLT_factorize / NM_LDLT_refactorize fail and free the incomplete
+   factors (a new factorization then works) */
+static int test_ldlt_zero_pivot(void) {
+  printf("\nstart - test_ldlt_zero_pivot \n");
+  int info = 0;
+  /* [2 1; 1 2] and the singular [1 1; 1 1], same pattern */
+  CSparseMatrix* t = cs_spalloc(2, 2, 4, 1, 1);
+  cs_entry(t, 0, 0, 2.0);
+  cs_entry(t, 1, 0, 1.0);
+  cs_entry(t, 0, 1, 1.0);
+  cs_entry(t, 1, 1, 2.0);
+  CSparseMatrix* A = cs_compress(t);
+  const double regular[4] = {2.0, 1.0, 1.0, 2.0}, singular[4] = {1.0, 1.0, 1.0, 1.0};
+
+  CSparseMatrix_factors* f = (CSparseMatrix_factors*)malloc(sizeof(CSparseMatrix_factors));
+  for (int k = 0; k < 4; k++) A->x[k] = singular[k];
+  if (CSparseMatrix_ldlt_factorization(1, A, f)) info++; /* must fail */
+  CSparseMatrix_free_lu_factors(f);
+
+  f = (CSparseMatrix_factors*)malloc(sizeof(CSparseMatrix_factors));
+  for (int k = 0; k < 4; k++) A->x[k] = regular[k];
+  if (!CSparseMatrix_ldlt_factorization(1, A, f)) info++;
+  for (int k = 0; k < 4; k++) A->x[k] = singular[k];
+  if (CSparseMatrix_ldlt_refactorization(A, f) <= 0) info++; /* zero pivot */
+  for (int k = 0; k < 4; k++) A->x[k] = regular[k];
+  if (CSparseMatrix_ldlt_refactorization(A, f) != 0) info++;
+  double x[2] = {0.0, 0.0}, b[2] = {3.0, 3.0}; /* solution (1, 1) */
+  if (!CSparseMatrix_ldlt_solve(f, x, b) || fabs(b[0] - 1.0) > 1e-14 ||
+      fabs(b[1] - 1.0) > 1e-14)
+    info++;
+  CSparseMatrix_free_lu_factors(f);
+
+  /* NumericsMatrix level */
+  NumericsMatrix* M = NM_create(NM_SPARSE, 2, 2);
+  NM_triplet_alloc(M, 4);
+  M->sparse->origin = NSM_TRIPLET;
+  NM_entry(M, 0, 0, 1.0);
+  NM_entry(M, 1, 0, 1.0);
+  NM_entry(M, 0, 1, 1.0);
+  NM_entry(M, 1, 1, 1.0);
+  if (NM_LDLT_factorize(M) == 0) info++; /* singular */
+  CSparseMatrix* Mc = NM_csc(M);
+  for (int k = 0; k < 4; k++) Mc->x[k] = regular[k];
+  if (NM_LDLT_factorize(M) != 0) info++; /* the incomplete factors were freed */
+  for (int k = 0; k < 4; k++) Mc->x[k] = singular[k];
+  if (NM_LDLT_refactorize(M) == 0) info++; /* zero pivot */
+  for (int k = 0; k < 4; k++) Mc->x[k] = regular[k];
+  if (NM_LDLT_refactorize(M) != 0) info++;
+  b[0] = b[1] = 3.0;
+  NM_LDLT_solve(M, b, 1);
+  if (fabs(b[0] - 1.0) > 1e-14 || fabs(b[1] - 1.0) > 1e-14) info++;
+  NM_free(M);
+
+  cs_spfree(A);
+  cs_spfree(t);
+  printf("end - test_ldlt_zero_pivot: %s\n", info ? "FAILED" : "ok");
+  return info;
+}
+
 int main() {
 #ifdef SICONOS_HAS_MPI
   MPI_Init(NULL, NULL);
@@ -550,6 +611,7 @@ int main() {
   printf("info : %i\n", info);
   info += test_CSparseMatrix_chol_spsolve();
   info += test_CSparseMatrix_ldlt_solve();
+  info += test_ldlt_zero_pivot();
   printf("info : %i\n", info);
 
 #ifdef SICONOS_HAS_MPI

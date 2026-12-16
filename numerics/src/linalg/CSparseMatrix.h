@@ -96,10 +96,39 @@ bool CSparseMatrix_chol_factorization(CS_INT order, const CSparseMatrix* A,
  *  \param order control if ordering is used
  *  \param A the sparse matrix
  *  \param cs_ldlt_A the parameter structure that eventually holds the factors
- *  \return true if the factorization was successful, 1 otherwise
+ *  \return true if the factorization was successful, false otherwise, in particular for a zero
+ *  pivot (LDL_numeric stops at the first one: the factors are incomplete)
  */
 bool CSparseMatrix_ldlt_factorization(CS_INT order, const CSparseMatrix* A,
                                       CSparseMatrix_factors* cs_ldlt_A);
+
+/** numeric LDLT factorization of A with the symbolic analysis kept in cs_ldlt_A (fill-reducing
+ *  permutation, elimination tree, column pointers of L): for a matrix with the pattern of the
+ *  one given to CSparseMatrix_ldlt_factorization (same column pointers and row indices,
+ *  explicit zeros included) and other values. The AMD ordering and the symbolic factorization
+ *  are not redone; the factors are those CSparseMatrix_ldlt_factorization would give for A.
+ *
+ *  \param A the sparse matrix (compressed-column form)
+ *  \param cs_ldlt_A the factors of a previous CSparseMatrix_ldlt_factorization, updated
+ *  \return 0 if the numeric factorization was done; d + 1 > 0 for a zero pivot in column d
+ *  (the factors are then incomplete: as with the same pattern a new factorization would use
+ * the same ordering, it would fail in the same way); -1 if cs_ldlt_A does not hold a
+ *  factorization of this size (or no memory): the factors are then unchanged
+ */
+CS_INT CSparseMatrix_ldlt_refactorization(const CSparseMatrix* A,
+                                          CSparseMatrix_factors* cs_ldlt_A);
+
+/** map from the entries of a triplet matrix to the entries of its compressed-column form
+ *  C = cs_compress(T): C->x[map[k]] = T->x[k] and C->i[map[k]] = T->i[k] (cs_compress keeps
+ *  the order of the triplet inside each column and does not sum duplicates). With it, new
+ *  values written in the triplet are copied to C without a new compression, and the pattern
+ *  of C is unchanged (a factorization that depends on it can be reused).
+ *
+ *  \param T the triplet matrix
+ *  \param C its compressed-column form
+ *  \return the map (T->nz entries, to be freed with free), NULL if C is not cs_compress(T)
+ */
+CS_INT* CSparseMatrix_compress_map(const CSparseMatrix* T, const CSparseMatrix* C);
 
 /** reuse a LU factorization (stored in the cs_lu_A) to solve a linear system Ax = b
  *
@@ -188,6 +217,13 @@ int CSparseMatrix_print_in_file(const CSparseMatrix* A, int brief, FILE* file);
 
 int CSparseMatrix_print_in_Matlab_file(const CSparseMatrix* A, int brief, FILE* file);
 bool CSparseMatrix_is_equal(const CSparseMatrix* A, const CSparseMatrix* B, double tol);
+
+/** symmetry test of a compressed-column matrix, relative to its largest entry
+ *  \param A the matrix (csc)
+ *  \param rtol relative tolerance: max |A - A^T| <= rtol max |A|
+ *  \return true if A is square and symmetric within rtol (false for a triplet or on failure)
+ */
+bool CSparseMatrix_is_symmetric(const CSparseMatrix* A, double rtol);
 
 CSparseMatrix* CSparseMatrix_new_from_file(FILE* file);
 

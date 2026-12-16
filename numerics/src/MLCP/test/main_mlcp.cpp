@@ -728,15 +728,18 @@ void test_matrix(void) {
     //   vecQ[i+NbLines-m] = atof(val);
     // }
 
-    fscanf(MLCPfile, "%s", val);
+    const int sol_read = fscanf(MLCPfile, "%s", val);
     withSol = 0;
-    if (!feof(MLCPfile)) {
+    if (sol_read == 1 && !feof(MLCPfile)) {
       withSol = 1;
 
       sol[0] = atof(val);
 
       for (i = 1; i < n + m + m; ++i) {
-        fscanf(MLCPfile, "%s", val);
+        if (fscanf(MLCPfile, "%s", val) != 1) {
+          withSol = 0;
+          break;
+        }
         sol[i] = atof(val);
       }
     } else {
