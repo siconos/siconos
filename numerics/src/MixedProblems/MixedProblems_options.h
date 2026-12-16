@@ -86,8 +86,8 @@ enum SICONOS_MIXED_IPARAM {
   /** Scaling of the error of mixedProblem_compute_error (natural_map_error.h): norm
       (::NATURAL_MAP_ERROR_NORM values, EUCLIDEAN by default, NO: absolute error) */
   SICONOS_MIXED_IPARAM_SCALING_NORM = NATURAL_MAP_ERROR_IPARAM_NORM,
-  /** scope of the scaling (::NATURAL_MAP_ERROR_SCOPE values: per block (default), whole
-      vector) */
+  /** scope of the scaling (::NATURAL_MAP_ERROR_SCOPE values: per block, whole vector;
+      default natural_map_error_default_scope(), per vector) */
   SICONOS_MIXED_IPARAM_SCALING_SCOPE = NATURAL_MAP_ERROR_IPARAM_SCOPE,
   /** reduction of the two norms (::NATURAL_MAP_ERROR_REDUCTION values: MIXED (default), MEAN,
       MAX) */

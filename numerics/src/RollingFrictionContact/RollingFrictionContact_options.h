@@ -60,9 +60,9 @@ enum ROLLING_FRICTION_SOLVER {
   SICONOS_ROLLING_FRICTION_3D_ONECONTACT_ProjectionOnCone = 3001,
   /** Projection on cone with local iteration for 3D rolling friction */
   SICONOS_ROLLING_FRICTION_3D_ONECONTACT_ProjectionOnConeWithLocalIteration = 3002,
+  /** Nonsmooth Newton (natural map) for 3D rolling friction, one contact solver (no damped
+   *  or hybrid variant: the ids 3004, 3005 had no implementation and were removed) */
   SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN = 3003,
-  SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP = 3004,
-  SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID = 3005,
 
   /** ADMM for 3D rolling friction, local formulation */
   SICONOS_ROLLING_FRICTION_3D_ADMM = 3010,

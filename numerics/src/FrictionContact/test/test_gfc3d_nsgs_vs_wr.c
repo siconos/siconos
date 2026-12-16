@@ -9,7 +9,8 @@
  * W = H^T M^{-1} H): same iterates up to rounding. For each problem, local solver, NSGS
  * variant and number of sweeps, both solvers start from r = 0 and must give the same
  * number of iterations and the same reaction and global velocity (relative 1e-8); the
- * final errors agree up to round-off (relative 1e-6 + absolute 1e-12). Each problem is
+ * final errors agree up to round-off (relative 1e-6 + absolute 1e-12; QUARTIC: reactions
+ * relative 1e-4, errors within a factor 10). A NaN is a difference. Each problem is
  * also solved with M + c 1 1^T (not block diagonal: general path of GFC3D_NSGS), see
  * couple_mass_matrix(): dense; sparse with extra dofs (Cholesky reduction of GFC3D_NSGS_WR);
  * the same made non-symmetric (LU reduction); sparse without extra dofs (NM_SPARSE W). */
@@ -39,20 +40,28 @@ static double max_abs(int n, const double* x) {
   return s;
 }
 
-/* NaN at the same places counts as equal (the QUARTIC local solver gives NaN on these
- * problems, with or without W) */
+/* a NaN is a difference (the QUARTIC local solver gave NaN on blocks with M01 = M02 = 0
+ * until 2026-12-12) */
 static double max_abs_diff(int n, const double* x, const double* y) {
   double s = 0.0;
   for (int i = 0; i < n; i++) {
-    if (isnan(x[i]) != isnan(y[i])) return INFINITY;
-    if (!isnan(x[i])) s = fmax(s, fabs(x[i] - y[i]));
+    if (isnan(x[i]) || isnan(y[i])) return INFINITY;
+    s = fmax(s, fabs(x[i] - y[i]));
   }
   return s;
 }
 
 static int same_error(double a, double b, double rtol) {
-  if (isnan(a) || isnan(b)) return isnan(a) && isnan(b);
+  if (isnan(a) || isnan(b)) return 0;
   return fabs(a - b) <= rtol * a + 1e-12;
+}
+
+/* errors within a factor of each other (QUARTIC: unconverged runs on the badly scaled
+ * problem end with errors ~5e-8 whose ratio depends on the platform, 1.4 on macOS arm64,
+ * 2.7 on Linux x86_64) */
+static int same_error_within_factor(double a, double b, double factor) {
+  if (isnan(a) || isnan(b)) return 0;
+  return (a <= factor * b + 1e-12) && (b <= factor * a + 1e-12);
 }
 
 /* Extra dofs of the sparse variants: n + GFC_TEST_EXTRA > 64, so that the coupled M is not
@@ -173,7 +182,8 @@ int main(void) {
                              "./data/GFC3D_Example0_SBM.dat"};
   const int n_files = (int)(sizeof(filenames) / sizeof(filenames[0]));
   const int local_solvers[] = {
-      -1, /* default of fc3d_nsgs */
+      -1, /* default of fc3d_nsgs (NSN_GP) */
+      SICONOS_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID,
       SICONOS_FRICTION_3D_ONECONTACT_NSN,
       SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnCone,
       SICONOS_FRICTION_3D_ONECONTACT_ProjectionOnConeWithLocalIteration,
@@ -219,7 +229,8 @@ int main(void) {
               const double rtol_r = quartic ? 1e-4 : rtol;
               const int ok = wr.iter == vu.iter && wr.info == vu.info && dr <= rtol_r * sr &&
                              dv <= rtol_r * sv &&
-                             same_error(wr.error, vu.error, quartic ? 1.0 : 1e-6);
+                             (quartic ? same_error_within_factor(wr.error, vu.error, 10.0)
+                                      : same_error(wr.error, vu.error, 1e-6));
               cases++;
               if (!ok) failures++;
               printf(

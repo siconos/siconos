@@ -206,6 +206,14 @@ enum SICONOS_NSGS_LOCALSOLVER_USE_TRIVIAL_SOLUTION {
  * NSGS Internal Error Strategy
  * ===========================================================================
  * These enums define how the internal solver tolerance is adapted.
+ *
+ * With any strategy but GIVEN_VALUE the local solves are loose, and the incremental error
+ * ||dr||/||r|| stays above the working tolerance long after the error is below tol: the NSGS
+ * solvers of FC3D (and GFC3D_NSGS), rolling 3D / 2D and plasticity (direct and generic), with
+ * error evaluation LIGHT_WITH_FULL_FINAL, then also check the full error every min(k/4, 16)
+ * sweeps, k the sweeps done (nsgs_utils.h; a full error costs 0.1 to 0.4 sweep: at most ~2 %;
+ * docs/devel/NATURAL_MAP_ERROR.md section 7). They also pass the s_min of the last global
+ * error to their local solver (natural_map_error_pass_local_smin()).
  */
 
 enum SICONOS_NSGS_INTERNAL_ERROR_STRATEGY {
@@ -214,7 +222,12 @@ enum SICONOS_NSGS_INTERNAL_ERROR_STRATEGY {
   /** Use a fixed given value */
   SICONOS_NSGS_INTERNAL_ERROR_STRATEGY_GIVEN_VALUE = 1,
   /** Adaptive strategy based on number of contacts */
-  SICONOS_NSGS_INTERNAL_ERROR_STRATEGY_ADAPTIVE_N_CONTACT = 2
+  SICONOS_NSGS_INTERNAL_ERROR_STRATEGY_ADAPTIVE_N_CONTACT = 2,
+  /** Fixed local tolerance tol / sqrt(n_c): if every local error is below it, the error
+   *  sqrt(sum_i e_i^2) of uncoupled blocks is below tol. Exact only without coupling: on
+   *  FCLIB problems it leaves an error floor (KaplasTower stalls at 1.6e-4 for tol 1e-5), so
+   *  it is not the default (docs/devel/NATURAL_MAP_ERROR.md section 7) */
+  SICONOS_NSGS_INTERNAL_ERROR_STRATEGY_TOL_SQRT_N_CONTACT = 3
 };
 
 /* ===========================================================================
@@ -279,6 +292,8 @@ enum SICONOS_NSGS_INTERNAL_ERROR_STRATEGY {
   SICONOS_NSGS_INTERNAL_ERROR_STRATEGY_GIVEN_VALUE
 #define SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_ADAPTIVE_N_CONTACT \
   SICONOS_NSGS_INTERNAL_ERROR_STRATEGY_ADAPTIVE_N_CONTACT
+#define SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_TOL_SQRT_N_CONTACT \
+  SICONOS_NSGS_INTERNAL_ERROR_STRATEGY_TOL_SQRT_N_CONTACT
 
 /* Old internal error ratio dparam */
 #define SICONOS_FRICTION_3D_DPARAM_INTERNAL_ERROR_RATIO SICONOS_NSGS_INTERNAL_ERROR_RATIO

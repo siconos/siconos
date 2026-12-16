@@ -288,7 +288,12 @@ int plasticity_2d_compute_error_with_rho(PlasticityProblem* problem, double* z, 
                                               hypothesis, radius);
   /* the CONE_ETA norm uses eta for the cones, 1 for the Von Mises sets */
   /* rho_e (PLASTICITY_SCALING_RHO, in the variables of the solvers) is already in v */
-  *error = natural_map_error(&scaling, &K, r_all, v_all, w_ref, NULL);
+  /* the s_min of the local errors goes to the cache of the options, where the NSGS solver
+     reads it for its local solver (docs/devel/NATURAL_MAP_ERROR.md section 7) */
+  double local_smin = 0.0;
+  *error =
+      natural_map_error_with_local_smin(&scaling, &K, r_all, v_all, w_ref, NULL, &local_smin);
+  natural_map_error_cache_set_local_smin(options, local_smin);
 
   free(rho_alloc);
 #undef RHO_E

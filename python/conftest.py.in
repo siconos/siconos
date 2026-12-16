@@ -5,6 +5,13 @@
 import pytest
 from pathlib import Path
 
+import siconos.numerics as sn
+
+# The default scope of the natural-map errors is per vector for the users; the tests check the
+# solvers with the stricter error per block (contact, element), as the C/C++ tests
+# (cmake/tests/natural_map_error_scope.c).
+sn.natural_map_error_set_default_scope(sn.NATURAL_MAP_ERROR_SCOPE_PER_BLOCK)
+
 
 # Define data dir (where to find input files)
 @pytest.fixture(scope="module")

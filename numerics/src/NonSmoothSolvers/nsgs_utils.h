@@ -315,4 +315,61 @@ static inline int nsgs_adapt_tolerance(double incremental_error, double full_err
   return 1; /* Not converged, continue iterating */
 }
 
+/** Full-error checks of the NSGS solvers while their incremental test has not fired, when the
+ * local tolerance is driven by NSGS (any strategy but GIVEN_VALUE): the local solves are then
+ * loose and the incremental error ||dz||/||z|| stays above the working tolerance long after
+ * the full error is below the tolerance (docs/devel/NATURAL_MAP_ERROR.md section 7). A check
+ * every min(k/4, NSGS_FULL_CHECK_MAX_INTERVAL) sweeps, k the sweeps done: no prediction from a
+ * rate, since the error of NSGS has plateaus, sharp drops and is not monotone; a full error
+ * costs 0.1 to 0.4 sweep (FC3D), so the checks cost at most ~2 % and the stop comes at most 16
+ * sweeps after convergence.
+ */
+#define NSGS_FULL_CHECK_MAX_INTERVAL 16
+
+/** State of the scheduled full-error checks */
+typedef struct {
+  int next;  /**< sweep of the next check */
+  int count; /**< checks done */
+} NSGSFullCheckSchedule;
+
+/** Schedule before the first sweep: first check at sweep 1 */
+static inline NSGSFullCheckSchedule nsgs_full_check_schedule_init(void) {
+  NSGSFullCheckSchedule s = {1, 0};
+  return s;
+}
+
+/** Whether a full check is due at this sweep */
+static inline int nsgs_full_check_due(const NSGSFullCheckSchedule* s, int iter) {
+  return iter >= s->next;
+}
+
+/** Record a (failed) check made at sweep iter and place the next one */
+static inline void nsgs_full_check_schedule_update(NSGSFullCheckSchedule* s, int iter) {
+  int steps = iter / 4;
+  if (steps > NSGS_FULL_CHECK_MAX_INTERVAL) steps = NSGS_FULL_CHECK_MAX_INTERVAL;
+  if (steps < 1) steps = 1;
+  s->next = iter + steps;
+  s->count++;
+}
+
+/** Monotone local tolerance of the strategies driven by the NSGS error (ADAPTIVE...,
+    docs/devel/NATURAL_MAP_ERROR.md section 7): call after the strategy has set the
+    tolerance of the local solver for the sweep; the tolerance never exceeds its smallest
+    value of the solve (*cap, DBL_MAX at the start of the solve).
+
+    error/ratio alone may loosen the local solves again: their jitter keeps the incremental
+    error up, which keeps the local tolerance loose (rolling 3D rockfall_21 stalled at 3e-4
+    after 5000 sweeps, 3150 sweeps with the cap; spheres_pile 1917 -> 894 sweeps). Used by the
+    rolling 3D and 2D NSGS only (rolling 2D, test_rfc2d_nsgs ADAPTIVE: 845/4848/9547 ->
+    838/3606/9447 sweeps for nc = 2/5/20): in FC3D the cap slowed KaplasTower down (5407 sweeps
+   -> not converged in 10000), in plasticity +4 % sweeps.
+    \param[in,out] cap smallest local tolerance so far
+    \param local_options options of the local solver */
+static inline void nsgs_local_tolerance_cap(double* cap, SolverOptions* local_options) {
+  if (local_options->dparam[SICONOS_DPARAM_TOL] > *cap)
+    local_options->dparam[SICONOS_DPARAM_TOL] = *cap;
+  else
+    *cap = local_options->dparam[SICONOS_DPARAM_TOL];
+}
+
 #endif /* NSGS_UTILS_H */

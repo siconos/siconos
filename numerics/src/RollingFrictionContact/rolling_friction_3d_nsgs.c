@@ -422,6 +422,17 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
 
   /* A special case for the most common options (should correspond
    * with mechanics_run.py **/
+  /* loose local solves (local tolerance driven by NSGS): scheduled full-error checks, and the
+     s_min of the local errors from the global evaluations (nsgs_utils.h, natural_map_error.h,
+     docs/devel/NATURAL_MAP_ERROR.md section 7) */
+  const int with_full_check_schedule =
+      iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] !=
+      SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_GIVEN_VALUE;
+  NSGSFullCheckSchedule full_check = nsgs_full_check_schedule_init();
+  const double local_smin_original = natural_map_error_local_smin(local_opts);
+  natural_map_error_cache_begin(options);
+  double local_tolerance_cap = DBL_MAX;
+
   if (iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] == SICONOS_FRICTION_3D_NSGS_SHUFFLE_FALSE &&
       iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] == 0 &&
       iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] == SICONOS_FRICTION_3D_NSGS_RELAXATION_FALSE &&
@@ -434,6 +445,8 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
       double light_error_sum = 0.0;
 
       rolling_friction_3d_set_internalsolver_tolerance(problem, options, local_opts, error);
+      if (with_full_check_schedule) nsgs_local_tolerance_cap(&local_tolerance_cap, local_opts);
+      natural_map_error_pass_local_smin(options, local_opts);
 
       for (size_t i = 0; i < nc; ++i) {
         contact = i;
@@ -467,6 +480,8 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
       double light_error_sum = 0.0;
 
       rolling_friction_3d_set_internalsolver_tolerance(problem, options, local_opts, error);
+      if (with_full_check_schedule) nsgs_local_tolerance_cap(&local_tolerance_cap, local_opts);
+      natural_map_error_pass_local_smin(options, local_opts);
       size_t number_of_freezed_contact = 0;
 
       double den = (double)(nc * nc * 1000);
@@ -567,9 +582,22 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
       } else if (iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
                  SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL) {
         error = calculate_light_error(light_error_sum, nc, reaction, norm_r);
-        hasNotConverged =
-            determine_convergence_with_full_final(problem, options, computeError, reaction,
-                                                  velocity, &tolerance, norm_q, error, iter);
+        if (with_full_check_schedule && error >= tolerance &&
+            nsgs_full_check_due(&full_check, iter)) {
+          /* loose local solves: scheduled full check (error stays the incremental one, which
+             drives the local tolerance) */
+          double full_error = calculate_full_error_final(
+              problem, options, computeError, reaction, velocity, SOLVER_TOL(options), norm_q);
+          hasNotConverged = (full_error > SOLVER_TOL(options));
+          nsgs_full_check_schedule_update(&full_check, iter);
+          numerics_printf_verbose(1,
+                                  "---- RFC3D - NSGS - Iteration %i scheduled full error %e,"
+                                  " next check at %i",
+                                  iter, full_error, full_check.next);
+        } else
+          hasNotConverged =
+              determine_convergence_with_full_final(problem, options, computeError, reaction,
+                                                    velocity, &tolerance, norm_q, error, iter);
 
       } else if (iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
                  SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_FULL) {
@@ -613,6 +641,11 @@ void rolling_friction_3d_nsgs(RollingFrictionContactProblem* problem, double* re
   SET_SOLVER_RESIDUAL(options, error);
   SET_SOLVER_ITER_DONE(options, iter);
   SET_LOCAL_SOLVER_TOL(options->internalSolvers[0], local_tolerance_save);
+  if (local_opts->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+    local_opts->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] = local_smin_original;
+  natural_map_error_cache_end(options);
+  numerics_printf_verbose(1, "---- RFC3D - NSGS - %i scheduled full-error checks",
+                          full_check.count);
 
   if (problem->M->storageType == NM_SPARSE) {
     SBM_free(problem->M->sparse_block, SBM_FREE_ALL);

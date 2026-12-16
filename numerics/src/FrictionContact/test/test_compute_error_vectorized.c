@@ -380,13 +380,15 @@ static int test_gfc3d_compute_error(void) {
   double relative_scaling = max_abs(NV_nrm2(n, problem->q), max_abs(norm_Mv, norm_Hr));
   if (relative_scaling > DBL_EPSILON) err_dyn /= relative_scaling;
 
-  /* complementarity: kernel with the reference |H^T v| + |b| = |v| + |b| of u and the balance
+  /* complementarity: kernel with the reference of the reduced problem
+     |H^T v - H^T M^-1 q| + |H^T M^-1 q + b| = |v - q| + |q + b| of u and the balance
      rho_c = 1/||(H^T diag(M)^-1 H)_cc||_F = 1/sqrt(3) (M = H = I) */
   double* u_ref = (double*)malloc(m * sizeof(double));
   double* rho = (double*)malloc(nc * sizeof(double));
   double* work = (double*)malloc(nc * sizeof(double));
   double* ctmp = (double*)malloc(m * sizeof(double));
-  for (int k = 0; k < m; k++) u_ref[k] = fabs(globalVelocity[k]) + fabs(problem->b[k]);
+  for (int k = 0; k < m; k++)
+    u_ref[k] = fabs(globalVelocity[k] - problem->q[k]) + fabs(problem->q[k] + problem->b[k]);
   for (int i = 0; i < nc; i++) rho[i] = 1.0 / sqrt(3.0);
   const NaturalMapErrorScaling scaling = {SICONOS_FRICTION_3D_SCALING_CONE_MU,
                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,

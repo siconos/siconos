@@ -394,12 +394,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_direct(
   double eta = localproblem->model.drucker_prager->eta[0];
   double* qLocal = localproblem->q;
 
-  double norm_qLocal =
-      sqrt(qLocal[0] * qLocal[0] + qLocal[1] * qLocal[1] + qLocal[2] * qLocal[2]);
-  double norm_relative = 1.0;
-  if (norm_qLocal > DBL_EPSILON) {
-    norm_relative /= norm_qLocal;
-  }
+  /* safeguard of the scaled stopping residual (natural_map_error_newton_residual) */
+  double smin = natural_map_error_local_smin(options);
 
   double* MLocal = localproblem->M->dense;
 
@@ -435,7 +431,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_direct(
 
   /* compute first residue */
   Function(s_local, e_local, eta, theta, rho, F, NULL, NULL);
-  SET_SOLVER_RESIDUAL(options, sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+  SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, s_local, e_local,
+                                                                 qLocal, rho, 1, 0.0, smin));
 
   if (iparam[PLASTICITY_CURRENT_CONE_NUMBER] == 0)
     numerics_printf_verbose(2, "%-12s %-6s %-4s %-12s %-12s %-12s %-12s", "solver", "cone",
@@ -485,8 +482,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_direct(
     mvp3x3(MLocal, s_local, e_local);
     Function(s_local, e_local, eta, theta, rho, F, NULL, NULL);
 
-    SET_SOLVER_RESIDUAL(options,
-                        sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+    SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, s_local, e_local,
+                                                                   qLocal, rho, 1, 0.0, smin));
 
     if (info_solv3x3) {
       if (verbose > 0)
@@ -681,12 +678,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_damped(
   double theta = localproblem->model.drucker_prager->theta[0];
   double* qLocal = localproblem->q;
 
-  double norm_qLocal =
-      sqrt(qLocal[0] * qLocal[0] + qLocal[1] * qLocal[1] + qLocal[2] * qLocal[2]);
-  double norm_relative = 1.0;
-  if (norm_qLocal > DBL_EPSILON) {
-    norm_relative /= norm_qLocal;
-  }
+  /* safeguard of the scaled stopping residual (natural_map_error_newton_residual) */
+  double smin = natural_map_error_local_smin(options);
 
   double* MLocal = localproblem->M->dense;
 
@@ -725,7 +718,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_damped(
 
   /* compute first residue */
   Function(s_local, e_local, eta, theta, rho, F, NULL, NULL);
-  SET_SOLVER_RESIDUAL(options, sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+  SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, s_local, e_local,
+                                                                 qLocal, rho, 1, 0.0, smin));
 
   if (iparam[PLASTICITY_CURRENT_CONE_NUMBER] == 0)
     numerics_printf_verbose(2, "%-12s %-6s %-4s %-12s %-12s %-12s %-12s", "solver", "cone",
@@ -785,8 +779,8 @@ int plasticity_2d_onecone_nonsmooth_Newton_solvers_solve_damped(
     cpy3(qLocal, e_local);
     mvp3x3(MLocal, s_local, e_local);
     Function(s_local, e_local, eta, theta, rho, F, NULL, NULL);
-    SET_SOLVER_RESIDUAL(options,
-                        sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+    SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, s_local, e_local,
+                                                                   qLocal, rho, 1, 0.0, smin));
 
     if (info_solv3x3) {
       if (verbose > 0)

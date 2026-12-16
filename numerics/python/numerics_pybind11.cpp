@@ -16,6 +16,7 @@
 #include "NumericsVector.h"
 #include "NumericsVerbose.h"
 #include "SolverOptions.h"
+#include "natural_map_error.h"
 #include "numerics_errors.h"
 #include "numerics_errors_pybind11.h"
 
@@ -227,6 +228,17 @@ PYBIND11_MODULE(_numerics, m) {
       [](NSM_linear_solver solver) { return NSM_linear_solver_is_available(solver) != 0; },
       py::arg("solver"), "True if the sparse linear solver is built in numerics");
   m.def("solver_options_id_to_name", &solver_options_id_to_name);
+
+  // scope of the natural-map errors: per vector by default, per block in the tests
+  m.attr("NATURAL_MAP_ERROR_SCOPE_PER_BLOCK") = (int)NATURAL_MAP_ERROR_SCOPE_PER_BLOCK;
+  m.attr("NATURAL_MAP_ERROR_SCOPE_PER_VECTOR") = (int)NATURAL_MAP_ERROR_SCOPE_PER_VECTOR;
+  m.def("natural_map_error_set_default_scope", &natural_map_error_set_default_scope,
+        py::arg("scope"),
+        "Default scope of the natural-map errors (NATURAL_MAP_ERROR_SCOPE_PER_VECTOR, the "
+        "initial default, or NATURAL_MAP_ERROR_SCOPE_PER_BLOCK): written in iparam[25] of the "
+        "SolverOptions created afterwards and used by compute_error without options");
+  m.def("natural_map_error_default_scope", &natural_map_error_default_scope,
+        "Default scope of the natural-map errors (natural_map_error_set_default_scope)");
 
   py::module_ params = m.def_submodule(
       "params", "Parameter names in numerics (storage types, param for solvers ...)");

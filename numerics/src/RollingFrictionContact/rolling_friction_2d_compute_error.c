@@ -99,7 +99,12 @@ int rolling_friction_2d_compute_error(RollingFrictionContactProblem* problem, do
   ConvexSet K = convex_set(CONVEX_SET_ROLLING_CONE, 3, nc, mu, mur);
   const double* rho = natural_map_error_rho_cached(options, problem->M, nc, 3, NULL,
                                                    scaling.rho_mode, w_ref + n);
-  *error = natural_map_error(&scaling, &K, reaction, v, w_ref, rho);
+  /* the s_min of the local errors goes to the cache of the options, where the NSGS solver
+     reads it for its local solver (docs/devel/NATURAL_MAP_ERROR.md section 7) */
+  double local_smin = 0.0;
+  *error =
+      natural_map_error_with_local_smin(&scaling, &K, reaction, v, w_ref, rho, &local_smin);
+  natural_map_error_cache_set_local_smin(options, local_smin);
   free(v);
   free(w_ref);
   DEBUG_PRINTF("relative error = %12.8e\n", *error);

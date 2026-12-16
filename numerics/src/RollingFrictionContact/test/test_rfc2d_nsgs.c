@@ -29,8 +29,12 @@ int main(void) {
   const int sizes[] = {2, 5, 20};
   const int np = 25;
   int failed = 0;
-  for (int use_enum = 0; use_enum <= 1; ++use_enum)
+  /* mode 0: default local solver, 1: enumeration, 2: default with the local tolerance driven
+     by NSGS (ADAPTIVE: loose local solves, scheduled full-error checks) */
+  for (int mode = 0; mode <= 2; ++mode)
     for (int s = 0; s < 3; ++s) {
+      const int use_enum = (mode == 1);
+      long sweeps = 0;
       int nc = sizes[s], n = 3 * nc, m2 = 2 * nc;
       srand(1);
       int not_converged = 0, law_failures = 0, fc2d_differs = 0;
@@ -53,12 +57,16 @@ int main(void) {
         SolverOptions* so = solver_options_create(SICONOS_ROLLING_FRICTION_2D_NSGS);
         so->iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
         so->dparam[SICONOS_DPARAM_TOL] = 1e-12;
+        if (mode == 2)
+          so->iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] =
+              SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_ADAPTIVE;
         if (use_enum) {
           solver_options_delete(so->internalSolvers[0]);
           so->internalSolvers[0] =
               solver_options_create(SICONOS_ROLLING_FRICTION_2D_ONECONTACT_ENUM);
         }
         int info = rolling_friction_2d_driver(P, r, u, so);
+        sweeps += so->iparam[SICONOS_IPARAM_ITER_DONE];
         solver_options_delete(so);
         free(P);
         free(M);
@@ -105,10 +113,10 @@ int main(void) {
       int ok = bad <= 1;
       failed += !ok;
       printf(
-          "%-8s nc=%2d: %d problems, not converged %d, law failures %d (worst %.2e), "
-          "mu_r=0 against fc2d > 1e-6: %d (worst %.2e) %s\n",
-          use_enum ? "enum" : "default", nc, np, not_converged, law_failures, worst,
-          fc2d_differs, worst_diff, ok ? "ok" : "FAILED");
+          "%-8s nc=%2d: %d problems, %ld sweeps, not converged %d, law failures %d (worst "
+          "%.2e), mu_r=0 against fc2d > 1e-6: %d (worst %.2e) %s\n",
+          mode == 1 ? "enum" : (mode == 2 ? "adaptive" : "default"), nc, np, sweeps,
+          not_converged, law_failures, worst, fc2d_differs, worst_diff, ok ? "ok" : "FAILED");
       free(W);
       free(Wc);
       free(W2);

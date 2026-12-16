@@ -480,6 +480,41 @@ const double* globalFrictionContact_compute_error_rho_cached(
   return natural_map_error_cache_store(options, problem->M, problem->H, nc, rho_mode, rho);
 }
 
+int globalFrictionContact_compute_error_Hq(GlobalFrictionContactProblem* problem, double* Hq) {
+  const size_t n = to_size_t(problem->M->size0);
+  const size_t m = to_size_t(problem->H->size1);
+  if (m == 0) return 0;
+  double* z = (double*)malloc(n * sizeof(double));
+  if (!z) return numerics_error("globalFrictionContact_compute_error_Hq", "bad alloc");
+  int info = 0;
+  if (problem->M_inverse) {
+    NM_gemv(1.0, problem->M_inverse, problem->q, 0.0, z);
+  } else {
+    /* LU of a copy: the solver may hold a factorization or a preserved copy of M */
+    cblas_dcopy_msan(to_blasint(n), problem->q, 1, z, 1);
+    NumericsMatrix* Mlu = NM_copy_to_sparse(problem->M, 0.0);
+    info = Mlu ? NM_LU_solve(Mlu, z, 1) : 1;
+    if (Mlu) NM_free(Mlu);
+  }
+  for (size_t i = 0; i < n && !info; i++)
+    if (!isfinite(z[i])) info = 1;
+  if (!info) NM_tgemv(1.0, problem->H, z, 0.0, Hq);
+  free(z);
+  return info;
+}
+
+const double* globalFrictionContact_compute_error_Hq_cached(
+    SolverOptions* options, GlobalFrictionContactProblem* problem, double* work) {
+  const int m = (int)problem->H->size1;
+  if (m <= 0) return NULL;
+  const double* cached =
+      natural_map_error_cache_lookup_reference(options, problem->M, problem->H, problem->q, m);
+  if (cached) return cached;
+  if (globalFrictionContact_compute_error_Hq(problem, work)) return NULL;
+  return natural_map_error_cache_store_reference(options, problem->M, problem->H, problem->q,
+                                                 m, work);
+}
+
 int globalFrictionContact_compute_rho_from_diagonal_approximation(
     GlobalFrictionContactProblem* problem, double* rho) {
   assert(problem);

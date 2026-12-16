@@ -12,6 +12,8 @@
  * \brief Shared helpers for friction contact error computations.
  */
 
+#include <math.h>  // for fabs
+
 #include "NumericsMatrix.h"
 #include "NumericsVector.h"
 #include "SiconosBlas.h"  // for cblas_dcopy, cblas_dnrm2, cblas_daxpy
@@ -51,6 +53,38 @@ static inline void friction_error_toolkit_local_velocity_with_reference(
   for (int k = 0; k < m; k++) velocity_ref[k] = 0.0;
   NM_tgemv(1, H, globalVelocity, 1.0, velocity_ref);
   natural_map_error_affine_terms(m, velocity_ref, b, velocity);
+}
+
+/** Local velocity u = H^T v + b and the reference of the reduced problem for the scaled
+ *  natural-map error: u_ref = |H^T v - Hq| + |Hq + b| (component-wise), Hq = H^T M^{-1} q
+ *  (globalFrictionContact_compute_error_Hq()). At equilibrium H^T v - Hq = W r, so u_ref =
+ *  |W r| + |q_W| as in fc3d_compute_error(): the global and the reduced errors coincide. The
+ *  reference |H^T v| + |b| would miss the cancellation between M^{-1} q and M^{-1} H r inside
+ * v and give a tiny scale on the lightly loaded contacts. Hq == NULL: that reference.
+ *
+ * \param[in] H localization matrix
+ * \param[in] b local right-hand side (size m)
+ * \param[in] globalVelocity global velocity v
+ * \param[in] Hq H^T M^{-1} q (size m), may be NULL
+ * \param[in] m local dimension
+ * \param[out] velocity u (size m)
+ * \param[out] velocity_ref u_ref (size m)
+ */
+static inline void friction_error_toolkit_local_velocity_with_reduced_reference(
+    NumericsMatrix* H, const double* b, const double* globalVelocity, const double* Hq, int m,
+    double* velocity, double* velocity_ref) {
+  if (!Hq) {
+    friction_error_toolkit_local_velocity_with_reference(H, b, globalVelocity, m, velocity,
+                                                         velocity_ref);
+    return;
+  }
+  for (int k = 0; k < m; k++) velocity_ref[k] = 0.0;
+  NM_tgemv(1, H, globalVelocity, 1.0, velocity_ref);
+  for (int k = 0; k < m; k++) {
+    const double Htv = velocity_ref[k];
+    velocity[k] = Htv + b[k];
+    velocity_ref[k] = fabs(Htv - Hq[k]) + fabs(Hq[k] + b[k]);
+  }
 }
 
 /** Compute the global primal residual for a global friction contact problem.

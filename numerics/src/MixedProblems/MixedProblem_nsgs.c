@@ -297,6 +297,7 @@ static void mixed_local_parameters(SolverOptions* options, int ball,
   p->ball = ball;
   p->iter_done = 0;
   p->residual = 0.0;
+  p->smin = natural_map_error_local_smin(options);
 }
 
 /* Cone K = {||z_T|| <= eta z_N} with the modified rate w + theta ||w_T|| e_N (Drucker-Prager;

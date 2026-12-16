@@ -69,16 +69,28 @@ void fc3d_compute_modified_local_velocity(int nc, const double* u, const double*
   if (alloc_work) free(work);
 }
 
+/* fc3d_compute_complementarity_error(), and the s_min of the local errors consistent with it
+   (natural_map_error_local_smin_of_sum(), may be NULL) */
+static double fc3d_complementarity_error_with_local_smin(int nc, const double* r,
+                                                         const double* u, const double* u_ref,
+                                                         const double* rho, const double* mu,
+                                                         const NaturalMapErrorScaling* scaling,
+                                                         double* work, double* tmp,
+                                                         double* local_smin) {
+  /* modified local velocity u_mod in tmp, then the scaled natural-map error on the stack of
+     friction cones (natural_map_error.h) */
+  fc3d_compute_modified_local_velocity(nc, u, mu, tmp, work);
+  ConvexSet K = convex_set(CONVEX_SET_SOC, 3, nc, mu, NULL);
+  return natural_map_error_with_local_smin(scaling, &K, r, tmp, u_ref, rho, local_smin);
+}
+
 double fc3d_compute_complementarity_error(int nc, const double* r, const double* u,
                                           const double* u_ref, const double* rho,
                                           const double* mu,
                                           const NaturalMapErrorScaling* scaling, double* work,
                                           double* tmp) {
-  /* modified local velocity u_mod in tmp, then the scaled natural-map error on the stack of
-     friction cones (natural_map_error.h) */
-  fc3d_compute_modified_local_velocity(nc, u, mu, tmp, work);
-  ConvexSet K = convex_set(CONVEX_SET_SOC, 3, nc, mu, NULL);
-  return natural_map_error(scaling, &K, r, tmp, u_ref, rho);
+  return fc3d_complementarity_error_with_local_smin(nc, r, u, u_ref, rho, mu, scaling, work,
+                                                    tmp, NULL);
 }
 
 void fc3d_unitary_compute_dual_and_add_error(double* restrict r, double* restrict u, double mu,
@@ -122,8 +134,12 @@ static int fc3d_compute_error_from_Mz(FrictionContactProblem* problem, double* z
   }
   const double* rho =
       natural_map_error_rho_cached(options, problem->M, nc, 3, NULL, sc.rho_mode, w_ref + n);
-  *error =
-      fc3d_compute_complementarity_error(nc, z, w, w_ref, rho, mu, &sc, comp_work, comp_tmp);
+  /* the s_min of the local errors goes to the cache of the options, where the NSGS solvers
+     read it for their local solvers (docs/devel/NATURAL_MAP_ERROR.md section 7) */
+  double local_smin = 0.0;
+  *error = fc3d_complementarity_error_with_local_smin(nc, z, w, w_ref, rho, mu, &sc, comp_work,
+                                                      comp_tmp, &local_smin);
+  natural_map_error_cache_set_local_smin(options, local_smin);
   free(comp_work);
   free(comp_tmp);
   DEBUG_PRINTF("scaled error in complementarity = %12.8e\n", *error);

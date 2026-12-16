@@ -93,30 +93,17 @@ static void rolling_friction_3d_onecone_nonsmooth_newton_initialize(
   /* Compute and store default value of rho value */
   size_t nc = (size_t)main_problem->numberOfContacts;
 
-  if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN ||
-      options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP) {
-    if (!options->dWork || options->dWorkSize < nc) {
-      options->dWork = (double*)realloc(options->dWork, nc * sizeof(double));
-      options->dWorkSize = nc;
-    }
-  } else if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID) {
-    if (!options->dWork || options->dWorkSize < 2 * nc) {
-      options->dWork = (double*)realloc(options->dWork, 2 * nc * sizeof(double));
-      options->dWorkSize = 2 * nc;
-    }
+  /* rho of each cone */
+  if (!options->dWork || options->dWorkSize < nc) {
+    options->dWork = (double*)realloc(options->dWork, nc * sizeof(double));
+    options->dWorkSize = nc;
   }
   RollingFrictionContactProblem* local_p =
       rolling_friction_3d_local_problem_allocate(main_problem);
 
   double* rho = 0;
   for (size_t cone = 0; cone < nc; cone++) {
-    if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN ||
-        options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP) {
-      rho = &options->dWork[cone];
-    } else if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID) {
-      options->dWork[cone] = 1.0;  // for PLI algorithm.
-      rho = &options->dWork[cone + nc];
-    }
+    rho = &options->dWork[cone];
     numerics_printf_verbose(2,
                             "rolling_friction_3d_onecone_nonsmooth_newton_initialize"
                             " rolling_friction_3d_compute rho for cone = %i",
@@ -232,26 +219,7 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve(
   if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN) {
     info = rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(localproblem,
                                                                              r_local, options);
-  } /* else if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP) { */
-  /*   info = rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_damped(localproblem,
-   * local_reaction,
-   */
-  /*                                                              options); */
-  /* } else if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID) { */
-  /*   if (options->iparam[SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY] == */
-  /*           SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY_PLI_NSN_LOOP || */
-  /*       options->iparam[SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY] == */
-  /*           SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY_NSN_AND_PLI_NSN_LOOP) { */
-  /*     info = rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_hybrid(localproblem,
-     local_reaction, */
-  /*                                                                options); */
-  /*   } */
-  /* else { */
-  /*   numerics_error("rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve", */
-  /* 		   "Unknown local nsn hybrid solver"); */
-  /* } */
-  /* } */
-  else {
+  } else {
     info = nonSmoothDirectNewton(Fsize, r_local, &F, &jacobianF, options);
   }
   if (info > 0) {
@@ -288,9 +256,7 @@ void rolling_friction_3d_onecone_nonsmooth_Newton_solvers_free(
     SolverOptions* localsolver_options) {
   F = NULL;
   jacobianF = NULL;
-  if (localsolver_options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN ||
-      localsolver_options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP ||
-      localsolver_options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID) {
+  if (localsolver_options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN) {
     rolling_friction_3d_free(problem, localproblem, localsolver_options);
   }
 }
@@ -333,14 +299,7 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
   double mu = localproblem->mu[0];
   double mu_r = localproblem->mu_r[0];
   double* qLocal = localproblem->q;
-
-  double norm_qLocal =
-      sqrt(qLocal[0] * qLocal[0] + qLocal[1] * qLocal[1] + qLocal[2] * qLocal[2] +
-           qLocal[3] * qLocal[3] + qLocal[4] * qLocal[4]);
-  double norm_relative = 1.0;
-  if (norm_qLocal > DBL_EPSILON) {
-    norm_relative /= norm_qLocal;
-  }
+  double smin = natural_map_error_local_smin(options);
 
   double* MLocal = localproblem->M->dense;
 
@@ -358,14 +317,7 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
   zero5x5(AWplusB);
 
   /* retrieve value of rho */
-  double* rho;
-  if (options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN ||
-      options->solverId == SICONOS_ROLLING_FRICTION_3D_ONECONTACT_NSN_GP) {
-    rho = &options->dWork[iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]];
-  } else {
-    int nc = (int)(options->dWorkSize / 4);
-    rho = &options->dWork[iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] + nc];
-  }
+  double* rho = &options->dWork[iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER]];
 
   /* compute the velocity */
   double v_local[5] = {0., 0., 0., 0., 0.};
@@ -380,13 +332,12 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
 
   /* compute first residue */
   Function(r_local, v_local, mu, mu_r, rho, F, NULL, NULL);
-  /* SET_SOLVER_RESIDUAL(options, */
-  /*     0.5 * (F[0] * F[0] + F[1] * F[1] + F[2] * F[2]+ F[3] * F[3] + F[4] * F[4]) *
-   * norm_relative); */
 
-  double residual_old =
-      sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2] + F[3] * F[3] + F[4] * F[4]) *
-      norm_relative;
+  double residual_old = natural_map_error_newton_residual(
+      5, F, r_local, v_local, qLocal, rho, 0,
+      mu * sqrt(v_local[1] * v_local[1] + v_local[2] * v_local[2]) +
+          mu_r * sqrt(v_local[3] * v_local[3] + v_local[4] * v_local[4]),
+      smin);
 
   SET_SOLVER_RESIDUAL(options, residual_old);
 
@@ -438,17 +389,13 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
     mvp5x5(MLocal, r_local, v_local);
     Function(r_local, v_local, mu, mu_r, rho, F, NULL, NULL);
 
-    //    dparam[SICONOS_DPARAM_RESIDU] = 0.5 * (F[0] * F[0] + F[1] * F[1] + F[2] * F[2]+ F[3]
-    //    * F[3] + F[4] * F[4]) *
-    //                               norm_relative;  // improve with relative tolerance
-
-    double error_2 =
-        (F[0] * F[0] + F[1] * F[1] + F[2] * F[2] + F[3] * F[3] + F[4] * F[4]) * norm_relative;
-
     residual_old = SOLVER_RESIDUAL(options);
-
-    // VA 01/2025 : should be better but prevents convergence due to rounding error
-    SET_SOLVER_RESIDUAL(options, sqrt(fmax(0.0, error_2)));  // improve with relative tolerance
+    SET_SOLVER_RESIDUAL(options,
+                        natural_map_error_newton_residual(
+                            5, F, r_local, v_local, qLocal, rho, 0,
+                            mu * sqrt(v_local[1] * v_local[1] + v_local[2] * v_local[2]) +
+                                mu_r * sqrt(v_local[3] * v_local[3] + v_local[4] * v_local[4]),
+                            smin));
 
     numerics_printf_verbose(2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e",
                             "rolling_friction_3d_nsn", SOLVER_CURRENT_BLOCK(options), inew,
@@ -487,41 +434,6 @@ int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
   }  // End of the Newton iteration
   SET_SOLVER_ITER_DONE(options, inew);
   return 1;
-}
-
-// static int line_search_gp(RollingFrictionContactProblem* localproblem,
-//                         computeNonsmoothFunction Function, double* t_opt, double R[3],
-//                         double dR[3], double* rho, int LSitermax, double* F, double* A,
-//                         double* B, double* velocity) {
-//   // to be implemented
-//   assert(0);
-//   int info = 0;
-//   return -1;
-// }
-
-int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_damped(
-    RollingFrictionContactProblem* localproblem, double* R, SolverOptions* options) {
-  // to be implemented
-  assert(0);
-  // // int info = 0;
-  return 1;
-}
-
-// // static void keep_or_discard_solution(RollingFrictionContactProblem* localproblem,
-// //                                      double* local_reaction, double*
-// local_reaction_backup,
-// //                                      SolverOptions* options, double* current_error) {
-// //   // to be implemented
-// //   assert(0);
-// // }
-
-int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_hybrid(
-    RollingFrictionContactProblem* localproblem, double* local_reaction,
-    SolverOptions* options) {
-  // to be implemented
-  assert(0);
-  int info = 0;
-  return info;
 }
 
 void rolling_friction_3d_onecone_nsn_set_default(SolverOptions* options) {

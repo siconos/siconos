@@ -395,6 +395,12 @@ int fc3d_unitary_enumerative_solve_sliding(FrictionContactProblem* problem, doub
   } else /*e is null*/
   {
     d = 0;
+    /* e = 0 (M01 = M02 = 0, e.g. decoupled normal / tangent blocks): the conic is a circle
+       of radius p and phi plays no role, but it enters the coefficients of the quartic
+       multiplied by e; left at NAN (since 2011) it made every coefficient NaN, 0 * NaN */
+    phi = 0.0;
+    cosphi = 1.0;
+    sinphi = 0.0;
     p = (-(*Q0) * (*mu)) / (*M00);
     if (p < 0) {
       soc_projection_3d(reaction, *mu);

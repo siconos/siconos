@@ -298,6 +298,7 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
   // printf ("localerror = %14.7e\n",localerror );
   int localiter = 0;
   double localtolerance = dparam[SICONOS_DPARAM_TOL];
+  const double local_smin = natural_map_error_local_smin(options);
 
   /* Variable for Line_search */
   double a1, a2;
@@ -434,7 +435,16 @@ int rolling_friction_2d_projectionOnConeWithLocalIteration_solve(
      * localerror); */
 
     /* compute local error */
-    localerror = a2;
+    /* scaled natural map at r_k (docs/devel/NATURAL_MAP_ERROR.md section 7): F = r_k - r_k+1,
+       the step, with the accepted rho_k; before 2026-12-11 the absolute step a2 (reaction
+       units) was compared to the tolerance */
+    {
+      double F_k[3];
+      for (int j = 0; j < 3; j++) F_k[j] = reaction_k[j] - reaction[j];
+      localerror =
+          natural_map_error_newton_residual(3, F_k, reaction_k, velocity_k, qLocal, &rho_k, 0,
+                                            mu_i * normUT + mu_r_i * normOmegaT, local_smin);
+    }
     /* rolling_friction_2d_unitary_compute_and_add_error(reaction , velocity, */
     /*                                            mu_i, mu_r_i, */
     /*                                            &localerror, worktmp); */

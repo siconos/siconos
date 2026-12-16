@@ -7,14 +7,15 @@
 
 #include <stdlib.h>  // for malloc
 
-#include "FrictionContact_options.h"     // for SICONOS_FRICTION_3D_ONECONTA...
-#include "SolverOptions.h"               // for SolverOptions, solver_option...
-#include "frictionContact_test_utils.h"  // for build_test_collection
-#include "test_utils.h"                  // for TestCase
+#include "FrictionContact_options.h"       // for SICONOS_FRICTION_3D_ONECONTA...
+#include "NonSmoothGaussSeidel_options.h"  // for SICONOS_FRICTION_3D_INTERNAL_E...
+#include "SolverOptions.h"                 // for SolverOptions, solver_option...
+#include "frictionContact_test_utils.h"    // for build_test_collection
+#include "test_utils.h"                    // for TestCase
 
 TestCase* build_test_collection(int n_data, const char** data_collection,
                                 int* number_of_tests) {
-  int n_solvers = 5;
+  int n_solvers = 6;
   *number_of_tests = n_data * n_solvers;
   TestCase* collection = calloc(*number_of_tests, sizeof(TestCase));
 
@@ -94,6 +95,18 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
         .options->internalSolvers[0]
         ->iparam[SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY] =
         SICONOS_FRICTION_3D_NSN_HYBRID_STRATEGY_PLI_NSN_LOOP;
+    current++;
+  }
+
+  // nsgs + local tolerance driven by NSGS (ADAPTIVE): loose local solves, scheduled full-error
+  // checks (docs/devel/NATURAL_MAP_ERROR.md section 7)
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(topsolver);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-5;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] =
+        SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_ADAPTIVE;
     current++;
   }
 

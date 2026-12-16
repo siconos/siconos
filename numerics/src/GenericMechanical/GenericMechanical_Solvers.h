@@ -63,7 +63,11 @@ int gmp_driver(GenericMechanicalProblem* problem, double* reaction, double* velo
  *
  *  This fills \a options with default tolerances, iteration counts and default
  *  internal solvers for the four possible local problem types (LCP, FC3D,
- *  Relay, FC2D).
+ *  Relay, FC2D): tolerance 1e-6 (1e-4 before 2026-12-12), at most 1000 sweeps, no
+ *  relaxation, natural-map error per block (gmp_compute_error). The error is relative to the
+ *  reactions of each step: at an impact, where the joint reactions are much larger, a looser
+ *  tolerance lets the joints drift enough to change the trajectory of sensitive systems
+ *  (docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md).
  *
  *  \param[in,out] options the SolverOptions structure to initialize
  */
@@ -83,16 +87,23 @@ int gmp_working_memory_alloc(GenericMechanicalProblem* problem, SolverOptions* o
 
 /** Compute the global residual of a GenericMechanical problem.
  *
- *  The local problems are updated with the current \a reaction iterate and the
- *  corresponding local errors are evaluated. The maximum local error (scaled
- *  appropriately) is returned in \a error.
+ *  The local right-hand sides are updated with the current \a reaction iterate and the
+ *  velocity M reaction + q is computed. The error is the scaled natural-map error of the
+ *  whole problem (natural_map_error.h, docs/devel/NATURAL_MAP_ERROR.md) on the product of the
+ *  sets of its blocks: equality (free set, F = rho v), LCP (orthant), relay (box) per
+ *  component, FC3D / FC2D (second-order cone, De Saxce velocity) per contact; rho per element
+ *  (1/|M_ii|, 1/||M_cc||_F), reference |M r| + |q|, one safeguard for the problem, scaling
+ *  options iparam[NATURAL_MAP_ERROR_IPARAM_*], per block by default (gmp_set_default, also
+ *  without options), unlike the per-vector default of the other problems. Before 2026-12-11:
+ * the max over the blocks of their former errors (FC3D / FC2D: absolute natural map / (1 +
+ * ||q_local||)). An iterate with a NaN gives the error 10.
  *
  *  \param[in]  problem  the GenericMechanical problem
  *  \param[in]  reaction current global reaction iterate
  *  \param[out] velocity global velocity vector, M*reaction + q
  *  \param[in]  tolerance      requested tolerance
  *  \param[in]  options  solver options
- *  \param[out] error      computed maximum error
+ *  \param[out] error      the error
  *  \return 0 if error <= tolerance, 1 otherwise
  */
 int gmp_compute_error(const GenericMechanicalProblem* problem, const double* reaction,

@@ -86,13 +86,6 @@ void rolling_friction_3d_onecone_nonsmooth_Newton_update(
 int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_direct(
     RollingFrictionContactProblem* localproblem, double* R, SolverOptions* options);
 
-int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_damped(
-    RollingFrictionContactProblem* localproblem, double* R, SolverOptions* options);
-
-int rolling_friction_3d_onecone_nonsmooth_Newton_solvers_solve_hybrid(
-    RollingFrictionContactProblem* localproblem, double* local_reaction,
-    SolverOptions* options);
-
 /** Set default options for onecone NSN solver
  * \param options the solver options
  */

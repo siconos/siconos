@@ -1090,8 +1090,8 @@ static void cohesive_friction_3d_nsgs_set_default(SolverOptions* options) {
     options->internalSolvers = calloc(2, sizeof(SolverOptions*));
   }
   assert(options->numberOfInternalSolvers == 2);
-  options->internalSolvers[0] =
-      solver_options_create(SICONOS_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID);
+  /* nonsmooth Newton with Goldstein-Price line search (NSN_GP_HYBRID before 2026-12-14) */
+  options->internalSolvers[0] = solver_options_create(SICONOS_FRICTION_3D_ONECONTACT_NSN_GP);
 
   // to be changed for the cohesion solver.
   options->internalSolvers[1] = solver_options_create(SICONOS_COHESIVE_FRICTION_3D_PROJECTION);

@@ -76,15 +76,17 @@ int main (int argc, char *argv[])
      balancing), data in the order of data_collection_gfc3d_fclib.c */
 #define FCLIB_TEST(block, d) ((block) * n_data + (d))
   enum { BOX_STACKS = 0, SPHERES = 1, LMA_BLOCK = 2 };
-  collection[FCLIB_TEST(0, BOX_STACKS)].will_fail = 1; /* GFC3D_NSGS */
-  collection[FCLIB_TEST(0, SPHERES)].will_fail = 1;
-  collection[FCLIB_TEST(1, BOX_STACKS)].will_fail = 1;
-  collection[FCLIB_TEST(1, SPHERES)].will_fail = 1;
+  /* Since the reference of the reduced problem in the global error (2026-12-09,
+     docs/devel/NATURAL_MAP_ERROR.md §3.2), GFC3D_NSGS converges on Box_Stacks and Spheres
+     (no projection) and on Box_Stacks (projection), ACLMFP on the LMA block. ACLMFP sets its
+     inner tolerance from the error: on Spheres its iterates changed and stay at 0.2 > 0.1
+     after 1000 iterations (0.3 at 1000 iterations with the former error too). */
+  collection[FCLIB_TEST(1, SPHERES)].will_fail = 1; /* GFC3D_NSGS + projection on cone */
+  collection[FCLIB_TEST(4, SPHERES)].will_fail = 1; /* GFC3D_ACLMFP */
   /* LMA block (FEM stiffness matrix, E = 13000): NSGS stalls at 1e-4 after 1000 sweeps,
-     ACLMFP stays at 0.8 after 1000 iterations, ADMM with the default rho stays at 1 after
-     100000 iterations (the residual-balancing variants converge). */
+     ADMM with the default rho stays at 1 after 100000 iterations (the residual-balancing
+     variants converge). */
   collection[FCLIB_TEST(0, LMA_BLOCK)].will_fail = 1;
-  collection[FCLIB_TEST(4, LMA_BLOCK)].will_fail = 1;
   collection[FCLIB_TEST(5, LMA_BLOCK)].will_fail = 1;
   /* GFC3D_ADMM on Spheres-i099-356-679 (default and residual-balancing rho): ADMM reaches
      round-off (primal/dual residuals 1e-14, per-vector error 1e-16), but the default error

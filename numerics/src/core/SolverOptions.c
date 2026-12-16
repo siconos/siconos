@@ -15,7 +15,7 @@
 #include <string.h>  // for strcmp
 
 #include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
-#include "natural_map_error.h"  // for natural_map_error_cache_free
+#include "natural_map_error.h"  // for natural_map_error_cache_free, natural_map_error_default_scope
 
 /* Solver registration system (NEW) */
 #include "numerics_verbose.h"
@@ -59,6 +59,10 @@ static SolverOptions* solver_options_initialize(int solver_id, int iter_max, dou
 
   options->dparam[SICONOS_DPARAM_TOL] = tol;
   options->dparam[SICONOS_DPARAM_RESIDU] = INFINITY;
+
+  // scope of the natural-map error, same index for every solver (per vector unless changed
+  // by natural_map_error_set_default_scope(); per block in the tests)
+  options->iparam[NATURAL_MAP_ERROR_IPARAM_SCOPE] = natural_map_error_default_scope();
 
   options->filterOn = true;
 

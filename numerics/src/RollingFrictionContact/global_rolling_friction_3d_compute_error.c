@@ -12,17 +12,21 @@
 #include <math.h>    // for sqrt, fabs
 #include <stdlib.h>  // for NULL, calloc
 
+#include "GlobalFrictionContactProblem.h"  // for globalFrictionContact_compute_error_Hq_cached
 #include "GlobalRollingFrictionContactProblem.h"  // for GlobalRollingFrictionContactPro...
 #include "NumericsMatrix.h"                       // for NM_gemv, NM_tgemv, Numeric...
 #include "NumericsVector.h"
 #include "SiconosBlas.h"             // for cblas_dcopy
+#include "convex_set.h"              // for convex_set
 #include "error_computation.h"       // for error_compute_alloc_pair
 #include "friction_error_toolkit.h"  // for friction_error_toolkit_...
+#include "natural_map_error.h"       // for natural_map_error
 #include "numerics_errors.h"
 #include "numerics_verbose.h"         // for numerics_error, numerics_w...
 #include "projection_rolling_cone.h"  // for rolling_cone_projection
-#include "sanitizer.h"                // for cblas_dcopy_msan
-#include "siconos_debug.h"            // for DEBUG_EXPR, DEBUG_PRINTF
+#include "rolling_friction_3d_compute_error.h"  // for rolling_friction_3d_compute_modified_local_velocity
+#include "sanitizer.h"                          // for cblas_dcopy_msan
+#include "siconos_debug.h"                      // for DEBUG_EXPR, DEBUG_PRINTF
 
 #define MIN_RELATIVE_SCALING sqrt(DBL_EPSILON)  // = sqrt(1e-16)
 
@@ -61,114 +65,74 @@ void global_rolling_friction_3d_unitary_compute_and_add_error(double* r, double*
 int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem* problem,
                                              double* reaction, double* velocity,
                                              double* globalVelocity, double tolerance,
-                                             double* error, int problemIsNotConvex) {
+                                             SolverOptions* options, double* error,
+                                             int problemIsNotConvex) {
   DEBUG_BEGIN("global_rolling_friction_3d_compute_error(...)\n");
-  /* Checks inputs */
   if (problem == NULL || globalVelocity == NULL || velocity == NULL || reaction == NULL ||
       error == NULL)
     return numerics_error("global_rolling_friction_3d_compute_error", "null input");
-  // printf("\n\nglobal_rolling_friction_3d_compute_error\n\n");
-  int nc = problem->numberOfContacts;
-  assert(nc > 0);
-  int nd = nc * 5;
-  size_t m = (size_t)problem->M->size0;
-  double* mu = problem->mu;
-  double* mur = problem->mu_r;
-
+  const int nc = problem->numberOfContacts;
+  const int nd = nc * 5;
+  const size_t m = problem->M->size0;
   NumericsMatrix* H = problem->H;
   NumericsMatrix* M = problem->M;
 
-  double norm_r = NV_nrm2(nd, reaction);
-  double norm_u = NV_nrm2(nd, velocity);
-  double norm_q = NV_nrm2((int)m, problem->q);  // = f
-  double norm_b = NV_nrm2(nd, problem->b);      // = w
-
-  /* --- Relative primal residual = |-Mv + Hr + f|/max{|Mv|, |Hr|, |f|} --- */
+  /* --- relative primal residual |-Mv + Hr + q| / max(|Mv|, |Hr|, |q|) (as GFC3D) --- */
   double* tmp_m_1 = NULL;
   double* tmp_m_2 = NULL;
-  if (error_compute_alloc_pair(m, m, &tmp_m_1, &tmp_m_2)) {
+  if (error_compute_alloc_pair(m, m, &tmp_m_1, &tmp_m_2))
     return numerics_error("global_rolling_friction_3d_compute_error", "bad alloc");
-  }
-
   double norm_Hr = 0.0, norm_Mv = 0.0;
   double error_primal = friction_error_toolkit_global_primal_residual(
       M, H, problem->q, reaction, globalVelocity, m, nc > 0, tmp_m_1, tmp_m_2, &norm_Hr,
       &norm_Mv);
-
-  double relative_scaling = fmax(norm_q, fmax(norm_Mv, norm_Hr));
-  if (relative_scaling > MIN_RELATIVE_SCALING)
-    *error = error_primal / relative_scaling;  // error = |-Mv + Hr - f|/max{|Mv|, |Hr|, |f|}
-  else
-    *error = error_primal;
-  // printf("relative_scaling = %5.30e\n", relative_scaling);
-  // printf("error_primal = %5.30e\n", error_primal);
-  // printf("error = %5.30e\n\n", *error);
   free(tmp_m_1);
   free(tmp_m_2);
+  const double relative_scaling =
+      fmax(NV_nrm2((int)m, problem->q), fmax(norm_Mv, norm_Hr));
+  *error = (relative_scaling > MIN_RELATIVE_SCALING) ? error_primal / relative_scaling
+                                                     : error_primal;
+  if (nc == 0) return (*error > tolerance);
 
-  /* --- Relative dual residual = |H'v + w - u|/max{|H'v|, |w|, |u|} --- */
-  double* tmp_nd_1 = NULL;
-  double* tmp_nd_2 = NULL;
-  if (error_compute_alloc_pair((size_t)nd, (size_t)nd, &tmp_nd_1, &tmp_nd_2)) {
-    free(tmp_m_1);
-    free(tmp_m_2);
-    return numerics_error("global_rolling_friction_3d_compute_error", "bad alloc");
-  }
-
-  double norm_HTv = 0.0;
-  double error_dual = friction_error_toolkit_global_dual_residual(
-      H, problem->b, globalVelocity, velocity, (size_t)nd, tmp_nd_1, tmp_nd_2, &norm_HTv);
-
-  relative_scaling = fmax(norm_u, fmax(norm_b, norm_HTv));
-  if (relative_scaling > MIN_RELATIVE_SCALING)
-    *error += error_dual / relative_scaling;  // error = |H'v + w - u|/max{|H'v|, |w|, |u|}
+  /* --- complementarity: scaled natural-map error on the rolling cones, as GFC3D
+     (docs/devel/NATURAL_MAP_ERROR.md): u = H^T v + b recomputed (no dual residual), reference
+     of the reduced problem |H^T v - H^T M^{-1} q| + |H^T M^{-1} q + b|, rho_c = 1 /
+     ||H_c^T diag(M)^{-1} H_c||_F; De Saxce velocity u + (mu ||u_T|| + mu_r ||u_R||) e_N in the
+     non-convex case. The rho and H^T M^{-1} q of GFC3D are computed on a view of the problem
+     (same M, H, q, b; dimension 5), cached per driver call. --- */
+  GlobalFrictionContactProblem view = {0};
+  view.dimension = 5;
+  view.numberOfContacts = nc;
+  view.M = M;
+  view.H = H;
+  view.q = problem->q;
+  view.b = problem->b;
+  view.mu = problem->mu;
+  /* u_ref (nd), v modified (nd), H^T M^{-1} q (nd), rho (nc) */
+  double* buffer = (double*)malloc((size_t)(3 * nd + nc + 1) * sizeof(double));
+  if (!buffer) return numerics_error("global_rolling_friction_3d_compute_error", "bad alloc");
+  double *velocity_ref = buffer, *v = buffer + nd;
+  const double* Hq =
+      globalFrictionContact_compute_error_Hq_cached(options, &view, buffer + 2 * nd);
+  friction_error_toolkit_local_velocity_with_reduced_reference(H, problem->b, globalVelocity,
+                                                               Hq, nd, velocity, velocity_ref);
+  if (problemIsNotConvex)
+    rolling_friction_3d_compute_modified_local_velocity(nc, velocity, problem->mu,
+                                                        problem->mu_r, v);
   else
-    *error += error_dual;
-  // printf("relative_scaling = %5.30e\n", relative_scaling);
-  // printf("error_dual = %5.30e\n", error_dual);
-  // printf("error = %5.30e\n\n", *error);
-  free(tmp_nd_1);
-  free(tmp_nd_2);
-
-  /* --- Projection error = |r - rolling_cone_projection(r-u)|/max{|r|, |u|} for convex case
-   * --- */
-  /* --- Projection error = |r - rolling_cone_projection(r-u-mu*|uT|-mur*||wR)|/max{|r|, |u|}
-   * for non-convex case --- */
-  double error_complementarity = 0.0;
-  double worktmp[5];
-  for (int ic = 0; ic < nc; ic++) {
-    global_rolling_friction_3d_unitary_compute_and_add_error(
-        &reaction[ic * 5], &velocity[ic * 5], mu[ic], mur[ic], &error_complementarity, worktmp,
-        problemIsNotConvex);
-  }
-
-  error_complementarity = sqrt(error_complementarity);
-
-  relative_scaling = fmax(norm_u, norm_r);
-  if (relative_scaling > MIN_RELATIVE_SCALING)
-    *error += error_complementarity / relative_scaling;
-  else
-    *error += error_complementarity;
+    NV_copy(nd, velocity, v);
+  const NaturalMapErrorScaling defaults = NATURAL_MAP_ERROR_DEFAULT_SCALING;
+  NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
+  const double* rho = globalFrictionContact_compute_error_rho_cached(
+      options, &view, sc.rho_mode, buffer + 3 * nd);
+  ConvexSet K = convex_set(CONVEX_SET_ROLLING_CONE, 5, nc, problem->mu, problem->mu_r);
+  const double error_complementarity =
+      natural_map_error(&sc, &K, reaction, v, velocity_ref, rho);
+  free(buffer);
+  DEBUG_PRINTF("primal %e, complementarity %e\n", *error, error_complementarity);
+  *error += error_complementarity;
 
   DEBUG_END("global_rolling_friction_3d_compute_error(...)\n");
-
-  // printf("\n\nglobal_rolling_friction_3d_compute_error\n");
-  // printf("error_primal = %5.30e\n", error_primal);
-  // printf("error_dual = %5.30e\n", error_dual);
-  // printf("relative_scaling = %5.30e\n", relative_scaling);
-  // printf("error_complementarity = %5.30e\n", error_complementarity);
-  // printf("error = %5.30e\n", *error);
-
-  // printf("velocity = ");
-  // NV_display(velocity, nd);
-
-  // printf("\nnorm_r = %5.30e\n", norm_r);
-  // printf("norm_u 2 = %5.30e\n", norm_u);
-  // printf("norm_w = %5.30e\n", norm_b);
-  // printf("norm_HTv = %5.30e\n", norm_HTv);
-  // printf("norm_w = %5.30e\n", norm_b);
-
   if (*error > tolerance) return 1;
-
   return 0;
 }

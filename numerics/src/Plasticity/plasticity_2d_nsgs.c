@@ -598,6 +598,15 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
 
   /*****  NSGS Iterations *****/
 
+  /* loose local solves (local tolerance driven by NSGS): scheduled full-error checks, and the
+     s_min of the local errors from the global evaluations (nsgs_utils.h, natural_map_error.h,
+     docs/devel/NATURAL_MAP_ERROR.md section 7) */
+  const int with_full_check_schedule = iparam[PLASTICITY_IPARAM_INTERNAL_ERROR_STRATEGY] !=
+                                       PLASTICITY_INTERNAL_ERROR_STRATEGY_GIVEN_VALUE;
+  NSGSFullCheckSchedule full_check = nsgs_full_check_schedule_init();
+  const double local_smin_original = natural_map_error_local_smin(localsolver_options);
+  natural_map_error_cache_begin(options);
+
   /* A special case for the most common options (should correspond
    * with mechanics_run.py **/
   if (iparam[PLASTICITY_NSGS_SHUFFLE] == PLASTICITY_NSGS_SHUFFLE_FALSE &&
@@ -611,6 +620,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
       double light_error_sum = 0.0;
 
       plasticity_2d_set_internalsolver_tolerance(problem, options, localsolver_options, error);
+      natural_map_error_pass_local_smin(options, localsolver_options);
 
       for (size_t i = 0; i < nc; ++i) {
         cone = i;
@@ -647,6 +657,7 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
       ++iter;
       double light_error_sum = 0.0;
       plasticity_2d_set_internalsolver_tolerance(problem, options, localsolver_options, error);
+      natural_map_error_pass_local_smin(options, localsolver_options);
 
       size_t number_of_freezed_cone = 0;
       double tmp_criteria1 = tolerance * tolerance / (double)(nc * nc * 1000);
@@ -758,8 +769,23 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
       } else if (iparam[PLASTICITY_IPARAM_ERROR_EVALUATION] ==
                  PLASTICITY_NSGS_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL) {
         error = calculate_light_error(light_error_sum, nc, stress, norm_r);
-        hasNotConverged = determine_convergence_with_full_final(
-            problem, options, rho_error, stress, strainrate, &tolerance, norm_q, error, iter);
+        if (with_full_check_schedule && error >= tolerance &&
+            nsgs_full_check_due(&full_check, iter)) {
+          /* loose local solves: scheduled full check (error stays the incremental one, which
+             drives the local tolerance) */
+          double full_error = calculate_full_error_final(
+              problem, options, rho_error, stress, strainrate, SOLVER_TOL(options), norm_q);
+          hasNotConverged = (full_error > SOLVER_TOL(options));
+          nsgs_full_check_schedule_update(&full_check, iter);
+          numerics_printf_verbose(
+              1,
+              "---- PLASTICITY_2D - NSGS - Iteration %i scheduled full error"
+              " %e, next check at %i",
+              iter, full_error, full_check.next);
+        } else
+          hasNotConverged = determine_convergence_with_full_final(
+              problem, options, rho_error, stress, strainrate, &tolerance, norm_q, error,
+              iter);
 
         if (!(tolerance > 0.0)) {
           numerics_warning("plasticity_2d_nsgs", "tolerance has to be positive!!");
@@ -811,6 +837,11 @@ void plasticity_2d_nsgs(PlasticityProblem* problem, double* stress, double* stra
   SET_SOLVER_RESIDUAL(options, error);
   SET_SOLVER_ITER_DONE(options, iter);
   SET_LOCAL_SOLVER_TOL(local_opts, local_tolerance_save);
+  if (localsolver_options->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+    localsolver_options->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] = local_smin_original;
+  natural_map_error_cache_end(options);
+  numerics_printf_verbose(1, "---- PLASTICITY_2D - NSGS - %i scheduled full-error checks",
+                          full_check.count);
 
   /** Free memory **/
 
@@ -888,7 +919,11 @@ void plasticity_2d_nsgs_set_default(SolverOptions* options) {
   options->iparam[PLASTICITY_NSGS_RELAXATION] = PLASTICITY_NSGS_RELAXATION_FALSE;
   options->iparam[PLASTICITY_IPARAM_ERROR_EVALUATION_FREQUENCY] = 0;
   SOLVER_TOL(options) = 1e-4;
-  options->dparam[PLASTICITY_DPARAM_INTERNAL_ERROR_RATIO] = 10.0;
+  /* ADAPTIVE: local tolerance error / 15. Tuned for the scaled residual of the local Newton
+   * and Von Mises fixed point (strips: same time as the former ratio 10 with the old absolute
+   * stopping test; 10 favours the Newton, 20 the fixed point, larger ratios cost more per
+   * sweep; see docs/devel/NATURAL_MAP_ERROR.md) */
+  options->dparam[PLASTICITY_DPARAM_INTERNAL_ERROR_RATIO] = 15.0;
   /* error of plasticity_2d_compute_error: relative to the stress of each element, the strain
    * rate being balanced by rho_e = 1/||M_ee|| (see docs/devel/PLASTICITY.md) */
   options->iparam[PLASTICITY_SCALING_NORM] = PLASTICITY_SCALING_EUCLIDEAN;

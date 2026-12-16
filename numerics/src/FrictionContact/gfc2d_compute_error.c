@@ -85,11 +85,16 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   /* we re-compute local velocity */
   /* the error in the equation u = H^T v +b is then accurate at the machine precision */
 
-  /* u = H^T v + b and its reference |H^T v| + |b| for the scale of the error */
-  double* velocity_ref = NV_alloc(m + nc + 1); /* + rho */
+  /* u = H^T v + b and the reference of the reduced problem for the scale of the error:
+     |H^T v - H^T M^{-1} q| + |H^T M^{-1} q + b| (= |W r| + |q_W| at equilibrium) */
+  /* u_ref, then H^T M^{-1} q and rho as work arrays when no cache is open */
+  double* velocity_ref = NV_alloc(2 * m + nc + 1);
   if (!velocity_ref) return numerics_error("gfc2d_compute_error", "bad alloc");
-  friction_error_toolkit_local_velocity_with_reference(problem->H, problem->b, globalVelocity,
-                                                       m, velocity, velocity_ref);
+  const double* Hq = (nc > 0) ? globalFrictionContact_compute_error_Hq_cached(options, problem,
+                                                                              velocity_ref + m)
+                              : NULL;
+  friction_error_toolkit_local_velocity_with_reduced_reference(
+      problem->H, problem->b, globalVelocity, Hq, m, velocity, velocity_ref);
   DEBUG_PRINTF("norm of velocity %e\n", NV_nrm2(m, velocity));
 
   double error_complementarity = 0.0;
@@ -102,7 +107,7 @@ int gfc2d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
       return numerics_error("gfc2d_compute_error", "bad alloc");
     }
     const double* rho = globalFrictionContact_compute_error_rho_cached(
-        options, problem, sc.rho_mode, velocity_ref + m);
+        options, problem, sc.rho_mode, velocity_ref + 2 * m);
     error_complementarity = fc2d_compute_complementarity_error(
         nc, reaction, velocity, velocity_ref, rho, mu, &sc, comp_work, comp_tmp);
     free(comp_work);

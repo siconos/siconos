@@ -83,9 +83,24 @@ static inline double cone_coefficient(const ConvexSet* K, int i) {
              : 1.0;
 }
 
+/* default scope of the errors: per vector for the users, per block in the tests
+   (docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md) */
+static int natural_map_error_default_scope_value = NATURAL_MAP_ERROR_SCOPE_PER_VECTOR;
+
+void natural_map_error_set_default_scope(int scope) {
+  natural_map_error_default_scope_value = (scope == NATURAL_MAP_ERROR_SCOPE_PER_BLOCK)
+                                              ? NATURAL_MAP_ERROR_SCOPE_PER_BLOCK
+                                              : NATURAL_MAP_ERROR_SCOPE_PER_VECTOR;
+}
+
+int natural_map_error_default_scope(void) { return natural_map_error_default_scope_value; }
+
 NaturalMapErrorScaling natural_map_error_scaling(const SolverOptions* options,
                                                  NaturalMapErrorScaling defaults) {
-  if (!options) return defaults;
+  if (!options) {
+    defaults.scope = natural_map_error_default_scope_value;
+    return defaults;
+  }
   NaturalMapErrorScaling s;
   s.norm = options->iparam[NATURAL_MAP_ERROR_IPARAM_NORM];
   s.scope = options->iparam[NATURAL_MAP_ERROR_IPARAM_SCOPE];
@@ -239,13 +254,30 @@ double natural_map_error_value(const NaturalMapErrorScaling* s,
   return e;
 }
 
-double natural_map_error(const NaturalMapErrorScaling* s, const ConvexSet* K, const double* r,
-                         const double* v, const double* vref, const double* rho) {
+double natural_map_error_local_smin_of_sum(const NaturalMapErrorScaling* s,
+                                           const NaturalMapErrorSum* sum) {
+  if (s->norm == NATURAL_MAP_ERROR_NORM_NO) return 0.0;
+  if (s->delta < 0.0) return 0.0; /* absolute error: no scale */
+  /* delta max_j s_j in both scopes: the scale S of the vectors (per vector) made the local
+     errors of the lightly loaded contacts tiny, and the hybrid local solver then accepted
+     loose local solutions (KaplasTower 294 -> 583 sweeps; NATURAL_MAP_ERROR.md section 7) */
+  return safeguard_value(s, sum);
+}
+
+double natural_map_error_with_local_smin(const NaturalMapErrorScaling* s, const ConvexSet* K,
+                                         const double* r, const double* v, const double* vref,
+                                         const double* rho, double* local_smin) {
   NaturalMapErrorSum sum;
   natural_map_error_init(&sum);
   natural_map_error_scale_add(s, K, r, v, vref, rho, &sum);
   natural_map_error_add(s, K, r, v, vref, rho, &sum);
+  if (local_smin) *local_smin = natural_map_error_local_smin_of_sum(s, &sum);
   return natural_map_error_value(s, &sum);
+}
+
+double natural_map_error(const NaturalMapErrorScaling* s, const ConvexSet* K, const double* r,
+                         const double* v, const double* vref, const double* rho) {
+  return natural_map_error_with_local_smin(s, K, r, v, vref, rho, NULL);
 }
 
 void natural_map_error_affine_terms(int n, double* Mz, const double* q, double* w) {
@@ -356,7 +388,11 @@ typedef struct {
   const void* key2; /* matrix H (global problems) or NULL */
   int nblocks;
   int rho_mode;
-  double* rho; /* NULL: empty */
+  double* rho;            /* NULL: empty */
+  const void* ref_key[3]; /* keys of the reference vector (M, H, q for the global problems) */
+  int ref_size;
+  double* ref;       /* reference vector of the error (H^T M^{-1} q), NULL: empty */
+  double local_smin; /* s_min of the local errors from the last global evaluation, 0: none */
 } NaturalMapErrorCache;
 
 void natural_map_error_cache_begin(SolverOptions* options) {
@@ -374,6 +410,7 @@ void natural_map_error_cache_free(SolverOptions* options) {
   if (!options || !options->errorData) return;
   NaturalMapErrorCache* c = (NaturalMapErrorCache*)options->errorData;
   free(c->rho);
+  free(c->ref);
   free(c);
   options->errorData = NULL;
 }
@@ -412,6 +449,38 @@ const double* natural_map_error_cache_store(SolverOptions* options, const void* 
   return c->rho;
 }
 
+const double* natural_map_error_cache_lookup_reference(const SolverOptions* options,
+                                                       const void* key1, const void* key2,
+                                                       const void* key3, int size) {
+  if (!options || !options->errorData) return NULL;
+  const NaturalMapErrorCache* c = (const NaturalMapErrorCache*)options->errorData;
+  if (c->ref && c->ref_key[0] == key1 && c->ref_key[1] == key2 && c->ref_key[2] == key3 &&
+      c->ref_size == size)
+    return c->ref;
+  return NULL;
+}
+
+const double* natural_map_error_cache_store_reference(SolverOptions* options, const void* key1,
+                                                      const void* key2, const void* key3,
+                                                      int size, const double* ref) {
+  if (!options || !options->errorData || !ref || size <= 0) return ref;
+  NaturalMapErrorCache* c = (NaturalMapErrorCache*)options->errorData;
+  if (c->ref_size != size || !c->ref) {
+    free(c->ref);
+    c->ref = (double*)malloc((size_t)size * sizeof(double));
+    if (!c->ref) {
+      c->ref_size = 0;
+      return ref;
+    }
+  }
+  memcpy(c->ref, ref, (size_t)size * sizeof(double));
+  c->ref_key[0] = key1;
+  c->ref_key[1] = key2;
+  c->ref_key[2] = key3;
+  c->ref_size = size;
+  return c->ref;
+}
+
 const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatrix* M,
                                            int nblocks, int dim, const int* index,
                                            int rho_mode, double* work) {
@@ -445,6 +514,23 @@ void natural_map_error_request_local_residual(SolverOptions* o, int requested) {
     o->iparam[NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] = requested ? 1 : 0;
 }
 
+void natural_map_error_cache_set_local_smin(SolverOptions* options, double local_smin) {
+  if (!options || !options->errorData) return;
+  ((NaturalMapErrorCache*)options->errorData)->local_smin = local_smin;
+}
+
+double natural_map_error_cache_local_smin(const SolverOptions* options) {
+  if (!options || !options->errorData) return 0.0;
+  return ((const NaturalMapErrorCache*)options->errorData)->local_smin;
+}
+
+void natural_map_error_pass_local_smin(const SolverOptions* options,
+                                       SolverOptions* local_options) {
+  if (local_options && local_options->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+    local_options->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] =
+        natural_map_error_cache_local_smin(options);
+}
+
 double natural_map_error_local_smin(const SolverOptions* o) {
   return (o && o->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
              ? o->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN]
@@ -476,4 +562,22 @@ double natural_map_error_block(const NaturalMapErrorScaling* s, const ConvexSet*
   }
   if (heap) free(rv);
   return e;
+}
+
+double natural_map_error_newton_residual(int n, const double* F, const double* r,
+                                         const double* v, const double* q, const double* rho,
+                                         int rho_per_component, double shift, double smin) {
+  double nF2 = 0.0, nr2 = 0.0, nv2 = 0.0, nvref2 = 0.0;
+  for (int i = 0; i < n; i++) {
+    double rh = rho_per_component ? rho[i] : rho[0];
+    double vs = rh * (v[i] + (i == 0 ? shift : 0.0));
+    double vref = rh * (fabs(v[i] - q[i]) + fabs(q[i]));
+    nF2 += F[i] * F[i];
+    nr2 += r[i] * r[i];
+    nv2 += vs * vs;
+    nvref2 += vref * vref;
+  }
+  double scale = sqrt(nr2) + sqrt(fmax(nv2, nvref2));
+  if (smin <= 0.0) smin = sqrt(DBL_MIN);
+  return sqrt(nF2) / fmax(scale, smin);
 }

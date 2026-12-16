@@ -407,12 +407,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_direct(FrictionContactProblem
   double mu = localproblem->mu[0];
   double* qLocal = localproblem->q;
 
-  double norm_qLocal =
-      sqrt(qLocal[0] * qLocal[0] + qLocal[1] * qLocal[1] + qLocal[2] * qLocal[2]);
-  double norm_relative = 1.0;
-  if (norm_qLocal > DBL_EPSILON) {
-    norm_relative /= norm_qLocal;
-  }
+  /* safeguard of the scaled stopping residual (natural_map_error_newton_residual) */
+  double smin = natural_map_error_local_smin(options);
 
   double* MLocal = localproblem->M->dense;
 
@@ -449,7 +445,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_direct(FrictionContactProblem
 
   /* compute first residue */
   Function(r_local, v_local, mu, rho, F, NULL, NULL);
-  SET_SOLVER_RESIDUAL(options, sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+  SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, r_local, v_local,
+                                                                 qLocal, rho, 1, 0.0, smin));
 
   if (iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] == 0)
     numerics_printf_verbose(2, "%-12s %-6s %-4s %-12s %-12s %-12s %-12s", "solver", "cone",
@@ -498,8 +495,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_direct(FrictionContactProblem
     cpy3(qLocal, v_local);
     mvp3x3(MLocal, r_local, v_local);
     Function(r_local, v_local, mu, rho, F, NULL, NULL);
-    SET_SOLVER_RESIDUAL(options,
-                        sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+    SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, r_local, v_local,
+                                                                   qLocal, rho, 1, 0.0, smin));
 
     numerics_printf_verbose(
         2, "%-12s %-6d %-4d %-12.4e %-12.4e %-12.4e %-12.4e", "fc3d_nsn",
@@ -692,12 +689,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
   double mu = localproblem->mu[0];
   double* qLocal = localproblem->q;
 
-  double norm_qLocal =
-      sqrt(qLocal[0] * qLocal[0] + qLocal[1] * qLocal[1] + qLocal[2] * qLocal[2]);
-  double norm_relative = 1.0;
-  if (norm_qLocal > DBL_EPSILON) {
-    norm_relative /= norm_qLocal;
-  }
+  /* safeguard of the scaled stopping residual (natural_map_error_newton_residual) */
+  double smin = natural_map_error_local_smin(options);
 
   double* MLocal = localproblem->M->dense;
 
@@ -737,7 +730,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
 
   /* compute first residue */
   Function(r_local, v_local, mu, rho, F, NULL, NULL);
-  SET_SOLVER_RESIDUAL(options, sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+  SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, r_local, v_local,
+                                                                 qLocal, rho, 1, 0.0, smin));
 
   if (iparam[SICONOS_FRICTION_3D_CURRENT_CONTACT_NUMBER] == 0)
     numerics_printf_verbose(2, "%-12s %-6s %-4s %-12s %-12s %-12s %-12s", "solver", "cone",
@@ -798,8 +792,8 @@ int fc3d_onecontact_nonsmooth_Newton_solvers_solve_damped(FrictionContactProblem
     cpy3(qLocal, v_local);
     mvp3x3(MLocal, r_local, v_local);
     Function(r_local, v_local, mu, rho, F, NULL, NULL);
-    SET_SOLVER_RESIDUAL(options,
-                        sqrt(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]) * norm_relative);
+    SET_SOLVER_RESIDUAL(options, natural_map_error_newton_residual(3, F, r_local, v_local,
+                                                                   qLocal, rho, 1, 0.0, smin));
 
     if (info_solv3x3) {
       if (verbose > 0)

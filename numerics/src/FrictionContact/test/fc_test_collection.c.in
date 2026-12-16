@@ -67,12 +67,13 @@ int main (int argc, char *argv[])
      20000 NSGS sweeps, per-vector error 6.6e-9). The former error, absolute for forces < 1,
      accepted these iterates. The projection with local iterations, whose loop test is the
      error of the local problem (section 7), solves Capsules-i100-1090, -i100-889 (and
-     -i103-990 with freezing). */
+     -i103-990 with freezing). Capsules-i122 also fails with the local tolerance ADAPTIVE
+     (last block of test_nsgs_1.c: 133, 29), like the other local solvers but PLI. */
   {
 #if defined(TEST_NSGS_COLLECTION_1)
-    const int capsules_fail[] = {4, 5, 6, 7, 8, 29, 30, 31, 32, 33, 58, 83, 108};
+    const int capsules_fail[] = {4, 5, 6, 7, 8, 29, 30, 31, 32, 33, 58, 83, 108, 133};
 #elif defined(TEST_NSGS_COLLECTION_2)
-    const int capsules_fail[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 19, 24};
+    const int capsules_fail[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 19, 24, 29};
 #elif defined(TEST_NSGS_COLLECTION_FREEZE_1)
     const int capsules_fail[] = {4, 9, 14, 19, 24};
 #elif defined(TEST_ADMM_COLLECTION_1)

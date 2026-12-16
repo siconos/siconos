@@ -293,6 +293,8 @@ static void plasticity_2d_nsgs_set_tol_wrapper(void* problem, SolverOptions* opt
                                                double error) {
   plasticity_2d_set_internalsolver_tolerance(((PlasticityNSGSGenericData*)problem)->problem,
                                              options, localsolver_options, error);
+  /* s_min of the local errors from the last global evaluation (natural_map_error.h) */
+  natural_map_error_pass_local_smin(options, localsolver_options);
 }
 
 /** Accept local solution wrapper with filtering */
@@ -430,7 +432,13 @@ void plasticity_2d_nsgs_generic(PlasticityProblem* problem, double* stress,
           options->iparam[PLASTICITY_NSGS_RELAXATION] == PLASTICITY_NSGS_RELAXATION_TRUE,
       .filter_local_sol = options->iparam[PLASTICITY_NSGS_FILTER_LOCAL_SOLUTION],
       .error_eval_type = options->iparam[PLASTICITY_IPARAM_ERROR_EVALUATION],
-      .freezing_iter = options->iparam[PLASTICITY_NSGS_FREEZING_CONE]};
+      .freezing_iter = options->iparam[PLASTICITY_NSGS_FREEZING_CONE],
+      /* loose local solves (local tolerance driven by NSGS): scheduled full-error checks
+         (nsgs_utils.h, docs/devel/NATURAL_MAP_ERROR.md section 7) */
+      .scheduled_full_check = options->iparam[PLASTICITY_IPARAM_ERROR_EVALUATION] ==
+                                  PLASTICITY_NSGS_ERROR_EVALUATION_LIGHT_WITH_FULL_FINAL &&
+                              options->iparam[PLASTICITY_IPARAM_INTERNAL_ERROR_STRATEGY] !=
+                                  PLASTICITY_INTERNAL_ERROR_STRATEGY_GIVEN_VALUE};
 
   /* Reset profiling counters */
   PROFILE_RESET();
@@ -441,7 +449,12 @@ void plasticity_2d_nsgs_generic(PlasticityProblem* problem, double* stress,
     data.rho_error = NV_alloc(problem->numberOfCones);
     plasticity_2d_compute_error_rho(problem, data.rho_error);
   }
+  const double local_smin_original = natural_map_error_local_smin(localsolver_options);
+  natural_map_error_cache_begin(options);
   nsgs_solve(&data, stress, plastic_strain_rate, info, options, &toolkit, &problem_data);
+  if (localsolver_options->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+    localsolver_options->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] = local_smin_original;
+  natural_map_error_cache_end(options);
   free(data.rho_error);
 
   /* Print profiling results */

@@ -191,26 +191,22 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
 
   // tests expected to fail
 
+  /* Scaled natural-map error of the whole problem (gmp_compute_error, since 2026-12-11;
+     before, the max over the blocks of their former errors, FC3D / FC2D blocks divided by 1 +
+     ||q_local||): GMP5.dat converges with every local solver (1000 to 1900 sweeps,
+     before: 4.3e-5 after 10000, 29 with the hybrid); GMP6.dat still fails with the solvers
+     where it failed before (2.4e-2 after 10000 sweeps). The second block of solvers (7 cases)
+     needs dgesvd. */
 #ifdef HAS_LAPACK_dgesvd
-  collection[5].will_fail = 1;  // GMP5.dat
   collection[6].will_fail = 1;  // GMP6.dat
-  collection[19].will_fail = 1;
   collection[31].will_fail = 1;
-
   collection[45].will_fail = 1;
-  collection[58].will_fail = 1;
   collection[59].will_fail = 1;
-  collection[65].will_fail = 1;
 #else
-  collection[5].will_fail = 1;
   collection[6].will_fail = 1;
-  collection[12].will_fail = 1;
   collection[24].will_fail = 1;
   collection[38].will_fail = 1;
-  collection[51].will_fail = 1;
   collection[52].will_fail = 1;
-  collection[58].will_fail = 1;
-
 #endif
 
   return collection;

@@ -26,7 +26,7 @@ def test_solver_options_create():
     assert so.name == "FC3D_NSGS"
     so2 = so.get_internal_solver(0)
     print(f"Internal solver name: {so2.name} - Internal solver id: {so2.solverId}")
-    assert so2.name == "ONECONE_NSN_GP_HYBRID"
+    assert so2.name == "ONECONE_NSN_GP"
     so.update_internal(0, 553)
     print("update ...")
     so2 = so.get_internal_solver(0)

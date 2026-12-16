@@ -5,7 +5,7 @@
 // Siconos is a program dedicated to modeling, simulation and control
 // of non smooth dynamical systems.
 
-#include <math.h>  // for fmax
+#include <math.h>  // for fmax, sqrt
 
 #include "FrictionContactProblem.h"   // for FrictionContactProblem
 #include "FrictionContact_options.h"  // for SICONOS_FRICTION_3D_IPARAM_INTER...
@@ -36,6 +36,17 @@ int fc3d_set_internalsolver_tolerance(int numberOfContacts, SolverOptions* optio
     numerics_printf_verbose(2,
                             "fc3d_FixedPoint_set_internalsolver_tolerance - Internal solver "
                             "tolerance is set to %e",
+                            internalsolver_options->dparam[SICONOS_DPARAM_TOL]);
+  } else if (iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] ==
+             SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_TOL_SQRT_N_CONTACT) {
+    /* every local error below tol / sqrt(n_c): sqrt(sum_i e_i^2) <= tol for uncoupled blocks
+     */
+    internalsolver_options->dparam[SICONOS_DPARAM_TOL] =
+        options->dparam[SICONOS_DPARAM_TOL] /
+        sqrt((double)(numberOfContacts > 0 ? numberOfContacts : 1));
+    numerics_printf_verbose(2,
+                            "fc3d_set_internalsolver_tolerance - Internal solver tolerance is "
+                            "set to tol / sqrt(n_c) = %e",
                             internalsolver_options->dparam[SICONOS_DPARAM_TOL]);
   } else if (iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] ==
              SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_GIVEN_VALUE) {

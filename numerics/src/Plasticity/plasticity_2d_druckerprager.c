@@ -613,7 +613,7 @@ int plasticity_2d_DruckerPrager_semismooth_newton(const double M[9], const doubl
                                                   double eta, double theta, double stress[3],
                                                   Plasticity2DLocalParameters* p) {
   DruckerPragerData data = {M, q, eta, theta};
-  return plasticity_2d_local_semismooth_newton(dp_newton_map, dp_newton_exact, &data, M,
+  return plasticity_2d_local_semismooth_newton(dp_newton_map, dp_newton_exact, &data, M, q,
                                                stress, p);
 }
 
@@ -642,7 +642,8 @@ int plasticity_2d_DruckerPrager_nsn_solve(PlasticityProblem* localproblem,
       .linesearch = options->iparam[PLASTICITY_NSN_LINESEARCH],
       .linesearch_max_iter = options->iparam[PLASTICITY_NSN_LINESEARCH_MAX_ITER],
       .hybrid = (options->iparam[PLASTICITY_NSN_HYBRID_STRATEGY] !=
-                 PLASTICITY_NSN_HYBRID_STRATEGY_NO)};
+                 PLASTICITY_NSN_HYBRID_STRATEGY_NO),
+      .smin = natural_map_error_local_smin(options)};
   int info = plasticity_2d_DruckerPrager_semismooth_newton(
       localproblem->M->dense, localproblem->q, localproblem->model.drucker_prager->eta[0],
       localproblem->model.drucker_prager->theta[0], stress_local, &p);

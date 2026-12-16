@@ -301,7 +301,8 @@ enum SICONOS_FRICTION_3D_SCALING {
   SICONOS_FRICTION_3D_SCALING_CONE_WEIGHTED = NATURAL_MAP_ERROR_NORM_CONE_WEIGHTED,
 };
 
-/** Scope of the complementarity-error scaling. */
+/** Scope of the complementarity-error scaling (default natural_map_error_default_scope():
+    per vector, per cone in the tests of Siconos). */
 enum SICONOS_FRICTION_3D_SCALING_SCOPE {
   /** Per-contact (per-cone) scaling. */
   SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE = NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,
@@ -352,7 +353,8 @@ enum SICONOS_FRICTION_2D_SCALING {
   SICONOS_FRICTION_2D_SCALING_CONE_WEIGHTED = NATURAL_MAP_ERROR_NORM_CONE_WEIGHTED,
 };
 
-/** Scope of the FC2D/GFC2D complementarity-error scaling. */
+/** Scope of the FC2D/GFC2D complementarity-error scaling (default
+    natural_map_error_default_scope(): per vector, per cone in the tests of Siconos). */
 enum SICONOS_FRICTION_2D_SCALING_SCOPE {
   /** Per-contact (per-cone) scaling. */
   SICONOS_FRICTION_2D_SCALING_SCOPE_PER_CONE = NATURAL_MAP_ERROR_SCOPE_PER_BLOCK,

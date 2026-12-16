@@ -187,6 +187,11 @@ endif()
     add_executable(${TEST_NAME} ${TEST_SOURCES_ABSPATH})
   endif()
   target_compile_definitions(${TEST_NAME} PRIVATE "EMULATOR=\"${EMULATOR}\";WRAPPER=\"\"")
+  # The tests check the natural-map errors per block (the default of the users is per
+  # vector): a constructor sets the default scope before main.
+  if(NOT COMPONENT STREQUAL "externals")
+    target_sources(${TEST_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/cmake/tests/natural_map_error_scope.c)
+  endif()
   if(TEST_HDF5)
     target_compile_definitions(${TEST_NAME} PRIVATE "TEST_HDF5")
   endif()

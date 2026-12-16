@@ -461,6 +461,33 @@ def test_global_friction_contact_solve_with_rho():
     assert local.compute_error(r_local, u_local, 1e-10) <= 1e-10
     assert local.compute_error(np.zeros(dim), np.zeros(dim), 1e-10) > 1e-1
 
+    # Global and reduced errors of the same point coincide when M v = q + H r and
+    # u = H^T v + b (same natural maps, reference |W r| + |q_W|, and rho for a diagonal M, where
+    # the approximation H_i^T diag(M)^-1 H_i of the global rho is exact), here on two coupled
+    # contacts, one lightly loaded
+    rng = np.random.default_rng(0)
+    n2, nc2 = 6, 2
+    M2 = np.asfortranarray(np.diag(rng.uniform(1.0, 10.0, n2)))
+    H2 = np.asfortranarray(rng.standard_normal((n2, 3 * nc2)))
+    q2, b2, mu2 = (
+        rng.standard_normal(n2),
+        rng.standard_normal(3 * nc2),
+        np.array([0.3, 0.5]),
+    )
+    r2 = np.array([1.0, 0.2, -0.1, 1e-6, 1e-7, 0.0])
+    v2 = np.linalg.solve(M2, q2 + H2 @ r2)
+    u2 = H2.T @ v2 + b2
+    W2 = H2.T @ np.linalg.solve(M2, H2)
+    qW2 = H2.T @ np.linalg.solve(M2, q2) + b2
+    e_global = sn.GlobalFrictionContactProblem(
+        3, nc2, M2, H2, q2, mu2, b2
+    ).compute_error(r2, u2.copy(), v2, 1.0)
+    e_reduced = sn.FrictionContactProblem(
+        3, nc2, np.asfortranarray(W2), qW2, mu2
+    ).compute_error(r2, u2.copy(), 1.0)
+    assert e_reduced > 1e-3
+    assert np.isclose(e_global, e_reduced, rtol=1e-10)
+
     # Solve with user-provided rho
     reaction[:] = 0.0
     velocity[:] = 0.0

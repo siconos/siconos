@@ -121,14 +121,17 @@ typedef struct {
   int use_incremental_error; /* Whether to use incremental error for convergence */
   int use_relaxation;        /* Whether to use relaxation */
   int filter_local_sol;      /* Whether to filter local solutions */
-  int error_eval_type;   /* Error evaluation mode (0=FULL, 1=LIGHT_WITH_FULL_FINAL, 2=LIGHT,
-                            3=ADAPTIVE) */
-  int error_eval_freq;   /* Full error evaluation frequency (0=every iter, N=every N iter) */
-  int freezing_iter;     /* Number of iterations to freeze a block */
-  int verbose;           /* Verbosity level (0=none, 1=iterations, 2=detailed) */
-  double user_tolerance; /* User-requested tolerance (for reference, adaptive logic uses
-                            working tolerance) */
-  void* localproblem;    /* Pointer to local problem (passed to callbacks) */
+  int error_eval_type; /* Error evaluation mode (0=FULL, 1=LIGHT_WITH_FULL_FINAL, 2=LIGHT,
+                          3=ADAPTIVE) */
+  int error_eval_freq; /* Full error evaluation frequency (0=every iter, N=every N iter) */
+  int freezing_iter;   /* Number of iterations to freeze a block */
+  int scheduled_full_check; /* Full error every min(k/4, 16) sweeps while the incremental
+                               test has not fired (loose local solves: local tolerance
+                               driven by NSGS; nsgs_utils.h); 0: off */
+  int verbose;              /* Verbosity level (0=none, 1=iterations, 2=detailed) */
+  double user_tolerance;    /* User-requested tolerance (for reference, adaptive logic uses
+                               working tolerance) */
+  void* localproblem;       /* Pointer to local problem (passed to callbacks) */
 } NSGSLocalToolkit;
 
 /** Generic problem data structure
@@ -555,6 +558,7 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
   }
 
   /*****  Main NSGS Iterations - SINGLE LOOP VERSION *****/
+  NSGSFullCheckSchedule full_check = nsgs_full_check_schedule_init();
   while ((iter < itermax) && hasNotConverged) {
     ++iter;
     double incremental_error_sum = 0.0;
@@ -692,7 +696,16 @@ static inline void nsgs_solve(void* problem, double* var_z, double* var_x, int* 
       error = full_error;
     } else {
       /* Incremental not converged - standard check */
-      if (toolkit->check_convergence) {
+      if (toolkit->scheduled_full_check && toolkit->compute_error &&
+          nsgs_full_check_due(&full_check, iter)) {
+        /* loose local solves: scheduled full check */
+        hasNotConverged = nsgs_check_full_error_convergence(
+            problem, var_z, var_x, options, toolkit, toolkit->user_tolerance, &full_error);
+        nsgs_full_check_schedule_update(&full_check, iter);
+        if (toolkit->verbose > 0)
+          printf("Iter %d: scheduled full error %.4e, next check at %d\n", iter, full_error,
+                 full_check.next);
+      } else if (toolkit->check_convergence) {
         hasNotConverged =
             toolkit->check_convergence(incremental_error, tolerance, iter, options);
       } else {
@@ -863,6 +876,7 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
   }
 
   /*****  Main NSGS Iterations *****/
+  NSGSFullCheckSchedule full_check = nsgs_full_check_schedule_init();
   while ((iter < itermax) && hasNotConverged) {
     ++iter;
 
@@ -976,7 +990,16 @@ static inline void nsgs_solve_4stage(void* problem, double* var_z, double* var_x
       error = full_error;
     } else {
       /* Incremental not converged - standard check */
-      if (toolkit->check_convergence) {
+      if (toolkit->scheduled_full_check && toolkit->compute_error &&
+          nsgs_full_check_due(&full_check, iter)) {
+        /* loose local solves: scheduled full check */
+        hasNotConverged = nsgs_check_full_error_convergence(
+            problem, var_z, var_x, options, toolkit, toolkit->user_tolerance, &full_error);
+        nsgs_full_check_schedule_update(&full_check, iter);
+        if (toolkit->verbose > 0)
+          printf("Iter %d: scheduled full error %.4e, next check at %d\n", iter, full_error,
+                 full_check.next);
+      } else if (toolkit->check_convergence) {
         hasNotConverged =
             toolkit->check_convergence(incremental_error, tolerance, iter, options);
       } else {

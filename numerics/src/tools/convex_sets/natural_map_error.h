@@ -27,9 +27,22 @@
   \f$ (\kappa W, \kappa q) \f$, and its floating-point floor at a solution is of order
   \f$ \epsilon \f$. In general:
   - no scaling: \f$ \|F\| \f$;
-  - per block (::NATURAL_MAP_ERROR_SCOPE_PER_BLOCK, default):
+  - per block (::NATURAL_MAP_ERROR_SCOPE_PER_BLOCK):
     \f$ \sqrt{\sum_i \|F_i\|^2 / \sigma(r_i, \rho_i v_i)^2} \f$;
-  - per vector (::NATURAL_MAP_ERROR_SCOPE_PER_VECTOR): \f$ \|F\| / \sigma(r, \rho v) \f$;
+  - per vector (::NATURAL_MAP_ERROR_SCOPE_PER_VECTOR, default):
+    \f$ \|F\| / \sigma(r, \rho v) \f$;
+
+  The default scope is the one of natural_map_error_default_scope(): per vector unless
+  changed by natural_map_error_set_default_scope(). It is written in iparam[25] of every
+  SolverOptions when created, and used by the errors computed without options. The tests of
+  Siconos set it to per block (cmake/tests/natural_map_error_scope.c, compiled into every test
+  executable, and python/conftest.py.in for the python tests): per block is the stricter test,
+  used to validate the solvers; per vector measures each block against the whole vector, so
+  that lightly loaded contacts do not decide the stop
+  (docs/devel/NATURAL_MAP_ERROR_DEFAULT_SCOPE_PLAN.md). Some solvers set the scope of their own
+  options in their set_default (plasticity: per element; GenericMechanical: per block, since
+  the large reactions of the joints would set a single scale; the local problems of the mixed
+  NSGS: per block).
 
   where the scale \f$ \sigma \f$ combines a norm (::NATURAL_MAP_ERROR_NORM) of r and of
   \f$ \rho v \f$ (\f$ \max(\|\rho v\|, \|\rho v_{ref}\|) \f$ when a reference is given)
@@ -41,7 +54,11 @@
 
   The safeguard is \f$ s_{\min} = \delta \max_j s_j \f$ (relative to the problem,
   ::NATURAL_MAP_ERROR_DPARAM_SAFEGUARD), or 1 (the former absolute safeguard) for
-  \f$ \delta < 0 \f$. natural_map_error_scale() (two vectors, no blocks) keeps
+  \f$ \delta < 0 \f$. Per block it sets a floor: a block at round-off (r, v and q of the
+  order of eps times the problem) has an error of about \f$ c\,\epsilon / \delta \f$, 1e-8 to
+  1e-7 for the default \f$ \delta \f$, whatever the number of iterations; tolerances below
+  about 1e-6 may not be reachable (docs/devel/NATURAL_MAP_ERROR.md, section 3.3).
+  natural_map_error_scale() (two vectors, no blocks) keeps
   \f$ s_{\min} = 1 \f$.
 
   The norms of a block \f$ x = (x_N, x_T) \f$ are
@@ -80,11 +97,11 @@ enum NATURAL_MAP_ERROR_NORM {
   NATURAL_MAP_ERROR_NORM_CONE_WEIGHTED = 6
 };
 
-/** Scope of the scale */
+/** Scope of the scale (default: natural_map_error_default_scope()) */
 enum NATURAL_MAP_ERROR_SCOPE {
   /** one scale per block (contact, element) */
   NATURAL_MAP_ERROR_SCOPE_PER_BLOCK = 0,
-  /** one scale for the whole vector */
+  /** one scale for the whole vector (default) */
   NATURAL_MAP_ERROR_SCOPE_PER_VECTOR = 1
 };
 
@@ -182,10 +199,27 @@ typedef struct {
 extern "C" {
 #endif
 
+/** Set the default scope of the errors (::NATURAL_MAP_ERROR_SCOPE): the value written in
+    iparam[::NATURAL_MAP_ERROR_IPARAM_SCOPE] of the SolverOptions created afterwards
+    (solver_options_create()) and the scope of the errors computed without options. The
+    initial default is ::NATURAL_MAP_ERROR_SCOPE_PER_VECTOR; the tests of Siconos set
+    ::NATURAL_MAP_ERROR_SCOPE_PER_BLOCK. Options that exist already are not changed.
+
+    \param scope ::NATURAL_MAP_ERROR_SCOPE_PER_BLOCK or ::NATURAL_MAP_ERROR_SCOPE_PER_VECTOR
+*/
+void natural_map_error_set_default_scope(int scope);
+
+/** Default scope of the errors (see natural_map_error_set_default_scope())
+
+    \return the scope (::NATURAL_MAP_ERROR_SCOPE)
+*/
+int natural_map_error_default_scope(void);
+
 /** Scaling read from the options (indices ::NATURAL_MAP_ERROR_OPTIONS).
 
     \param options solver options, may be NULL
-    \param defaults scaling returned when options is NULL
+    \param defaults scaling returned when options is NULL, with the scope replaced by
+           natural_map_error_default_scope()
     \return the scaling
 */
 NaturalMapErrorScaling natural_map_error_scaling(const SolverOptions* options,
@@ -287,6 +321,30 @@ double natural_map_error_value(const NaturalMapErrorScaling* s, const NaturalMap
 double natural_map_error(const NaturalMapErrorScaling* s, const ConvexSet* K, const double* r,
                          const double* v, const double* vref, const double* rho);
 
+/** Safeguard s_min of the local errors (natural_map_error_block()) consistent with a global
+    error sum, passed by the Gauss-Seidel solvers to their local options
+    (dparam[::NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN], docs/devel/NATURAL_MAP_ERROR.md section 7):
+    delta max_j s_j, the safeguard of the per-block error, in both scopes (with the scale S of
+    the vectors in the per-vector scope, the local errors of the lightly loaded contacts were
+    tiny and the hybrid local solver accepted loose solutions: more sweeps). 0 for the absolute
+    error (::NATURAL_MAP_ERROR_NORM_NO, delta < 0).
+
+    \param s the scaling of the global error
+    \param sum the error sum after natural_map_error_scale_add() and natural_map_error_add()
+    \return s_min of the local errors
+*/
+double natural_map_error_local_smin_of_sum(const NaturalMapErrorScaling* s,
+                                           const NaturalMapErrorSum* sum);
+
+/** natural_map_error(), and the safeguard of the local errors consistent with it
+    (natural_map_error_local_smin_of_sum()).
+
+    \param[out] local_smin s_min of the local errors, may be NULL
+*/
+double natural_map_error_with_local_smin(const NaturalMapErrorScaling* s, const ConvexSet* K,
+                                         const double* r, const double* v, const double* vref,
+                                         const double* rho, double* local_smin);
+
 /** Balance of the units per block (::NATURAL_MAP_ERROR_RHO): rho_i = 1/||M_ii||_F
     (1/|M_ii| for blocks of size 1, 1 if the block is zero), M_ii the diagonal block of
     block i, or their minimum (::NATURAL_MAP_ERROR_RHO_GLOBAL).
@@ -357,6 +415,28 @@ double natural_map_error_block(const NaturalMapErrorScaling* s, const ConvexSet*
 double natural_map_error_local_terms(int n, const double* W, const double* q, const double* r,
                                      double* v, double* vref);
 
+/** Stopping residual of a one-block nonsmooth Newton (docs/devel/NATURAL_MAP_ERROR.md
+    section 7): the Newton's own function F (natural map or Alart-Curnier, with its own rho)
+    scaled like the local error,
+    \f$ \|F\| / \max(s_{\min}, \|r\| + \max(\|\rho \tilde v\|, \|\rho v_{ref}\|)) \f$,
+    \f$ v_{ref} = |v - q| + |q| = |W r| + |q| \f$, \f$ \tilde v = v + shift\, e_0 \f$:
+    dimensionless, about 1 at r = 0 far from the solution, no projection beyond the one of F.
+    Replaces ||F|| / ||q|| (proportional to rho at r = 0, it stopped loose local solves before
+    the first Newton step).
+    \param n size of the block
+    \param F the Newton function at r
+    \param r primal variable
+    \param v W r + q (without shift)
+    \param q the vector of the block
+    \param rho balance of F: rho[i] per component if rho_per_component, else rho[0]
+    \param rho_per_component 0 or 1
+    \param shift added to the first component of v in the scale (De Saxce: mu ||v_T||...)
+    \param smin safeguard (<= 0: floor sqrt(DBL_MIN))
+    \return the scaled residual */
+double natural_map_error_newton_residual(int n, const double* F, const double* r,
+                                         const double* v, const double* q, const double* rho,
+                                         int rho_per_component, double shift, double smin);
+
 /** 1 if the caller of a local solver reads its residual
     (iparam[::NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] of its options): a local solver that
     does not need the error of its problem for itself computes it only then, and reports -1
@@ -366,6 +446,23 @@ int natural_map_error_local_residual_requested(const SolverOptions* local_option
 /** Set iparam[::NATURAL_MAP_ERROR_IPARAM_LOCAL_RESIDUAL] of the options of a local solver
     (the Gauss-Seidel solvers set it when their local-solution filter reads the residual) */
 void natural_map_error_request_local_residual(SolverOptions* local_options, int requested);
+
+/** Store the s_min of the local errors of the last global evaluation in the cache of the
+    options (natural_map_error_cache_begin(); no effect without an open cache): the
+    global error functions store it, the Gauss-Seidel solvers read it for their local options.
+*/
+void natural_map_error_cache_set_local_smin(SolverOptions* options, double local_smin);
+
+/** s_min of the local errors stored by the last global evaluation with these options
+    (natural_map_error_cache_set_local_smin()), 0 if none (local errors then purely relative,
+    floor sqrt(DBL_MIN)) */
+double natural_map_error_cache_local_smin(const SolverOptions* options);
+
+/** Copy the s_min of the local errors stored by the last global evaluation with options
+    (natural_map_error_cache_local_smin()) to dparam[::NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] of
+    the local options: done by the Gauss-Seidel solvers at each sweep */
+void natural_map_error_pass_local_smin(const SolverOptions* options,
+                                       SolverOptions* local_options);
 
 /** safeguard s_min of the error of a local problem
     (dparam[::NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] of its options, 0 if absent) */
@@ -415,6 +512,30 @@ const double* natural_map_error_cache_lookup(const SolverOptions* options, const
 const double* natural_map_error_cache_store(SolverOptions* options, const void* key1,
                                             const void* key2, int nblocks, int rho_mode,
                                             const double* rho);
+
+/** Reference vector of the error stored in the cache for the keys, or NULL (the global
+    friction problems store H^T M^{-1} q: globalFrictionContact_compute_error_Hq_cached()).
+    \param options the options (may be NULL)
+    \param key1 first key (M)
+    \param key2 second key (H)
+    \param key3 third key (q)
+    \param size size of the vector
+    \return the stored vector, or NULL if absent or no cache is open */
+const double* natural_map_error_cache_lookup_reference(const SolverOptions* options,
+                                                       const void* key1, const void* key2,
+                                                       const void* key3, int size);
+
+/** Store the reference vector of the error in the cache (if one is open).
+    \param options the options (may be NULL)
+    \param key1 first key
+    \param key2 second key
+    \param key3 third key
+    \param size size of the vector
+    \param ref the vector
+    \return the stored copy, or ref if no cache is open */
+const double* natural_map_error_cache_store_reference(SolverOptions* options, const void* key1,
+                                                      const void* key2, const void* key3,
+                                                      int size, const double* ref);
 
 /** natural_map_error_rho() through the cache of the options: computed once per driver call.
     \param options the options (may be NULL: no cache)

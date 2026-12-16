@@ -209,6 +209,33 @@ const double* globalFrictionContact_compute_error_rho(GlobalFrictionContactProbl
 const double* globalFrictionContact_compute_error_rho_cached(
     SolverOptions* options, GlobalFrictionContactProblem* problem, int rho_mode, double* work);
 
+/** H^T M^{-1} q, the part of the local velocity u = H^T v + b due to the external forces
+ *  (v = M^{-1}(q + H r)): with it, the reference of the scaled error of the global problem is
+ *  that of the reduced problem u = W r + q_W (W = H^T M^{-1} H, q_W = H^T M^{-1} q + b),
+ *
+ *    u_ref = |H^T v - H^T M^{-1} q| + |H^T M^{-1} q + b|  (= |W r| + |q_W| at equilibrium),
+ *
+ *  so that the global and the reduced errors of the same solution coincide. M^{-1} from
+ *  problem->M_inverse if given, otherwise one sparse LU of a copy of M.
+ *
+ *  \param[in] problem the global friction-contact problem
+ *  \param[out] Hq H^T M^{-1} q (size H->size1)
+ *  \return 0 on success, nonzero if M cannot be solved (singular, non finite result)
+ */
+int globalFrictionContact_compute_error_Hq(GlobalFrictionContactProblem* problem, double* Hq);
+
+/** globalFrictionContact_compute_error_Hq() through the cache of the options
+ *  (natural_map_error_cache_begin()): one solve with M per driver call. The cache is keyed by
+ *  the addresses of M, H and q.
+ *
+ *  \param[in,out] options the options (may be NULL: no cache)
+ *  \param[in] problem the global friction-contact problem
+ *  \param[out] work array of size H->size1, used when there is no cache
+ *  \return H^T M^{-1} q, or NULL on failure (then the error uses |H^T v| + |b|)
+ */
+const double* globalFrictionContact_compute_error_Hq_cached(
+    SolverOptions* options, GlobalFrictionContactProblem* problem, double* work);
+
 /** Reduce the global friction-contact problem to a local FrictionContactProblem.
  *
  *  This eliminates the global velocity by computing the reduced matrix and

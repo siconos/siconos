@@ -27,11 +27,14 @@
 #include "NumericsFwd.h"                // for SolverOptions
 #include "NumericsMatrix.h"             // for NM_row_prod_no_diag, NM_ex...
 #include "NumericsVector.h"             // for NV_alloc, NV_memcpy...
+#include "RelayProblem.h"               // for RelayProblem
 #include "Relay_Solvers.h"              // for relay_compute_error
 #include "SiconosBlas.h"                // for cblas_dnrm2, cblas_dgemv
 #include "SolverOptions.h"              // for SolverOptions, solver_opti...
-#include "fc2d_compute_error.h"         // for fc2d_unitary_compute_and_a...
-#include "fc3d_compute_error.h"         // for fc3d_unitary_compute_and_a...
+#include "convex_set.h"                 // for convex_set
+#include "fc2d_compute_error.h"         // for fc2d_compute_modified_local_velocity
+#include "fc3d_compute_error.h"         // for fc3d_compute_modified_local_velocity
+#include "natural_map_error.h"          // for natural_map_error_add
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 
@@ -47,9 +50,8 @@
 /* ===========================================================================
  * Local problem operations (vtable)
  * ===========================================================================
- * Each supported problem type registers four callbacks:
+ * Each supported problem type registers three callbacks:
  *  - solve_local:     solve one block given its diagonal block and q_local
- *  - compute_error:   evaluate the local residual
  *  - detach_diag_block: clean up the view on the global diagonal block
  * ===========================================================================
  */
@@ -60,8 +62,6 @@ typedef struct {
   int solver_options_index; /* index in options->internalSolvers used by this type */
   int (*solve_local)(GMP_LocalProblem* local, double* diag_block, double* sol, double* w,
                      SolverOptions* options);
-  int (*compute_error)(GMP_LocalProblem* local, const double* reaction, double* velocity,
-                       double tolerance, double* error);
   void (*detach_diag_block)(GMP_LocalProblem* local);
 } GMP_ProblemOps;
 
@@ -82,19 +82,6 @@ static int gmp_equality_solve_local(GMP_LocalProblem* local, double* diag_block,
   return info;
 }
 
-static int gmp_equality_compute_error(GMP_LocalProblem* local, const double* reaction,
-                                      double* velocity, double tolerance, double* error) {
-  (void)local;
-  (void)reaction;
-  (void)tolerance;
-  double localError = 0.;
-  for (size_t i = 0; i < local->size; i++) {
-    if (fabs(velocity[i]) > localError) localError = fabs(velocity[i]);
-  }
-  if (localError > *error) *error = localError;
-  return 0;
-}
-
 static void gmp_equality_detach_diag_block(GMP_LocalProblem* local) { (void)local; }
 
 /* LCP */
@@ -103,16 +90,6 @@ static int gmp_lcp_solve_local(GMP_LocalProblem* local, double* diag_block, doub
   LinearComplementarityProblem* lcpProblem = (LinearComplementarityProblem*)local->problem;
   lcpProblem->M->dense = diag_block;
   return linearComplementarity_driver(lcpProblem, sol, w, options);
-}
-
-static int gmp_lcp_compute_error(GMP_LocalProblem* local, const double* reaction,
-                                 double* velocity, double tolerance, double* error) {
-  (void)tolerance;
-  double localError = 0.;
-  lcp_compute_error_only((int)local->size, reaction, velocity, &localError);
-  localError = localError / (1 + NV_nrm2((int)local->size, local->q_local));
-  if (localError > *error) *error = localError;
-  return 0;
 }
 
 static void gmp_lcp_detach_diag_block(GMP_LocalProblem* local) {
@@ -126,16 +103,6 @@ static int gmp_relay_solve_local(GMP_LocalProblem* local, double* diag_block, do
   RelayProblem* relayProblem = (RelayProblem*)local->problem;
   relayProblem->M->dense = diag_block;
   return relay_driver(relayProblem, sol, w, options);
-}
-
-static int gmp_relay_compute_error(GMP_LocalProblem* local, const double* reaction,
-                                   double* velocity, double tolerance, double* error) {
-  double localError = 0.;
-  relay_compute_error((RelayProblem*)local->problem, reaction, velocity, tolerance,
-                      &localError);
-  localError = localError / (1 + NV_nrm2((int)local->size, local->q_local));
-  if (localError > *error) *error = localError;
-  return 0;
 }
 
 static void gmp_relay_detach_diag_block(GMP_LocalProblem* local) {
@@ -154,19 +121,6 @@ static int gmp_fc3d_solve_local(GMP_LocalProblem* local, double* diag_block, dou
   return fc3d_driver(fcProblem, sol, w, options);
 }
 
-static int gmp_fc3d_compute_error(GMP_LocalProblem* local, const double* reaction,
-                                  double* velocity, double tolerance, double* error) {
-  (void)tolerance;
-  FrictionContactProblem* fcProblem = (FrictionContactProblem*)local->problem;
-  double localError = 0.;
-  double worktmp[3];
-  fc3d_unitary_compute_and_add_error(reaction, velocity, fcProblem->mu[0], &localError,
-                                     worktmp);
-  localError = sqrt(localError) / (1 + NV_nrm2((int)local->size, local->q_local));
-  if (localError > *error) *error = localError;
-  return 0;
-}
-
 static void gmp_fc3d_detach_diag_block(GMP_LocalProblem* local) {
   FrictionContactProblem* fcProblem = (FrictionContactProblem*)local->problem;
   fcProblem->M->dense = NULL;
@@ -183,19 +137,6 @@ static int gmp_fc2d_solve_local(GMP_LocalProblem* local, double* diag_block, dou
   return fc2d_driver(fcProblem, sol, w, options);
 }
 
-static int gmp_fc2d_compute_error(GMP_LocalProblem* local, const double* reaction,
-                                  double* velocity, double tolerance, double* error) {
-  (void)tolerance;
-  FrictionContactProblem* fcProblem = (FrictionContactProblem*)local->problem;
-  double localError = 0.;
-  double worktmp[2];
-  fc2d_unitary_compute_and_add_error(reaction, velocity, fcProblem->mu[0], &localError,
-                                     worktmp);
-  localError = sqrt(localError) / (1 + NV_nrm2((int)local->size, local->q_local));
-  if (localError > *error) *error = localError;
-  return 0;
-}
-
 static void gmp_fc2d_detach_diag_block(GMP_LocalProblem* local) {
   FrictionContactProblem* fcProblem = (FrictionContactProblem*)local->problem;
   fcProblem->M->dense = NULL;
@@ -204,16 +145,15 @@ static void gmp_fc2d_detach_diag_block(GMP_LocalProblem* local) {
 /** Lookup table of operations, indexed by SICONOS_NUMERICS_PROBLEM_TYPE. */
 static const GMP_ProblemOps* gmp_get_ops(int type) {
   static const GMP_ProblemOps equality_ops = {"EQUALITY", -1, gmp_equality_solve_local,
-                                              gmp_equality_compute_error,
                                               gmp_equality_detach_diag_block};
-  static const GMP_ProblemOps lcp_ops = {"LCP", 0, gmp_lcp_solve_local, gmp_lcp_compute_error,
+  static const GMP_ProblemOps lcp_ops = {"LCP", 0, gmp_lcp_solve_local,
                                          gmp_lcp_detach_diag_block};
-  static const GMP_ProblemOps relay_ops = {
-      "RELAY", 2, gmp_relay_solve_local, gmp_relay_compute_error, gmp_relay_detach_diag_block};
+  static const GMP_ProblemOps relay_ops = {"RELAY", 2, gmp_relay_solve_local,
+                                           gmp_relay_detach_diag_block};
   static const GMP_ProblemOps fc2d_ops = {"FC2D", 3, gmp_fc2d_solve_local,
-                                          gmp_fc2d_compute_error, gmp_fc2d_detach_diag_block};
+                                          gmp_fc2d_detach_diag_block};
   static const GMP_ProblemOps fc3d_ops = {"FC3D", 1, gmp_fc3d_solve_local,
-                                          gmp_fc3d_compute_error, gmp_fc3d_detach_diag_block};
+                                          gmp_fc3d_detach_diag_block};
 
   switch (type) {
     case SICONOS_NUMERICS_PROBLEM_EQUALITY:
@@ -327,6 +267,108 @@ static void gmp_gs_workspace_destroy(GMP_GS_Workspace* ws) {
   ws->buff_velocity = NULL;
 }
 
+/* Scaled natural-map error of a GenericMechanicalProblem (natural_map_error.h,
+ * docs/devel/NATURAL_MAP_ERROR.md): the product of the sets of its blocks, each block as the
+ * error of its own problem type: equality (free set: F = rho v), LCP (orthant), relay (box
+ * [lb, ub]) per component, FC3D / FC2D (second-order cone, De Saxce velocity) per contact;
+ * rho per element (1/|M_ii| or 1/||M_cc||_F) and reference |M r| + |q|. One safeguard for
+ * the whole problem. Replaces the max over the blocks of their former errors (FC3D / FC2D:
+ * absolute per-contact natural map / (1 + ||q_local||); relay: divided twice). */
+static double gmp_natural_map_error(const GenericMechanicalProblem* problem,
+                                    const double* reaction, const double* velocity,
+                                    SolverOptions* options) {
+  const int n = (int)problem->globalSize;
+  int nblocks = 0, nelements = 0;
+  for (GMP_LocalProblem* local = problem->firstLocal; local; local = local->next) {
+    nblocks++;
+    nelements += (local->type == SICONOS_NUMERICS_PROBLEM_FC3D ||
+                  local->type == SICONOS_NUMERICS_PROBLEM_FC2D)
+                     ? 1
+                     : (int)local->size;
+  }
+  /* v (n, De Saxce velocity), vref (n), rho (nelements) */
+  double* buffer = (double*)malloc((2 * (size_t)n + (size_t)nelements + 1) * sizeof(double));
+  unsigned int* index = (unsigned int*)malloc(((size_t)nelements + 1) * sizeof(unsigned int));
+  ConvexSet* sets = (ConvexSet*)malloc(((size_t)nblocks + 1) * sizeof(ConvexSet));
+  if (!buffer || !index || !sets) {
+    free(buffer);
+    free(index);
+    free(sets);
+    (void)numerics_error("gmp_compute_error", "bad alloc");
+    return INFINITY;
+  }
+  double *v = buffer, *vref = buffer + n, *rho_work = buffer + 2 * n;
+  for (int i = 0; i < n; i++) {
+    v[i] = velocity[i];
+    vref[i] = fabs(velocity[i] - problem->q[i]) + fabs(problem->q[i]);
+  }
+  int b = 0, e = 0;
+  size_t offset = 0;
+  for (GMP_LocalProblem* local = problem->firstLocal; local; local = local->next, b++) {
+    const int size = (int)local->size;
+    switch (local->type) {
+      case SICONOS_NUMERICS_PROBLEM_FC3D:
+      case SICONOS_NUMERICS_PROBLEM_FC2D: {
+        const FrictionContactProblem* fc = (const FrictionContactProblem*)local->problem;
+        double work;
+        if (size == 3)
+          fc3d_compute_modified_local_velocity(1, v + offset, fc->mu, v + offset, &work);
+        else
+          fc2d_compute_modified_local_velocity(1, v + offset, fc->mu, v + offset, &work);
+        sets[b] = convex_set(CONVEX_SET_SOC, size, 1, fc->mu, NULL);
+        index[e++] = (unsigned int)offset;
+        break;
+      }
+      case SICONOS_NUMERICS_PROBLEM_RELAY: {
+        const RelayProblem* relay = (const RelayProblem*)local->problem;
+        sets[b] = convex_set(CONVEX_SET_BOX, 1, size, relay->lb, relay->ub);
+        break;
+      }
+      case SICONOS_NUMERICS_PROBLEM_LCP:
+        sets[b] = convex_set(CONVEX_SET_ORTHANT, 1, size, NULL, NULL);
+        break;
+      default: /* equality: r free, v = 0 */
+        sets[b] = convex_set(CONVEX_SET_FREE, 1, size, NULL, NULL);
+        break;
+    }
+    if (local->type != SICONOS_NUMERICS_PROBLEM_FC3D &&
+        local->type != SICONOS_NUMERICS_PROBLEM_FC2D)
+      for (int k = 0; k < size; k++) index[e++] = (unsigned int)(offset + (size_t)k);
+    offset += (size_t)size;
+  }
+  index[nelements] = (unsigned int)n;
+
+  const NaturalMapErrorScaling defaults = NATURAL_MAP_ERROR_DEFAULT_SCALING;
+  NaturalMapErrorScaling scaling = natural_map_error_scaling(options, defaults);
+  /* without options: per block, as the options of gmp_set_default */
+  if (!options) scaling.scope = NATURAL_MAP_ERROR_SCOPE_PER_BLOCK;
+  const double* rho = natural_map_error_rho_cached(options, problem->M, nelements, 0, index,
+                                                   scaling.rho_mode, rho_work);
+  NaturalMapErrorSum sum;
+  natural_map_error_init(&sum);
+  for (int pass = 0; pass < 2; pass++) {
+    offset = 0;
+    e = 0;
+    b = 0;
+    for (GMP_LocalProblem* local = problem->firstLocal; local; local = local->next, b++) {
+      const double* rho_b = rho ? rho + e : NULL;
+      if (pass == 0)
+        natural_map_error_scale_add(&scaling, &sets[b], reaction + offset, v + offset,
+                                    vref + offset, rho_b, &sum);
+      else
+        natural_map_error_add(&scaling, &sets[b], reaction + offset, v + offset, vref + offset,
+                              rho_b, &sum);
+      e += sets[b].nblocks;
+      offset += local->size;
+    }
+  }
+  double error = natural_map_error_value(&scaling, &sum);
+  free(buffer);
+  free(index);
+  free(sets);
+  return error;
+}
+
 int gmp_compute_error(const GenericMechanicalProblem* problem, const double* reaction,
                       double* velocity, double tolerance, SolverOptions* options,
                       double* error) {
@@ -378,37 +420,17 @@ int gmp_compute_error(const GenericMechanicalProblem* problem, const double* rea
     blockRowIndex++;
   }
 
-  /* For each sub-problem, call the corresponding function computing the error. */
-  global_offset = 0;
-  blockRowIndex = 0;
-  local = problem->firstLocal;
-  while (local) {
-    local_size = local->size;
-    double* Vl = velocity + global_offset;
-    const double* Rl = reaction + global_offset;
-    for (size_t ii = 0; ii < local_size; ii++)
-      if (isnan(Vl[ii]) || isnan(Rl[ii])) {
-        *error = 10;
-        if (storageType == NM_DENSE) free(bufForLocalProblemDense);
-        return 1;
-      }
-
-    const GMP_ProblemOps* ops = gmp_get_ops(local->type);
-    if (ops) {
-      ops->compute_error(local, Rl, Vl, tolerance, error);
-      DEBUG_PRINTF("GenericMechanical_driver, localerror of %s: %e\n", ops->name, *error);
-    } else {
-      numerics_printf("Numerics : gmp_compute_error unknown problem type %d.\n", local->type);
-    }
-
-    /* Next block. */
-    global_offset += local->size;
-    local = local->next;
-    blockRowIndex++;
-  }
-
   if (storageType == NM_DENSE) free(bufForLocalProblemDense);
   bufForLocalProblemDense = NULL;
+
+  /* NaN in the iterate: error 10 (as before) */
+  for (size_t i = 0; i < problem->globalSize; i++)
+    if (isnan(velocity[i]) || isnan(reaction[i])) {
+      *error = 10;
+      return 1;
+    }
+  *error = gmp_natural_map_error(problem, reaction, velocity, options);
+  DEBUG_PRINTF("GenericMechanical compute_error: %e\n", *error);
   if (*error > tolerance)
     return 1;
   else

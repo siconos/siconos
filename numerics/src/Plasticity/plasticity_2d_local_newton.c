@@ -7,6 +7,7 @@
 
 #include "plasticity_2d_local_newton.h"
 
+#include <float.h>
 #include <math.h>
 
 #include "Plasticity_options.h"
@@ -40,10 +41,30 @@ double plasticity_2d_local_spectral_norm(const double M[9]) {
   return sqrt(lambda);
 }
 
+double plasticity_2d_local_scaled_residual_w(double nPhi, const double w[3], const double q[3],
+                                             const double s[3], double rho, double smin) {
+  double nw2 = 0.0, nwref2 = 0.0;
+  for (int i = 0; i < 3; i++) {
+    double wref = fabs(w[i] - q[i]) + fabs(q[i]);
+    nw2 += w[i] * w[i];
+    nwref2 += wref * wref;
+  }
+  double scale = norm3(s) + rho * sqrt(fmax(nw2, nwref2));
+  if (smin <= 0.0) smin = sqrt(DBL_MIN);
+  return nPhi / fmax(scale, smin);
+}
+
+double plasticity_2d_local_scaled_residual(double nPhi, const double M[9], const double q[3],
+                                           const double s[3], double rho, double smin) {
+  double w[3];
+  for (int i = 0; i < 3; i++) w[i] = q[i] + M[i] * s[0] + M[i + 3] * s[1] + M[i + 6] * s[2];
+  return plasticity_2d_local_scaled_residual_w(nPhi, w, q, s, rho, smin);
+}
+
 int plasticity_2d_local_semismooth_newton(Plasticity2DNaturalMap natural_map,
                                           Plasticity2DExactSolver exact, void* data,
-                                          const double M[9], double stress[3],
-                                          Plasticity2DLocalParameters* p) {
+                                          const double M[9], const double q[3],
+                                          double stress[3], Plasticity2DLocalParameters* p) {
   double n2 = plasticity_2d_local_spectral_norm(M);
   double rho0 = (n2 > 0.0) ? 1.0 / n2 : 1.0;
   double rho = rho0;
@@ -52,9 +73,10 @@ int plasticity_2d_local_semismooth_newton(Plasticity2DNaturalMap natural_map,
   int ls_max = (p->linesearch_max_iter > 0) ? p->linesearch_max_iter : 20;
 
   double Phi[3], H[9];
-  double res = natural_map(data, rho0, stress, Phi, NULL);
+  double res = plasticity_2d_local_scaled_residual(natural_map(data, rho0, stress, Phi, NULL),
+                                                   M, q, stress, rho0, p->smin);
   int it = 0;
-  while (res > p->tol * (1.0 + norm3(stress)) && it < p->max_iter) {
+  while (res > p->tol && it < p->max_iter) {
     it++;
     double nPhi = natural_map(data, rho, stress, Phi, H);
     double d[3] = {-Phi[0], -Phi[1], -Phi[2]};
@@ -89,19 +111,23 @@ int plasticity_2d_local_semismooth_newton(Plasticity2DNaturalMap natural_map,
       }
     }
     for (int i = 0; i < 3; i++) stress[i] += t * d[i];
-    res = natural_map(data, rho0, stress, Phi, NULL);
+    res = plasticity_2d_local_scaled_residual(natural_map(data, rho0, stress, Phi, NULL), M, q,
+                                              stress, rho0, p->smin);
     DEBUG_PRINTF("local semi-smooth Newton: it %d, t = %e, residual = %e\n", it, t, res);
   }
   p->iter_done = it;
-  if (res > p->tol * (1.0 + norm3(stress)) && p->hybrid && exact) {
+  if (res > p->tol && p->hybrid && exact) {
     DEBUG_PRINT("local semi-smooth Newton: fall back to the exact solver\n");
     double s[3] = {stress[0], stress[1], stress[2]};
-    if (exact(data, s) == 0 || natural_map(data, rho0, s, Phi, NULL) < res)
+    if (exact(data, s) == 0 ||
+        plasticity_2d_local_scaled_residual(natural_map(data, rho0, s, Phi, NULL), M, q, s,
+                                            rho0, p->smin) < res)
       for (int i = 0; i < 3; i++) stress[i] = s[i];
-    res = natural_map(data, rho0, stress, Phi, NULL);
+    res = plasticity_2d_local_scaled_residual(natural_map(data, rho0, stress, Phi, NULL), M, q,
+                                              stress, rho0, p->smin);
   }
-  /* relative residual, consistent with the stopping test (and with the local acceptance
-     filters of the NSGS solvers, which compare it to 1) */
-  p->residual = res / (1.0 + norm3(stress));
+  /* scaled residual, the one of the stopping test (and of the local acceptance filters of
+     the NSGS solvers, which compare it to 1) */
+  p->residual = res;
   return (p->residual > p->tol) ? 1 : 0;
 }

@@ -664,9 +664,18 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
   int with_filter_local_solution =
       options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] ==
       SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_TRUE;
-  /* the local solvers compute their residual only if the filter reads it */
-  natural_map_error_request_local_residual(options->internalSolvers[0],
-                                           with_filter_local_solution);
+  /* the local solvers compute their residual only if the filter reads it (its cost is not
+     negligible for cheap local solvers) */
+  natural_map_error_request_local_residual(local_opts, with_filter_local_solution);
+  /* loose local solves (local tolerance driven by NSGS): scheduled full-error checks */
+  const int with_full_check_schedule =
+      options->iparam[SICONOS_FRICTION_3D_IPARAM_INTERNAL_ERROR_STRATEGY] !=
+      SICONOS_FRICTION_3D_INTERNAL_ERROR_STRATEGY_GIVEN_VALUE;
+  NSGSFullCheckSchedule full_check = nsgs_full_check_schedule_init();
+  /* s_min of the local errors: from the global evaluations (cache of the options), restored at
+     the end */
+  const double local_smin_original = natural_map_error_local_smin(local_opts);
+  natural_map_error_cache_begin(options);
 
   int with_error_evaluation_light =
       options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
@@ -695,6 +704,7 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
       if (hooks && hooks->start_sweep) hooks->start_sweep(hooks->data, iter, reaction);
 
       fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
+      natural_map_error_pass_local_smin(options, local_opts);
 
       int number_of_freezed_contact = 0;
       double tmp = (double)nc * (double)nc / 1000.;
@@ -812,9 +822,22 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
         hasNotConverged = determine_convergence(incr_error, tolerance, iter, options);
       } else if (with_error_evaluation_light_with_full_final) {
         incr_error = calculate_light_error(light_error_sum, nc, reaction, norm_r);
-        hasNotConverged = determine_convergence_with_full_final(
-            problem, options, computeError, reaction, velocity, &tolerance, norm_q, incr_error,
-            &full_error, iter);
+        if (with_full_check_schedule && incr_error >= tolerance &&
+            nsgs_full_check_due(&full_check, iter)) {
+          /* loose local solves: scheduled full check (the full error remains the only
+             convergence test) */
+          full_error = calculate_full_error_final(problem, options, computeError, reaction,
+                                                  velocity, SOLVER_TOL(options), norm_q);
+          hasNotConverged = (full_error > SOLVER_TOL(options));
+          nsgs_full_check_schedule_update(&full_check, iter);
+          numerics_printf_verbose(1,
+                                  "------- FC3D - NSGS - Iteration %i scheduled full error %e,"
+                                  " next check at %i",
+                                  iter, full_error, full_check.next);
+        } else
+          hasNotConverged = determine_convergence_with_full_final(
+              problem, options, computeError, reaction, velocity, &tolerance, norm_q,
+              incr_error, &full_error, iter);
 
         if (!(tolerance > 0.0)) {
           numerics_warning("fc3d_nsgs", "tolerance has to be positive!!");
@@ -860,6 +883,7 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
       if (hooks && hooks->start_sweep) hooks->start_sweep(hooks->data, iter, reaction);
 
       fc3d_set_internalsolver_tolerance(nc, options, local_opts, incr_error);
+      natural_map_error_pass_local_smin(options, local_opts);
 
       int number_of_freezed_contact = 0;
       double tmp = (double)nc * (double)nc / 1000.;
@@ -967,9 +991,22 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
         hasNotConverged = determine_convergence(incr_error, tolerance, iter, options);
       } else if (with_error_evaluation_light_with_full_final) {
         incr_error = calculate_light_error(light_error_sum, nc, reaction, norm_r);
-        hasNotConverged = determine_convergence_with_full_final(
-            problem, options, computeError, reaction, velocity, &tolerance, norm_q, incr_error,
-            &full_error, iter);
+        if (with_full_check_schedule && incr_error >= tolerance &&
+            nsgs_full_check_due(&full_check, iter)) {
+          /* loose local solves: scheduled full check (the full error remains the only
+             convergence test) */
+          full_error = calculate_full_error_final(problem, options, computeError, reaction,
+                                                  velocity, SOLVER_TOL(options), norm_q);
+          hasNotConverged = (full_error > SOLVER_TOL(options));
+          nsgs_full_check_schedule_update(&full_check, iter);
+          numerics_printf_verbose(1,
+                                  "------- FC3D - NSGS - Iteration %i scheduled full error %e,"
+                                  " next check at %i",
+                                  iter, full_error, full_check.next);
+        } else
+          hasNotConverged = determine_convergence_with_full_final(
+              problem, options, computeError, reaction, velocity, &tolerance, norm_q,
+              incr_error, &full_error, iter);
 
         if (!(tolerance > 0.0)) {
           numerics_warning("fc3d_nsgs", "tolerance has to be positive!!");
@@ -1029,6 +1066,11 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
 
   /* Restore original local solver tolerance */
   tolerance_manager_restore_local(&tol_manager, local_opts);
+  if (local_opts->dSize > NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN)
+    local_opts->dparam[NATURAL_MAP_ERROR_DPARAM_LOCAL_SMIN] = local_smin_original;
+  natural_map_error_cache_end(options);
+  numerics_printf_verbose(1, "------- FC3D - NSGS - %i scheduled full-error checks",
+                          full_check.count);
 
   /** Free memory **/
   if (problem->M->storageType == NM_SPARSE) {
@@ -1078,8 +1120,8 @@ void fc3d_nsgs_set_default(SolverOptions* options) {
     solver_options_delete(options->internalSolvers[0]);
   }
   assert(options->numberOfInternalSolvers == 1);
-  options->internalSolvers[0] =
-      solver_options_create(SICONOS_FRICTION_3D_ONECONTACT_NSN_GP_HYBRID);
+  /* nonsmooth Newton with Goldstein-Price line search (NSN_GP_HYBRID before 2026-12-14) */
+  options->internalSolvers[0] = solver_options_create(SICONOS_FRICTION_3D_ONECONTACT_NSN_GP);
   // Printing in the same style as in IPM solver
   options->iparam[SICONOS_FRICTION_3D_NSGS_PRINTING_LIKE_IPM] =
       SICONOS_FRICTION_3D_NSGS_PRINTING_LIKE_IPM_TRUE;

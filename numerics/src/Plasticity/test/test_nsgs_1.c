@@ -15,7 +15,7 @@
 
 TestCase* build_test_collection(int n_data, const char** data_collection,
                                 int* number_of_tests) {
-  int n_solvers = 4;
+  int n_solvers = 5;
   *number_of_tests = n_data * n_solvers;
   TestCase* collection = malloc((*number_of_tests) * sizeof(TestCase));
 
@@ -62,6 +62,18 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options = solver_options_create(PLASTICITY_2D_NSGS);
     collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-4;
     solver_options_update_internal(collection[current].options, 0, PLASTICITY_2D_ONECONE_NSN);
+    current++;
+  }
+
+  /* NSGS + local tolerance driven by NSGS (ADAPTIVE): loose local solves, scheduled
+     full-error checks (docs/devel/NATURAL_MAP_ERROR.md section 7) */
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].will_fail = 0;
+    collection[current].options = solver_options_create(PLASTICITY_2D_NSGS);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-4;
+    collection[current].options->iparam[PLASTICITY_IPARAM_INTERNAL_ERROR_STRATEGY] =
+        PLASTICITY_INTERNAL_ERROR_STRATEGY_ADAPTIVE;
     current++;
   }
 

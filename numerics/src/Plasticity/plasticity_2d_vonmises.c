@@ -15,6 +15,7 @@
 #include "SolverOptions.h"
 #include "convex_set.h"  // for ConvexSet, convex_set_natural_map_block
 #include "naming_conventions.h"
+#include "natural_map_error.h"  // for natural_map_error_local_smin
 #include "numerics_errors.h"
 #include "op3x3.h"
 #include "plasticity_2d_compute_error.h"  // for plasticity_2d_local_residual
@@ -247,10 +248,16 @@ double plasticity_2d_vonMises_natural_map_residual(const double M[9], const doub
   return vonmises_natural_map(0, M, q, sigma_y, rho, stress, Phi, y);
 }
 
-static double vonmises_residual(int ball, const double M[9], const double q[3], double sigma_y,
-                                double rho, const double stress[3]) {
-  double Phi[3], y[3];
-  return vonmises_natural_map(ball, M, q, sigma_y, rho, stress, Phi, y);
+/* scaled residual of the fixed point at s (rho = rho0); w = M s + q on output */
+static double vonmises_scaled_residual(int ball, const double M[9], const double q[3],
+                                       double sigma_y, double rho0, const double s[3],
+                                       double smin, double w[3]) {
+  double Phi[3];
+  vonmises_w(M, q, s, w);
+  for (int i = 0; i < 3; i++) Phi[i] = s[i] - rho0 * w[i];
+  vonmises_project(ball, Phi, sigma_y);
+  for (int i = 0; i < 3; i++) Phi[i] = s[i] - Phi[i];
+  return plasticity_2d_local_scaled_residual_w(vonmises_norm3(Phi), w, q, s, rho0, smin);
 }
 
 int plasticity_2d_vonMises_fixed_point(const double M[9], const double q[3], double sigma_y,
@@ -264,12 +271,12 @@ int plasticity_2d_vonMises_fixed_point(const double M[9], const double q[3], dou
   int adaptive = (p->rho_strategy == PLASTICITY_NSN_FORMULATION_RHO_STRATEGY_ADAPTIVE);
   int ls_max = (p->linesearch_max_iter > 0) ? p->linesearch_max_iter : 10;
 
-  double res = vonmises_residual(p->ball, M, q, sigma_y, rho0, stress);
+  double w[3]; /* w = M stress + q, from the residual evaluation */
+  double res = vonmises_scaled_residual(p->ball, M, q, sigma_y, rho0, stress, p->smin, w);
   int it = 0;
-  while (res > p->tol * (1.0 + vonmises_norm3(stress)) && it < p->max_iter) {
+  while (res > p->tol && it < p->max_iter) {
     it++;
-    double w[3], s_new[3];
-    vonmises_w(M, q, stress, w);
+    double s_new[3];
     if (adaptive) {
       /* decrease rho until rho ||w(s+) - w(s)|| <= L ||s+ - s|| */
       double rho_k = rho / tau, a1 = 0.0, a2 = 0.0;
@@ -294,12 +301,12 @@ int plasticity_2d_vonMises_fixed_point(const double M[9], const double q[3], dou
       vonmises_project(p->ball, s_new, sigma_y);
     }
     for (int i = 0; i < 3; i++) stress[i] = s_new[i];
-    res = vonmises_residual(p->ball, M, q, sigma_y, rho0, stress);
+    res = vonmises_scaled_residual(p->ball, M, q, sigma_y, rho0, stress, p->smin, w);
     DEBUG_PRINTF("Von Mises FP: it %d, rho = %e, residual = %e\n", it, rho, res);
   }
   p->iter_done = it;
-  /* relative residual, consistent with the stopping test */
-  p->residual = res / (1.0 + vonmises_norm3(stress));
+  /* scaled residual, the one of the stopping test */
+  p->residual = res;
   return (p->residual > p->tol) ? 1 : 0;
 }
 
@@ -355,7 +362,7 @@ int plasticity_2d_vonMises_semismooth_newton(const double M[9], const double q[3
                                              Plasticity2DVonMisesLocalParameters* p) {
   VonMisesData data = {M, q, sigma_y, p->ball};
   return plasticity_2d_local_semismooth_newton(vonmises_newton_map, vonmises_newton_exact,
-                                               &data, M, stress, p);
+                                               &data, M, q, stress, p);
 }
 
 /* ===========================================================================
@@ -413,6 +420,7 @@ static void vonmises_parameters(PlasticityProblem* localproblem, SolverOptions* 
       (options->iparam[PLASTICITY_NSN_HYBRID_STRATEGY] != PLASTICITY_NSN_HYBRID_STRATEGY_NO);
   p->iter_done = 0;
   p->residual = 0.0;
+  p->smin = natural_map_error_local_smin(options);
 }
 
 int plasticity_2d_vonMises_fixed_point_solve(PlasticityProblem* localproblem,
