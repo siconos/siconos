@@ -39,6 +39,7 @@
 #include "gfc2d_compute_error.h"
 #include "gfc2d_nonsmooth_Newton_AlartCurnier.h"
 #include "gfc3d_compute_error.h"
+#include "gfc3d_existence.h"
 #include "numerics_errors.h"
 #include "numerics_errors_pybind11.h"
 
@@ -538,6 +539,46 @@ struct GlobalFrictionContactProblemWrapper {
     return rho;
   }
 
+  py::dict check_existence(double tol, int max_iter, double eta_tol, double bracket_tol,
+                           bool homogeneous, int verbose) {
+    if (problem->dimension != 3)
+      throw std::runtime_error("check_existence: only 3D problems are supported");
+    gfc3d_existence_options options;
+    gfc3d_existence_options_default(&options);
+    options.tol = tol;
+    options.max_iter = max_iter;
+    options.eta_tol = eta_tol;
+    options.bracket_tol = bracket_tol;
+    options.homogeneous = homogeneous ? 1 : 0;
+    options.verbose = verbose;
+    gfc3d_existence_result res;
+    const int info = gfc3d_check_existence(problem, &options, &res);
+    py::dict out;
+    const char* status[] = {"strictly_feasible", "jammed", "undecided"};
+    out["info"] = info;
+    out["status"] = status[res.status];
+    out["eta"] = res.eta;
+    out["eta_rel"] = res.eta_rel;
+    out["eta_lower"] = res.eta_lower;
+    out["eta_upper"] = res.eta_upper;
+    out["sigma"] = res.sigma;
+    out["beta"] = res.beta;
+    out["tau"] = res.tau;
+    out["iterations"] = res.iterations;
+    out["primal_residual"] = res.primal_residual;
+    out["dual_residual"] = res.dual_residual;
+    out["complementarity"] = res.complementarity;
+    out["M_asymmetry"] = res.M_asymmetry;
+    out["certificate_residual"] = res.certificate_residual;
+    out["b_dot_r"] = res.b_dot_r;
+    out["support"] = res.support;
+    const py::ssize_t n = problem->M->size0, m = 3 * problem->numberOfContacts;
+    out["v"] = py::array_t<double>(n, res.v);
+    out["r"] = py::array_t<double>(m, res.r);
+    gfc3d_existence_result_free(&res);
+    return out;
+  }
+
   int warm_start(py::array_t<double> reaction, py::array_t<double> velocity,
                  py::array_t<double> globalVelocity, SolverOptions* solver_options) {
     int default_solver_options = 0;
@@ -908,6 +949,19 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
            "diagonal approximation W ~ H^T diag(M)^{-1} H of the reduced matrix. "
            "This is what the solver uses with the *_NSN_WARM_START_RHO_FROM_DIAGONAL "
            "strategy.")
+      .def("check_existence", &GlobalFrictionContactProblemWrapper::check_existence,
+           py::arg("tol") = 1e-8, py::arg("max_iter") = 100, py::arg("eta_tol") = 1e-8,
+           py::arg("bracket_tol") = 1e-6, py::arg("homogeneous") = false,
+           py::arg("verbose") = 0,
+           "Check the sufficient condition for the existence of a solution (3D, M symmetric "
+           "part positive definite): a velocity v with H^T v + b in the interior of the dual "
+           "Coulomb cones (gfc3d_check_existence, "
+           "docs/devel/GLOBAL_FRICTION_CONTACT.md#existence). Returns a "
+           "dict: status ('strictly_feasible', 'jammed', 'undecided'), the margin bracket "
+           "eta_lower <= eta <= eta_upper (velocity per square root of energy), eta_rel = "
+           "eta / sigma, tau, the separating direction v and the certificate r (in K, sum "
+           "of r_N = 1; a self-stress H r ~ 0 when jammed), its residual |H r|_{M^-1} / "
+           "sigma, b.r, support (contacts carrying r), iterations and residuals.")
       .def("warm_start", &GlobalFrictionContactProblemWrapper::warm_start, py::arg("reaction"),
            py::arg("velocity"), py::arg("global_velocity"),
            py::arg("solver_options") = nullptr,
