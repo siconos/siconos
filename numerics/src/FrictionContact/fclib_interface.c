@@ -9,9 +9,6 @@
 #include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 
 #ifdef WITH_FCLIB
-#define DEBUG_NOCOLOR
-#define DEBUG_STDOUT
-#define DEBUG_MESSAGES
 #include <assert.h>  // for assert
 #include <fclib.h>   // for fclib_matrix, fclib_global, fclib_global_rolling, fclib_read...
 #include <stdio.h>   // for NULL, fprintf, stderr
@@ -32,6 +29,21 @@
 
 // avoid a conflict with old csparse.h in case fclib includes it
 #define _CS_H
+
+#ifdef WITH_HDF5
+#include <hdf5.h>
+/* 1 if the hdf5 file path holds the group name (FCLIB exits on a missing group) */
+static int fclib_file_has_group(const char* path, const char* name) {
+  FILE* f = fopen(path, "r");
+  if (!f) return 0;
+  fclose(f);
+  const hid_t file_id = H5Fopen(path, H5F_ACC_RDONLY, H5P_DEFAULT);
+  if (file_id < 0) return 0;
+  const int has = H5Lexists(file_id, name, H5P_DEFAULT) > 0;
+  H5Fclose(file_id);
+  return has;
+}
+#endif
 
 static void int_to_csi(int* o, CS_INT* d, unsigned int n) {
   for (unsigned int i = 0; i < n; ++i) {
@@ -526,6 +538,46 @@ int globalFrictionContact_fclib_write(GlobalFrictionContactProblem* problem, cha
   free(fclib_problem);
 
   return rinfo;
+}
+
+int globalFrictionContact_fclib_write_solution(double* globalVelocity, double* velocity,
+                                               double* reaction, const char* path) {
+  fclib_solution solution;
+  solution.v = globalVelocity;
+  solution.u = velocity;
+  solution.r = reaction;
+  solution.l = NULL;
+  return fclib_write_solution(&solution, path);
+}
+
+int globalFrictionContact_fclib_write_guess(double* globalVelocity, double* velocity,
+                                            double* reaction, const char* path) {
+  fclib_solution guess;
+  guess.v = globalVelocity;
+  guess.u = velocity;
+  guess.r = reaction;
+  guess.l = NULL;
+  return fclib_write_guesses(1, &guess, path);
+}
+
+int globalFrictionContact_fclib_read_solution(const char* path, double* globalVelocity,
+                                              double* velocity, double* reaction) {
+#ifdef WITH_HDF5
+  if (!fclib_file_has_group(path, "/fclib_global") || !fclib_file_has_group(path, "/solution"))
+    return 0;
+#endif
+  fclib_global* problem = fclib_read_global(path);
+  if (!problem) return 0;
+  const int n = problem->M->m, m = problem->H->n;
+  fclib_delete_global(problem);
+  free(problem);
+  fclib_solution* solution = fclib_read_solution(path);
+  if (!solution) return 0;
+  if (globalVelocity && solution->v) memcpy(globalVelocity, solution->v, n * sizeof(double));
+  if (velocity && solution->u) memcpy(velocity, solution->u, m * sizeof(double));
+  if (reaction && solution->r) memcpy(reaction, solution->r, m * sizeof(double));
+  fclib_delete_solutions(solution, 1);
+  return 1;
 }
 
 GlobalRollingFrictionContactProblem* from_fclib_global_rolling(

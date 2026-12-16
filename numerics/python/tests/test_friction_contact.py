@@ -445,6 +445,22 @@ def test_global_friction_contact_solve_with_rho():
     assert info == 0
     assert np.isclose(reaction[0], 1.0)
 
+    # Common error (gfc3d_compute_error, default options of GFC3D_NSN_AC)
+    assert problem.compute_error(reaction, velocity, global_velocity, 1e-4) <= 1e-4
+    assert problem.compute_error(0 * reaction, velocity, global_velocity, 1e-4) > 1e-1
+    with pytest.raises(RuntimeError):
+        problem.compute_error(reaction, velocity, np.zeros(n + 1), 1e-4)
+
+    # The same problem in local form (M v = q + H r: W = H^T M^-1 H = I, q_local = H^T M^-1 q)
+    local = sn.FrictionContactProblem(3, nc, np.eye(dim, order="F"), q.copy(), mu)
+    r_local, u_local = np.zeros(dim), np.zeros(dim)
+    local_options = sn.SolverOptions(sn.solver_ids.SICONOS_FRICTION_3D_NSGS)
+    local_options.dparam[sn.params.SICONOS_DPARAM_enum.SICONOS_DPARAM_TOL] = 1e-10
+    assert local.solve(r_local, u_local, local_options) == 0
+    assert np.allclose(r_local, reaction)
+    assert local.compute_error(r_local, u_local, 1e-10) <= 1e-10
+    assert local.compute_error(np.zeros(dim), np.zeros(dim), 1e-10) > 1e-1
+
     # Solve with user-provided rho
     reaction[:] = 0.0
     velocity[:] = 0.0
@@ -535,3 +551,4 @@ def test_gfc2d_nsn_rho_from_diagonal_solve():
     assert info == 0
     assert np.allclose(reaction, [1.0, 0.0], atol=1e-8)
     assert np.allclose(velocity, [0.0, 0.0], atol=1e-8)
+    assert problem.compute_error(reaction, velocity, global_velocity, 1e-10) <= 1e-10

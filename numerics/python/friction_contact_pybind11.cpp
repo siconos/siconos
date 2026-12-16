@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 // #include <cassert>
 
@@ -31,10 +32,15 @@
 #include "RollingFrictionContact_options.h"
 #include "SiconosBlas.h"
 #include "SolverOptions.h"
+#include "fc2d_compute_error.h"
+#include "fc3d_compute_error.h"
 #include "fc3d_compute_rho.h"
 #include "fclib_interface.h"
+#include "gfc2d_compute_error.h"
 #include "gfc2d_nonsmooth_Newton_AlartCurnier.h"
+#include "gfc3d_compute_error.h"
 #include "numerics_errors.h"
+#include "numerics_errors_pybind11.h"
 
 namespace py = pybind11;
 
@@ -42,11 +48,7 @@ namespace py = pybind11;
  * @brief Check solver return code and throw Python exception on error
  */
 inline void check_numerics_error(int info, const char* operation) {
-  if (info != 0) {
-    std::string msg = std::string("Numerics error in ") + operation + ": " +
-                      numerics_error_string((NumericsError)info);
-    throw std::runtime_error(msg);
-  }
+  if (info != 0) throw std::runtime_error(numerics_info_error(info, operation));
 }
 
 void display_csc_matrix(const CSparseMatrix* csc) {
@@ -97,7 +99,6 @@ struct FrictionContactProblemWrapper {
     if (py::hasattr(matrix, "data") && py::hasattr(matrix, "indices") &&
         py::hasattr(matrix, "indptr")) {
       nm = set_matrix_sparse_new(*this, matrix, mem_for_Msparse);
-      printf("toto\n");
     } else if (py::isinstance<py::array>(matrix)) {
       nm = set_matrix_dense_new(*this, matrix, mem_for_Mdense);
     } else {
@@ -165,6 +166,36 @@ struct FrictionContactProblemWrapper {
     check_numerics_error(info, "FrictionContactProblem.solve");
     return info;
   };
+
+  /* error of (r, u) as the solvers measure it (fc3d/fc2d_compute_error); the options define
+     the error (natural map scaling), by default those of FC3D_NSN_AC / FC2D_NSGS */
+  double compute_error(py::array_t<double, py::array::c_style | py::array::forcecast> r,
+                       py::array_t<double, py::array::c_style | py::array::forcecast> u,
+                       double tolerance, SolverOptions* solver_options) {
+    const int dim = problem_->dimension;
+    if (dim != 2 && dim != 3)
+      throw std::runtime_error("FrictionContactProblem compute_error: wrong dimension");
+    const py::ssize_t m = static_cast<py::ssize_t>(dim) * problem_->numberOfContacts;
+    if (r.size() != m || u.size() != m)
+      throw std::runtime_error("compute_error: reaction and velocity must have size dim * nc");
+    std::unique_ptr<SolverOptions, decltype(&solver_options_delete)> owned(
+        nullptr, solver_options_delete);
+    SolverOptions* options = solver_options;
+    if (!options) {
+      owned.reset(solver_options_create(dim == 3 ? SICONOS_FRICTION_3D_NSN_AC
+                                                 : SICONOS_FRICTION_2D_NSGS));
+      options = owned.get();
+    }
+    std::vector<double> rr(r.data(), r.data() + m), uu(u.data(), u.data() + m);
+    double error = 0.0;
+    const int info =
+        dim == 3
+            ? fc3d_compute_error(problem_, rr.data(), uu.data(), tolerance, options, &error)
+            : fc2d_compute_error(problem_, rr.data(), uu.data(), tolerance, options, &error);
+    check_numerics_error(info > 1 || info < 0 ? info : 0,
+                         "FrictionContactProblem.compute_error");
+    return error;
+  }
 
   py::array_t<double> compute_rho(int rho_strategy, double rho_value) {
     if (problem_->dimension != 3)
@@ -456,6 +487,44 @@ struct GlobalFrictionContactProblemWrapper {
     return info;
   }
 
+  /* error of (r, u, v) as the solvers measure it (gfc3d/gfc2d_compute_error, with the norms of
+     q and b of the drivers); the options define the error (natural map scaling), by default
+     those of GFC3D_NSN_AC / GFC2D_NSN_AC. u is recomputed as H^T v + b. */
+  double compute_error(py::array_t<double, py::array::c_style | py::array::forcecast> r,
+                       py::array_t<double, py::array::c_style | py::array::forcecast> u,
+                       py::array_t<double, py::array::c_style | py::array::forcecast> v,
+                       double tolerance, SolverOptions* solver_options) {
+    const int dim = problem->dimension;
+    if (dim != 2 && dim != 3)
+      throw std::runtime_error("GlobalFrictionContactProblem compute_error: wrong dimension");
+    const py::ssize_t m = static_cast<py::ssize_t>(dim) * problem->numberOfContacts;
+    const py::ssize_t n = problem->M->size0;
+    if (r.size() != m || u.size() != m || v.size() != n)
+      throw std::runtime_error(
+          "compute_error: reaction and velocity must have size dim * nc, global velocity n");
+    std::unique_ptr<SolverOptions, decltype(&solver_options_delete)> owned(
+        nullptr, solver_options_delete);
+    SolverOptions* options = solver_options;
+    if (!options) {
+      owned.reset(solver_options_create(dim == 3 ? SICONOS_GLOBAL_FRICTION_3D_NSN_AC
+                                                 : SICONOS_GLOBAL_FRICTION_2D_NSN_AC));
+      options = owned.get();
+    }
+    std::vector<double> rr(r.data(), r.data() + m), uu(u.data(), u.data() + m),
+        vv(v.data(), v.data() + n);
+    const double norm_q = cblas_dnrm2(static_cast<int>(n), problem->q, 1);
+    const double norm_b = problem->b ? cblas_dnrm2(static_cast<int>(m), problem->b, 1) : 0.0;
+    double error = 0.0;
+    const int info = dim == 3
+                         ? gfc3d_compute_error(problem, rr.data(), uu.data(), vv.data(),
+                                               tolerance, options, norm_q, norm_b, &error)
+                         : gfc2d_compute_error(problem, rr.data(), uu.data(), vv.data(),
+                                               tolerance, options, norm_q, norm_b, &error);
+    check_numerics_error(info > 1 || info < 0 ? info : 0,
+                         "GlobalFrictionContactProblem.compute_error");
+    return error;
+  }
+
   py::array_t<double> compute_rho_from_diagonal_approximation() {
     const int dim = problem->dimension;
     if (dim != 2 && dim != 3)
@@ -721,7 +790,13 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
            py::arg("rho_value") = 0.0,
            "Compute rho values for all contacts using the given strategy")
       .def("solve", &FrictionContactProblemWrapper::solve, py::arg("reactions"),
-           py::arg("velocities"), py::arg("solver_options") = nullptr);
+           py::arg("velocities"), py::arg("solver_options") = nullptr)
+      .def(
+          "compute_error", &FrictionContactProblemWrapper::compute_error, py::arg("reaction"),
+          py::arg("velocity"), py::arg("tolerance"), py::arg("solver_options") = nullptr,
+          "Error of (reaction, velocity) as the solvers measure it (fc3d/fc2d_compute_error). "
+          "The solver options define the error (natural-map scaling); by default those of "
+          "FC3D_NSN_AC (3D) or FC2D_NSGS (2D).");
 
   py::class_<RollingFrictionContactProblemWrapper, py::smart_holder>(
       m, "RollingFrictionContactProblem")
@@ -820,6 +895,13 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
            py::arg("solver_options") = nullptr, py::arg("rho") = py::none(),
            "Solve the global friction contact problem. When rho is provided, it is "
            "used as the per-contact Alart-Curnier scaling vector (3 values per contact).")
+      .def("compute_error", &GlobalFrictionContactProblemWrapper::compute_error,
+           py::arg("reaction"), py::arg("velocity"), py::arg("global_velocity"),
+           py::arg("tolerance"), py::arg("solver_options") = nullptr,
+           "Error of (reaction, velocity, global_velocity) as the solvers measure it "
+           "(gfc3d/gfc2d_compute_error, velocity recomputed as H^T v + b). The solver options "
+           "define the error (natural-map scaling); by default those of GFC3D_NSN_AC (3D) or "
+           "GFC2D_NSN_AC (2D).")
       .def("compute_rho_from_diagonal_approximation",
            &GlobalFrictionContactProblemWrapper::compute_rho_from_diagonal_approximation,
            "Compute the NSN rho vector (dimension * numberOfContacts values) from the "
@@ -840,6 +922,46 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
            py::arg("mathInfo") = "", "Write the problem to an FCLIB HDF5 file")
 #endif
       ;
+
+#if defined(WITH_FCLIB)
+  using DoubleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
+  m.def(
+      "global_fclib_write_solution",
+      [](const std::string& fname, DoubleArray v, DoubleArray u, DoubleArray r) {
+        return globalFrictionContact_fclib_write_solution(v.mutable_data(), u.mutable_data(),
+                                                          r.mutable_data(), fname.c_str());
+      },
+      py::arg("fname"), py::arg("global_velocity"), py::arg("velocity"), py::arg("reaction"),
+      "Write the solution (v, u, r) in the FCLIB file of a global problem (1 on success)");
+  m.def(
+      "global_fclib_write_guess",
+      [](const std::string& fname, DoubleArray v, DoubleArray u, DoubleArray r) {
+        return globalFrictionContact_fclib_write_guess(v.mutable_data(), u.mutable_data(),
+                                                       r.mutable_data(), fname.c_str());
+      },
+      py::arg("fname"), py::arg("global_velocity"), py::arg("velocity"), py::arg("reaction"),
+      "Write one initial guess (v, u, r) in the FCLIB file of a global problem (1 on "
+      "success)");
+  m.def(
+      "global_fclib_read_solution",
+      [](const std::string& fname) -> py::object {
+        GlobalFrictionContactProblem* problem =
+            globalFrictionContact_fclib_read(fname.c_str());
+        if (!problem)
+          throw std::runtime_error("cannot read the FCLIB global problem " + fname);
+        const py::ssize_t n = problem->M->size0;
+        const py::ssize_t m = problem->dimension * problem->numberOfContacts;
+        globalFrictionContactProblem_free(problem);
+        py::array_t<double> v(n), u(m), r(m);
+        if (!globalFrictionContact_fclib_read_solution(fname.c_str(), v.mutable_data(),
+                                                       u.mutable_data(), r.mutable_data()))
+          return py::none();
+        return py::make_tuple(v, u, r);
+      },
+      py::arg("fname"),
+      "Read the solution (v, u, r) stored in the FCLIB file of a global problem, None if "
+      "there is none");
+#endif
 
   py::class_<GlobalRollingFrictionContactProblemWrapper, py::smart_holder>(
       m, "GlobalRollingFrictionContactProblem")

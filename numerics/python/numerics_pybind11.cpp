@@ -17,6 +17,7 @@
 #include "NumericsVerbose.h"
 #include "SolverOptions.h"
 #include "numerics_errors.h"
+#include "numerics_errors_pybind11.h"
 
 namespace py = pybind11;
 
@@ -46,11 +47,7 @@ class NumericsException : public std::exception {
  * @param operation Name of the operation (for error message)
  */
 inline void check_solver_error(int info, const char* operation) {
-  if (info != 0) {
-    std::string msg = std::string("Numerics error in ") + operation + ": " +
-                      numerics_error_string((NumericsError)info);
-    throw NumericsException(info, msg);
-  }
+  if (info != 0) throw NumericsException(info, numerics_info_error(info, operation));
 }
 
 // Forward declarations
@@ -181,6 +178,7 @@ PYBIND11_MODULE(_numerics, m) {
       .def_property_readonly(
           "name",
           [](SolverOptions* self) { return solver_options_id_to_name(self->solverId); })
+      .def_readonly("number_of_internal_solvers", &SolverOptions::numberOfInternalSolvers)
 
       .def("__repr__", [](const SolverOptions* self) {
         std::ostringstream oss;
