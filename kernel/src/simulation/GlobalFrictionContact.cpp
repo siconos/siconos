@@ -8,11 +8,16 @@
 #include "GlobalFrictionContact.hpp"
 
 #include <cstddef>
+#include <cstdio>
 #include <memory>
 #ifdef WITH_TIMER
 #include <chrono>
 #endif
 #include "GlobalFrictionContactProblem.h"  // IWYU pragma: keep
+#include "SiconosConfig.h"
+#if defined(WITH_FCLIB)
+#include "fclib_interface.h"
+#endif
 #include "Interaction.hpp"
 #include "MohrCoulombPlasticityNSL.hpp"
 #include "MoreauJeanGOSI.hpp"  // Numerics Header
@@ -363,11 +368,74 @@ int siconos::nonsmooth_formulations::GlobalFrictionContact::compute(double time)
   // --- Call Numerics solver ---
   // if(_sizeGlobalOutput != 0)
   {
+    const bool dump = !_fclib_dump_prefix.empty() && _sizeOutput > 0;
+    siconos::algebra::SiconosVector v0, u0, r0;  // the guess given to the solver
+    if (dump) {
+      v0 = *_globalVelocities;
+      u0 = *_w;
+      r0 = *_z;
+    }
     info = solve();
+    if (dump) dump_fclib_problem(v0, u0, r0);
     DEBUG_EXPR(display(););
     postCompute();
   }
   return info;
+}
+
+void siconos::nonsmooth_formulations::GlobalFrictionContact::setProblemDump(
+    const std::string& prefix, int min_iterations, double probability,
+    const std::string& title, const std::string& description, const std::string& math_info,
+    std::uint64_t seed) {
+#if !defined(WITH_FCLIB)
+  if (!prefix.empty())
+    THROW_EXCEPTION(
+        "GlobalFrictionContact::setProblemDump: Siconos was built without FCLIB "
+        "(WITH_FCLIB=OFF).");
+#endif
+  _fclib_dump_prefix = prefix;
+  _fclib_dump_min_iterations = min_iterations;
+  _fclib_dump_probability = probability;
+  _fclib_dump_title = title;
+  _fclib_dump_description = description;
+  _fclib_dump_math_info = math_info;
+  _fclib_dump_rng_state = seed;
+}
+
+void siconos::nonsmooth_formulations::GlobalFrictionContact::dump_fclib_problem(
+    const siconos::algebra::SiconosVector& v0, const siconos::algebra::SiconosVector& u0,
+    const siconos::algebra::SiconosVector& r0) {
+  if (_numerics_solver_options->iparam[SICONOS_IPARAM_ITER_DONE] < _fclib_dump_min_iterations)
+    return;
+  if (_fclib_dump_probability < 1.0) {
+    // splitmix64: uniform draw in [0, 1)
+    std::uint64_t z = (_fclib_dump_rng_state += 0x9e3779b97f4a7c15ULL);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    z ^= z >> 31;
+    if (static_cast<double>(z >> 11) * 0x1.0p-53 >= _fclib_dump_probability) return;
+  }
+#if defined(WITH_FCLIB)
+  auto problem = globalFrictionContactProblem();
+  if (!problem->M->sparse || !problem->H->sparse)
+    THROW_EXCEPTION(
+        "GlobalFrictionContact::setProblemDump: the FCLIB dump needs M stored as NM_SPARSE "
+        "(setMStorageType).");
+  std::string filename = _fclib_dump_prefix + "-ndof-" + std::to_string(_sizeGlobalOutput) +
+                         "-nc-" + std::to_string(problem->numberOfContacts) + "-" +
+                         std::to_string(_fclib_dump_count) + ".hdf5";
+  std::remove(filename.c_str());
+  std::string title = _fclib_dump_title, description = _fclib_dump_description,
+              math_info = _fclib_dump_math_info;  // non-const copies for the C interface
+  if (!globalFrictionContact_fclib_write(&*problem, title.data(), description.data(),
+                                         math_info.data(), filename.c_str()))
+    THROW_EXCEPTION("GlobalFrictionContact: failed to write " + filename);
+  siconos::algebra::SiconosVector v = v0, u = u0, r = r0;
+  globalFrictionContact_fclib_write_guess(v.data(), u.data(), r.data(), filename.c_str());
+  globalFrictionContact_fclib_write_solution(_globalVelocities->data(), _w->data(), _z->data(),
+                                             filename.c_str());
+  _fclib_dump_count++;
+#endif
 }
 
 int siconos::nonsmooth_formulations::GlobalFrictionContact::solve() {

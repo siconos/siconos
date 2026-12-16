@@ -120,7 +120,18 @@ PYBIND11_MODULE(nonsmooth_formulations, m) {
       .def(py::init<int, std::shared_ptr<SolverOptions>>(), py::arg("dimPb"),
            py::arg("options"))
       .def("updateMu", &siconos::nonsmooth_formulations::GlobalFrictionContact::updateMu)
-      .def("solve", &siconos::nonsmooth_formulations::GlobalFrictionContact::solve);
+      .def("solve", &siconos::nonsmooth_formulations::GlobalFrictionContact::solve)
+      .def("setProblemDump",
+           &siconos::nonsmooth_formulations::GlobalFrictionContact::setProblemDump,
+           py::arg("prefix"), py::arg("min_iterations") = 0, py::arg("probability") = 1.0,
+           py::arg("title") = "", py::arg("description") = "", py::arg("math_info") = "",
+           py::arg("seed") = 0,
+           "Dump the problems solved in at least min_iterations iterations, with the given "
+           "probability, in FCLIB files prefix-ndof-<n>-nc-<nc>-<count>.hdf5 (problem, "
+           "initial guess, solution); an empty prefix stops (needs WITH_FCLIB)")
+      .def("problemDumpCount",
+           &siconos::nonsmooth_formulations::GlobalFrictionContact::problemDumpCount,
+           "Number of problems dumped so far");
 
   py::class_<siconos::nonsmooth_formulations::GenericMechanical,
              siconos::nonsmooth_formulations::LinearOSNS, py::smart_holder>(

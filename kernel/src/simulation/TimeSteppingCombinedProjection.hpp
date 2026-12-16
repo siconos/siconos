@@ -61,7 +61,7 @@ namespace siconos::simulation {
     The velocities are not modified by the projection. Only
     MoreauJeanCombinedProjectionOSI and indexSet level 2 for the projection are supported.
 
-    See docs/devel/PROJECTION_SCHEMES.md for the derivation, the variants, the
+    See docs/devel/TIME_STEPPING_SCHEMES.md#projection for the derivation, the variants, the
     differences with the reference implementation (Scilab Hots) and the validation.
  */
 class TimeSteppingCombinedProjection : public TimeStepping {

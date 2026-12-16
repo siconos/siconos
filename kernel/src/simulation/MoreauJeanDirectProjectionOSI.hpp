@@ -36,7 +36,8 @@ namespace siconos::integrators {
 
     \f$ \gamma = 1/2 \f$ unless set by MoreauJeanOSI::setGamma() or the constructor
     (gamma). The scheme of Acary (CMAME 2013) and the Scilab code Hots use
-    \f$ \gamma = 1 \f$ and a threshold of 1e-10: see docs/devel/PROJECTION_SCHEMES.md.
+    \f$ \gamma = 1 \f$ and a threshold of 1e-10: see
+   docs/devel/TIME_STEPPING_SCHEMES.md#projection.
 
     numberOfIndexSets() = 2: indexSet 0 (all interactions, used for the projection when
     TimeSteppingDirectProjection is built with level 0) and indexSet 1.

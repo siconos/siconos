@@ -170,7 +170,7 @@ PYBIND11_MODULE(simulation, m) {
   py::enum_<siconos::simulation::ProjectionUpdate>(
       m, "ProjectionUpdate",
       "update rule of the positions in the projection loop of the projected Moreau-Jean "
-      "schemes (see docs/devel/PROJECTION_SCHEMES.md)")
+      "schemes (see docs/devel/TIME_STEPPING_SCHEMES.md#projection)")
       .value("incremental", siconos::simulation::ProjectionUpdate::incremental,
              "q_{j+1} = q_j + G(q_j)^T lambda_j, rhs g(q_j) (default, historical)")
       .value("from_origin", siconos::simulation::ProjectionUpdate::from_origin,

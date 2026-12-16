@@ -26,7 +26,7 @@ TimeSteppingSchemes_vs_hots):
     python3 validate_with_hots.py --hots <path to hots-python> [--dir <dir of the .dat>]
 
 Conventions: hots-python is used with the Siconos conventions (see
-docs/devel/PROJECTION_SCHEMES.md, section 5): activation of a contact for the
+docs/devel/TIME_STEPPING_SCHEMES.md#projection, section 5): activation of a contact for the
 velocity-level problem when y_k + gamma h G(q_k) v_k <= 0 with gamma = 1/2, Jacobian G(q_k)
 in the velocity-level problem. For linear constraints these are the hots-python rules;
 for the nonlinear ones (rocking block), the Moreau step is rewritten below with the hots

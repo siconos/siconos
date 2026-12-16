@@ -54,7 +54,7 @@ namespace siconos::simulation {
    With _indexSetLevelForProjection = 0 the projection involves all the constraints
    (the setting of Algorithm 1); with 1, only the contacts active in the velocity step.
 
-   See docs/devel/PROJECTION_SCHEMES.md for the derivation, the variants, the
+   See docs/devel/TIME_STEPPING_SCHEMES.md#projection for the derivation, the variants, the
    differences with the reference implementation (Scilab Hots) and the validation.
 */
 class TimeSteppingDirectProjection : public TimeStepping {

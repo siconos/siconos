@@ -9,7 +9,8 @@
   \brief Position update of the projection on constraints, shared by
   TimeSteppingDirectProjection and TimeSteppingCombinedProjection.
 
-  See docs/devel/PROJECTION_SCHEMES.md for the schemes, the variants and their validation.
+  See docs/devel/TIME_STEPPING_SCHEMES.md#projection for the schemes, the variants and their
+  validation.
 */
 #ifndef PROJECTIONONCONSTRAINTSTOOLS_H
 #define PROJECTIONONCONSTRAINTSTOOLS_H

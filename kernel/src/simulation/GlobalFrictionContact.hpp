@@ -11,6 +11,9 @@
 #ifndef GlobalFrictionContact_H
 #define GlobalFrictionContact_H
 
+#include <cstdint>
+#include <string>
+
 #include "FrictionContact_options.h"  // contains only enum. Ok.
 #include "LinearOSNS.hpp"
 
@@ -103,7 +106,56 @@ class GlobalFrictionContact : public LinearOSNS {
    */
   virtual void compute_nslaw_contribution(siconos::graphs::InteractionsGraph& indexSet);
 
+  /** FCLIB dump of the problems (see setProblemDump): file prefix (empty: no dump) */
+  std::string _fclib_dump_prefix{};
+  /** dump only the problems solved in at least this number of iterations */
+  int _fclib_dump_min_iterations{0};
+  /** probability of dumping a problem that passes the other conditions */
+  double _fclib_dump_probability{1.0};
+  /** FCLIB title, description and mathematical information of the dumped problems */
+  std::string _fclib_dump_title{}, _fclib_dump_description{}, _fclib_dump_math_info{};
+  /** state of the pseudo-random generator (splitmix64) of the dump probability */
+  std::uint64_t _fclib_dump_rng_state{0};
+  /** number of dumped problems (the index in the file names) */
+  unsigned int _fclib_dump_count{0};
+
+  /** write the current problem, the guess (v0, u0, r0) and the computed solution in an
+   *  FCLIB file when the dump conditions hold
+   *
+   *  \param v0 initial guess of the global velocities
+   *  \param u0 initial guess of the local velocities
+   *  \param r0 initial guess of the reactions
+   */
+  void dump_fclib_problem(const siconos::algebra::SiconosVector& v0,
+                          const siconos::algebra::SiconosVector& u0,
+                          const siconos::algebra::SiconosVector& r0);
+
  public:
+  /** dump the problems solved by compute() in FCLIB files (requires Siconos built with
+   *  WITH_FCLIB, else an exception is thrown)
+   *
+   *  Each problem with at least one contact, solved in at least min_iterations iterations
+   *  (iparam[SICONOS_IPARAM_ITER_DONE] of the solver options) and drawn with the given
+   *  probability, is written in prefix-ndof-<n>-nc-<nc>-<count>.hdf5: the problem (M, H, q,
+   *  b, mu), the initial guess (the warm start (v, u, r) given to the solver) and the solution
+   *  computed by the solver. An existing file of the same name is replaced.
+   *
+   *  \param prefix file prefix (directory included); empty to stop dumping
+   *  \param min_iterations minimum number of iterations of the solver
+   *  \param probability probability of dumping a problem passing the other conditions
+   *  \param title FCLIB title
+   *  \param description FCLIB description
+   *  \param math_info FCLIB mathematical information
+   *  \param seed seed of the pseudo-random draws (reproducible selection)
+   */
+  void setProblemDump(const std::string& prefix, int min_iterations = 0,
+                      double probability = 1.0, const std::string& title = "",
+                      const std::string& description = "", const std::string& math_info = "",
+                      std::uint64_t seed = 0);
+
+  /** \return the number of problems dumped so far */
+  unsigned int problemDumpCount() const { return _fclib_dump_count; }
+
   /** constructor (solver id and dimension)
    *
    *  @param dimPb dimension (2D or 3D) of the friction-contact problem
@@ -141,6 +193,9 @@ class GlobalFrictionContact : public LinearOSNS {
   inline std::shared_ptr<siconos::algebra::SiconosVector> globalVelocities() const {
     return _globalVelocities;
   }
+
+  /** \return the constant term b of the local velocities u = H^T v + b (impact laws) */
+  inline std::shared_ptr<siconos::algebra::SiconosVector> b() const { return _b; }
 
   /** set globalVelocities to pointer newPtr
    *

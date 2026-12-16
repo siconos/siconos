@@ -20,6 +20,15 @@ namespace siconos::integrators {
 
 /**
     A global version of the MoreauJeanOSI integrator
+
+    The impact laws (NewtonImpactNSL, NewtonImpactFrictionNSL) add to b the restitution term
+    e y_k, the output at the beginning of the step. y_k is recomputed at the beginning of every
+    step after the contact detection (TimeStepping::updateAndSwapAllOutput, after
+    Simulation::updateInteractions): y_k = C v_k with the contact matrix C assembled in H, also
+    when a contact detection moves the contact frames of existing interactions (Bullet). Hence
+    b_N = e_n H_N^T v_k, the necessary condition H_N^T v + b_N >= 0 of a solution always holds
+    (v = -e_n v_k), and b^T r = -e_n v_k^T H_T r_T on a self-stress r (H r = 0). See
+    docs/devel/GLOBAL_FRICTION_CONTACT.md#existence (restitution term).
 */
 
 class MoreauJeanGOSI : public MoreauJeanOSI {

@@ -700,7 +700,7 @@ class PointOnPlaneR : public Base {
 /* Cube (side 0.2) dropped with a tilt, a horizontal velocity and a spin onto the plane
    z = 0: impacts of one or several corners, rocking, sliding/sticking, rest. One
    contact per corner (8 interactions). */
-Case cube(bool friction) {
+Case cube(bool friction, bool linked = true) {
   Case c;
   c.record_lambda = false;  // 4 contacts at rest on a rigid face: not unique
   c.nsds = std::make_shared<NonSmoothDynamicalSystem>(0.0, 1.0);
@@ -730,12 +730,51 @@ Case cube(bool friction) {
           r = std::make_shared<PointOnPlaneR<mod::NewtonEulerNormalVelocityR>>(corner);
           nslaw = std::make_shared<mod::NewtonImpactNSL>(0.5);
         }
+        if (!linked) continue;
         auto inter = std::make_shared<Interaction>(nslaw, r);
         c.nsds->link(inter, ds);
         c.interactions.push_back(inter);
       }
   return c;
 }
+
+/* Interaction manager of the cube: creates the contact of a corner when the
+   corner is below the plane (z < 0), i.e. a contact active at its first step, and removes it
+   when the corner is above 0.05 (for cube(true, false), without contacts). */
+class CubeCornerDetection : public sim::InteractionManager {
+  Case& case_;
+  std::vector<std::shared_ptr<Interaction>> corners_{8};
+
+ public:
+  int links{0};
+
+  explicit CubeCornerDetection(Case& c) : case_{c} {}
+
+  void updateInteractions(std::shared_ptr<sim::Simulation> simulation) override {
+    auto ds = std::static_pointer_cast<mod::NewtonEulerDS>(case_.dss[0]);
+    const auto& q = ds->q_read();
+    Eigen::Quaterniond rotation(q(3), q(4), q(5), q(6));
+    const double a = 0.2;
+    std::size_t k = 0;
+    for (double sx : {-1.0, 1.0})
+      for (double sy : {-1.0, 1.0})
+        for (double sz : {-1.0, 1.0}) {
+          siconos::algebra::SiconosVector3 corner(sx * a / 2, sy * a / 2, sz * a / 2);
+          double z = q(2) + (rotation * corner)(2);
+          if (!corners_[k] && z < 0.0) {
+            corners_[k] = std::make_shared<Interaction>(
+                std::make_shared<mod::NewtonImpactFrictionNSL>(0.5, 0.0, 0.3, 3),
+                std::make_shared<PointOnPlaneR<mod::NewtonEulerVelocityR>>(corner));
+            simulation->link(corners_[k], ds);
+            links++;
+          } else if (corners_[k] && z > 0.05) {
+            simulation->unlink(corners_[k]);
+            corners_[k].reset();
+          }
+          k++;
+        }
+  }
+};
 
 /* Mass (x, y, z) held in the plane by springs and dampers (stiffness and damping
    matrices), launched on a plane with Coulomb friction: stick-slip oscillations. Dense
@@ -1069,6 +1108,50 @@ void TimeSteppingSchemesTest::cubeFrictionMoreauJeanGOSI() {
   auto c = cube(true);
   setupFrictionSimulation(c, 3, true, 4e-3);
   check("cubeFrictionMoreauJeanGOSI", run(c, 125, "cubeFrictionMoreauJeanGOSI"));
+}
+
+void TimeSteppingSchemesTest::cubeFrictionMoreauJeanGOSIRestitutionTerm() {
+  // restitution term of MoreauJeanGOSI: at every step, b_N = e_n (H^T v_k)_N with H the
+  // assembled matrix (current contact matrices) and v_k the twist at the beginning of the
+  // step, i.e. the stored e_n y_k is consistent with H (TimeStepping::updateAndSwapAllOutput
+  // recomputes y_k after the contact detection), including for the contacts created during
+  // the simulation (CubeCornerDetection: corner already below the plane).
+  auto c = cube(true, false);
+  setupFrictionSimulation(c, 3, true, 4e-3);
+  auto detection = std::make_shared<CubeCornerDetection>(c);
+  c.simulation->insertInteractionManager(detection);
+  auto pb = std::dynamic_pointer_cast<osns::GlobalFrictionContact>(
+      (*c.simulation->oneStepNSProblems())[0]);
+  CPPUNIT_ASSERT(pb);
+  auto ds = std::static_pointer_cast<mod::NewtonEulerDS>(c.dss[0]);
+  const double en = 0.5;
+  int steps_with_contacts = 0;
+  double max_change = 0.0;  // max |b_N - e_n y_k| (y_k: the stored output)
+  for (int k = 0; k < 125; ++k) {
+    c.simulation->advanceToEvent();
+    const auto& b = *pb->b();
+    if (b.size() > 0) {
+      steps_with_contacts++;
+      SiconosVector v_k = ds->twistMemory().getSiconosVector(0);
+      SiconosVector u(b.size());
+      NM_tgemv(1.0, &*pb->H()->numericsMatrix(), v_k.data(), 0.0, u.data());
+      for (Eigen::Index i = 0; i < b.size(); i += 3) {
+        CPPUNIT_ASSERT_DOUBLES_EQUAL(en * u(i), b(i), 1e-14 * (1.0 + std::abs(u(i))));
+        CPPUNIT_ASSERT_EQUAL(0.0, b(i + 1));  // e_t = 0
+      }
+      auto& indexSet = *c.simulation->indexSet(pb->indexSetLevel());
+      siconos::graphs::InteractionsGraph::VIterator ui, uiend;
+      for (std::tie(ui, uiend) = indexSet.vertices(); ui != uiend; ++ui) {
+        auto pos = static_cast<Eigen::Index>(indexSet.properties(*ui).absolute_position);
+        max_change =
+            std::max(max_change, std::abs(b(pos) - en * indexSet.bundle(*ui)->y_k(1)(0)));
+      }
+    }
+    c.simulation->processEvents();
+  }
+  CPPUNIT_ASSERT(detection->links > 1);
+  CPPUNIT_ASSERT(steps_with_contacts > 10);
+  CPPUNIT_ASSERT(max_change <= 1e-14);
 }
 
 void TimeSteppingSchemesTest::cubeMoreauJean() {

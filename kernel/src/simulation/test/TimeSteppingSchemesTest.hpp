@@ -63,6 +63,7 @@ class TimeSteppingSchemesTest : public CppUnit::TestFixture {
   // Newton-Euler cube landing on a plane (8 corners)
   CPPUNIT_TEST(cubeFrictionMoreauJean);
   CPPUNIT_TEST(cubeFrictionMoreauJeanGOSI);
+  CPPUNIT_TEST(cubeFrictionMoreauJeanGOSIRestitutionTerm);
   CPPUNIT_TEST(cubeMoreauJean);
   CPPUNIT_TEST(cubeDirectProjection);
   CPPUNIT_TEST(cubeCombinedProjection);
@@ -118,6 +119,7 @@ class TimeSteppingSchemesTest : public CppUnit::TestFixture {
   void bilateralPendulumCombinedProjection();
   void cubeFrictionMoreauJean();
   void cubeFrictionMoreauJeanGOSI();
+  void cubeFrictionMoreauJeanGOSIRestitutionTerm();
   void cubeMoreauJean();
   void cubeDirectProjection();
   void cubeCombinedProjection();

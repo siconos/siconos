@@ -36,7 +36,7 @@ namespace siconos::integrators {
     - indexSet 2, set of the position projection: all of indexSet 1.
 
     The input of level 0 (p(0), the projection impulse) is also allocated
-    (_levelMinForInput = 0). See docs/devel/PROJECTION_SCHEMES.md.
+    (_levelMinForInput = 0). See docs/devel/TIME_STEPPING_SCHEMES.md#projection.
 
     References :
 

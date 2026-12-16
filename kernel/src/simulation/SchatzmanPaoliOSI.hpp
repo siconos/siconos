@@ -55,8 +55,8 @@ namespace siconos::integrators {
    of each step, OneStepIntegrator::updateAndSwapAllOutput() only refreshes the latest
    entry (Interaction::updateLatestInMemory()) instead of pushing it again.
 
-   See docs/devel/SCHATZMAN_PAOLI_SCHEME.md for the derivation, the history of the
-   fixes and the validation with hots-python.
+   See docs/devel/TIME_STEPPING_SCHEMES.md#schatzman-paoli for the derivation, the history of
+   the fixes and the validation with hots-python.
 
    Main functions:
 
