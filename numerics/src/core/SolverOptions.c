@@ -14,7 +14,7 @@
 #include <stdlib.h>  // for free, calloc, malloc
 #include <string.h>  // for strcmp
 
-#include "NumericsVector.h"     // for NV_alloc, NV_memcpy...
+#include "NumericsVector.h"  // for NV_alloc, NV_memcpy...
 #include "natural_map_error.h"  // for natural_map_error_cache_free, natural_map_error_default_scope
 
 /* Solver registration system (NEW) */

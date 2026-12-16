@@ -88,8 +88,7 @@ int global_rolling_friction_3d_compute_error(GlobalRollingFrictionContactProblem
       &norm_Mv);
   free(tmp_m_1);
   free(tmp_m_2);
-  const double relative_scaling =
-      fmax(NV_nrm2((int)m, problem->q), fmax(norm_Mv, norm_Hr));
+  const double relative_scaling = fmax(NV_nrm2((int)m, problem->q), fmax(norm_Mv, norm_Hr));
   *error = (relative_scaling > MIN_RELATIVE_SCALING) ? error_primal / relative_scaling
                                                      : error_primal;
   if (nc == 0) return (*error > tolerance);
