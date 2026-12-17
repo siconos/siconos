@@ -1050,15 +1050,26 @@ def build_addons(args):
     ]
     # scikit-build-core takes CC from python's sysconfig (e.g. conda clang), which may
     # not match the toolchain siconos was built with (and may not even link with the
-    # system SDK). Use the siconos compilers unless the user chose some.
-    env = os.environ.copy()
-    for var, compiler in (("CC", "@CMAKE_C_COMPILER@"), ("CXX", "@CMAKE_CXX_COMPILER@")):
-        if compiler and var not in env:
-            env[var] = compiler
-    run_command(cmd, args.quiet, env)
+    # system SDK).
+    run_command(cmd, args.quiet, siconos_compilers_env())
     msg = "✅ addons python package built."
     format_msg(msg, args.quiet)
     logging.info(msg)
+
+
+def siconos_compilers_env():
+    """Environment for the cmake/pip calls building user code against siconos.
+
+    Sets CC and CXX to the compilers siconos was built with, so that user code is
+    compiled with the same toolchain, unless the user set them or these compilers
+    no longer exist (relocated install, e.g. a conda package built in a temporary
+    environment): then cmake picks the compilers of the current environment.
+    """
+    env = os.environ.copy()
+    for var, compiler in (("CC", "@CMAKE_C_COMPILER@"), ("CXX", "@CMAKE_CXX_COMPILER@")):
+        if compiler and var not in env and Path(compiler).is_file():
+            env[var] = compiler
+    return env
 
 
 def generate_cmakelists(args):
@@ -1240,7 +1251,7 @@ def build_project(args, configure=True, build=True):
 
         if args.generator and is_windows:
             cmake_configure_command += ["-G", args.generator]
-        run_command(cmake_configure_command, args.quiet)
+        run_command(cmake_configure_command, args.quiet, siconos_compilers_env())
         # copy compile_commands.json in dir which contains the source file
         # This may fails (e.g. when running from a mounted rep inside a container)
         # so try/except.

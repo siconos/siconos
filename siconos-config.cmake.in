@@ -53,10 +53,9 @@ list(APPEND CMAKE_MODULE_PATH ${SICONOS_CMAKE_MODULE_PATH})
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS @CMAKE_EXPORT_COMPILE_COMMANDS@ CACHE BOOL "" FORCE)
 
-# Ensure that the same compiler will be used with siconos script
-set(CMAKE_CXX_COMPILER @CMAKE_CXX_COMPILER@)
-set(CMAKE_C_COMPILER @CMAKE_C_COMPILER@)
-set(CMAKE_Fortran_COMPILER @CMAKE_Fortran_COMPILER@)
+# No CMAKE_<LANG>_COMPILER here: it must be chosen before project(), and the compilers
+# siconos was built with may not exist where siconos is installed (conda packages).
+# The siconos script sets CC/CXX to them when they exist (siconos_compilers_env).
 # --- Siconos extra components or options ---
 set(HAS_PYB11_WRAPPER @WITH_PYB11_WRAPPER@)
 if(HAS_PYB11_WRAPPER)
