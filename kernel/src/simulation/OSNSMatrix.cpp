@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <limits>
 #include <memory>
 
 #include "BoundaryCondition.hpp"  // IWYU pragma: keep
@@ -538,7 +539,6 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillWinverse(
       "bool update)\n");
 }
 
-#include <float.h>
 // Fill the matrix H
 void siconos::nonsmooth_formulations::OSNSMatrix::fillH(
     siconos::graphs::DynamicalSystemsGraph& DSG, siconos::graphs::InteractionsGraph& indexSet,
@@ -622,7 +622,7 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillHtrans(
               const double* raw_array = inter_block.data();
               CSparseMatrix_block_dense_zentry(Htriplet, pos, abs_pos_ds,
                                                raw_array + posBlock * sizeY, sizeY, sizeDS,
-                                               DBL_EPSILON);
+                                               std::numeric_limits<double>::epsilon());
             } else {
               if (relationSubType == modeling::RelationSubType::StressLinearTIR) {
                 abs_pos_ds += static_cast<siconos::algebra::Index>(
@@ -641,7 +641,8 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillHtrans(
                   if (lo < hi)
                     CSparseMatrix_block_dense_zentry(
                         Htriplet, pos, abs_pos_ds + lo - stressPos,
-                        B->data() + (lo - first) * sizeY, sizeY, hi - lo, DBL_EPSILON);
+                        B->data() + (lo - first) * sizeY, sizeY, hi - lo,
+                        std::numeric_limits<double>::epsilon());
                   stressPos += static_cast<siconos::algebra::Index>(sizeDS);
                   continue;
                 }
@@ -650,7 +651,7 @@ void siconos::nonsmooth_formulations::OSNSMatrix::fillHtrans(
               const double* raw_array = inter.getLeftInteractionBlock().data();
               CSparseMatrix_block_dense_zentry(Htriplet, pos, abs_pos_ds,
                                                raw_array + posBlock * sizeY, sizeY, sizeDS,
-                                               DBL_EPSILON);
+                                               std::numeric_limits<double>::epsilon());
             }
           }
         }

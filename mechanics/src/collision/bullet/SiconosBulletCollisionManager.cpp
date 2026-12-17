@@ -18,6 +18,7 @@
 
 #include "SiconosBulletCollisionManager.hpp"
 
+#include <limits>
 #include <memory>
 #ifdef BULLET_TIMER
 #include <chrono>
@@ -743,7 +744,7 @@ void siconos::collision::bullet::SiconosBulletCollisionManager::updateInteractio
             double current_time = simulation->getTk();
             double t0 = simulation->nonSmoothDynamicalSystem()->t0();
             // std::cout << "time = "<< current_time << " t0 "<< t0 << std::endl;
-            if (fabs(current_time - t0) >= DBL_EPSILON) {
+            if (fabs(current_time - t0) >= std::numeric_limits<double>::epsilon()) {
               std::cout << "a creation of Cohesive interaction not at in the initial time :"
                         << current_time << std::endl;
               nslaw = nslaw_CohesiveZoneModelNIFNSL->nslawBroken();
