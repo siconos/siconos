@@ -18,6 +18,9 @@ package:
 source:
   path: ../..
   use_gitignore: true
+  filter:
+    exclude:
+      - .git/**
 
 build:
   number: 0
