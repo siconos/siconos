@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: ubuntu-latest release testing
+name: ubuntu release testing (CDash)
 
 on: [push]
 
@@ -53,20 +53,23 @@ jobs:
         echo "$HOME/siconosenv/bin" >> $GITHUB_PATH
         $HOME/siconosenv/bin/pip install --no-cache-dir -U -r ci_gitlab/dockerfiles/requirements.txt
 
-    - name: Configure CMake
-      run: >
-        cmake -S $GITHUB_WORKSPACE -B ${{runner.workspace}}/build
-        -DUSER_OPTIONS_FILE=$GITHUB_WORKSPACE/config_samples/siconos_ci_default.cmake
-        -DCMAKE_BUILD_TYPE=$BUILD_TYPE
-
-    - name: Build
-      run: cmake --build ${{runner.workspace}}/build --config $BUILD_TYPE -j $(nproc)
-
-    - name: Test
-      working-directory: ${{runner.workspace}}/build
+    - name: Configure, build, test and submit to CDash (cdash-ci.irisa.fr)
+      # Same CTest driver as GitLab CI (ci_gitlab/ctest_siconos.sh); the drop site
+      # is set in CTestConfig.cmake. The job fails if a phase fails.
       env:
         OPENBLAS_NUM_THREADS: 1
-      run: ctest -C $BUILD_TYPE -j $(nproc) --output-on-failure --output-junit test_results.xml
+      run: >
+        ctest -S $GITHUB_WORKSPACE/ci_gitlab/ctest_driver_install_siconos.cmake
+        -Dmodel=Experimental
+        -DCTEST_MODE=all
+        -DCDASH_SUBMIT=1
+        -DCTEST_SITE="github-actions-ubuntu-24.04"
+        -DUSER_OPTIONS_FILE=$GITHUB_WORKSPACE/config_samples/siconos_ci_default.cmake
+        "-DSICONOS_CMAKE_OPTIONS=-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
+        -DCTEST_SOURCE_DIRECTORY=$GITHUB_WORKSPACE
+        -DCTEST_BINARY_DIRECTORY=${{runner.workspace}}/build
+        --output-junit test_results.xml
+        -V
 
     - name: Archive test results
       if: always()
