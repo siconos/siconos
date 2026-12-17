@@ -87,13 +87,12 @@ if(WITH_BOOST_LOG)
   target_compile_definitions(kernel PRIVATE BOOST_LOG_DYN_LINK)
 endif()
 
-if(WITH_JSON OR WITH_JSON_INSTALL)
- include(json_nlohmann_setup)
-  # Do not use implicit conversion from a json file
-  # This is a recommandation from nlohmann doc.
- target_compile_definitions(kernel PUBLIC JSON_ImplicitConversions=OFF)
- target_link_libraries(kernel PUBLIC nlohmann_json::nlohmann_json)
-endif()
+# nlohmann/json (required: public header algebra/io.hpp), found or downloaded.
+include(json_nlohmann_setup)
+# Do not use implicit conversion from a json file
+# This is a recommandation from nlohmann doc.
+target_compile_definitions(kernel PUBLIC JSON_ImplicitConversions=OFF)
+target_link_libraries(kernel PUBLIC nlohmann_json::nlohmann_json)
 
 # Eigen
 find_package(Eigen3 REQUIRED)

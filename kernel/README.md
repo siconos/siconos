@@ -90,7 +90,8 @@ The Kernel links against:
 - Boost
 - Eigen3
 - GMP
-- Optional: nlohmann JSON (`WITH_JSON`), Boost.Log (`WITH_BOOST_LOG`)
+- nlohmann JSON >= 3.2 (found, or downloaded and installed with Siconos: `cmake/json_nlohmann_setup.cmake`)
+- Optional: Boost.Log (`WITH_BOOST_LOG`)
 
 ## Documentation
 

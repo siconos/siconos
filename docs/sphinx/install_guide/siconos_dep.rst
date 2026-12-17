@@ -31,6 +31,8 @@ Siconos required and optional dependencies
 
 * boost, version >= 1.75 (http://www.boost.org)
 
+* nlohmann/json, version >= 3.2 (https://github.com/nlohmann/json); downloaded and installed with Siconos if not found
+
 * BLAS and LAPACK (see :ref:`about_blas_lapack`)
 
 * SuiteSparse (https://github.com/DrTimothyAldenDavis/SuiteSparse): CXSparse and LDL are required,

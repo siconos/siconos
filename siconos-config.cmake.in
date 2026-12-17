@@ -84,12 +84,10 @@ if(@WITH_FCLIB@)
   find_dependency(FCLIB 3.0.0 CONFIG REQUIRED)
 endif()
 
-if(@SICONOS_HAS_JSON@)
-  set(nlohmann_json_ROOT @nlohmann_json_DIR@)
-
-  # Look for nlohmann/json  in default path nlohmann_json_ROOT
-  find_dependency(nlohmann_json @nlohmann_json_VERSION@ CONFIG REQUIRED)
-endif()
+# nlohmann/json (public dependency of kernel): first where it was found or installed
+# (with siconos, when downloaded) at build time, then in the default paths.
+find_dependency(nlohmann_json @SICONOS_JSON_MIN_VERSION@ CONFIG
+  HINTS "@SICONOS_JSON_HINT@")
 
 find_dependency(Eigen3 CONFIG REQUIRED)
 # Siconos::kernel and Siconos::mechanics name Boost::boost in their interface,

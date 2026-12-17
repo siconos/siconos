@@ -5,75 +5,46 @@
 #[=======================================================================[.rst:
 # Siconos is a program dedicated to modeling, simulation and control
 # of non smooth dynamical systems.
-Check if nlohmann is required by Siconos.
 
-See https://github.com/nlohmann/json
+nlohmann/json (https://github.com/nlohmann/json), header-only JSON library for C++.
 
-A library to use json from c++.
+Required: included by public kernel headers (``kernel/src/algebra/io.hpp``) and by
+the cable FEM sources of mechanics. Provides the target ``nlohmann_json::nlohmann_json``.
 
-If so:
-- look for the proper nlohmann version
-- configure siconos to link with nlohmann
+- If an installed nlohmann_json (>= 3.2) is found (standard paths, CMAKE_PREFIX_PATH,
+  or ``nlohmann_json_ROOT=<prefix>`` on the cmake command line), use it.
+- Else download the release tarball with FetchContent and install it with Siconos
+  (headers and CMake config in CMAKE_INSTALL_PREFIX), so that the installed
+  siconos-config.cmake finds it. ``-DFETCHCONTENT_FULLY_DISCONNECTED=ON`` forbids the
+  download (packagers: put nlohmann_json in the dependencies);
+  ``-DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON`` forces it.
 
-The following options control if and how JSON is used
-
-* WITH_JSON: activate json (based on nlohmann) and look for it. Stop if not found.
-* JSON_ROOT=<some_path>: activate json/nlohmann and look for it in <some_path>. Stop if not found
-* JSON_INSTALL: activate json/nlohmann, download and install the proper version at the same place as Siconos (CMAKE_INSTALL_PREFIX). This
-location might be used later as input to nlohmann_ROOT.
-
+Sets
+- SICONOS_JSON_MIN_VERSION (minimal version, required by the installed siconos-config.cmake)
+- SICONOS_JSON_HINT (where siconos-config.cmake looks for nlohmann_json first)
 #]=======================================================================]
 
-# Three ways:
-  # - JSON_INSTALL=ON : use fetchcontent to download and install json/nlohmann as a siconos part;
-  # - WITH_JSON is ON, nothing more: look for json/nlohmann, check version and link with siconos components.
-  # - User asks explicitely for a specific (already installed) version of json/nlohmann
-  #   by providing JSON_ROOT on cmake command line.
-  #   => find it and check the version
+include_guard(GLOBAL)
 
+set(SICONOS_JSON_MIN_VERSION 3.2 CACHE INTERNAL "Minimal nlohmann_json version.")
 
-# Full config :
-# - Download, build and install Bullet
-# - Create a target JSON::NLOHMANN
-# - Link mechanics with this target
-if(WITH_JSON_INSTALL)
+find_package(nlohmann_json ${SICONOS_JSON_MIN_VERSION} CONFIG QUIET)
+
+if(nlohmann_json_FOUND)
+  message(STATUS "Found nlohmann_json ${nlohmann_json_VERSION} in ${nlohmann_json_DIR}.")
+  set(SICONOS_JSON_HINT ${nlohmann_json_DIR} CACHE INTERNAL "Where siconos-config looks for nlohmann_json.")
+else()
+  message(STATUS "nlohmann_json not found: it will be downloaded and installed as a part of siconos "
+    "(install it, or give -Dnlohmann_json_ROOT=<prefix>, to avoid this).")
   include(FetchContent)
-  message(STATUS "nlohmann for json will be downloaded from github repository and installed as a siconos component")
-
-  # cmake_policy(SET CMP0077 NEW) # option() honors normal variables
-  # cmake_policy(PUSH)
-  # cmake_policy(SET CMP0072 NEW) # FindOpenGL prefers GLVND
-  # cmake_policy(PUSH)
-  # if(${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.20")
-  #   cmake_policy(SET CMP0115 OLD) #
-  #   cmake_policy(PUSH)
-  # endif()
-  set(FETCHCONTENT_QUIET OFF) # verbose mode for fetchcontent. Comment/uncomment according to your needs.
-
-
-  set(JSON_Install ON) # To install nlohmman targets
+  # nlohmann's own options (normal variables, honored by option() with CMP0077).
+  set(JSON_Install ON)      # install headers and nlohmann_jsonConfig.cmake with siconos
+  set(JSON_BuildTests OFF)
   FetchContent_Declare(json
-    GIT_REPOSITORY    https://github.com/nlohmann/json.git
-    GIT_TAG          v3.11.2 # Tag 3.11.2  corresponds to version 3.2, so it seems ...
-    GIT_SHALLOW TRUE
-    UPDATE_DISCONNECTED TRUE # Do not update git repo at each run
-    LOG_CONFIGURE TRUE
-    LOG_BUILD TRUE
-    LOG_INSTALL TRUE
+    URL      https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
   FetchContent_MakeAvailable(json)
-
-  message(STATUS "Built, installed and used nlohmann  version ${nlohmann_json_VERSION_STRING} in ${nlohmann_json_ROOT_DIR}.")
-  set(nlohmann_json_VERSION 3.2 CACHE INTERNAL "Json version")
-  set(SICONOS_HAS_JSON TRUE CACHE INTERNAL "Json activated and found")
-  set(nlohmann_json_DIR ${CMAKE_INSTALL_PREFIX} CACHE INTERNAL "") # for siconos-config generation, to help finding nlhomman at runtime.
-
-else()# if(WITH_JSON OR JSON_ROOT)
-  message("Json is required. If research process fails, try to\n
-        - install nlohmann-json (brew, apt ...) and run cmake again for Siconos
-        - OR configure Siconos with WITH_JSON_INSTALL=ON to automatically install nlohmann-json\n
-        - OR use JSON_ROOT=<path-to-nlohmann> to help cmake to find your json install.\n")
-  find_package(nlohmann_json 3.2 REQUIRED)
-  set(SICONOS_HAS_JSON TRUE CACHE INTERNAL "Json activated and found")
-  set(nlohmann_json_VERSION 3.2 CACHE INTERNAL "Json version")
+  set(SICONOS_JSON_HINT ${CMAKE_INSTALL_PREFIX} CACHE INTERNAL "Where siconos-config looks for nlohmann_json.")
 endif()
