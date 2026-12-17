@@ -427,6 +427,37 @@ mambalab:install:
       - .siconos-jupyterlab-install
     needs: ["with-mechanisms:build"]
 
+#################
+# --- Conda package of the current checkout (ci_gitlab/conda/README.md) ---
+# Builds and tests (python, C++ find_package(siconos), siconos command) the package
+# with the conda-forge pinning, as the conda-forge feedstock would.
+# Runs on main, tags and commits containing "[conda]"; manual otherwise.
+conda:package:
+  stage: build
+  image: condaforge/miniforge3:latest
+  needs: []
+  variables:
+    CONDA_PY: "3.12"
+  script:
+    - conda create -y -q -p /opt/rattler -c conda-forge rattler-build conda-forge-pinning
+    - export SICONOS_VERSION=$(cat VERSION)
+    # Output outside the checkout: the recipe source is the checkout itself.
+    - /opt/rattler/bin/rattler-build build --recipe ci_gitlab/conda/recipe.yaml
+        -m /opt/rattler/conda_build_config.yaml
+        --variant "python=${CONDA_PY}.* *_cpython" --variant "is_python_min=false"
+        --output-dir /tmp/conda-output --log-style plain
+    - mkdir -p conda-packages && cp /tmp/conda-output/*/*.conda conda-packages/
+  artifacts:
+    paths:
+      - conda-packages/
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_MESSAGE =~ /\[conda\]/
+    - when: manual
+      allow_failure: true
+
 # Job run when a new tag (release) is created.
 release_job:
     stage: release
