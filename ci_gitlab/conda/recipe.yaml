@@ -24,6 +24,13 @@ source:
 
 build:
   number: 0
+  script:
+    file: build.sh
+    env:
+      # macOS SDK, when set by the caller (conda-forge's CI sets it to an older SDK).
+      # The Xcode 27 SDK cannot be used with libc++ 22: in C++, <float.h> or <cfloat>
+      # after <math.h> no longer defines DBL_EPSILON, FLT_MAX... (Bullet headers).
+      CONDA_BUILD_SYSROOT: ${{ env.get("CONDA_BUILD_SYSROOT", default="") }}
   skip:
     - win
 

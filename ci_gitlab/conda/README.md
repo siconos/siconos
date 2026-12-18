@@ -26,7 +26,12 @@ SICONOS_VERSION=$(cat VERSION) $R/bin/rattler-build build \
   --output-dir /some/scratch/conda-output
 ```
 
-The source is the checkout (`path: ../..`, files ignored by git excluded): run it from a
+On macOS, use an SDK older than Xcode 27's (as conda-forge's CI does), e.g.
+`export CONDA_BUILD_SYSROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk`
+(forwarded by the recipe): with the Xcode 27 SDK and libc++ 22, `<float.h>`/`<cfloat>`
+after `<math.h>` no longer defines `DBL_EPSILON`, `FLT_MAX`... in C++ (Bullet headers fail).
+
+The source is the checkout (`path: ../..`, `.git` and files ignored by git excluded): run it from a
 clean checkout or `git archive` extract, and keep `--output-dir` outside the source.
 Install the result with
 `conda create -p ./env -c file:///some/scratch/conda-output -c conda-forge siconos`.
