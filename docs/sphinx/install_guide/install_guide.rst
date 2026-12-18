@@ -294,6 +294,13 @@ Options for developers and advanced users
 
 * WITH_MUMPS=ON/OFF: enables/disables the MUMPS library (http://mumps.enseeiht.fr).
 
+* WITH_NONFREE_EXTERNALS=ON/OFF: compiles the Fortran sources of ``externals/optim_misc``,
+  ``ql0001`` (used by the LCP_QP and LCP_NSQP solvers) and ``n2qn1`` (distance computations of
+  the OpenCASCADE parts of mechanics and mechanisms). Their licenses are not open source
+  (academic use only for ``ql0001``, unknown for ``n2qn1``, see ``externals/optim_misc/copyright``).
+  ON by default when Fortran is enabled; set it to OFF to build a package that can be
+  redistributed (as the conda recipe does).
+
 * WITH_FCLIB=ON/OFF: enables/disables the fclib interface (https://github.com/FrictionalContactLibrary/fclib).
   This option is OFF by default.
   An fclib installation (version 3.1.0 or later) is used if cmake finds it; otherwise the latest version of fclib

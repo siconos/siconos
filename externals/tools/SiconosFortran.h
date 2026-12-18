@@ -74,7 +74,8 @@ extern "C" inline void hem5(int* NQ, int* NV, int* NU, int* NL, fprobpointer FPR
 }  // namespace hairer
 
 namespace optim {
-#if defined(HAS_FORTRAN)
+// n2qn1 (externals/optim_misc/qnb.f) is compiled only with WITH_NONFREE_EXTERNALS=ON.
+#if defined(HAS_FORTRAN) && defined(HAS_N2QN1)
 
 /** Computes the minimum of a constrained function
 
@@ -103,7 +104,9 @@ extern "C" void n2qn1(const int* n, double* x, double* f, double* g, double* dxm
 extern "C" inline void n2qn1(int* n, double* x, double* f, double* g, double* dxmin,
                              double* df1, double* epsabs, int* mode, const double* binf,
                              const double* bsup, int* iz, double* rz) {
-  printf("Siconos Fortran API is off. This function (n2qn1) has no effects.\n");
+  printf(
+      "n2qn1 is not available (Siconos built without Fortran or with "
+      "WITH_NONFREE_EXTERNALS=OFF). This function has no effects.\n");
 }
 #endif
 

@@ -26,6 +26,10 @@ option(WITH_GENERATION "Generation of serialization functions with doxygen XML" 
 # --- Build/compiling options ---
 option(WITH_CXX "Enable CXX compiler for numerics" ON)
 option(WITH_FORTRAN "Enable Fortran compiler" ON)
+# ql0001 (LCP_QP, LCP_NSQP) and n2qn1 (distance computations of mechanics/occ and
+# mechanisms) in externals/optim_misc are not open source (academic use, unknown license):
+# OFF for packages (conda-forge, Linux distributions). See externals/README.md.
+cmake_dependent_option(WITH_NONFREE_EXTERNALS "Compile the Fortran sources of externals/optim_misc (ql0001, n2qn1), whose licenses are not open source" ON "WITH_FORTRAN" OFF)
 
 option(FORCE_SKIP_RPATH "Do not build shared libraries with rpath. Useful only for packaging" OFF)
 option(NO_RUNTIME_BUILD_DEP "Do not check for runtime dependencies. Useful only for packaging" OFF)

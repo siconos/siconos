@@ -47,10 +47,15 @@ if(WITH_FORTRAN)
   #target_compile_options(externals_fortran PRIVATE "-Wno-unused-variable")
   #target_compile_options(externals_fortran PRIVATE "-Wno-unused-parameter")
   #target_compile_options(externals_fortran PRIVATE "-fallow-argument-mismatch")
-  # --- ql0001 ---
-  #if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/optim_misc/ql0001/ql0001.f")
-  target_sources(externals_fortran PRIVATE optim_misc/ql0001/ql0001.f optim_misc/qnb.f)
-  set(HAVE_QL0001 TRUE CACHE INTERNAL "True if ql0001 is available in externals.")
+  # --- ql0001, n2qn1 (optim_misc: licenses not open source) ---
+  if(WITH_NONFREE_EXTERNALS)
+    target_sources(externals_fortran PRIVATE
+      optim_misc/ql0001/ql0001.f optim_misc/qnb.f siconos_fortran2c_optim.f90)
+    target_compile_definitions(externals_fortran INTERFACE HAS_N2QN1)
+    set(HAVE_QL0001 TRUE CACHE INTERNAL "True if ql0001 is available in externals.")
+  else()
+    set(HAVE_QL0001 FALSE CACHE INTERNAL "True if ql0001 is available in externals.")
+  endif()
 
 
   # Fortran module used to defines iso_c_bindings API to all f77 routines
