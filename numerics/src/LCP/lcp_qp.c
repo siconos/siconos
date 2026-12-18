@@ -20,6 +20,19 @@
 
 void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* info,
             SolverOptions* options) {
+#if !defined(HAVE_QL0001) || !defined(HAS_FORTRAN)
+  /* ql0001 is compiled only with Fortran and WITH_NONFREE_EXTERNALS=ON (its license is
+     not open source, externals/optim_misc/copyright). */
+  (void)problem;
+  (void)z;
+  (void)w;
+  (void)options;
+  numerics_error_log("lcp_qp",
+                     "ql0001 is not available (Siconos built without Fortran or with "
+                     "WITH_NONFREE_EXTERNALS=OFF)");
+  *info = 1;
+  return;
+#else
   /* size of the LCP */
   int n = problem->size;
 
@@ -98,18 +111,8 @@ void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* in
   iwar = (int*)malloc((size_t)liwar * sizeof(int));
   iwar[0] = 1;
 
-#ifdef HAVE_QL0001
-#ifdef HAS_FORTRAN
   ql0001(&m, &me, &mmax, &n, &nmax, &mnn, Q, p, A, b, xl, xu, z, lambda, &iout, info, &un, war,
          &lwar, iwar, &liwar, &tol);
-#else
-  numerics_error_log("lcp_qp", "Fortran language is not enabled in siconos numerics");
-  return;
-#endif
-#else
-  numerics_error_log("lcp_qp", "ql0001 is not available in siconos numerics");
-  return;
-#endif
   /* /    printf("tol = %10.4e\n",*tol);
   //for (i=0;i<mnn;i++) printf("lambda[%i] = %g\n",i,lambda[i]);
 
@@ -126,6 +129,7 @@ void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* in
   free(war);
   free(iwar);
   free(Q);
+#endif
 }
 
 static void lcp_qp_set_default(SolverOptions* options) {
