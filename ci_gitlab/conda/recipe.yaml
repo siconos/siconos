@@ -107,7 +107,8 @@ tests:
       - cmake -S cxx_test -B build -G Ninja ${CMAKE_ARGS} -DCMAKE_BUILD_TYPE=Release
       - cmake --build build
       - ./build/consumer
-      - cd cxx_test && siconos main.cpp
+      # Ninja: no make in the test environment.
+      - cd cxx_test && siconos --generator Ninja main.cpp
     requirements:
       build:
         - ${{ compiler('cxx') }}

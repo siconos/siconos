@@ -862,8 +862,8 @@ def parse_command_line(with_remainder=True):
     compile_group.add_argument("--src-dirs", help=msg, action="append")
     compile_group.add_argument("-j", "--jobs", help="build in a parallel way", type=int)
 
-    msg = "Set the generator for cmake (default : make). "
-    msg += "This is mainly useful for Windows users."
+    msg = "Set the generator for cmake (default: cmake's, e.g. Unix Makefiles), "
+    msg += "e.g. Ninja when make is not available (conda environment, container)."
     parser.add_argument("--generator", help=msg)
 
     return parser
@@ -1249,7 +1249,7 @@ def build_project(args, configure=True, build=True):
                 cmake_source_dir,
             ]
 
-        if args.generator and is_windows:
+        if args.generator:
             cmake_configure_command += ["-G", args.generator]
         run_command(cmake_configure_command, args.quiet, siconos_compilers_env())
         # copy compile_commands.json in dir which contains the source file
