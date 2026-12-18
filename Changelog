@@ -12,10 +12,37 @@ of the file were added first, and each subsequent addition is placed on a line
 
 
 --------------------------------------------------------------------------------
-  devel
+  v 2026-12
 --------------------------------------------------------------------------------
 
-Changes since 2026-11:
+Release 2026-12, details in RELEASE_NOTES.md. Tag 2026-12, version number
+2026.12 in the VERSION file. Use siconos-tutorials 2026-12.
+
+Main changes since 2026-11:
+	* [numerics] global friction contact (docs/devel/GLOBAL_FRICTION_CONTACT.md):
+	  GFC3D_NSGS (velocity update, without W), WR reduction of FEM matrices
+	  by sparse Cholesky; global NSN with scaled rho, Levenberg-Marquardt
+	  fallback, regularized zero diagonal and proximal term; GFC3D_IPM_FP
+	  (formerly GFC3D_IPM), GFC3D_IPM_SNM_PROX, GFC3D_IPM_ANM, fixed-pattern
+	  Newton matrices; GFC3D_ADMM residual balancing, Delassus rho, Anderson
+	  acceleration; gfc3d_check_existence; FCLIB solution/guess I/O
+	* [numerics] sparse linear solvers (docs/devel/SPARSE_LINEAR_SOLVERS.md):
+	  KLU, SuperLU 7, UMFPACK, MUMPS in NM_LU_*, NM_LU_refactorize, CHOLMOD;
+	  default solver chosen at run time (SICONOS_SPARSE_LINEAR_SOLVER)
+	* [numerics, mechanics] FEM plasticity: GlobalPlasticityProblem and
+	  GlobalMixedProblem condensed in numerics, SICONOS_MIXED_NSN, Newton
+	  matrices in a fixed pattern with reused factorization, continuation;
+	  node / rigid edge contacts (NodeRigidEdge2DR, RigidEdgeContactDetection)
+	* [numerics] Breaking: int sizes and indices (NM_, NV_, SBM_, NSM_), BLAS
+	  level 1 helpers NV_*; devmode build without warnings (GCC)
+	* [kernel] Breaking: no boost::ublas; OSNSMatrix owns the sparse block CSR
+	  arrays, BlockCSRMatrix removed; interaction-graph edges built on demand
+	* [io] siconos_fclib_bench, GlobalFrictionContactTrace, siconos.git_version
+	* [cmake] Breaking: nlohmann_json required (found, else downloaded and
+	  installed), WITH_JSON/WITH_JSON_INSTALL removed; siconos-config no longer
+	  forces the build compilers; siconos --generator on every platform;
+	  conda recipe (ci_gitlab/conda) and GitLab job conda:package
+	* [ci] GitHub Actions: Ubuntu 24.04 release build submitted to CDash
 	* [numerics] Relative errors harmonized (docs/devel/Error_SOC_natural_map.tex,
 	  "Goals" to "Recommended Error", and docs/devel/NATURAL_MAP_ERROR.md): all
 	  the natural-map errors (LCP, Relay, SOCLCP, MixedProblem, friction local,

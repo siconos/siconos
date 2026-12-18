@@ -6,7 +6,7 @@
 
 **A software package for the modeling and simulation of nonsmooth dynamical systems in C++ and Python.**
 
-**Current release: 2026-11** (version 2026.11), see the [release notes](RELEASE_NOTES.md) and
+**Current release: 2026-12** (version 2026.12), see the [release notes](RELEASE_NOTES.md) and
 the [Changelog](Changelog). Use the same version of
 [siconos-tutorials](https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials).
 
@@ -229,7 +229,7 @@ If you use Siconos in your research, please cite:
   title = {Siconos: A Software Package for Modeling and Simulation of Nonsmooth Dynamical Systems},
   author = {{Siconos Team}},
   url = {http://siconos.org},
-  version = {2026-11},
+  version = {2026-12},
   year = {2026}
 }
 ```

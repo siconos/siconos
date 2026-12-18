@@ -1,265 +1,164 @@
-# Siconos 2026-11 Release Notes
+# Siconos 2026-12 Release Notes
 
-**Release Date:** November 2026
-**Tag:** `2026-11` (version number `2026.11` in the `VERSION` file)
-**Previous Release:** 4.5.0 (March 2024)
-**Release candidates:** 2026.rc1, 2026.rc2, 2026.rc3
-**Commits:** about 2000 since 4.5.0 (about 130 since 2026.rc3)
+**Release Date:** December 2026
+**Tag:** `2026-12` (version number `2026.12` in the `VERSION` file)
+**Previous Release:** 2026-11 (November 2026,
+[docs/devel/releases/RELEASE_2026-11.md](docs/devel/releases/RELEASE_2026-11.md))
+**Commits:** about 120 since 2026-11
 
 ---
 
 ## Overview
 
-Siconos 2026-11 is the official release of the 2026 series. It is a major release: the C++
-kernel was modernized (C++20, `siconos::` namespaces, Eigen algebra), the Python bindings were
-rewritten with pybind11, the numerics solvers were reorganized around a registration system,
-and a new experimental component, the vKernel, simulates large-scale systems with a
-structure-of-arrays storage. The release also brings cohesive zone models, plasticity solvers,
-rolling friction, parallel and GPU solvers, a versioned HDF5 format, and a consolidation of the
-time-stepping schemes checked by non-regression tests on macOS arm64 and Linux x86_64.
+Siconos 2026-12 follows 2026-11 with new solvers for the global friction-contact problems
+(FEM meshes and large granular systems), sparse linear solvers chosen at run time, FEM
+plasticity with frictional contacts solved by a global semi-smooth Newton method, and
+`int` indices throughout numerics. The kernel no longer uses `boost::ublas`.
 
-Siconos now uses calendar versioning: the version number (`YEAR.MONTH[.PATCH]`) is written
-in the `VERSION` file at the root of the sources, read by CMake (CMake package
-`siconos-2026.11`) and copied to `codemeta.json`.
-
-The details are in the notes of the release candidates:
-
-- [docs/devel/releases/RELEASE_2026.rc1.md](docs/devel/releases/RELEASE_2026.rc1.md): vKernel, solver
-  registration, pybind11, C++20 modernization;
-- [docs/devel/releases/RELEASE_2026.rc2.md](docs/devel/releases/RELEASE_2026.rc2.md): cohesive zone models,
-  parallel and GPU solvers, GFC2D solvers, API renaming tables;
-- [docs/devel/releases/RELEASE_2026.rc3.md](docs/devel/releases/RELEASE_2026.rc3.md): relations renaming,
-  fixes of the time-stepping schemes, FEM plasticity, Levenberg-Marquardt fallback, versioned
-  HDF5 format, installable vKernel.
+It is also the first release with a conda package: the recipe is in `ci_gitlab/conda`
+(rattler-build, conda-forge dependencies), and `nlohmann_json` is now a required dependency
+(found, otherwise downloaded and installed with Siconos).
 
 ---
 
-## Highlights Since 4.5.0
+## Highlights
 
-### Kernel (C++)
-- C++20, classes in the `siconos::` namespaces, `std::shared_ptr` instead of `SP::`.
-- Eigen-based algebra (`SiconosMatrix`, `SiconosVector`, `BlockVector`, sparse matrices).
-- User functions as `std::function` (lambdas, Python callables) instead of plugins loaded by
-  name.
-- Lagrangian and Newton-Euler relations with descriptive names (`contactMatrix`,
-  `constraintJacobian`, `Lagrangian2dVelocityR`, `NewtonEulerVelocityR`, ...).
-- Time-stepping schemes fixed and checked by non-regression tests: projected Moreau-Jean
-  (exact projection option), Schatzman-Paoli, D1MinusLinear, event-driven, Lagrangian sparse
-  relations, boundary conditions.
+### Numerics: global friction contact
+Documentation in `docs/devel/GLOBAL_FRICTION_CONTACT.md`.
+- `GFC3D_NSGS`: nonsmooth Gauss-Seidel updating the velocities, without assembling
+  W = Hᵀ M⁻¹ H (same iterates as `GFC3D_NSGS_WR`); the WR reduction of FEM matrices uses a
+  sparse Cholesky factorization of M, reused for the global velocity.
+- Global nonsmooth Newton (`GFC3D_NSN_AC`, `GFC2D_NSN_AC`): scaled ρ by default,
+  Levenberg-Marquardt fallback with Marquardt scaling, regularized zero diagonal of the
+  contact block with refined solves, proximal term on the reactions by default.
+- Interior point methods: `GFC3D_IPM_FP` (formerly `GFC3D_IPM`) and `GFC3D_IPM_SNM` stop on
+  the error of the original problem; new `GFC3D_IPM_SNM_PROX` and `GFC3D_IPM_ANM`
+  (continuation of the central path by the asymptotic numerical method); Newton matrices
+  with a fixed pattern (KLU refactorization, CHOLMOD Schur complement, MUMPS on meshes);
+  extended precision option `SICONOS_IPM_EXTENDED_PRECISION`.
+- `GFC3D_ADMM`: residual balancing, initial ρ from the Delassus matrix, cache of the
+  factorizations, Anderson acceleration, spectral ρ.
+- `gfc3d_check_existence`: existence condition of a global friction-contact problem (margin,
+  rigorous bracket, self-stress certificate), also in Python
+  (`problem.check_existence()`).
+- FCLIB: solution and initial guess I/O of global problems (C and Python); the LMA block
+  benchmark in the test collections.
 
-### Numerics (C)
-- Solver registration (`REGISTER_SOLVER`), unified drivers, public API cleanup.
-- Rolling friction (2D/3D, global), GFC2D solvers, cohesive friction contact, plasticity
-  (Von Mises, Drucker-Prager) and mixed friction/plasticity problems.
-- Interior point methods, semi-smooth Newton with a Levenberg-Marquardt fallback
-  (`GFC3D_NSN_AC`, Alart-Curnier by default).
-- Parallel (OpenMP, graph coloring, PETSc) and GPU (CUDA) solvers, optional.
+### Numerics: errors and solvers
+Documentation in `docs/devel/NATURAL_MAP_ERROR.md`.
+- One scaled natural-map error for all the problems (LCP, relay, friction, rolling,
+  cohesive, SOCLCP, plasticity, mixed problems): invariant under the scale of the data,
+  relative safeguard, reference of the reduced problem for the global problems; per vector
+  for the users, per block in the tests.
+- Local solvers report the error of the local problem (global definition restricted to the
+  block); FC3D projection with 2 local iterations by default; NSGS default local solver
+  `ONECONE_NSN_GP`.
+- `int` indices in numerics (`NM_`, `NV_`, `SBM_`, `NSM_` functions, sparse block
+  matrices), BLAS level 1 helpers `NV_copy`, `NV_axpy`, `NV_dot`, ...; numerics builds
+  without warnings with `-Wconversion -Wsign-conversion -pedantic` (GCC).
 
-### Mechanics and IO
-- Cohesive zone models, FEM (native T3/TH4 elements, contact, plasticity).
-- FEM plasticity with Von Mises (plane stress, plane strain) and Drucker-Prager
-  (Mohr-Coulomb in the plane) laws, solved by a global semi-smooth Newton method and
-  validated against pytripopfem (strip with a hole, footing).
-- Versioned HDF5 format (`format_v1.json`, `format_v2.json`), VTKHDF export for ParaView,
-  `siconos_filter`, `siconos_svg`, `vview` improvements.
+### Sparse linear solvers
+Documentation in `docs/devel/SPARSE_LINEAR_SOLVERS.md`.
+- KLU (`NSM_KLU`), SuperLU 7, UMFPACK and MUMPS in `NM_LU_factorize` / `NM_LU_solve`;
+  `NM_LU_refactorize` reuses the symbolic analysis and the pivot sequence; CHOLMOD Cholesky
+  (simplicial).
+- Default solver chosen at run time: `NSM_set_default_linear_solver` (C),
+  `set_default_linear_solver` (Python) or the environment variable
+  `SICONOS_SPARSE_LINEAR_SOLVER` (`csparse`, `klu`, `umfpack`, `superlu`, ...); CSparse
+  remains the default.
+- MUMPS: ordering chosen at run time (METIS for large matrices when available, else AMF).
 
-### Python
-- pybind11 bindings for numerics, kernel, mechanics, control and io (SWIG removed),
-  Eigen/NumPy mapping with explicit `copy_t`/`alias_t` semantics.
-
-### vKernel (experimental)
-- Structure-of-arrays storage, run-time schemes (Moreau-Jean, Frémond, Anitescu-Tasora,
-  explicit DEM, Jean quasi-inelastic law), disks, polytopes and FEM bodies, rolling friction,
-  installable component (`WITH_vkernel=ON`).
-
-### Build
-- `WITH_<component>` CMake options, scikit-build for plugins, Accelerate by default on macOS,
-  Ubuntu 26.04 support (GCC 15, Python 3.14, numpy 2.5), SPDX license headers and REUSE
-  compliance, pre-commit hooks (`prek`).
-
----
-
-## What's New Since 2026.rc3
+### Mechanics and plasticity
+Documentation in `docs/devel/FEM_PLASTICITY_SCHEME.md`, `docs/devel/PLASTICITY.md` and
+`docs/devel/MIXED_PROBLEMS.md`.
+- `GlobalPlasticityProblem` and `GlobalMixedProblem` (plasticity + frictional contacts):
+  the FEM step is given to numerics, which condenses it; global semi-smooth Newton
+  `SICONOS_MIXED_NSN`; Newton matrices on the velocities in a fixed pattern, factorization
+  reused across iterations and steps; continuation when the Newton iteration fails.
+- FEM contacts: node / rigid edge relation `NodeRigidEdge2DR` and
+  `RigidEdgeContactDetection`; warm start of the stresses per interaction.
+- `StressLinearTIR` stored as (offset, 3x3 block); interaction-graph edges built only when a
+  one-step problem needs them.
 
 ### Kernel
-- **Plasticity laws**: `VonMisesPlasticityNSL(sigma_y, hypothesis)` (J2, plane stress or
-  plane strain) and `DruckerPragerPlasticityNSL(eta, theta, cohesion)` with
-  `mohrCoulombPlaneStrain(c, phi, psi)`, in Mandel notation (documented in the headers).
-- `OSNSMatrix::fillH` no longer zeroes the stress columns of a `StressLinearTIR` at the
-  indices of the prescribed velocities (stress interactions are not concerned by velocity
-  boundary conditions).
-- Sparse iteration matrix property of the dynamical systems
-  (`DynamicalSystemProperties::iterationMatrixSparse`), used by `OSNSMatrix::fillW` for the
-  global one-step problems.
-- `SiconosGraph`: vertices and edges renumbered only after a structural change (the
-  renumbering is O(V + E) and was done at each step and each Newton iteration; FEM elements
-  sharing one dynamical system give O(n²) edges).
+- No more `boost::ublas`: `OSNSMatrix` builds the sparse block CSR arrays of numerics
+  directly from the index set (about 100 times faster fill on 3000 contacts);
+  `BlockCSRMatrix` removed; Boost is used for its header-only graph and serialization
+  libraries.
+- `GlobalFrictionContact`: FCLIB problem dump (`setProblemDump`), `b()` accessor.
 
-### Mechanics: FEM plasticity
-Documentation in `docs/devel/FEM_PLASTICITY_SCHEME.md`.
-- `Material(rho, E, nu, AnalysisType2D, thickness)`: plane stress or plane strain, thickness;
-  the compliance `S = D⁻¹` follows the analysis type (it was always plane strain);
-  lumped mass (`MassType::lumped`).
-- `fem::nonsmooth_formulations::Plasticity`: one-step problem of the FEM plasticity, condensed
-  on the constrained stresses (built once at the first step), solved by the numerics
-  plasticity driver with `PLASTICITY_2D_NSN` by default; Von Mises or Drucker-Prager laws;
-  `setProblemDump` writes the numerics problems of chosen steps.
-- `SolidLinearTIDS`: stress and strain unknowns in Mandel notation
-  (`sxx, syy, √2 sxy`); `elementStressSelection` gives the physical stress of an element.
-- `fem::MoreauJeanGOSI`: non-zero prescribed velocities fixed (they grew at every step with
-  the wrong sign), sparse iteration matrix, no LU of the iteration matrix (unused).
-  Memory and time on the strip with 1446 T3: 1.14 → 0.92 GB, 167 s → 104 s.
-- Validated against pytripopfem: strip with a circular hole (Von Mises, plane stress) and
-  half footing (Drucker-Prager, associated and non-associated flow) to round-off.
+### IO and Python
+- `siconos_fclib_bench`: runs solvers on FCLIB problem classes, HDF5 results, performance
+  profiles, `analyze` and `correlate` subcommands (`docs/devel/FCLIB_BENCHMARK.md`).
+- `mechanics_run`: `GlobalFrictionContactTrace`; Siconos version and git commit in the FCLIB
+  descriptions (`siconos.git_version`).
 
-### Numerics
-- **`PLASTICITY_2D_NSN`**: global semi-smooth Newton on the natural map of the whole
-  plasticity problem (generalized Jacobian with the sparsity of M, sparse LU), full Newton
-  steps with a watchdog by default, merit-function globalization as an option. NSGS needs
-  O(cond) sweeps in quasi-static regimes.
-- Plasticity `.dat` files keep the stress coordinates, the Von Mises hypothesis and the
-  cohesion; matrices written with 17 digits; FEM strip and footing problems as test data.
-- **Plasticity** (`numerics/src/Plasticity`, documentation in `docs/devel/PLASTICITY.md`):
-  2D plasticity in Cartesian stress coordinates, Von Mises (J2, including the plane stress
-  model) and Drucker-Prager criteria with cohesion, local solvers by return mapping and
-  semi-smooth Newton, relative local errors by default, Python driver, `compute_error` and
-  solve tests.
-- **MixedProblems** (`numerics/src/MixedProblems`): problems mixing friction contacts and
-  plasticity elements, element-wise NSGS on the global matrix.
-- Friction solvers keep the options given by the user; parallel FC2D solvers fixed.
-- Rolling friction 2D `ENUM`: fast path for a block without rolling row, rejection of a
-  closed-form case that is not finite.
-- The short-name macros of the friction solver IDs (`FC3D_NSGS`, `OC_NSN`, ...) were removed:
-  use the `SICONOS_FRICTION_*` names.
-- **Projections on convex sets and natural-map error** (`numerics/src/tools/convex_sets`,
-  documentation in `docs/devel/NATURAL_MAP_ERROR.md`): one file per kind of set with its
-  Jacobian (orthant and box, ball, cylinder and positive cylinder, second-order cones in any
-  dimension, rolling cone), a `ConvexSet` description and one scaled error
-  (`natural_map_error.h`, replaces `SOC_scaling.h`; the scaling options iparam 24-26 and
-  dparam 5 are shared by FC2D, FC3D, GFC2D, GFC3D and Plasticity). The errors of LCP, Relay,
-  friction (local, global, rolling, Tresca) and plasticity problems are computed by it and
-  unchanged up to round-off. Fixed on the way: the Tresca projection moved `r_T` to the
-  boundary when `r_N < 0`, `projectionOnGeneralCylinder` (SOCLCP) was an empty stub,
-  `projectionOnSecondOrderCone` exited for a dimension other than 3.
-- Plasticity: the Von Mises hypothesis (plane strain, plane stress, ball) is saved in the
-  `.dat` files (a plane stress problem was read back as plane strain); the local solvers
-  report a relative residual (converged local solutions were discarded by the NSGS filter
-  with large stresses); the error scaling `rho` is computed once per solve; the Python
-  bindings raise `TypeError` for output arrays that would be silently copied.
-- `GFC3D_IPM_SNM_WR` is registered under its own name (lookup by name failed).
-
-### IO
-- `siconos_filter`: copy of v1 files (scalar datasets, attributes, empty tables, numpy 2),
-  time filter of the step-indexed tables, `--single` converts the floats only, `--exclude`
-  also removes the joints, permanent interactions, boundary conditions and `cf_info` rows of
-  an excluded object.
-- `siconos_svg`: SVG pictures and animations of 2D scenes.
-- `mechanics_run`: plugins given as addons and external functions as Python callables
-  (lost in the pybind11 port); joints referred to by a coupler imported before it; 2D
-  contactor translations completed with `z = 0`; `solver_options_pos` written from its own
-  options; backup only with `output_backup` (a `"w"` file is reopened in `"r+"`).
-- Bullet bodies: the `fext` and `allow_self_collide` attributes are applied (they were
-  read but ignored); `RigidBodyDS.setAllowSelfCollide` binding.
-- `MechanicsHdf5`: shape, object and permanent interaction ids resume from the file in `r+`
-  and append modes; interaction ids reset at scene import (`Interaction.resetCount`), so they
-  do not depend on the simulations run before in the same process.
-- Several simulations in one process: segfault in `SiconosBulletCollisionManager` when a
-  world is destroyed fixed.
-- `MechanicsIO`: `cf_work` and `cf_info` rows zeroed (Eigen leaves them uninitialized) and
-  the work of `NewtonEulerVelocityR` computed; `occ_tools` inertia of a `Volume` on a plain
-  `MechanicsHdf5`; `siconos_filter --exclude` also removes the contacts with an excluded
-  fixed body; temporary files with a default suffix (VTK wrote empty VTP files).
-- `MechanicsIO` (`contactPoints`, `contactInfo`, `contactContactWork`,
-  `contactInternalVariables`): the width of the contact rows comes from the contacts. With
-  joints and contacts in the same index set, the rows were truncated to 0 columns and the
-  time was written in every column of `cf`. `contactContactWork` accepts `(gap_law, h)` with
-  every backend.
-
-### vKernel
-- Rolling friction for disks (Moreau-Jean, Moreau-Jean-Frémond, Anitescu-Tasora) and
-  polytopes, checked against the kernel.
-- Jean quasi-inelastic shock law with its Moreau-Jean local scheme; signed gap
-  stabilisation for Anitescu-Tasora inelastic.
-- FEM Dirichlet conditions with the free-dof operator, cold restart of the FEM bodies,
-  energy/work outputs.
-
-### Build and tests
-- Calendar versioning (`VERSION` file).
-- SPDX headers instead of the Apache-2.0 boilerplate, REUSE lint at push; `prek` runs the
-  formatting and lint hooks at commit.
-- Optional validation of the time-stepping schemes against hots-python
-  (`-DWITH_HOTS_VALIDATION=ON`); configuration file with all `WITH_*` options.
+### Build and packaging
+- conda recipe (`ci_gitlab/conda`, rattler-build) and GitLab job `conda:package`; recipe
+  submitted to conda-forge.
+- `nlohmann_json` required: found, otherwise downloaded (v3.12.0) and installed with
+  Siconos; the installed `siconos-config.cmake` looks for it there.
+- The installed `siconos-config.cmake` no longer forces the compilers of the build
+  (relocated installs); the `siconos` command uses them only if they exist, and
+  `--generator` works on every platform (e.g. `siconos --generator Ninja driver.cpp`).
+- GitHub Actions: Ubuntu 24.04 release build submitted to CDash.
 
 ---
 
-## Breaking Changes Since 4.5.0
+## Breaking Changes Since 2026-11
 
-The migration tables are in the rc notes; in short:
-
-1. C++: namespaces (`siconos::...`), `std::shared_ptr` instead of `SP::`, Eigen matrices
-   (not initialized: call `setZero()`), user functions as `std::function`.
-2. Relations renamed (rc2 notes, Breaking Changes, item 7); the former function names
-   compile with deprecation warnings.
-3. Numerics: function and solver renamings (rc2 notes, items 7 and 8; aliases in
-   `deprecated_numerics_api.h`), `Plasticity2DProblem` instead of `MohrCoulomb2DProblem`,
-   short-name macros of the friction solver IDs removed. Projections renamed without
-   compatibility headers (`projectionOnCone` → `soc_projection_3d`, `SOC_scaling.h` →
-   `natural_map_error.h`, ...; table in `docs/devel/NATURAL_MAP_ERROR.md`).
-4. Python: pybind11 bindings, new module layout (`siconos.modeling`, `siconos.simulation`,
-   `siconos.integrators`, `siconos.nonsmooth_formulations`, ...), `copy_t`/`alias_t`
-   arguments, matrices in column-major order.
-5. `GFC3D_NSN_AC` uses Alart-Curnier by default; sparse gemv overwrites `y` when
-   `beta == 0`; FEM plasticity sign convention changed.
-6. FEM: `SolidLinearTIDS` stress and strain unknowns in Mandel notation (`√2 sxy`); results
-   with non-zero prescribed velocities in `fem::MoreauJeanGOSI` change (they were wrong).
-7. HDF5: a file of another format version is refused by `mechanics_hdf5`.
-8. CMake: `WITH_<component>` options, version `2026.11` (CMake package `siconos-2026.11`).
+1. Numerics: sizes and indices are `int` (were `size_t` or `unsigned` in the `NM_`, `NV_`,
+   `SBM_`, `NSM_` functions and the sparse block matrix fields); `uint_shuffle`/`uint_swap`
+   replaced by `int_shuffle`/`int_swap`.
+2. Numerics errors: stopping tests are stricter on lightly loaded contacts (relative
+   natural-map error); reduction values of the error scaling renumbered (`MIXED = 0`, the
+   default, `MEAN = 1`, `MAX = 2`: set them by name); `OPTIONS_PARAM_SIZE = 32`.
+3. Numerics solvers: `GFC3D_IPM` renamed `GFC3D_IPM_FP`; new default iteration counts
+   (`FC3D_NSGS`, `GFC3D_NSGS`, `GFC3D_NSGS_WR`: 10000; global NSN: 1000); proximal term on by
+   default in `GFC3D_NSN_AC`.
+4. Kernel: `BlockCSRMatrix` removed (`OSNSMatrix` owns the CSR arrays).
+5. CMake: `WITH_JSON` and `WITH_JSON_INSTALL` removed (`nlohmann_json` is required);
+   externals `numeric_bindings` and `boost_contribs` removed; version `2026.12` (CMake
+   package `siconos-2026.12`).
 
 ---
 
 ## Known Issues
 
-- **siconos-tutorials, Python control examples** (`examples/control/*/*.py`): not updated
-  to the pybind11 bindings (former `siconos.kernel`/`siconos.control` modules, former
-  constructors, missing `VI` and `MixedComplementarityProblem2` numerics bindings), and no
-  control example is run by the tutorials tests. The C++ control examples run, but some
-  references are old (`TwoLinkManipulator_{Flexible, MultiConstraints,
-  MultiConstraintsFlexible}` differ from their 2018 references).
-- **siconos-tutorials, Jupyter notebooks**: not updated (`siconos-notebooks/st01`–`st03`
-  call constructors without `copy_t`/`alias_t`, `advanced_01_impacting_bar` and
-  `DiodeBridge.ipynb` import `siconos.kernel`, `advanced_02_guitar_string` needs
-  `numpywrappers`). The Python scripts of the same examples are up to date.
+- **siconos-tutorials**: the Python control examples and the Jupyter notebooks are not
+  updated to the pybind11 bindings (see the 2026-11 notes).
 - `mechanisms`: no Python bindings (MBTB/CADMBTB); the OCC examples using C plugins loaded
   by name (`occ_watch_escapement`, `occ_slider_crank`) cannot run.
+- io serialization (`WITH_SERIALIZATION=ON`) configures but does not build: the generated
+  headers predate the namespaces.
 - `EventDriven`: the default tolerance (`DEFAULT_TOL_ED ≈ 2.2e-12`, absolute) is close to
   round-off; examples near Zeno accumulation set `setToleranceED(1e-8)`.
 - Mass-weighted projection (`_useMassNormalization`) in the projected schemes is
   inconsistent.
-- FEM plasticity: on fine meshes the kernel dominates the cost (interaction graph with
-  O(n²) edges, dense matrix `C` of `StressLinearTIR`); the relaxation option of NSGS is
-  wrong for plasticity (applied after the projection); the non-global
+- FEM plasticity: the relaxation option of NSGS is wrong for plasticity; the non-global
   `fem::MoreauJeanOSI` path is untested.
+- macOS conda builds need an SDK older than Xcode 27's (`CONDA_BUILD_SYSROOT`): with libc++
+  22, `<float.h>` after `<math.h>` no longer defines `DBL_EPSILON` in C++ (Bullet headers).
 - `lp_solve` 5.5 leaks on macOS (`realloc(p, 0)` in `LUSOL_free`).
 
 ---
 
 ## Testing
 
-- macOS arm64 (Apple clang, Accelerate): all ctest tests pass (release build); ASan/UBSan
-  build and leak checks done for 2026.rc3.
-- Ubuntu 26.04 x86_64 (GCC 15, OpenBLAS): all ctest tests passed for 2026.rc3, except
-  timeouts under emulation.
-- siconos-tutorials 2026-11: the 340 tests (C++ and Python examples) pass on macOS arm64;
-  FEM plasticity examples `Plasticity/StripWithHole` and `Plasticity/Footing` compared with
-  pytripopfem.
+- conda package (`ci_gitlab/conda`): built and tested (Python imports, a friction-contact
+  solve, C++ programs built with `find_package(siconos)` and with the `siconos` command) on
+  macOS arm64 and Linux x86_64 (conda-forge compilers, Python 3.12).
+- Linux x86_64 (GCC): numerics, kernel and the other components build without warnings in
+  devmode (`-Wconversion -Wsign-conversion -pedantic`).
+- To be completed before tagging: ctest results of this tag on macOS arm64 and Linux
+  x86_64, siconos-tutorials 2026-12.
 
 ---
 
 ## Contributors
 
-Maurice Brémond, Vincent Acary, Franck Pérignon, Hoang-Minh Nguyen, Samuel Heidmann, Olivier
-Goury, Loris Megy, Michel Henry, Paul Armand, Joël Chebassier, and the Siconos development
-team at INRIA. See [AUTHORS](AUTHORS) and [credits.md](credits.md).
+Vincent Acary, Maurice Brémond (vKernel), and the Siconos development team at INRIA. The
+interior point methods follow the work of Vincent Acary, Paul Armand and Hoang-Minh Nguyen. See [AUTHORS](AUTHORS) and [credits.md](credits.md).
 
 ---
 
@@ -268,14 +167,14 @@ team at INRIA. See [AUTHORS](AUTHORS) and [credits.md](credits.md).
 ```bash
 git clone https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos.git
 cd siconos
-git checkout 2026-11
+git checkout 2026-12
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 cmake --install build
 ```
 
-Use the `2026-11` tag of siconos-tutorials with this release.
+Use the `2026-12` tag of siconos-tutorials with this release.
 
 ---
 
