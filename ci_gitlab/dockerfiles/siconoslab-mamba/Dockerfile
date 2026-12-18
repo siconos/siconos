@@ -16,8 +16,17 @@ RUN cmake --install $BUILD_DIR
 RUN siconos --info
 # Clone Siconos examples
 ARG EXAMPLES_BRANCH_NAME=main
-RUN git clone https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials.git
-RUN cd siconos-tutorials; git switch $EXAMPLES_BRANCH_NAME
+RUN git clone https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tutorials.git \
+    && cd siconos-tutorials \
+    && BRANCH="${EXAMPLES_BRANCH_NAME:-main}" \
+    && if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then \
+    git switch "$BRANCH"; \
+    else \
+    echo "No '$BRANCH', use main"; \
+    git switch main; \
+    fi
+
+
 ENV JUPYTER_PORT=8888
 ENV JUPYTER_ENABLE_LAB yes
 EXPOSE $JUPYTER_PORT
