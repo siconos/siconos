@@ -113,7 +113,7 @@
         "https://nonsmooth.gricad-pages.univ-grenoble-alpes.fr/siconos/install_guide/siconos_dep.html",
         "/"
     ],
-    "version": "2026.12",
+    "version": "2026.12.1",
     "codemeta:contIntegration": {
         "id": "https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos/-/commits/main"
     },

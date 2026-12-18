@@ -1,6 +1,29 @@
-# Siconos 2026-12 Release Notes
+# Siconos 2026-12-1 Release Notes
 
 **Release Date:** December 2026
+**Tag:** `2026-12-1` (version number `2026.12.1` in the `VERSION` file)
+
+Bug-fix release of 2026-12, for the packages (conda-forge): the sources of
+`externals/optim_misc` (`ql0001.f`, `qnb.f`), whose licenses are not open source, can be left
+out of the build.
+
+## Changes since 2026-12
+
+- CMake option `WITH_NONFREE_EXTERNALS` (ON by default when Fortran is enabled): compiles
+  `ql0001` (used by the `LCP_QP` and `LCP_NSQP` solvers) and `n2qn1` (distance computations of
+  the OpenCASCADE parts of mechanics and mechanisms). Their licenses are not open source
+  (academic use only for `ql0001`, unknown for `n2qn1`, see
+  `externals/optim_misc/copyright`). With `WITH_NONFREE_EXTERNALS=OFF`, as in the conda
+  package, `LCP_QP` and `LCP_NSQP` return an error and `n2qn1` does nothing.
+- `lcp_qp`, `lcp_nsqp`: without `ql0001`, the error is reported with `info = 1` (`info` was
+  left unset and the work arrays leaked).
+- conda recipe (`ci_gitlab/conda`): built with `WITH_NONFREE_EXTERNALS=OFF`; licenses of the
+  bundled externals declared (Apache-2.0, BSD-3-Clause, MIT, BSL-1.0).
+
+---
+
+# Siconos 2026-12
+
 **Tag:** `2026-12` (version number `2026.12` in the `VERSION` file)
 **Previous Release:** 2026-11 (November 2026,
 [docs/devel/releases/RELEASE_2026-11.md](docs/devel/releases/RELEASE_2026-11.md))
@@ -167,14 +190,14 @@ interior point methods follow the work of Vincent Acary, Paul Armand and Hoang-M
 ```bash
 git clone https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos.git
 cd siconos
-git checkout 2026-12
+git checkout 2026-12-1
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 cmake --install build
 ```
 
-Use the `2026-12` tag of siconos-tutorials with this release.
+Use the `2026-12` tag of siconos-tutorials with this release (2026-12-1 changes no API).
 
 ---
 

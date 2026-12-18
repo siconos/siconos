@@ -12,6 +12,20 @@ of the file were added first, and each subsequent addition is placed on a line
 
 
 --------------------------------------------------------------------------------
+  v 2026-12-1
+--------------------------------------------------------------------------------
+
+Bug-fix release of 2026-12 (tag 2026-12-1, version number 2026.12.1), for the
+packages. Use siconos-tutorials 2026-12.
+
+	* [cmake] WITH_NONFREE_EXTERNALS (ON by default with Fortran): ql0001.f and
+	  qnb.f (externals/optim_misc, licenses not open source) compiled only when
+	  ON; with OFF, LCP_QP and LCP_NSQP return an error and n2qn1 does nothing
+	* [numerics] lcp_qp, lcp_nsqp: without ql0001, info = 1 (was unset)
+	* [ci] conda recipe built with WITH_NONFREE_EXTERNALS=OFF, licenses of the
+	  bundled externals declared
+
+--------------------------------------------------------------------------------
   v 2026-12
 --------------------------------------------------------------------------------
 
