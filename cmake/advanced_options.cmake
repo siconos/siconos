@@ -25,11 +25,17 @@ option(WITH_GENERATION "Generation of serialization functions with doxygen XML" 
 
 # --- Build/compiling options ---
 option(WITH_CXX "Enable CXX compiler for numerics" ON)
-option(WITH_FORTRAN "Enable Fortran compiler" ON)
-# ql0001 (LCP_QP, LCP_NSQP) and n2qn1 (distance computations of mechanics/occ and
-# mechanisms) in externals/optim_misc are not open source (academic use, unknown license):
-# OFF for packages (conda-forge, Linux distributions). See externals/README.md.
-cmake_dependent_option(WITH_NONFREE_EXTERNALS "Compile the Fortran sources of externals/optim_misc (ql0001, n2qn1), whose licenses are not open source" ON "WITH_FORTRAN" OFF)
+# Fortran: only for the non-free external n2qn1 below (mechanisms). The Fortran integrators
+# LsodarOSI (odepack) and Hem5OSI (Hairer) were removed: the event-driven integrator is
+# CvodeOSI (SUNDIALS).
+option(WITH_FORTRAN "Enable Fortran compiler (non-free external n2qn1)" OFF)
+# SUNDIALS (CVODE, BSD-3-Clause, >= 6.0): event-driven integrator CvodeOSI, also used by the
+# zero-order hold (MatrixIntegrator) and the control simulations.
+option(WITH_SUNDIALS "SUNDIALS (CVODE) for the event-driven integrator CvodeOSI" ON)
+# n2qn1 (externals/optim_misc/qnb.f, distance computations of mechanics/occ and mechanisms)
+# is not open source (unknown license): OFF for packages (conda-forge, Linux distributions).
+# See externals/README.md.
+cmake_dependent_option(WITH_NONFREE_EXTERNALS "Compile the Fortran source of externals/optim_misc (n2qn1), whose license is not open source" ON "WITH_FORTRAN" OFF)
 
 option(FORCE_SKIP_RPATH "Do not build shared libraries with rpath. Useful only for packaging" OFF)
 option(NO_RUNTIME_BUILD_DEP "Do not check for runtime dependencies. Useful only for packaging" OFF)

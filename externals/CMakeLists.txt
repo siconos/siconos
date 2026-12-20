@@ -14,56 +14,16 @@ message("-- Set up for ${PROJECT_NAME}_externals library ...\n")
 
 include(ComponentSetup)
 
-if(WITH_FORTRAN)
-  ### Fortran part ###
+# Fortran part: only the non-free n2qn1 (optim_misc/qnb.f, distance computations of
+# mechanics/occ and mechanisms; license not open source). The Fortran ODE solvers (odepack
+# LSODAR, Hairer's HEM5) were removed: the event-driven integrator is CvodeOSI (SUNDIALS).
+if(WITH_FORTRAN AND WITH_NONFREE_EXTERNALS)
   create_siconos_component(externals_fortran)
-  
-  # - netlib
-  target_sources(externals_fortran PRIVATE
-    netlib/odepack/opkda1.f
-    netlib/odepack/opkda2.f
-    netlib/odepack/opkdmain.f
-    )
-
-  # add fallow-argument-mismatch' option to compile fortran when compiler version is 10 or greater
-  # See https://scivision.co/gfortran-type-mismatch-error/
-
-  set_source_files_properties(netlib/odepack/opkda1.f netlib/odepack/opkdmain.f
-    PROPERTIES COMPILE_OPTIONS "-fallow-argument-mismatch")
-  # target_include_directories(externals_fortran INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/netlib>) # For SiconosNetlib.h
   target_include_directories(externals_fortran INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tools>) # For SiconosFortran.h
- 
-  # - hairer
-  # https://www.unige.ch/~hairer/software.html
-  target_sources(externals_fortran PRIVATE
-    hairer/linsp.f
-    hairer/decsol.f
-    hairer/hem5.f)
-  set_source_files_properties(hairer/hem5.f PROPERTIES COMPILE_OPTIONS "-fallow-argument-mismatch")
-  # HEM5 calls DGETRF and DGETRS from LAPACK
-  target_link_libraries(externals_fortran PRIVATE $<BUILD_INTERFACE:LAPACK::LAPACK>)
-
-  #target_compile_options(externals PRIVATE "-Wno-unused-local-typedef") # Else boost bindings lead to many warnings
-  #target_compile_options(externals_fortran PRIVATE "-Wno-unused-variable")
-  #target_compile_options(externals_fortran PRIVATE "-Wno-unused-parameter")
-  #target_compile_options(externals_fortran PRIVATE "-fallow-argument-mismatch")
-  # --- ql0001, n2qn1 (optim_misc: licenses not open source) ---
-  if(WITH_NONFREE_EXTERNALS)
-    target_sources(externals_fortran PRIVATE
-      optim_misc/ql0001/ql0001.f optim_misc/qnb.f siconos_fortran2c_optim.f90)
-    target_compile_definitions(externals_fortran INTERFACE HAS_N2QN1)
-    set(HAVE_QL0001 TRUE CACHE INTERNAL "True if ql0001 is available in externals.")
-  else()
-    set(HAVE_QL0001 FALSE CACHE INTERNAL "True if ql0001 is available in externals.")
-  endif()
-
-
-  # Fortran module used to defines iso_c_bindings API to all f77 routines
-  target_sources(externals_fortran PRIVATE siconos_fortran2c.f90)
-  
+  target_sources(externals_fortran PRIVATE optim_misc/qnb.f siconos_fortran2c_optim.f90)
+  target_compile_definitions(externals_fortran INTERFACE HAS_N2QN1)
   set_property(TARGET externals_fortran PROPERTY LINKER_LANGUAGE Fortran)
   target_compile_options(externals_fortran PRIVATE "-w")
-
 endif()
 
 # Windows stuff --> should probably be reviewed and updated
@@ -114,7 +74,7 @@ if(GAMSCAPI_FOUND AND CMAKE_DL_LIBS) # needed by GAMS (?). Here or in numerics ?
 endif()
 
 
-if(WITH_FORTRAN)
+if(TARGET externals_fortran)
   target_link_libraries(externals PUBLIC externals_fortran)
   target_compile_definitions(externals_fortran INTERFACE HAS_FORTRAN)
 endif()
@@ -130,7 +90,7 @@ if(HAS_MKL_CBLAS)
 endif()
 
 # ---- Installation ----
-if(WITH_FORTRAN)
+if(TARGET externals_fortran)
   siconos_component_install_setup(externals_fortran NODOC)
 endif()
 siconos_component_install_setup(externals NODOC)

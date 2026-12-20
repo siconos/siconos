@@ -286,7 +286,7 @@ if(WITH_TESTING)
   set(TESTS_LOGFILE ${CMAKE_BINARY_DIR}/tests.log)
 
   if(CMAKE_BUILD_TYPE STREQUAL Debug)
-    #mlcp enum and dr_iso1(hairer) tests are quite long in debug mode...
+    #mlcp enum tests are quite long in debug mode...
     set(tests_timeout 700 CACHE INTERNAL "Limit time for tests (in seconds)")
   else()
     set(tests_timeout 200 CACHE INTERNAL "Limit time for tests (in seconds)")

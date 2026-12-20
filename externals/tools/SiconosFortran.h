@@ -7,71 +7,16 @@
 
 
 /*! \file
-  C++ API (iso_c_binding) to fortran solvers (netlib/odepack, hairer/hem5)
-
-  All fortran functions are supposed to be defined in the module siconos_fortran2c
-  (siconos_fortran2c.f90)
+  C++ API (iso_c_binding) to the Fortran routine n2qn1 (externals/optim_misc/qnb.f, module
+  siconos_fortran2c_optim). The Fortran ODE solvers (odepack LSODAR, Hairer's HEM5) were
+  removed (event-driven integrator: CvodeOSI, SUNDIALS).
 
 */
 
 #ifndef SICONOSFORTRAN_H
 #define SICONOSFORTRAN_H
 
-namespace siconos::netlib {
-
-typedef void (*fpointer)(int*, double*, double*, double*);
-typedef void (*gpointer)(int*, double*, double*, int*, double*);
-typedef void (*jacopointer)(int*, double*, double*, int*, int*, double*, int*);
-
-#if defined(HAS_FORTRAN)
-extern "C" void lsodar(fpointer, int* NEQ, double* Y, double* T, double* TOUT, int* ITOL,
-                       double* RTOL, double* ATOL, int* ISTATE, double* RWORK, int* LRW,
-                       int* IWORK, int* LIW, jacopointer C_JAC, int* JT, gpointer C_G, int* NG,
-                       int* JROOT);
-
-#else
-extern "C" inline void lsodar(fpointer, int* NEQ, double* Y, double* T, double* TOUT, int* ITOL,
-                       double* RTOL, double* ATOL, int* ISTATE, double* RWORK, int* LRW,
-                       int* IWORK, int* LIW, jacopointer C_JAC, int* JT, gpointer C_G, int* NG,
-                       int* JROOT) {
-  printf("Siconos Fortran API is off. This function (lsodar) has no effects.\n");
-}
-#endif
-
-}  // namespace siconos::netlib
-
 namespace siconos::fortran {
-namespace hairer {
-
-typedef void (*fprobpointer)(int* IFCN, int* NQ, int* NV, int* NU, int* NL, int* LDG, int* LDF,
-                             int* LDA, int* NBLK, int* NMRC, int* NPGP, int* NPFL, int* INDGR,
-                             int* INDGC, int* INDFLR, int* INDFLC, double* time, double* q,
-                             double* v, double* u, double* xl, double* G, double* GQ,
-                             double* F, double* GQQ, double* GT, double* FL, double* QDOT,
-                             double* UDOT, double* AM);
-
-typedef void (*soloutpointer)(int* MODE, int* NSTEP, int* NQ, int* NV, int* NU, int* NL,
-                              int* LDG, int* LDF, int* LDA, int* LRDO, int* LIDO,
-                              fprobpointer FPROB, double* q, double* v, double* u,
-                              double* DOWK, int* IDOWK);
-
-#if defined(HAS_FORTRAN)
-extern "C" void hem5(int* NQ, int* NV, int* NU, int* NL, fprobpointer FPROB, double* T,
-                     double* Q, double* V, double* U, double* A, double* RLAM, double* TEND,
-                     double* H, double* RTOL, double* ATOL, int* ITOL, soloutpointer SOLOUT,
-                     int* IOUT, double* WK, int* LWK, int* IWK, int* LIWK, int* IDID);
-#else
-// #if !defined(HAS_FORTRAN)
-extern "C" inline void hem5(int* NQ, int* NV, int* NU, int* NL, fprobpointer FPROB, double* T,
-                            double* Q, double* V, double* U, double* A, double* RLAM,
-                            double* TEND, double* H, double* RTOL, double* ATOL, int* ITOL,
-                            soloutpointer SOLOUT, int* IOUT, double* WK, int* LWK, int* IWK,
-                            int* LIWK, int* IDID) {
-  printf("Siconos Fortran API is off. This function (hem5) has no effects.\n");
-}
-
-#endif
-}  // namespace hairer
 
 namespace optim {
 // n2qn1 (externals/optim_misc/qnb.f) is compiled only with WITH_NONFREE_EXTERNALS=ON.

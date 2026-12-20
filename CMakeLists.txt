@@ -164,7 +164,7 @@ list(GET COMPONENTS -1 last_component)
 # ============= The project =============
 # Set project name and project languages
 # Languages:
-# - Fortran is optional, needed by ql0001, lsodar, hem5 solvers.
+# - Fortran is optional, needed only by the non-free n2qn1 (mechanisms).
 # - CXX is required for kernel and following components
 # - C always required
 
@@ -294,8 +294,10 @@ message(STATUS "C++ Compiler : ${CMAKE_CXX_COMPILER} ${CMAKE_CXX_COMPILER_VERSIO
 message(STATUS "C++ flags : ${CMAKE_CXX_FLAGS}")
 message(STATUS "C Compiler : ${CMAKE_C_COMPILER} ${CMAKE_C_COMPILER_VERSION}")
 message(STATUS "C flags : ${CMAKE_C_FLAGS}")
-message(STATUS "Fortran Compiler : ${CMAKE_Fortran_COMPILER} ${CMAKE_Fortran_COMPILER_VERSION}")
-message(STATUS "Fortran flags : ${CMAKE_Fortran_FLAGS}")
+if(WITH_FORTRAN)
+  message(STATUS "Fortran Compiler : ${CMAKE_Fortran_COMPILER} ${CMAKE_Fortran_COMPILER_VERSION}")
+  message(STATUS "Fortran flags : ${CMAKE_Fortran_FLAGS}")
+endif()
 message(STATUS "Compilation mode is : ${CMAKE_BUILD_TYPE}")
 message(STATUS "Code Sources are in : ${CMAKE_SOURCE_DIR}")
 message(STATUS "Blas from ${BLAS_NAME}.")
@@ -318,11 +320,14 @@ if(WITH_PYB11_WRAPPER)
 else()
   message("Siconos Python API is off\n")
 endif()
-if(NOT WITH_FORTRAN)
-  message(STATUS "Siconos Fortran API is off. Some integrators won't be available (Lsodar and Hem5).\n")
+if(WITH_SUNDIALS)
+  message(STATUS "Event-driven integrator: CvodeOSI (SUNDIALS CVODE).\n")
+endif()
+if(NOT WITH_SUNDIALS)
+  message(WARNING "Without SUNDIALS: no event-driven integrator (CvodeOSI), no zero-order hold (ZeroOrderHoldOSI) and no control simulations.")
 endif()
 if(WITH_FORTRAN AND NOT WITH_NONFREE_EXTERNALS)
-  message(STATUS "WITH_NONFREE_EXTERNALS is off: ql0001 (LCP_QP, LCP_NSQP) and n2qn1 are not compiled.\n")
+  message(STATUS "WITH_NONFREE_EXTERNALS is off: n2qn1 (mechanisms distances) is not compiled.\n")
 endif()
 message(STATUS "------------ Installation information ------------\n")
 message("    Please check this info with care ...\n")

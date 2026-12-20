@@ -82,11 +82,6 @@ SPDX-License-Identifier = "Apache-2.0"
 SPDX-FileCopyrightText = "cxd authors"
 
 [[annotations]]
-path = "externals/hairer/**"
-SPDX-License-Identifier = "BSD-3-Clause"
-SPDX-FileCopyrightText = "2004, Ernst Hairer"
-
-[[annotations]]
 path = "externals/SOL/**"
 SPDX-License-Identifier = "MIT"
 SPDX-FileCopyrightText = "1999 Michael Saunders <saunders@stanford.edu>"
@@ -110,8 +105,3 @@ SPDX-License-Identifier = "BSD-3-Clause"
 path = "externals/lbl/**"
 SPDX-FileCopyrightText = "1998 Regents of the University of Minnesota"
 SPDX-License-Identifier = "LicenseRef-METIS-4"
-
-[[annotations]]
-path = ["externals/optim_misc/ql0001/ql0001.f"]
-SPDX-License-Identifier = "LicenseRef-QL"
-SPDX-FileCopyrightText = "2005 Klaus Schittkowski"

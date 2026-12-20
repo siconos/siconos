@@ -20,6 +20,9 @@ option(WITH_kernel "Build kernel component" ON)
 option(WITH_control "Build control component" ON)
 option(WITH_mechanics "Build mechanics component" ON)
 option(WITH_mechanisms "Build mechanisms component" ON)
+# mechanisms (CADMBTB) computes distances with n2qn1 (externals/optim_misc, Fortran,
+# non-free, see externals/README.md): Fortran is off by default.
+option(WITH_FORTRAN "Enable Fortran compiler (non-free external n2qn1)" ON)
 option(WITH_io "Build io component" ON)
 option(WITH_vkernel "Build vkernel component" OFF)
 option(WITH_PYB11_WRAPPER "Build and install python bindings" ON)
