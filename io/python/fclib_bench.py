@@ -60,6 +60,7 @@ PRESETS = {
         {"solver": "GFC3D_IPM_SNM"},
         {"solver": "GFC3D_IPM_FP"},
         {"solver": "GFC3D_IPM_ANM"},
+        {"solver": "GFC3D_APGD_WR"},
     ],
     "fc3d": [
         {"solver": "FC3D_NSGS"},
