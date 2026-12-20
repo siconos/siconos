@@ -65,6 +65,9 @@ endif()
 # --- Numerics component extras ---
 set(HAS_ONE_LP_SOLVER @HAS_ONE_LP_SOLVER@)
 
+# kernel with SUNDIALS (CvodeOSI, event-driven simulations)?
+set(SICONOS_HAS_SUNDIALS @WITH_SUNDIALS@)
+
 # --- Mechanics component extras ---
 # mechanics component with bullet?
 set(SICONOS_HAS_BULLET @SICONOS_HAS_BULLET@)
