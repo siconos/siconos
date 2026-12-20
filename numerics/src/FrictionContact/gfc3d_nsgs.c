@@ -18,6 +18,8 @@
  *
  * The NSGS loop is the one of fc3d_nsgs() (fc3d_nsgs_with_hooks()) on a problem whose M
  * holds only the diagonal blocks W_ii and whose q is rewritten before each local solve.
+ * The stopping test is the error of the global problem (gfc3d_compute_error()), the error
+ * reported at the end.
  * See docs/devel/GLOBAL_FRICTION_CONTACT.md#nsgs-velocity.
  */
 
@@ -38,7 +40,6 @@
 #include "SolverOptions.h"
 #include "SparseBlockMatrix.h"
 #include "fc3d_Solvers.h"            // for fc3d_nsgs_set_default
-#include "fc3d_compute_error.h"      // for fc3d_compute_error_given_Mz
 #include "fc3d_nsgs_hooks.h"         // for fc3d_nsgs_with_hooks
 #include "gfc3d_Solvers.h"           // for gfc3d_nsgs
 #include "gfc3d_compute_error.h"     // for gfc3d_compute_error
@@ -54,10 +55,12 @@ typedef struct {
   /** problem given to fc3d_nsgs: M = diag(W_ii) (NM_SPARSE_BLOCK), q = local q (rewritten
    * by before_local), mu of the global problem */
   FrictionContactProblem proxy;
-  /** reduced problem seen by the error: M = diag(W_ii), q = q_red */
-  FrictionContactProblem reduced;
   int n, m, nc;
   const double* b;
+  /** the global problem and the norms of q and b (its error is the stopping test) */
+  GlobalFrictionContactProblem* global;
+  double norm_q, norm_b;
+  double* v_err; /* v = v_free + Z r of the evaluated reaction */
   /** Z = M^{-1} H, v_free, q_red, diag(W_ii) (gfc3d_reduced_operator.h) */
   GFC3D_ReducedOperator op;
   double* v; /* current global velocity v_free + Z r */
@@ -110,12 +113,25 @@ static void hook_reaction_changed(void* data, int contact, const double* r_old,
   }
 }
 
-/* error of the reduced problem without W: W r = H^T (Z r) */
+/* error of the global problem, the stopping test (the error reported at the end: the test
+   and the result agree), w = u = H^T v + b. Same scale as the error of the reduced problem
+   (reference |H^T v - H^T M^{-1} q| + |H^T M^{-1} q + b|, cached with rho in the options).
+   The relative residual of M v = q + H r is left out: v = v_free + Z r by construction, so it
+   is round-off (two sparse products less). When the error is below the tolerance, the full
+   error of the global problem (with that residual, the error reported at the end) decides:
+   the complementarity error alone can be 0 (tolerance 1e-300 reached, final error above). */
 static int hook_compute_error(FrictionContactProblem* problem, double* z, double* w,
                               double tolerance, SolverOptions* options, double* error) {
   GFC3D_NSGS_Data* d = (GFC3D_NSGS_Data*)problem; /* problem == &d->proxy */
-  gfc3d_reduced_operator_product(&d->op, z, d->work_m);
-  return fc3d_compute_error_given_Mz(&d->reduced, z, d->work_m, w, tolerance, options, error);
+  /* v of z: the v kept by the hooks (every write of the reaction goes through
+     reaction_changed, so d->v = v_free + Z z up to the drift of the accumulated updates,
+     removed every recompute_interval sweeps); a product with Z less per evaluation (half the
+     cost of a sweep with a dense Z: FEM) */
+  NV_copy(d->n, d->v, d->v_err);
+  int info = gfc3d_compute_error_complementarity(d->global, z, w, d->v_err, options, error);
+  if (info || *error > tolerance) return 1;
+  return gfc3d_compute_error(d->global, z, w, d->v_err, tolerance, options, d->norm_q,
+                             d->norm_b, error);
 }
 
 static void gfc3d_nsgs_data_free(GFC3D_NSGS_Data* d) {
@@ -123,6 +139,7 @@ static void gfc3d_nsgs_data_free(GFC3D_NSGS_Data* d) {
   gfc3d_reduced_operator_free(&d->op); /* owns proxy.M = op.W_diag */
   free(d->v);
   free(d->work_m);
+  free(d->v_err);
 }
 
 void gfc3d_nsgs(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
@@ -143,6 +160,10 @@ void gfc3d_nsgs(GlobalFrictionContactProblem* restrict problem, double* restrict
   d.m = m;
   d.nc = nc;
   d.b = problem->b;
+  d.global = problem;
+  d.norm_q = NV_nrm2(n, problem->q);
+  d.norm_b = NV_nrm2(m, problem->b);
+  d.v_err = NV_calloc(n);
   d.recompute_interval = options->iparam[SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V];
   d.v = NV_calloc(n);
 
@@ -173,8 +194,6 @@ void gfc3d_nsgs(GlobalFrictionContactProblem* restrict problem, double* restrict
   /* before the first local solve, q is rewritten; q_red is a consistent initial value */
   NV_memcpy(d.proxy.q, d.op.q_red, m);
   d.proxy.M = d.op.W_diag;
-  d.reduced = d.proxy;
-  d.reduced.q = d.op.q_red;
 
   gfc3d_nsgs_velocity_from_reaction(&d, reaction, d.v);
 
@@ -201,7 +220,11 @@ void gfc3d_nsgs(GlobalFrictionContactProblem* restrict problem, double* restrict
 void gfc3d_nsgs_set_default(SolverOptions* options) {
   /* same options as fc3d_nsgs (it allocates the internal solver) */
   fc3d_nsgs_set_default(options);
-  options->iparam[SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V] = 1;
+  /* every 10 sweeps (2026-12-20; was 1): the recomputation is a product with Z, half the cost
+     of a sweep when Z is dense (FEM: 3.9 -> 2.1 ms per sweep on LMA_block nc 160), 13-15 % on
+     rigid bodies; the drift of 10 sweeps of updates is round-off (reactions within 5e-13 of
+     GFC3D_NSGS_WR, docs/devel/GLOBAL_FRICTION_CONTACT.md#nsgs-velocity) */
+  options->iparam[SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V] = 10;
 }
 
 /* ===========================================================================

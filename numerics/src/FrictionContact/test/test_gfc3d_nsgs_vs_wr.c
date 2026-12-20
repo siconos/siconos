@@ -7,8 +7,9 @@
 
 /* GFC3D_NSGS (velocity update, no W) against GFC3D_NSGS_WR (fc3d_nsgs on the assembled
  * W = H^T M^{-1} H): same iterates up to rounding. For each problem, local solver, NSGS
- * variant and number of sweeps, both solvers start from r = 0 and must give the same
- * number of iterations and the same reaction and global velocity (relative 1e-8); the
+ * variant and number of sweeps (no early stop: the two solvers stop on different errors),
+ * both solvers start from r = 0 and must give the same number of iterations and the same
+ * reaction and global velocity (relative 1e-8); the
  * final errors agree up to round-off (relative 1e-6 + absolute 1e-12; QUARTIC: reactions
  * relative 1e-4, errors within a factor 10). A NaN is a difference. Each problem is
  * also solved with M + c 1 1^T (not block diagonal: general path of GFC3D_NSGS), see
@@ -143,8 +144,10 @@ static int run(const char* filename, int coupled, int solver, int local_solver, 
   const int m = 3 * problem->numberOfContacts;
   SolverOptions* options = solver_options_create(solver);
   options->iparam[SICONOS_IPARAM_MAX_ITER] = itermax;
-  /* well above round-off: the stopping iteration must not depend on rounding */
-  options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+  /* no early stop: the solvers stop on different errors (GFC3D_NSGS on the error of the
+     global problem, GFC3D_NSGS_WR on the error of the reduced problem, since 2026-12-19),
+     the sweeps are compared at a fixed number (a negative tolerance: an error can be 0) */
+  options->dparam[SICONOS_DPARAM_TOL] = -1.0;
   if (local_solver >= 0) solver_options_update_internal(options, 0, local_solver);
   if (variant == 1) {
     options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] = SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE;
@@ -228,8 +231,11 @@ int main(void) {
                * with a coupled M, where the other local solvers agree to 1e-11 */
               const int quartic = local_solvers[l] == SICONOS_FRICTION_3D_ONECONTACT_QUARTIC;
               const double rtol_r = quartic ? 1e-4 : rtol;
-              const int ok = wr.iter == vu.iter && wr.info == vu.info && dr <= rtol_r * sr &&
-                             dv <= rtol_r * sv &&
+              /* both converged to round-off: the reaction may be non-unique (badly scaled
+               * problem, nonsym M: r drifts by 2e-2 after 50 sweeps, v agrees to 2e-16) */
+              const int r_unique = !(wr.error <= 1e-14 && vu.error <= 1e-14);
+              const int ok = wr.iter == vu.iter && wr.info == vu.info &&
+                             (!r_unique || dr <= rtol_r * sr) && dv <= rtol_r * sv &&
                              (quartic ? same_error_within_factor(wr.error, vu.error, 10.0)
                                       : same_error(wr.error, vu.error, 1e-6));
               cases++;

@@ -31,6 +31,62 @@
 
 #define MIN_RELATIVE_SCALING sqrt(DBL_EPSILON)
 
+/* complementarity part of gfc3d_compute_error(): u = H^T v + b recomputed, natural map
+   error scaled by the reference of the reduced problem */
+int gfc3d_compute_error_complementarity(GlobalFrictionContactProblem* problem,
+                                        double* reaction, double* velocity,
+                                        double* globalVelocity, SolverOptions* options,
+                                        double* error) {
+  const int nc = problem->numberOfContacts;
+  const int m = 3 * nc;
+  NumericsMatrix* H = problem->H;
+  double* mu = problem->mu;
+  double error_complementarity = 0.0;
+
+  /* Checks inputs */
+  if (reaction == NULL || velocity == NULL)
+    return numerics_error("gfc3d_compute_error_complementarity", "null input");
+
+  /* we re-compute local velocity */
+  /* the error in the equation u = H^T v +b is then accurate at the machine precision */
+
+  /* u = H^T v + b and the reference of the reduced problem for the scale of the error:
+     |H^T v - H^T M^{-1} q| + |H^T M^{-1} q + b| (= |W r| + |q_W| at equilibrium) */
+  /* u_ref, then H^T M^{-1} q and rho as work arrays when no cache is open */
+  double* velocity_ref = NV_alloc(2 * m + nc + 1);
+  if (!velocity_ref) return numerics_error("gfc3d_compute_error_complementarity", "bad alloc");
+  const double* Hq = (nc > 0) ? globalFrictionContact_compute_error_Hq_cached(options, problem,
+                                                                              velocity_ref + m)
+                              : NULL;
+  friction_error_toolkit_local_velocity_with_reduced_reference(H, problem->b, globalVelocity,
+                                                               Hq, m, velocity, velocity_ref);
+  DEBUG_PRINTF("norm of velocity %e\n", NV_nrm2(m, velocity));
+
+  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
+                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
+                                           SICONOS_FRICTION_3D_SCALING_REDUCTION_MIXED,
+                                           1.0,
+                                           NATURAL_MAP_ERROR_RHO_BLOCK,
+                                           0.0};
+  NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
+  double* comp_work = NULL;
+  double* comp_tmp = NULL;
+  if (error_compute_alloc_pair((size_t)nc, (size_t)m, &comp_work, &comp_tmp)) {
+    free(velocity_ref);
+    return numerics_error("gfc3d_compute_error_complementarity", "bad alloc");
+  }
+  const double* rho = globalFrictionContact_compute_error_rho_cached(
+      options, problem, sc.rho_mode, velocity_ref + 2 * m);
+  error_complementarity = fc3d_compute_complementarity_error(
+      nc, reaction, velocity, velocity_ref, rho, mu, &sc, comp_work, comp_tmp);
+  free(comp_work);
+  free(comp_tmp);
+  free(velocity_ref);
+
+  *error = error_complementarity;
+  return 0;
+}
+
 int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
                         double* velocity, double* globalVelocity, double tolerance,
                         SolverOptions* options, double norm_q, double norm_b,
@@ -51,14 +107,12 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
 
   /* Computes error = dnorm2( GlobalVelocity -M^-1( q + H reaction)*/
   int nc = problem->numberOfContacts;
-  int m = nc * 3;
   size_t n = (size_t)problem->M->size0;
-  double* mu = problem->mu;
   double* q = problem->q;
 
   DEBUG_PRINTF("norm_b = %12.8e\n", norm_b);
   DEBUG_PRINTF("norm_q = %12.8e\n", norm_q);
-  DEBUG_PRINTF("norm of reaction %e\n", NV_nrm2(m, reaction));
+  DEBUG_PRINTF("norm of reaction %e\n", NV_nrm2(3 * nc, reaction));
   DEBUG_PRINTF("norm of global velocity  %e\n", NV_nrm2(n, globalVelocity));
 
   /* DEBUG_EXPR(NV_display(globalVelocity,n)); */
@@ -95,46 +149,9 @@ int gfc3d_compute_error(GlobalFrictionContactProblem* problem, double* reaction,
   /* CHECK_RETURN(!NM_gesv_expert(problem->M, globalVelocity, NM_KEEP_FACTORS)); */
 
   double error_complementarity = 0.0;
-
-  /* Checks inputs */
-  if (reaction == NULL || velocity == NULL)
-    return numerics_error("gfc3d_compute_error", "null input");
-
-  /* we re-compute local velocity */
-  /* the error in the equation u = H^T v +b is then accurate at the machine precision */
-
-  /* u = H^T v + b and the reference of the reduced problem for the scale of the error:
-     |H^T v - H^T M^{-1} q| + |H^T M^{-1} q + b| (= |W r| + |q_W| at equilibrium) */
-  /* u_ref, then H^T M^{-1} q and rho as work arrays when no cache is open */
-  double* velocity_ref = NV_alloc(2 * m + nc + 1);
-  if (!velocity_ref) return numerics_error("gfc3d_compute_error", "bad alloc");
-  const double* Hq = (nc > 0) ? globalFrictionContact_compute_error_Hq_cached(options, problem,
-                                                                              velocity_ref + m)
-                              : NULL;
-  friction_error_toolkit_local_velocity_with_reduced_reference(H, problem->b, globalVelocity,
-                                                               Hq, m, velocity, velocity_ref);
-  DEBUG_PRINTF("norm of velocity %e\n", NV_nrm2(m, velocity));
-
-  const NaturalMapErrorScaling defaults = {SICONOS_FRICTION_3D_SCALING_EUCLIDEAN,
-                                           SICONOS_FRICTION_3D_SCALING_SCOPE_PER_CONE,
-                                           SICONOS_FRICTION_3D_SCALING_REDUCTION_MIXED,
-                                           1.0,
-                                           NATURAL_MAP_ERROR_RHO_BLOCK,
-                                           0.0};
-  NaturalMapErrorScaling sc = natural_map_error_scaling(options, defaults);
-  double* comp_work = NULL;
-  double* comp_tmp = NULL;
-  if (error_compute_alloc_pair((size_t)nc, (size_t)m, &comp_work, &comp_tmp)) {
-    free(velocity_ref);
-    return numerics_error("gfc3d_compute_error", "bad alloc");
-  }
-  const double* rho = globalFrictionContact_compute_error_rho_cached(
-      options, problem, sc.rho_mode, velocity_ref + 2 * m);
-  error_complementarity = fc3d_compute_complementarity_error(
-      nc, reaction, velocity, velocity_ref, rho, mu, &sc, comp_work, comp_tmp);
-  free(comp_work);
-  free(comp_tmp);
-  free(velocity_ref);
+  if (gfc3d_compute_error_complementarity(problem, reaction, velocity, globalVelocity, options,
+                                          &error_complementarity))
+    return numerics_error("gfc3d_compute_error", "complementarity error failed");
 
   DEBUG_PRINTF("scaled error in complementarity= %e\n", error_complementarity);
 

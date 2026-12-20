@@ -170,14 +170,17 @@ void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* react
    (SICONOS_GLOBAL_FRICTION_3D_NSGS).
 
    Same iterates as SICONOS_GLOBAL_FRICTION_3D_NSGS_WR (fc3d_nsgs() on the reduced problem
-   W = H^T M^{-1} H, q_red = H^T M^{-1} q + b), up to rounding, without forming W. The
+   W = H^T M^{-1} H, q_red = H^T M^{-1} q + b), up to rounding, without forming W (but not
+   the same stopping test, see below). The
    global velocity v = M^{-1}(q + H r) is kept up to date: for contact i the local problem
    is built from W_ii = H_i^T Z_i and q_i = H_i^T v + b_i - W_ii r_i, and after a change
    delta_i of the reaction, v += Z_i delta_i, with Z = M^{-1} H computed once (sparse, exact
    nonzeros: as sparse as H for a block-diagonal M, one LU factorization and 3 solves per
    contact otherwise, or problem->M_inverse when given). The loop, the options and the local
-   solvers are those of fc3d_nsgs(); the error during the iterations is the one of the
-   reduced problem (fc3d_compute_error_given_Mz()), the final one is gfc3d_compute_error().
+   solvers are those of fc3d_nsgs(); the error, during the iterations (stopping test) and at
+   the end, is the error of the global problem gfc3d_compute_error() (since 2026-12-19; it
+   was the error of the reduced problem, so that a run stopped at the tolerance could report
+   a final error above it).
    See docs/devel/GLOBAL_FRICTION_CONTACT.md#nsgs-velocity.
 
    \param problem the global friction-contact 3D problem to solve
@@ -187,7 +190,7 @@ void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* react
    \param[out] info 0 if the solution is found
    \param options the options of fc3d_nsgs() and
    iparam[SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V]: v recomputed from r every k
-   sweeps (0: never; default 1)
+   sweeps (0: never; default 10)
 */
 void gfc3d_nsgs(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                 double* globalVelocity, int* info, SolverOptions* options);
