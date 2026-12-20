@@ -9,11 +9,17 @@ from kernel/modelingtools
 
 """
 
+import gc
+import weakref
+
 import addons.computeLDS
 import numpy as np
 import pytest
 import scipy.sparse as sp
+import siconos.integrators as si
 import siconos.modeling as sm
+import siconos.nonsmooth_formulations as nsf
+import siconos.simulation as ss
 from scipy.sparse import csc_array
 
 rng = np.random.default_rng(seed=42)
@@ -446,6 +452,54 @@ def test_lagrangianSparseLinearTIDS_alias():
     print("end test_lagrangianSparseLinearTIDS_alias")
 
 
+# -- Aliased arrays live as long as the C++ objects that use them --
+def _overwrite_freed_memory():
+    gc.collect()
+    return [np.full((1, 3), 7.0, order="F") for _ in range(500)]
+
+
+def _bouncing_ball_with_local_arrays(nsds):
+    """DS and relation built on local arrays: only the interaction is returned, the
+    Python wrappers of the DS and of the relation die with this function."""
+    q0 = np.array([1.0, 0.0, 0.0])
+    v0 = np.zeros(3)
+    mass = np.eye(3, order="F")
+    mass[0, 0] = 2.0
+    ball = sm.LagrangianLinearTIDS(q0, v0, mass, sm.alias_t)
+    weight = np.array([-2.0 * 9.81, 0.0, 0.0])
+    ball.setConstantFext(weight, sm.alias_t)
+    H = np.zeros((1, 3), order="F")
+    H[0, 0] = 1.0
+    e = np.array([0.25])
+    inter = sm.Interaction(sm.NewtonImpactNSL(0.9), sm.LagrangianLinearTIR(H, e))
+    nsds.insertDynamicalSystem(ball)
+    nsds.link(inter, ball)
+    return inter, [weakref.ref(a) for a in (q0, v0, mass, weight, H, e)]
+
+
+def test_alias_lifetime():
+    """The arrays aliased by a DS and a relation stay alive (and unchanged) as long as the
+    C++ objects, even when their Python wrappers are gone, then are released."""
+    nsds = sm.NonSmoothDynamicalSystem(0.0, 0.1)
+    inter, refs = _bouncing_ball_with_local_arrays(nsds)
+    junk = _overwrite_freed_memory()
+    assert all(r() is not None for r in refs)
+
+    h = 0.01
+    simulation = ss.TimeStepping(
+        nsds, ss.TimeDiscretisation(0.0, h), si.MoreauJeanOSI(0.5), nsf.LCP()
+    )
+    simulation.computeOneStep()
+    simulation.nextStep()
+    # free fall (mass 2, weight -2 g): q = 1 - g h^2 / 2, y = q + 0.25
+    assert np.isclose(inter.y(0)[0], 1.0 - 9.81 * h * h / 2.0 + 0.25)
+
+    # released once the C++ objects are destroyed (registry cleaned at each full collection)
+    del inter, simulation, nsds, junk
+    gc.collect()
+    assert all(r() is None for r in refs)
+
+
 if __name__ == "__main__":
     test_lagrangianDS_alias()
     test_lagrangianDS_copy()
@@ -459,3 +513,4 @@ if __name__ == "__main__":
     test_lagrangianSparseLinearTIDS_copy()
     test_lagrangianSparseLinearTIDS_alias()()
     test_NewtonEulerDS()
+    test_alias_lifetime()

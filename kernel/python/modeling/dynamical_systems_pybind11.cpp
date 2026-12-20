@@ -27,8 +27,11 @@
 #include "SiconosVector.hpp"
 #include "StorageTools.hpp"
 #include "eigen2python_pybind11.hpp"
+#include "keep_alive_pybind11.hpp"
 
 namespace py = pybind11;
+// aliased numpy arguments kept alive as long as the C++ objects (keep_alive_pybind11.hpp)
+using siconos::pybind11_utils::keep_alive_with_object;
 
 void wrap_dynamical_systems(py::module_& m) {
   m.doc() = "Siconos modeling library";
@@ -67,8 +70,8 @@ void wrap_dynamical_systems(py::module_& m) {
   py::class_<siconos::modeling::FirstOrderNonLinearDS, siconos::modeling::DynamicalSystem,
              py::smart_holder>(m, "FirstOrderNonLinearDS")
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>, siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory alive
-                                    // as long as object is referenced
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
            py::arg("x0"), py::arg("alias_t"))
       .def(py::init<const siconos::algebra::SiconosVector&, siconos::algebra::CopyTag>(),
            py::arg("x0"), py::arg("copy_t"))
@@ -87,7 +90,7 @@ void wrap_dynamical_systems(py::module_& m) {
              siconos::algebra::AliasTag tag) {
             self.setConstantMMatrix(v, siconos::algebra::alias_t);
           },
-          py::arg("M"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("M"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant M matrix (alias).")
       .def_property_readonly("MMatrix", &siconos::modeling::FirstOrderNonLinearDS::MMatrix,
                              "M matrix");
@@ -95,14 +98,15 @@ void wrap_dynamical_systems(py::module_& m) {
   py::class_<siconos::modeling::FirstOrderLinearDS, siconos::modeling::FirstOrderNonLinearDS,
              py::smart_holder>(m, "FirstOrderLinearDS")
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>, siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(), py::arg("x0"), py::arg("alias_t"))
+           keep_alive_with_object<1, 2>(), py::arg("x0"), py::arg("alias_t"))
       .def(py::init<const siconos::algebra::SiconosVector&, siconos::algebra::CopyTag>(),
            py::arg("x0"), py::arg("copy_t"))
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosDenseMatrix>,
                     Eigen::Ref<siconos::algebra::SiconosVector>, siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::keep_alive<1, 4>(),
-           py::arg("x0"), py::arg("A"), py::arg("b"), py::arg("alias_t"))
+           keep_alive_with_object<1, 2>(), keep_alive_with_object<1, 3>(),
+           keep_alive_with_object<1, 4>(), py::arg("x0"), py::arg("A"), py::arg("b"),
+           py::arg("alias_t"))
       .def(py::init<const siconos::algebra::SiconosVector&,
                     const siconos::algebra::SiconosDenseMatrix&,
                     const siconos::algebra::SiconosVector&, siconos::algebra::CopyTag>(),
@@ -122,7 +126,7 @@ void wrap_dynamical_systems(py::module_& m) {
              siconos::algebra::AliasTag tag) {
             self.setConstantA(v, siconos::algebra::alias_t);
           },
-          py::arg("A"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("A"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant A matrix (alias).")
       .def_property_readonly("A", &siconos::modeling::FirstOrderLinearDS::A, "A matrix")
 
@@ -140,7 +144,8 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector> v, siconos::algebra::AliasTag tag) {
             self.setConstantbVector(v, siconos::algebra::alias_t);
           },
-          py::arg("b"), py::arg("alias_t"), py::keep_alive<1, 2>(), "Set constant b (alias).")
+          py::arg("b"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
+          "Set constant b (alias).")
 
       .def(
           "setComputebVectorFunction",
@@ -171,9 +176,9 @@ void wrap_dynamical_systems(py::module_& m) {
 
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>, siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory
-                                    // alive as long as object is referenced
-           py::keep_alive<1, 3>(), py::arg("q0"), py::arg("v0"), py::arg("alias_t"))
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
+           keep_alive_with_object<1, 3>(), py::arg("q0"), py::arg("v0"), py::arg("alias_t"))
 
       .def(py::init<const siconos::algebra::SiconosVector&,
                     const siconos::algebra::SiconosVector&, siconos::algebra::CopyTag>(),
@@ -213,7 +218,7 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector> v, siconos::algebra::AliasTag tag) {
             self.setConstantFext(v, siconos::algebra::alias_t);
           },
-          py::arg("fext"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("fext"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "Set constant external forces (alias).")
       .def(
           "setComputeFextFunction",
@@ -764,9 +769,9 @@ void wrap_dynamical_systems(py::module_& m) {
 
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>, siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory
-                                    // alive as long as object is referenced
-           py::keep_alive<1, 3>(), py::arg("q0"), py::arg("v0"), py::arg("alias_t"),
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
+           keep_alive_with_object<1, 3>(), py::arg("q0"), py::arg("v0"), py::arg("alias_t"),
            R"pbdoc(constructor from initial state only.
            warning: alias (shared memory) between input q0/v0 and internal attributes)pbdoc")
 
@@ -943,9 +948,9 @@ void wrap_dynamical_systems(py::module_& m) {
 
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>, siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory
-                                    // alive as long as object is referenced
-           py::keep_alive<1, 3>(), py::arg("q0"), py::arg("v0"), py::arg("alias_t"))
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
+           keep_alive_with_object<1, 3>(), py::arg("q0"), py::arg("v0"), py::arg("alias_t"))
 
       .def(py::init<const siconos::algebra::SiconosVector&,
                     const siconos::algebra::SiconosVector&, siconos::algebra::CopyTag>(),
@@ -983,7 +988,7 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector> v, siconos::algebra::AliasTag tag) {
             self.setConstantFext(v, siconos::algebra::alias_t);
           },
-          py::arg("fext"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("fext"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "Set constant external forces (alias).")
 
       .def(
@@ -1070,7 +1075,7 @@ void wrap_dynamical_systems(py::module_& m) {
              siconos::algebra::AliasTag tag) {
             self.setConstantMass(v, siconos::algebra::alias_t);
           },
-          py::arg("mass"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("mass"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant mass matrix (alias).")
 
       .def(
@@ -1112,10 +1117,10 @@ void wrap_dynamical_systems(py::module_& m) {
                     Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosDenseMatrix>,
                     siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory
-                                    // alive as long as object is referenced
-           py::keep_alive<1, 3>(), py::arg("q0"), py::arg("v0"), py::arg("mass"),
-           py::arg("alias_t"),
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
+           keep_alive_with_object<1, 3>(), keep_alive_with_object<1, 4>(), py::arg("q0"),
+           py::arg("v0"), py::arg("mass"), py::arg("alias_t"),
            R"pbdoc(constructor from initial state only.
            warning: alias (shared memory) between input q0/v0 and internal attributes)pbdoc")
 
@@ -1135,7 +1140,7 @@ void wrap_dynamical_systems(py::module_& m) {
              siconos::algebra::AliasTag tag) {
             self.setStiffnessMatrix(v, siconos::algebra::alias_t);
           },
-          py::arg("stiffness"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("stiffness"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant stiffness matrix (alias).")
       .def(
           "setDampingMatrix",
@@ -1152,7 +1157,7 @@ void wrap_dynamical_systems(py::module_& m) {
              siconos::algebra::AliasTag tag) {
             self.setDampingMatrix(v, siconos::algebra::alias_t);
           },
-          py::arg("damping"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("damping"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant damping matrix (alias).")
 
       .def_property_readonly("stiffnessMatrix",
@@ -1167,10 +1172,10 @@ void wrap_dynamical_systems(py::module_& m) {
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>, siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory
-                                    // alive as long as object is referenced
-           py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::arg("q0"), py::arg("v0"),
-           py::arg("stiffness_diag"), py::arg("alias_t"))
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
+           keep_alive_with_object<1, 3>(), keep_alive_with_object<1, 4>(), py::arg("q0"),
+           py::arg("v0"), py::arg("stiffness_diag"), py::arg("alias_t"))
       .def(py::init<const siconos::algebra::SiconosVector&,
                     const siconos::algebra::SiconosVector&,
                     const siconos::algebra::SiconosVector&, siconos::algebra::CopyTag>(),
@@ -1191,7 +1196,7 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector> v, siconos::algebra::AliasTag tag) {
             self.setStiffnessMatrix(v, siconos::algebra::alias_t);
           },
-          py::arg("stiffness"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("stiffness"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant stiffness matrix (alias).")
       .def(
           "setDampingMatrix",
@@ -1207,7 +1212,7 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector> v, siconos::algebra::AliasTag tag) {
             self.setDampingMatrix(v, siconos::algebra::alias_t);
           },
-          py::arg("damping"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("damping"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant damping matrix (alias).")
 
       .def(
@@ -1224,7 +1229,7 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector> v, siconos::algebra::AliasTag tag) {
             self.setMassMatrix(v, siconos::algebra::alias_t);
           },
-          py::arg("mass"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("mass"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "To define a constant damping matrix (alias).")
 
       .def_property_readonly("stiffnessMatrix",
@@ -1244,10 +1249,10 @@ void wrap_dynamical_systems(py::module_& m) {
                     Eigen::Ref<siconos::algebra::SiconosVector6>, double,
                     Eigen::Ref<siconos::algebra::SiconosMatrix33>,
                     siconos::algebra::AliasTag>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory
-                                    // alive as long as object is referenced
-           py::keep_alive<1, 3>(), py::keep_alive<1, 5>(), py::arg("q0"), py::arg("twist0"),
-           py::arg("mass"), py::arg("inertia"), py::arg("alias_t"))
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
+           keep_alive_with_object<1, 3>(), keep_alive_with_object<1, 5>(), py::arg("q0"),
+           py::arg("twist0"), py::arg("mass"), py::arg("inertia"), py::arg("alias_t"))
 
       .def("q", &siconos::modeling::NewtonEulerDS::q_python,
            py::return_value_policy::reference_internal)
@@ -1281,7 +1286,7 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector3> v, siconos::algebra::AliasTag tag) {
             self.setConstantFext(v, siconos::algebra::alias_t);
           },
-          py::arg("fext"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("fext"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "Set constant external forces (alias).")
       .def("fext", &siconos::modeling::NewtonEulerDS::fext,
            "current values of external forces")
@@ -1309,7 +1314,7 @@ void wrap_dynamical_systems(py::module_& m) {
              Eigen::Ref<siconos::algebra::SiconosVector3> v, siconos::algebra::AliasTag tag) {
             self.setConstantMext(v, siconos::algebra::alias_t);
           },
-          py::arg("mext"), py::arg("alias_t"), py::keep_alive<1, 2>(),
+          py::arg("mext"), py::arg("alias_t"), keep_alive_with_object<1, 2>(),
           "Set constant external moment (alias).")
       .def(
           "setComputeMextFunction",

@@ -19,8 +19,11 @@
 #include "NewtonEulerR.hpp"
 #include "NewtonEulerVelocityAngularVelocityR.hpp"
 #include "NewtonEulerVelocityR.hpp"
+#include "keep_alive_pybind11.hpp"
 
 namespace py = pybind11;
+// aliased numpy arguments kept alive as long as the C++ objects (keep_alive_pybind11.hpp)
+using siconos::pybind11_utils::keep_alive_with_object;
 
 // PYBIND11_DECLARE_HOLDER_TYPE(T, std::shared_ptr<T>);
 
@@ -37,10 +40,11 @@ void wrap_relations(py::module_& m) {
   // ============================ LagrangianLinearTIR CLASS ==============================
   py::class_<siconos::modeling::LagrangianLinearTIR, siconos::modeling::LagrangianR,
              py::smart_holder>(m, "LagrangianLinearTIR")
-      .def(py::init<Eigen::Ref<siconos::algebra::SiconosMatrix>>(), py::keep_alive<1, 2>())
+      .def(py::init<Eigen::Ref<siconos::algebra::SiconosMatrix>>(),
+           keep_alive_with_object<1, 2>())
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosMatrix>,
                     Eigen::Ref<siconos::algebra::SiconosVector>>(),
-           py::keep_alive<1, 2>(), py::keep_alive<1, 3>(),
+           keep_alive_with_object<1, 2>(), keep_alive_with_object<1, 3>(),
            "H, e (aliased: both arrays must be writeable, H Fortran-ordered)")
       .def("display", &siconos::modeling::LagrangianLinearTIR::display)
       .def("__repr__", [](const siconos::modeling::LagrangianLinearTIR& a) {
@@ -78,9 +82,9 @@ void wrap_relations(py::module_& m) {
              py::smart_holder>(m, "FirstOrderLinearR")
       .def(py::init<>())
       .def("setConstantBAlias", &siconos::modeling::FirstOrderLinearR::setConstantB,
-           py::keep_alive<1, 2>(), "To define a constant B operator")
+           keep_alive_with_object<1, 2>(), "To define a constant B operator")
       .def("setConstantCAlias", &siconos::modeling::FirstOrderLinearR::setConstantC,
-           py::keep_alive<1, 2>(), "To define a constant C operator")
+           keep_alive_with_object<1, 2>(), "To define a constant C operator")
       .def("__repr__", [](const siconos::modeling::FirstOrderLinearR& a) {
         a.display();
         return "\n";
@@ -91,9 +95,9 @@ void wrap_relations(py::module_& m) {
              py::smart_holder>(m, "FirstOrderLinearTIR")
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosMatrix>,
                     Eigen::Ref<siconos::algebra::SiconosMatrix>>(),
-           py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
+           keep_alive_with_object<1, 2>(), keep_alive_with_object<1, 3>())
       .def("setConstantD", &siconos::modeling::FirstOrderLinearTIR::setConstantD,
-           py::keep_alive<1, 2>(), "To define a constant D operator")
+           keep_alive_with_object<1, 2>(), "To define a constant D operator")
       .def("display", &siconos::modeling::FirstOrderLinearTIR::display)
       .def("__repr__", [](const siconos::modeling::FirstOrderLinearTIR& a) {
         a.display();
