@@ -12,7 +12,7 @@
 # 2026.11.1 for a bug-fix release). Use dots, not '-': CMake and Python
 # (PEP 440, where 2026-11 means 2026.post11) need a dotted numeric version.
 #
-# Pre-releases (PEP 440 suffixes, docs/devel/releases/VERSIONING.md):
+# Pre-releases (PEP 440 suffixes, docs/devel/VERSIONING.md):
 #   YEAR.0rcN        release candidate N (tag YEAR.rcN), month not known yet;
 #   <version>.devN   development toward <version>, between two tags
 #                    (e.g. 2027.0rc1.dev0 on main before the tag 2027.rc1).

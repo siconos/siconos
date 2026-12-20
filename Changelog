@@ -18,7 +18,7 @@ of the file were added first, and each subsequent addition is placed on a line
 	* [cmake] version 2027.0rc1.dev0: development toward the release candidate
 	  2027.rc1. The VERSION file accepts the PEP 440 suffixes rcN and .devN
 	  (CMake uses the numeric part, 2027.0.0); scheme in
-	  docs/devel/releases/VERSIONING.md.
+	  docs/devel/VERSIONING.md.
 	* [kernel] CvodeOSI: event-driven integrator based on SUNDIALS CVODE (>= 6.0)
 	  (Adams with fixed-point iterations by default, or BDF with Newton
 	  iterations; root finding), also used by MatrixIntegrator (zero-order hold).
