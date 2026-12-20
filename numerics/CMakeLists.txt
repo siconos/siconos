@@ -160,10 +160,6 @@ check_include_file("sys/times.h" HAVE_SYS_TIMES_H)
 set_source_files_properties(src//FrictionContact/FischerBurmeisterGenerated.c
   PROPERTIES COMPILE_FLAGS "-Wno-unused-value")
 
-if(HAVE_QL0001) # From externals setup
-  set_source_files_properties(src/LCP/lcp_nsqp.c src/LCP/lcp_qp.c PROPERTIES COMPILE_DEFINITIONS "HAVE_QL0001")
-endif()
-
 
 if(WITH_MA57)
   target_sources(numerics PRIVATE src/linalg/optional/NM_MA57.c)

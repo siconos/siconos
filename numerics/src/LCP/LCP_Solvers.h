@@ -23,21 +23,6 @@
 extern "C" {
 #endif
 
-/** lcp_qp uses a quadratic programm formulation for solving a LCP
- *
- *  \param[in] problem structure that represents the LCP (M, q...)
- *  \param[in,out] z a n-vector of doubles which contains the initial solution and returns the
- * solution of the problem. \param[in,out] w a n-vector of doubles which returns the solution
- * of the problem. \param[out] info an integer which returns the termination value: 0 :
- * convergence  / minimization sucessfull 1 : Too Many iterations 2 : Accuracy insuficient to
- * satisfy convergence criterion 5 : Length of working array insufficient Other : The
- * constraints are inconstent \param[in,out] options structure used to define the solver and
- * its parameters.
- *
- */
-void lcp_qp(LinearComplementarityProblem* problem, double* z, double* w, int* info,
-            SolverOptions* options);
-
 /** lcp_cpg is a CPG (Conjugated Projected Gradient) solver for LCP based on quadratic
  minimization.
  *
@@ -229,21 +214,6 @@ void lcp_jacobi(LinearComplementarityProblem* problem, double* z, double* w, int
 
 */
 void lcp_psor(LinearComplementarityProblem* problem, double* z, double* w, int* info,
-              SolverOptions* options);
-
-/** lcp_nsqp use a quadratic programm formulation for solving an non symmetric LCP
- *
- *  \param[in] problem structure that represents the LCP (M, q...)
- *  \param[in,out] z a n-vector of doubles which contains the initial solution and returns the
- * solution of the problem. \param[in,out] w a n-vector of doubles which returns the solution
- * of the problem. \param[out] info an integer which returns the termination value: 0 :
- * convergence  / minimization sucessfull 1 : Too Many iterations 2 : Accuracy insuficient to
- * satisfy convergence criterion 5 : Length of working array insufficient Other : The
- * constraints are inconstent \param[in,out] options structure used to define the solver and
- * its parameters.
- *
- */
-void lcp_nsqp(LinearComplementarityProblem* problem, double* z, double* w, int* info,
               SolverOptions* options);
 
 /** lcp_latin (LArge Time INcrements) is a basic latin solver for LCP.

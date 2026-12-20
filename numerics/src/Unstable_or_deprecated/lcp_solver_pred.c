@@ -138,21 +138,6 @@ int lcp_solver_pred(n, method_lcp* pt, double* z, double* w, int firsttime, int*
   else if (strcmp(name, "Latin_w") == 0)
     lcp_latin_w(problem, z, w, &info, options);
 
-  /****** QP Solver ******/
-  /* IN: tolerance
-     OUT:
-     We assume that the LCP matrix M is symmetric
-  */
-  else if (strcmp(name, "QP") == 0)
-    lcp_qp(problem, z, w, &info, options);
-
-  /****** NSQP Solver ******/
-  /* IN: tolerance
-     OUT:
-  */
-  else if (strcmp(name, "NSQP") == 0)
-    lcp_nsqp(problem, z, w, &info, options);
-
   /****** Newton min ******/
   /* IN: itermax, tolerance
      OUT: iter, error

@@ -22,8 +22,6 @@ void wrap_lcp(py::module_& m, py::module_& params, py::module_& solver_ids) {
       .value("SICONOS_LCP_CPG", LCP_SOLVER::SICONOS_LCP_CPG, "CPG LCP solver")
       .value("SICONOS_LCP_LATIN", LCP_SOLVER::SICONOS_LCP_LATIN, "Latin LCP solver")
       .value("SICONOS_LCP_LATIN_W", LCP_SOLVER::SICONOS_LCP_LATIN_W, "Latin W LCP solver")
-      .value("SICONOS_LCP_QP", LCP_SOLVER::SICONOS_LCP_QP, "QP LCP solver")
-      .value("SICONOS_LCP_NSQP", LCP_SOLVER::SICONOS_LCP_NSQP, "NSQP LCP solver")
       .value("SICONOS_LCP_NEWTONMIN", LCP_SOLVER::SICONOS_LCP_NEWTONMIN,
              "Newtonmin LCP solver")
       .value("SICONOS_LCP_NEWTON_FB_FBLSA", LCP_SOLVER::SICONOS_LCP_NEWTON_FB_FBLSA,

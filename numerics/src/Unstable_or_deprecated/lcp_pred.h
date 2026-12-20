@@ -103,8 +103,6 @@ int lcp_solver_pred(double* vec, double* q, int* n, method_lcp* ptvec, double* z
  *   - PGS      for lcp_pgs
  *   - RPGS     for lcp_rpgs
  *   - CPG      for lcp_cpg
- *   - QP       for lcp_qp
- *   - NSQP     for lcp_nsqp
  *   - Latin    for lcp_latin
  *   - Newton   for lcp_newton_min
  *

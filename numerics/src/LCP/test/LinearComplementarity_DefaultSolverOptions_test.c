@@ -21,8 +21,6 @@ int main(void) {
                    SICONOS_LCP_CPG,
                    SICONOS_LCP_LATIN,
                    SICONOS_LCP_LATIN_W,
-                   SICONOS_LCP_QP,
-                   SICONOS_LCP_NSQP,
                    SICONOS_LCP_NEWTONMIN,
                    SICONOS_LCP_NEWTON_FB_FBLSA,
                    SICONOS_LCP_PSOR,

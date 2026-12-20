@@ -26,7 +26,6 @@ ztol = 1e-4
 
 solvers = [
     sn.solver_ids.SICONOS_LCP_PGS,
-    sn.solver_ids.SICONOS_LCP_QP,
     sn.solver_ids.SICONOS_LCP_LEMKE,
     sn.solver_ids.SICONOS_LCP_ENUM,
 ]

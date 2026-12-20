@@ -233,21 +233,6 @@ int lcp_driver_DenseMatrix(LinearComplementarityProblem* problem, double* z, dou
     case SICONOS_LCP_LATIN_W:
       lcp_latin_w(problem, z, w, &info, options);
       break;
-    /****** QP Solver ******/
-    /* IN: tolerance
-       OUT:
-    */
-    /* We assume that the LCP matrix M is symmetric*/
-    case SICONOS_LCP_QP:
-      lcp_qp(problem, z, w, &info, options);
-      break;
-    /****** NSQP Solver ******/
-    /* IN: tolerance
-       OUT:
-    */
-    case SICONOS_LCP_NSQP:
-      lcp_nsqp(problem, z, w, &info, options);
-      break;
     /****** Newton min ******/
     /* IN: itermax, tolerance
        OUT: iter, error
