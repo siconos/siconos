@@ -5,26 +5,25 @@
 // Siconos is a program dedicated to modeling, simulation and control
 // of non smooth dynamical systems.
 
-#include "ControlLsodarSimulation.hpp"
+#include "ControlCvodeSimulation.hpp"
 
 #include <chrono>
 
 #include "ControlLinearAdditionalTermsED.hpp"
 #include "ControlManager.hpp"
+#include "CvodeOSI.hpp"
 #include "Event.hpp"
 #include "EventDriven.hpp"
 #include "EventsManager.hpp"
-#include "LsodarOSI.hpp"
 
-siconos::control::ControlLsodarSimulation::ControlLsodarSimulation(double t0, double T,
-                                                                   double h)
+siconos::control::ControlCvodeSimulation::ControlCvodeSimulation(double t0, double T, double h)
     : ControlSimulation(t0, T, h) {
-  _processIntegrator = std::make_shared<siconos::integrators::LsodarOSI>();
+  _processIntegrator = std::make_shared<siconos::integrators::CvodeOSI>();
   _processSimulation =
       std::make_shared<siconos::simulation::EventDriven>(_nsds, _processTD, 0);
   _processSimulation->setName("plant simulation");
   _processSimulation->insertIntegrator(_processIntegrator);
-  std::static_pointer_cast<siconos::integrators::LsodarOSI>(_processIntegrator)
+  std::static_pointer_cast<siconos::integrators::CvodeOSI>(_processIntegrator)
       ->setExtraAdditionalTerms(std::make_shared<ControlLinearAdditionalTermsED>());
 
   _DSG0 = _nsds->topology()->dSG(0);
@@ -34,7 +33,7 @@ siconos::control::ControlLsodarSimulation::ControlLsodarSimulation(double t0, do
   _CM = std::make_shared<ControlManager>(_processSimulation);
 }
 
-void siconos::control::ControlLsodarSimulation::run() {
+void siconos::control::ControlCvodeSimulation::run() {
   auto& eventsManager = *_processSimulation->eventsManager();
   int k = 0;
   auto start = std::chrono::system_clock::now();

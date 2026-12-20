@@ -10,7 +10,7 @@
 #include <FirstOrderLinearDS.hpp>
 #include <io.hpp>
 
-#include "ControlLsodarSimulation.hpp"
+#include "ControlCvodeSimulation.hpp"
 #include "ControlZOHSimulation.hpp"
 #include "ExplicitTwisting.hpp"
 #include "LinearSensor.hpp"
@@ -119,18 +119,18 @@ void TwistingTest::test_ExplicitTwisting_ZOH() {
                                true);
 }
 
-void TwistingTest::test_ExplicitTwisting_Lsodar() {
+void TwistingTest::test_ExplicitTwisting_Cvode() {
   initExplicitTwisting();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->setSaveOnlyMainSimulation(true);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
-  simLsodar->addActuator(_expl_tw, _h);
-  simLsodar->initialize();
-  simLsodar->run();
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->setSaveOnlyMainSimulation(true);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
+  simCvode->addActuator(_expl_tw, _h);
+  simCvode->initialize();
+  simCvode->run();
 
-  auto& data = *simLsodar->data();
-  siconos::algebra::io::write("explicitTwisting_Lsodar.dat", data,
+  auto& data = *simCvode->data();
+  siconos::algebra::io::write("explicitTwisting_Cvode.dat", data,
                               siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   double error = 0.;
@@ -139,7 +139,7 @@ void TwistingTest::test_ExplicitTwisting_Lsodar() {
         error > _tol);
   std::cout << "------- Integration done -------" << test << std::endl;
   // FP warning: this test is broken for a long time ... It needs a control's expert review for
-  // ControlLsodarSimulation.
+  // ControlCvodeSimulation.
   // CPPUNIT_ASSERT_EQUAL_MESSAGE("test_Luenberger_ZOH : ", test, true);
 }
 
@@ -168,18 +168,17 @@ void TwistingTest::test_Twisting_ZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("test_itw_ZOH : ", error < _tol, true);
 }
 
-void TwistingTest::test_Twisting_Lsodar() {
+void TwistingTest::test_Twisting_Cvode() {
   initTwisting();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->setSaveOnlyMainSimulation(true);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
-  simLsodar->addActuator(_itw, _h);
-  simLsodar->initialize();
-  simLsodar->run();
-  auto data = simLsodar->data();
-  siconos::algebra::io::write("itw_twisting_Lsodar.dat", *data,
-                              siconos::algebra::io::ASCII_OUT,
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->setSaveOnlyMainSimulation(true);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
+  simCvode->addActuator(_itw, _h);
+  simCvode->initialize();
+  simCvode->run();
+  auto data = simCvode->data();
+  siconos::algebra::io::write("itw_twisting_Cvode.dat", *data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   // Reference Matrix
   auto dataRef = siconos::algebra::io::readDenseMatrix("itw2.ref");
@@ -190,7 +189,7 @@ void TwistingTest::test_Twisting_Lsodar() {
   dataRef -= *data;
   auto error = siconos::algebra::normInf(dataRef.leftCols(3));
   std::cout << "------- Integration done, error = " << error << " -------\n";
-  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_itw_Lsodar : ", error < _tol, true);
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_itw_Cvode : ", error < _tol, true);
 }
 
 void TwistingTest::test_RegularTwisting_ZOH() {
@@ -218,17 +217,17 @@ void TwistingTest::test_RegularTwisting_ZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("test_RegularTwistingZOH : ", error < _tol, true);
 }
 
-void TwistingTest::test_RegularTwisting_Lsodar() {
+void TwistingTest::test_RegularTwisting_Cvode() {
   initRegularTwisting();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->setSaveOnlyMainSimulation(true);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
-  simLsodar->addActuator(_reg_itw, _h);
-  simLsodar->initialize();
-  simLsodar->run();
-  auto data = simLsodar->data();
-  siconos::algebra::io::write("reg_itw_Lsodar.dat", *data, siconos::algebra::io::ASCII_OUT,
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->setSaveOnlyMainSimulation(true);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
+  simCvode->addActuator(_reg_itw, _h);
+  simCvode->initialize();
+  simCvode->run();
+  auto data = simCvode->data();
+  siconos::algebra::io::write("reg_itw_Cvode.dat", *data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   // Reference Matrix
   auto dataRef = siconos::algebra::io::readDenseMatrix("reg_itw.ref");
@@ -239,6 +238,6 @@ void TwistingTest::test_RegularTwisting_Lsodar() {
   dataRef -= *data;
   auto error = siconos::algebra::normInf(dataRef.leftCols(3));
   std::cout << "------- Integration done, error = " << error << " -------\n";
-  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_RegularTwistingLsodar : ", error < 5e-9, true);
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_RegularTwistingCvode : ", error < 5e-9, true);
 }
 #endif

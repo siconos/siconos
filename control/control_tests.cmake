@@ -13,7 +13,7 @@ if(WITH_TESTING)
   # ----  Control tests ----
   begin_tests(src/tests DEPS "numerics;kernel;CPPUNIT::CPPUNIT")
 
-  if(HAS_FORTRAN)
+  if(WITH_SUNDIALS)  # event-driven integrator: CvodeOSI
     if(LPSOLVE_FOUND)
       # HAS_EXTREME_POINT_ALGO must be added to compile def if lpsolve has been found.
       list(APPEND compile_defs HAS_EXTREME_POINT_ALGO)

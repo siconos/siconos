@@ -25,18 +25,18 @@ class ObserverTest : public CppUnit::TestFixture {
   // tests to be done ...
 
   CPPUNIT_TEST(test_SMO_ZOH);
-  CPPUNIT_TEST(test_SMO_Lsodar);
+  CPPUNIT_TEST(test_SMO_Cvode);
   CPPUNIT_TEST(test_Luenberger_ZOH);
-  CPPUNIT_TEST(test_Luenberger_Lsodar);
+  CPPUNIT_TEST(test_Luenberger_Cvode);
 
   CPPUNIT_TEST_SUITE_END();
 
   void init();
   void init2();
   void test_SMO_ZOH();
-  void test_SMO_Lsodar();
+  void test_SMO_Cvode();
   void test_Luenberger_ZOH();
-  void test_Luenberger_Lsodar();
+  void test_Luenberger_Cvode();
   // Members
 
   size_t _n{2};
@@ -44,7 +44,7 @@ class ObserverTest : public CppUnit::TestFixture {
   double _t0{0.};
   double _T{100};
   /** relative tolerance of the comparisons with the references (times max |data|): the ZOH
-   *  matrices are computed with Lsodar at tolerances of a few machine epsilons, and the
+   *  matrices are computed with CvodeOSI at tolerances of a few machine epsilons, and the
    *  round-off differences between platforms (macOS arm64 / Linux x86_64) reach 8e-11 on data
    *  of size 400 (the former absolute 7e-11 only held on the platform of the references) */
   double _tol{1e-11};

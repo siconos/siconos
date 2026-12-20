@@ -7,7 +7,7 @@
 
 #include "PIDTest.hpp"
 
-#include "ControlLsodarSimulation.hpp"
+#include "ControlCvodeSimulation.hpp"
 #include "ControlZOHSimulation.hpp"
 #include "FirstOrderLinearDS.hpp"
 #include "LinearSensor.hpp"
@@ -79,22 +79,22 @@ void PIDTest::testPIDZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("testPIDZOH : ", error < _tol, true);
 }
 
-void PIDTest::testPIDLsodar() {
+void PIDTest::testPIDCvode() {
   init();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
-  simLsodar->addActuator(_PIDcontroller, _h);
-  simLsodar->initialize();
-  simLsodar->run();
-  auto& data = *simLsodar->data();
-  siconos::algebra::io::write("PIDLsodar.dat", data, siconos::algebra::io::ASCII_OUT,
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
+  simCvode->addActuator(_PIDcontroller, _h);
+  simCvode->initialize();
+  simCvode->run();
+  auto& data = *simCvode->data();
+  siconos::algebra::io::write("PIDCvode.dat", data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   // Reference Matrix
   auto dataRef = siconos::algebra::io::readDenseMatrix("PID.ref");
   auto diff = data - dataRef;
   std::cout << "------- Integration done, error = " << siconos::algebra::normInf(diff)
             << " -------" << std::endl;
-  CPPUNIT_ASSERT_EQUAL_MESSAGE("testPIDLsodar : ", siconos::algebra::normInf(diff) < _tol,
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("testPIDCvode : ", siconos::algebra::normInf(diff) < _tol,
                                true);
 }

@@ -20,7 +20,7 @@ namespace siconos::modeling {
 class FirstOrderLinearDS;
 }
 namespace siconos::integrators {
-class LsodarOSI;
+class CvodeOSI;
 }
 
 namespace siconos::simulation {
@@ -44,7 +44,7 @@ class LinearSMCOT2 : public CommonSMC {
   /** TimeDiscretisation for the computation of _XPhi*/
   std::shared_ptr<siconos::simulation::TimeDiscretisation> _tdPhi{nullptr};
   /** OneSteoIntegrator for the computation of _XPhi*/
-  std::shared_ptr<siconos::integrators::LsodarOSI> _PhiOSI{nullptr};
+  std::shared_ptr<siconos::integrators::CvodeOSI> _PhiOSI{nullptr};
   /** Simulation for the computation of _XPhi*/
   std::shared_ptr<siconos::simulation::EventDriven> _simulPhi{nullptr};
   /** Model for the computation of Xhat*/
@@ -52,7 +52,7 @@ class LinearSMCOT2 : public CommonSMC {
   /** TimeDiscretisation for the computation of Xhat*/
   std::shared_ptr<siconos::simulation::TimeDiscretisation> _tdPred{nullptr};
   /** OneSteoIntegrator for the computation of Xhat*/
-  std::shared_ptr<siconos::integrators::LsodarOSI> _PredOSI{nullptr};
+  std::shared_ptr<siconos::integrators::CvodeOSI> _PredOSI{nullptr};
   /** Simulation for the computation of Xhat*/
   std::shared_ptr<siconos::simulation::EventDriven> _simulPred{nullptr};
   /** DynamicalSystem for the computation of _Xhat*/

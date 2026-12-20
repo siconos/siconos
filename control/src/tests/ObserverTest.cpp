@@ -9,7 +9,7 @@
 
 #include <FirstOrderLinearDS.hpp>
 
-#include "ControlLsodarSimulation.hpp"
+#include "ControlCvodeSimulation.hpp"
 #include "ControlZOHSimulation.hpp"
 #include "LinearSensor.hpp"
 #include "LuenbergerObserver.hpp"
@@ -97,25 +97,25 @@ void ObserverTest::test_SMO_ZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("test_SMO_ZOH : ", test, true);
 }
 
-void ObserverTest::test_SMO_Lsodar() {
+void ObserverTest::test_SMO_Cvode() {
   init();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
   auto smo = std::make_shared<siconos::control::SlidingReducedOrderObserver>(_sensor, *_xHat0,
                                                                              _C, _L);
-  simLsodar->addObserver(smo, _h);
-  simLsodar->addActuator(_pid, _h);
-  simLsodar->initialize();
-  simLsodar->run();
-  auto& data = *simLsodar->data();
-  siconos::algebra::io::write("SMO_Lsodar.dat", data, siconos::algebra::io::ASCII_OUT,
+  simCvode->addObserver(smo, _h);
+  simCvode->addActuator(_pid, _h);
+  simCvode->initialize();
+  simCvode->run();
+  auto& data = *simCvode->data();
+  siconos::algebra::io::write("SMO_Cvode.dat", data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   double error = 0.0;
   double tol = _tol * data.cwiseAbs().maxCoeff();
   bool test = !((error = siconos::algebra::io::compareRefFile(data, "SMO.ref", tol)) > tol);
   std::cout << "------- Integration done -------" << test << std::endl;
-  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_SMO_Lsodar : ", test, true);
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_SMO_Cvode : ", test, true);
 }
 
 void ObserverTest::test_Luenberger_ZOH() {
@@ -140,24 +140,24 @@ void ObserverTest::test_Luenberger_ZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("test_Luenberger_ZOH : ", test, true);
 }
 
-void ObserverTest::test_Luenberger_Lsodar() {
+void ObserverTest::test_Luenberger_Cvode() {
   init();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
   auto luenberger =
       std::make_shared<siconos::control::LuenbergerObserver>(_sensor, *_xHat0, _C, _L);
-  simLsodar->addObserver(luenberger, _h);
-  simLsodar->addActuator(_pid, _h);
-  simLsodar->initialize();
-  simLsodar->run();
-  auto& data = *simLsodar->data();
-  siconos::algebra::io::write("Luenberger_Lsodar.dat", data, siconos::algebra::io::ASCII_OUT,
+  simCvode->addObserver(luenberger, _h);
+  simCvode->addActuator(_pid, _h);
+  simCvode->initialize();
+  simCvode->run();
+  auto& data = *simCvode->data();
+  siconos::algebra::io::write("Luenberger_Cvode.dat", data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   double error = 0.0;
   double tol = _tol * data.cwiseAbs().maxCoeff();
   bool test =
       !((error = siconos::algebra::io::compareRefFile(data, "Luenberger.ref", tol)) > tol);
   std::cout << "------- Integration done -------" << test << std::endl;
-  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_Luenberger_Lsodar : ", test, true);
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_Luenberger_Cvode : ", test, true);
 }

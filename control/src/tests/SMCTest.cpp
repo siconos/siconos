@@ -7,7 +7,7 @@
 
 #include "SMCTest.hpp"
 
-#include "ControlLsodarSimulation.hpp"
+#include "ControlCvodeSimulation.hpp"
 #include "ControlZOHSimulation.hpp"
 #include "ExplicitLinearSMC.hpp"
 #include "FirstOrderLinearDS.hpp"
@@ -103,17 +103,17 @@ void SMCTest::test_iSMC_ZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("test_Luenberger_ZOH : ", test, true);
 }
 
-void SMCTest::test_iSMC_Lsodar() {
+void SMCTest::test_iSMC_Cvode() {
   init();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->setSaveOnlyMainSimulation(true);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
-  simLsodar->addActuator(_iSMC, _h);
-  simLsodar->initialize();
-  simLsodar->run();
-  auto& data = *simLsodar->data();
-  siconos::algebra::io::write("iSMC_Lsodar.dat", data, siconos::algebra::io::ASCII_OUT,
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->setSaveOnlyMainSimulation(true);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
+  simCvode->addActuator(_iSMC, _h);
+  simCvode->initialize();
+  simCvode->run();
+  auto& data = *simCvode->data();
+  siconos::algebra::io::write("iSMC_Cvode.dat", data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   double error = 0.0;
   bool failed =
@@ -140,18 +140,18 @@ void SMCTest::test_eSMC_ZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("test_Luenberger_ZOH : ", !failed, true);
 }
 
-void SMCTest::test_eSMC_Lsodar() {
+void SMCTest::test_eSMC_Cvode() {
   init2();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->setSaveOnlyMainSimulation(true);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
-  simLsodar->addActuator(_eSMC, _h);
-  simLsodar->initialize();
-  simLsodar->run();
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->setSaveOnlyMainSimulation(true);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
+  simCvode->addActuator(_eSMC, _h);
+  simCvode->initialize();
+  simCvode->run();
 
-  auto& data = *simLsodar->data();
-  siconos::algebra::io::write("eSMC_Lsodar.dat", data, siconos::algebra::io::ASCII_OUT,
+  auto& data = *simCvode->data();
+  siconos::algebra::io::write("eSMC_Cvode.dat", data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   double error = 0.0;
   bool test =
@@ -185,17 +185,17 @@ void SMCTest::test_itw_ZOH() {
   CPPUNIT_ASSERT_EQUAL_MESSAGE("test_itw_ZOH : ", error < _tol, true);
 }
 
-void SMCTest::test_itw_Lsodar() {
+void SMCTest::test_itw_Cvode() {
   initTwisting();
-  auto simLsodar = std::make_shared<siconos::control::ControlLsodarSimulation>(_t0, _T, _h);
-  simLsodar->setSaveOnlyMainSimulation(true);
-  simLsodar->addDynamicalSystem(_DS);
-  simLsodar->addSensor(_sensor, _h);
-  simLsodar->addActuator(_itw, _h);
-  simLsodar->initialize();
-  simLsodar->run();
-  auto data = simLsodar->data();
-  siconos::algebra::io::write("itw_Lsodar.dat", *data, siconos::algebra::io::ASCII_OUT,
+  auto simCvode = std::make_shared<siconos::control::ControlCvodeSimulation>(_t0, _T, _h);
+  simCvode->setSaveOnlyMainSimulation(true);
+  simCvode->addDynamicalSystem(_DS);
+  simCvode->addSensor(_sensor, _h);
+  simCvode->addActuator(_itw, _h);
+  simCvode->initialize();
+  simCvode->run();
+  auto data = simCvode->data();
+  siconos::algebra::io::write("itw_Cvode.dat", *data, siconos::algebra::io::ASCII_OUT,
                               siconos::algebra::io::WriteType::nodim);
   // Reference Matrix
   auto dataRef = siconos::algebra::io::readDenseMatrix("itw.ref");
@@ -206,6 +206,6 @@ void SMCTest::test_itw_Lsodar() {
   dataRef -= *data;
   auto error = siconos::algebra::normInf(dataRef.leftCols(3));
   std::cout << "------- Integration done, error = " << error << " -------\n";
-  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_itw_Lsodar : ", error < _tol, true);
+  CPPUNIT_ASSERT_EQUAL_MESSAGE("test_itw_Cvode : ", error < _tol, true);
 }
 #endif

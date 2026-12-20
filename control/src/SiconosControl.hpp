@@ -39,5 +39,5 @@
 #include "MatrixIntegrator.hpp"
 
 // sugar
-#include "ControlLsodarSimulation.hpp"
+#include "ControlCvodeSimulation.hpp"
 #include "ControlZOHSimulation.hpp"

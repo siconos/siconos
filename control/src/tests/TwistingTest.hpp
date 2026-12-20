@@ -26,13 +26,13 @@ class TwistingTest : public CppUnit::TestFixture {
 
 #ifdef HAS_EXTREME_POINT_ALGO
   CPPUNIT_TEST(test_Twisting_ZOH);
-  CPPUNIT_TEST(test_Twisting_Lsodar);
+  CPPUNIT_TEST(test_Twisting_Cvode);
   CPPUNIT_TEST(test_RegularTwisting_ZOH);
-  CPPUNIT_TEST(test_RegularTwisting_Lsodar);
+  CPPUNIT_TEST(test_RegularTwisting_Cvode);
 #endif
 
   CPPUNIT_TEST(test_ExplicitTwisting_ZOH);
-  CPPUNIT_TEST(test_ExplicitTwisting_Lsodar);
+  CPPUNIT_TEST(test_ExplicitTwisting_Cvode);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -40,13 +40,13 @@ class TwistingTest : public CppUnit::TestFixture {
   void initRegularTwisting();
   void initExplicitTwisting();
   void test_ExplicitTwisting_ZOH();
-  void test_ExplicitTwisting_Lsodar();
+  void test_ExplicitTwisting_Cvode();
 
 #ifdef HAS_EXTREME_POINT_ALGO
   void test_Twisting_ZOH();
-  void test_Twisting_Lsodar();
+  void test_Twisting_Cvode();
   void test_RegularTwisting_ZOH();
-  void test_RegularTwisting_Lsodar();
+  void test_RegularTwisting_Cvode();
 #endif
   // Members
 

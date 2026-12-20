@@ -25,12 +25,12 @@ class SMCTest : public CppUnit::TestFixture {
   // tests to be done ...
 
   CPPUNIT_TEST(test_iSMC_ZOH);
-  CPPUNIT_TEST(test_iSMC_Lsodar);
+  CPPUNIT_TEST(test_iSMC_Cvode);
   CPPUNIT_TEST(test_eSMC_ZOH);
-  CPPUNIT_TEST(test_eSMC_Lsodar);
+  CPPUNIT_TEST(test_eSMC_Cvode);
 #ifdef HAS_EXTREME_POINT_ALGO
   CPPUNIT_TEST(test_itw_ZOH);
-  CPPUNIT_TEST(test_itw_Lsodar);
+  CPPUNIT_TEST(test_itw_Cvode);
 #endif
 
   CPPUNIT_TEST_SUITE_END();
@@ -39,13 +39,13 @@ class SMCTest : public CppUnit::TestFixture {
   void init2();
   void initTwisting();
   void test_iSMC_ZOH();
-  void test_iSMC_Lsodar();
+  void test_iSMC_Cvode();
   void test_eSMC_ZOH();
-  void test_eSMC_Lsodar();
+  void test_eSMC_Cvode();
 
 #ifdef HAS_EXTREME_POINT_ALGO
   void test_itw_ZOH();
-  void test_itw_Lsodar();
+  void test_itw_Cvode();
 #endif
   // Members
 

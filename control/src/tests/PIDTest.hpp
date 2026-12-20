@@ -24,13 +24,13 @@ class PIDTest : public CppUnit::TestFixture {
   // tests to be done ...
 
   CPPUNIT_TEST(testPIDZOH);
-  CPPUNIT_TEST(testPIDLsodar);
+  CPPUNIT_TEST(testPIDCvode);
 
   CPPUNIT_TEST_SUITE_END();
 
   void init();
   void testPIDZOH();
-  void testPIDLsodar();
+  void testPIDCvode();
   // Members
 
   size_t _n;

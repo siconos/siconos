@@ -13,7 +13,7 @@
 
 
 if(WITH_TESTING)
-  if(NOT HAS_FORTRAN)
+  if(NOT WITH_SUNDIALS)
     list(APPEND python_excluded_tests tests/test_smc.py)
   endif()
   # NOT YET IMPLEMENTED

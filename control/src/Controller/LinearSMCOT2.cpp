@@ -8,9 +8,9 @@
 #include "LinearSMCOT2.hpp"
 
 #include "ControlSensor.hpp"
+#include "CvodeOSI.hpp"
 #include "EventDriven.hpp"
 #include "FirstOrderLinearDS.hpp"
-#include "LsodarOSI.hpp"
 #include "NonSmoothDynamicalSystem.hpp"
 #include "SiconosVector.hpp"
 #include "TimeDiscretisation.hpp"
@@ -69,14 +69,14 @@ void siconos::control::LinearSMCOT2::initialize(
   //  _DSPred->setXPtr(_Xhat);
 
   _nsdsPhi = std::make_shared<siconos::modeling::NonSmoothDynamicalSystem>(_t0, _T);
-  _PhiOSI = std::make_shared<siconos::integrators::LsodarOSI>();
+  _PhiOSI = std::make_shared<siconos::integrators::CvodeOSI>();
   _nsdsPhi->insertDynamicalSystem(_DSPhi);
   _simulPhi = std::make_shared<siconos::simulation::EventDriven>(_nsdsPhi, _tdPhi, 0);
   _simulPhi->associate(_PhiOSI, _DSPhi);
 
   // Integration for Gamma
   _nsdsPred = std::make_shared<siconos::modeling::NonSmoothDynamicalSystem>(_t0, _T);
-  _PredOSI = std::make_shared<siconos::integrators::LsodarOSI>();
+  _PredOSI = std::make_shared<siconos::integrators::CvodeOSI>();
   _nsdsPred->insertDynamicalSystem(_DSPred);
   _simulPred = std::make_shared<siconos::simulation::EventDriven>(_nsdsPred, _tdPred, 0);
   _simulPred->associate(_PredOSI, _DSPred);
@@ -91,7 +91,7 @@ void siconos::control::LinearSMCOT2::actuate() {
   *_XPhi = *_X;
 
   // We change the values of the state each time, so we need to change istate to 1
-  // See LsodarOSI.cpp for the meaning of istate
+  // See CvodeOSI::integrate for the meaning of istate
   if (_indx > 0) {
     _simulPhi->setIstate(1);
     _simulPred->setIstate(1);
