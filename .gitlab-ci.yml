@@ -315,6 +315,8 @@ debian-bookworm:test:
 ubuntu22.04-release:configure:
    variables:
      IMAGE_NAME: $SICONOS_REGISTRY/sources/ubuntu22.04
+     # SUNDIALS 5.8 in Ubuntu 22.04 (< 6.0): no CvodeOSI (event-driven, ZOH, control)
+     CONF_FILE: $SICONOS_CMAKE_CONF_PATH/siconos_ci_no_sundials.cmake
      CDASH_SUBMIT: 1
    extends:
      - .siconos-configure

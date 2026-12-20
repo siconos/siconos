@@ -34,6 +34,7 @@ RUN  apt-get update && apt-get upgrade -y && apt-get install --no-install-recomm
 	libgl-dev \
 	libgl1 \
 	libeigen3-dev \
+	libsundials-dev \
 	gdb \
 	&&  apt-get autoclean -y && apt-get autoremove -y&& rm -rf /var/lib/apt/lists/*
 RUN useradd -ms /bin/bash siconos-user

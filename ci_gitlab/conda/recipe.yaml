@@ -38,7 +38,6 @@ requirements:
   build:
     - ${{ compiler('c') }}
     - ${{ compiler('cxx') }}
-    - ${{ compiler('fortran') }}  # LSODAR, Hem5 (EventDriven integrators)
     - ${{ stdlib('c') }}
     - cmake >=3.24
     - ninja
@@ -53,6 +52,7 @@ requirements:
     - libboost-devel >=1.75  # BoostConfig.cmake (siconos uses the headers only)
     - eigen
     - suitesparse
+    - sundials  # CVODE: event-driven integrator CvodeOSI
     - libblas
     - libcblas
     - liblapack
@@ -124,14 +124,13 @@ about:
   homepage: https://nonsmooth.gricad-pages.univ-grenoble-alpes.fr/siconos/
   repository: https://github.com/siconos/siconos
   documentation: https://nonsmooth.gricad-pages.univ-grenoble-alpes.fr/siconos/
-  # Siconos is Apache-2.0; the bundled externals compiled in the package (Hairer, netlib, SOL
-  # lumod, sort, Boost headers) are BSD-3-Clause, MIT and BSL-1.0 (REUSE.toml). The sources
-  # of externals/optim_misc, not open source, are not compiled (WITH_NONFREE_EXTERNALS=OFF).
-  license: Apache-2.0 AND BSD-3-Clause AND MIT AND BSL-1.0
+  # Siconos is Apache-2.0; the bundled externals compiled in the package (SOL lumod, sort,
+  # Boost headers) are MIT and BSL-1.0 (REUSE.toml). Without Fortran (WITH_FORTRAN=OFF), the
+  # non-free n2qn1 (externals/optim_misc) is not compiled.
+  license: Apache-2.0 AND MIT AND BSL-1.0
   license_file:
     - COPYING
     - LICENSES/Apache-2.0.txt
-    - LICENSES/BSD-3-Clause.txt
     - LICENSES/MIT.txt
     - LICENSES/BSL-1.0.txt
   summary: Modeling and simulation of nonsmooth dynamical systems.

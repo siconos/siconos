@@ -12,7 +12,8 @@ env:
 jobs:
   build:
     # Same packages and options as the GitLab ubuntu24.04 image
-    # (ci_gitlab/dockerfiles/ubuntu24.04/Dockerfile, config_samples/siconos_ci_default.cmake).
+    # (ci_gitlab/dockerfiles/ubuntu24.04/Dockerfile, config_samples/siconos_ci_default.cmake),
+    # without a Fortran compiler: the default build (CvodeOSI, SUNDIALS) needs none.
     runs-on: ubuntu-24.04
 
     steps:
@@ -25,7 +26,6 @@ jobs:
           cmake \
           make \
           g++ \
-          gfortran \
           libgmp-dev \
           libopenblas-dev \
           liblapacke-dev \
@@ -42,7 +42,8 @@ jobs:
           nlohmann-json3-dev \
           libgl-dev \
           libgl1 \
-          libeigen3-dev
+          libeigen3-dev \
+          libsundials-dev
 
     - name: Python environment
       # pybind11 >= 3 is not packaged in Ubuntu 24.04: use a venv

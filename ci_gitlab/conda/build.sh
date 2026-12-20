@@ -27,7 +27,8 @@ cmake -S "${SRC_DIR}" -B build -G Ninja "${configure_args[@]}" \
   -DWITH_OpenCASCADE=OFF \
   -DWITH_mechanisms=OFF \
   -DWITH_FCLIB=OFF \
-  -DWITH_NONFREE_EXTERNALS=OFF \
+  -DWITH_SUNDIALS=ON \
+  -DWITH_FORTRAN=OFF \
   -DWITH_MUMPS=OFF \
   -DWITH_UMFPACK=OFF \
   -DWARNINGS_LEVEL=0

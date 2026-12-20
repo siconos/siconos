@@ -39,6 +39,7 @@ RUN apt update  && apt install  --no-install-recommends -y -qq \
         libbullet-dev \
         libbullet-extras-dev \
         libeigen3-dev \
+        libsundials-dev \
         libeigen3-doc \
         wget \
         bzip2 \
