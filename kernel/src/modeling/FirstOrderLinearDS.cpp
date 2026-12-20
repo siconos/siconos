@@ -148,7 +148,7 @@ void siconos::modeling::FirstOrderLinearDS::updatePlugins(double time) {
   if (computeA_) use_jacobianfOver_x([&](auto& M) { computeA_(time, M); });
 }
 
-/*This function is called only by LsodarOSI and eventDriven*/
+/*This function is called only by CvodeOSI and eventDriven*/
 void siconos::modeling::FirstOrderLinearDS::computeRhs(double time) {
   // second argument is useless at the time - Used in derived classes
   // compute A=jacobianfx

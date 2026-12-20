@@ -109,9 +109,8 @@ class DynamicalSystem {
   /** jacobian according to x of the right-hand side (\f$ rhs = \dot x = M^{-1}
       f(x,t) + r \f$) */
   siconos::algebra::SiconosVector jacobianRhsOver_x_;
-  // Note FP: used only for EventDriven with Lsodar or similar integrators, based
-  // on fortran wrappers. We only need to get this jacobian as a vector
-  // which contains the columns of the real jacobian.
+  // Note FP: used only for EventDriven with CvodeOSI (C callbacks). We only need to get this
+  // jacobian as a vector which contains the columns of the real jacobian.
 
   /** Internal buffer, used in rhs or jacobian rhs computation. Do not trust its content!
   Empty by default

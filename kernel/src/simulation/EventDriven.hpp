@@ -27,7 +27,7 @@ class EventDriven : public Simulation {
  private:
   ACCEPT_SERIALIZATION(EventDriven);
 
-  /** flag used in DLSODAR -
+  /** flag used by the event-driven integrator (CvodeOSI) -
    *  As input: 1 if first call, else 2
    *  As output: 2 if no root found, else 3
    */
@@ -71,10 +71,10 @@ class EventDriven : public Simulation {
    */
   unsigned int _numberOfOneStepNSproblems{2};
 
-  /** store the indexSet0 for performance reason (Lsodar)*/
+  /** store the indexSet0 for performance reason (CvodeOSI)*/
   std::shared_ptr<siconos::graphs::InteractionsGraph> _indexSet0{nullptr};
 
-  /** store the graph of DynamicalSystems for performance reason (Lsodar)*/
+  /** store the graph of DynamicalSystems for performance reason (CvodeOSI)*/
   std::shared_ptr<siconos::graphs::DynamicalSystemsGraph> _DSG0{nullptr};
 
  public:
@@ -211,7 +211,7 @@ class EventDriven : public Simulation {
 
   /** compute right-hand side of xdot = f(x,t), for the integrator osi.
    *
-   *  \param osi the integrator (Lsodar)
+   *  \param osi the integrator (CvodeOSI)
    *  \param sizeOfX size of vector x
    *  \param time current time given by the integrator
    *  \param x state vector
@@ -222,7 +222,7 @@ class EventDriven : public Simulation {
 
   /** compute jacobian of the right-hand side
    *
-   *  \param osi the integrator (Lsodar)
+   *  \param osi the integrator (CvodeOSI)
    *  \param sizeOfX size of vector x
    *  \param time current time given by the integrator
    *  \param x state vector
@@ -276,7 +276,7 @@ class EventDriven : public Simulation {
 
   /** run simulation from one Event to the next, according to events manager settings.
    *
-   *  With LsodarOSI or Hem5OSI, when no new event occurs in the step, the DS states,
+   *  With CvodeOSI, when no new event occurs in the step, the DS states,
    *  \f$ \lambda_2 \f$, \f$ p_2 \f$ and the DS right-hand side (acceleration) are all
    *  evaluated at the end time of the step: the right-hand side is recomputed there,
    *  instead of keeping the last one evaluated by the integrator at an internal time.

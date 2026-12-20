@@ -177,7 +177,7 @@ class ZeroOrderHoldOSI : public OneStepIntegrator {
    *  \param tinit initial time
    *  \param tend end time
    *  \param tout real end time
-   *  \param notUsed useless flag (for ZeroOrderHoldOSI, used in LsodarOSI)
+   *  \param notUsed useless flag (for ZeroOrderHoldOSI, used in CvodeOSI)
    */
   void integrate(double& tinit, double& tend, double& tout, int& notUsed) override;
 

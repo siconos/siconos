@@ -9,12 +9,11 @@
 
 #include <memory>
 
+#include "CvodeOSI.hpp"
 #include "EventsManager.hpp"
-#include "Hem5OSI.hpp"
 #include "Interaction.hpp"
 #include "LagrangianDS.hpp"
 #include "LagrangianSparseDS.hpp"
-#include "LsodarOSI.hpp"
 #include "NewMarkAlphaOSI.hpp"
 #include "NonSmoothLaw.hpp"  // IWYU pragma: keep
 #include "OneStepNSProblem.hpp"
@@ -27,6 +26,13 @@
 // #define DEBUG_STDOUT
 // #define DEBUG_MESSAGES
 #include "siconos_debug.h"
+
+namespace {
+// ODE integrator of the event-driven scheme (rhs f, root functions g, Jacobian): CvodeOSI.
+bool is_ode_integrator(siconos::integrators::IntegratorType type) {
+  return type == siconos::integrators::IntegratorType::CVODEOSI;
+}
+}  // namespace
 
 /** defaut constructor
  *  \param a pointer to a timeDiscretisation (linked to the model that owns this
@@ -226,10 +232,7 @@ void siconos::simulation::EventDriven::initializeOneStepNSProblem() {
   if (!_allNSProblems->empty())  // ie if at least a non smooth problem has been built.
   {
     auto osiType = (*_allOSI->begin())->getType();
-    if (osiType == siconos::integrators::IntegratorType::LSODAROSI ||
-        osiType == siconos::integrators::IntegratorType::HEM5OSI)  // EventDriven
-                                                                   // associated with
-                                                                   // LsodarOSI OSI
+    if (is_ode_integrator(osiType))  // EventDriven associated with CvodeOSI
     {
     } else if (osiType ==
                siconos::integrators::IntegratorType::NEWMARKALPHAOSI)  // EventDriven
@@ -400,14 +403,14 @@ void siconos::simulation::EventDriven::computef(siconos::integrators::OneStepInt
   // computeF is supposed to fill xdot in, using the definition of the
   // dynamical systems belonging to the osi
 
-  // Check osi type: only lsodar is allowed.
-  assert(osi.getType() == siconos::integrators::IntegratorType::LSODAROSI);
+  // Check osi type: only CvodeOSI is allowed.
+  assert(is_ode_integrator(osi.getType()));
 
-  auto& lsodar = static_cast<siconos::integrators::LsodarOSI&>(osi);
+  auto& cvode = static_cast<siconos::integrators::CvodeOSI&>(osi);
   // fill in xWork vector (ie all the x of the ds of this osi) with x
   assert(*sizeOfX >= 0);
   std::size_t sizex = static_cast<std::size_t>(*sizeOfX);
-  lsodar.fillXWork(sizex, x);
+  cvode.fillXWork(sizex, x);
 
   double t = *time;
   // Update Jacobian matrices at all interactions
@@ -426,21 +429,21 @@ void siconos::simulation::EventDriven::computef(siconos::integrators::OneStepInt
       nsds->updateInput(t, 2);  // Necessary to compute DS state below
     }
     // Compute the right-hand side ( xdot = f + r in DS) for all the
-    // ds, with the new value of input.  lsodar->computeRhs(t);
+    // ds, with the new value of input.
   }
 
   // update the DS of the OSI.
-  lsodar.computeRhs(t);
-  //  for the DS state, ie the ones computed by lsodar (x above)
+  cvode.computeRhs(t);
+  //  for the DS state, ie the ones computed by the integrator (x above)
   // Update Index sets? No !!
 
   // Get the required value, ie xdot for output.
   siconos::algebra::Index pos = 0;
 
   siconos::graphs::DynamicalSystemsGraph::VIterator dsi, dsend;
-  auto osiDSGraph = lsodar.dynamicalSystemsGraph();
+  auto osiDSGraph = cvode.dynamicalSystemsGraph();
   for (std::tie(dsi, dsend) = osiDSGraph->vertices(); dsi != dsend; ++dsi) {
-    if (!(lsodar.checkOSI(dsi))) continue;
+    if (!(cvode.checkOSI(dsi))) continue;
 
     auto ds = osiDSGraph->bundle(*dsi);
     if (auto lds = std::dynamic_pointer_cast<siconos::modeling::LagrangianDS>(ds)) {
@@ -479,11 +482,11 @@ void siconos::simulation::EventDriven::computef(siconos::integrators::OneStepInt
 void siconos::simulation::EventDriven::computeJacobianfx(
     siconos::integrators::OneStepIntegrator& osi, int* sizeOfX, double* time, double* x,
     double* jacob) {
-  assert(osi.getType() == siconos::integrators::IntegratorType::LSODAROSI);
+  assert(is_ode_integrator(osi.getType()));
 
-  auto& lsodar = static_cast<siconos::integrators::LsodarOSI&>(osi);
+  auto& cvode = static_cast<siconos::integrators::CvodeOSI&>(osi);
 
-  // Remark A: according to DLSODAR doc, each call to jacobian is
+  // Remark A: each call to the jacobian is
   // preceded by a call to f with the same arguments NEQ, T, and Y.
   // Thus to gain some efficiency, intermediate quantities shared by
   // both calculations may be saved in class members?  fill in xWork
@@ -495,15 +498,15 @@ void siconos::simulation::EventDriven::computeJacobianfx(
   // Compute the jacobian of the vector field according to x for the
   // current ds
   double t = *time;
-  lsodar.computeJacobianRhs(t, *_DSG0);
+  cvode.computeJacobianRhs(t, *_DSG0);
 
   // Save jacobianX values from dynamical system into current jacob
   // (in-out parameter)
 
   siconos::graphs::DynamicalSystemsGraph::VIterator dsi, dsend;
-  auto osiDSGraph = lsodar.dynamicalSystemsGraph();
+  auto osiDSGraph = cvode.dynamicalSystemsGraph();
   for (std::tie(dsi, dsend) = osiDSGraph->vertices(); dsi != dsend; ++dsi) {
-    if (!(lsodar.checkOSI(dsi))) continue;
+    if (!(cvode.checkOSI(dsi))) continue;
 
     auto ds = osiDSGraph->bundle(*dsi);
     const auto& jacotmp = ds->jacobianRhsOver_x();
@@ -523,13 +526,13 @@ void siconos::simulation::EventDriven::computeg(
   auto indexSet2 = topo->indexSet(2);
   siconos::algebra::Index nsLawSize, k = 0;
   std::shared_ptr<siconos::algebra::SiconosVector> y, ydot, yddot, lambda;
-  auto lsodar = std::dynamic_pointer_cast<siconos::integrators::LsodarOSI>(osi);
-  assert(lsodar);
+  auto cvode = std::dynamic_pointer_cast<siconos::integrators::CvodeOSI>(osi);
+  assert(cvode);
   // Solve LCP at acceleration level to calculate the lambda[2] at Interaction
   // of indexSet[2]
   assert(*sizeOfX >= 0);
   std::size_t sizex = static_cast<std::size_t>(*sizeOfX);
-  lsodar->fillXWork(sizex, x);
+  cvode->fillXWork(sizex, x);
   //
   double t = *time;
   if (!_allNSProblems->empty()) {
@@ -703,15 +706,14 @@ void siconos::simulation::EventDriven::advanceToEvent() {
       std::cout << "A new event occurs at time: " << _tout << "\n";
       _eventsManager->scheduleNonSmoothEvent(*this, _tout);
     }
-  } else if (osiType == siconos::integrators::IntegratorType::LSODAROSI ||
-             osiType == siconos::integrators::IntegratorType::HEM5OSI) {
+  } else if (is_ode_integrator(osiType)) {
     // WARNING: this is supposed to work for only one OSI, including all
     // the DS.  To be reviewed for multiple OSI case (if it has sense?).
 
     // ---> Step 1: integrrate the smooth dynamics from current event to
     // next event; Starting event = last accessed event.  Next event =
     // next time step or first root of the 'g' function found by
-    // integrator (LsodarOSI)
+    // integrator (CvodeOSI)
 
     // if _istate == 1 => first call. It this case we suppose that _tinit
     // and _tend have been initialized before
@@ -726,17 +728,7 @@ void siconos::simulation::EventDriven::advanceToEvent() {
       it->resetAllNonSmoothParts();
 
       //====================================================================================
-      //     std::cout << " Start of LsodarOSI integration" << "\n";
       it->integrate(_tinit, _tend, _tout, _istate);  // integrate must
-
-      //  std::cout << " End of LsodarOSI integration" << "\n";
-      // std::shared_ptr<siconos::integrators::LsodarOSI> lsodar =
-      // std::static_pointer_cast<LsodarOSI>(it);
-      // auto iwork = lsodar->getIwork();
-      // auto rwork = lsodar->getRwork();
-      //  std::cout << "Number of steps used: " << iwork[10] <<"\n";
-      //  std::cout << "Method order last used: " << iwork[13] <<"\n";
-      //  std::cout << "Step size last used: " << rwork[10] <<"\n";
       // return a flag (_istate) telling if _tend has been  reached or not.
       //====================================================================================
 
@@ -783,10 +775,8 @@ void siconos::simulation::EventDriven::advanceToEvent() {
       // integrator, at an internal time of its step, not at _tout. Recompute it at _tout
       // (with p[2] above) so that q, v, the acceleration and lambda[2] are consistent.
       for (auto& osi : *_allOSI) {
-        if (osi->getType() == siconos::integrators::IntegratorType::LSODAROSI)
-          static_cast<siconos::integrators::LsodarOSI&>(*osi).computeRhs(_tout);
-        else if (osi->getType() == siconos::integrators::IntegratorType::HEM5OSI)
-          static_cast<siconos::integrators::Hem5OSI&>(*osi).computeRhs(_tout);
+        if (is_ode_integrator(osi->getType()))
+          static_cast<siconos::integrators::CvodeOSI&>(*osi).computeRhs(_tout);
       }
     }
   } else {

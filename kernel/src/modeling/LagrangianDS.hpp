@@ -959,7 +959,7 @@ class LagrangianDS : public SecondOrderDS {
     return siconos::algebra::ConstMapVectorType(totalForces_->data(), totalForces_->size());
   }
 
-  // FP: A pointer version, required only for hem5OSI - TO BE REVIEWED
+  // FP: A pointer version, was required only for Hem5OSI (removed) - TO BE REVIEWED
   /**  \return  \f$  F_{total}(v,q,t) (pointer link)\f$ */
   inline auto totalForcesPtr() const { return totalForces_; }
 
@@ -1039,7 +1039,7 @@ class LagrangianDS : public SecondOrderDS {
   void display(bool brief = true) const override;
 
   /** Computes post-impact velocity, using pre-impact velocity and impulse (p)
-   *  value. Used in EventDriven (LsodarOSI->updateState)
+   *  value. Used in EventDriven (CvodeOSI->updateState)
    */
   void computePostImpactVelocity();
 

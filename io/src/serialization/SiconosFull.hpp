@@ -157,46 +157,15 @@ void siconos_io(Archive& ar, SiconosMatrix& m, unsigned int version) {
   REGISTER_BOOST_SERIALIZATION(SiconosMatrix);
 
   template <typename Archive>
-  void siconos_io(Archive & ar, LsodarOSI & osi, unsigned int version) {
-    ar& boost::serialization::make_nvp("_intData", osi._intData);
-
-    if (Archive::is_loading::value) {
-      osi.rtol.reset(new doublereal[osi._intData[0]]);
-      osi.atol.reset(new doublereal[osi._intData[0]]);
-      osi.iwork.reset(new integer[osi._intData[7]]);
-      osi.rwork.reset(new doublereal[osi._intData[6]]);
-      osi.jroot.reset(new integer[osi._intData[1]]);
-    }
-    {
-      boost_ser_array<doublereal> wrapper =
-          boost::serialization::make_array(osi.rtol.get(), osi._intData[0]);
-      ar& boost::serialization::make_nvp("rtol", wrapper);
-    }
-    {
-      boost_ser_array<doublereal> wrapper =
-          boost::serialization::make_array(osi.atol.get(), osi._intData[0]);
-      ar& boost::serialization::make_nvp("atol", wrapper);
-    }
-    {
-      boost_ser_array<integer> wrapper =
-          boost::serialization::make_array(osi.iwork.get(), osi._intData[7]);
-      ar& boost::serialization::make_nvp("iwork", wrapper);
-    }
-    {
-      boost_ser_array<doublereal> wrapper =
-          boost::serialization::make_array(osi.rwork.get(), osi._intData[6]);
-      ar& boost::serialization::make_nvp("rwork", wrapper);
-    }
-    {
-      boost_ser_array<integer> wrapper =
-          boost::serialization::make_array(osi.jroot.get(), osi._intData[1]);
-      ar& boost::serialization::make_nvp("jroot", wrapper);
-    }
-
+  void siconos_io(Archive & ar, CvodeOSI & osi, unsigned int version) {
+    // tolerances only: the CVODE memory is created again at the next integration
+    ar& boost::serialization::make_nvp("_itol", osi._itol);
+    ar& boost::serialization::make_nvp("_rtol", osi._rtol);
+    ar& boost::serialization::make_nvp("_atol", osi._atol);
     ar& boost::serialization::make_nvp(
         "OneStepIntegrator", boost::serialization::base_object<OneStepIntegrator>(osi));
   }
-  REGISTER_BOOST_SERIALIZATION(LsodarOSI);
+  REGISTER_BOOST_SERIALIZATION(CvodeOSI);
 
   template <typename Archive, typename P>
   void siconos_property_io(Archive & ar, P & p) {
@@ -357,7 +326,7 @@ void siconos_io(Archive& ar, SiconosMatrix& m, unsigned int version) {
     ar.register_type(static_cast<__mpz_struct*>(nullptr));
     ar.register_type(static_cast<FrictionContact*>(nullptr));
     ar.register_type(static_cast<GlobalFrictionContact*>(nullptr));
-    ar.register_type(static_cast<LsodarOSI*>(nullptr));
+    ar.register_type(static_cast<CvodeOSI*>(nullptr));
   }
 
   template <class Archive>

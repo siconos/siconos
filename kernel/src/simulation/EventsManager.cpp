@@ -139,8 +139,8 @@ void siconos::simulation::EventsManager::scheduleNonSmoothEvent(Simulation& sim,
   }
 
   // NonsmoothEvent is special, we need to take care of it.
-  // If a NS event is scheduled too close to a TD event, LsodarOSI will refuse to
-  // integrate from the NS event to the TD event. Thus we just delete the TD event.
+  // If a NS event is scheduled too close to a TD event, the event-driven integrator will
+  // refuse to integrate from the NS event to the TD event. Thus we just delete the TD event.
   // In fact we just skip a t_k in this case
   //
   // First thing to do is to look for the next TD event

@@ -26,7 +26,7 @@ class NonSmoothDynamicalSystem;
 
 namespace siconos::integrators {
 
-class LsodarOSI;
+class CvodeOSI;
 }
 
 namespace siconos::simulation {
@@ -64,8 +64,8 @@ class MatrixIntegrator {
   /** Simulation (of EventDriven type) */
   std::shared_ptr<EventDriven> _sim{nullptr};
 
-  /** OneStepIntegrator of type LsodarOSI */
-  std::shared_ptr<siconos::integrators::LsodarOSI> _OSI{nullptr};
+  /** OneStepIntegrator of type CvodeOSI */
+  std::shared_ptr<siconos::integrators::CvodeOSI> _OSI{nullptr};
 
   // Rule of five
   MatrixIntegrator() = delete;

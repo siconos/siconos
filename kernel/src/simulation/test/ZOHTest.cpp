@@ -19,7 +19,7 @@
 
 namespace {
 /* Comparison of a smooth trajectory with its reference. The matrices of the ZOH scheme are
-   computed by integrating an ODE with Lsodar at tolerances of a few machine epsilons: the
+   computed by integrating an ODE (CvodeOSI) at tolerances of a few machine epsilons: the
    round-off differences between platforms (macOS arm64 / Linux x86_64) accumulate to ~1e-12
    over the run, hence a tolerance relative to the size of the data. */
 bool compareSmooth(const std::string& name, const siconos::algebra::SiconosMatrix& dataPlot,

@@ -21,10 +21,9 @@ enum class IntegratorType {
   MOREAUJEANOSI,
   /** ?? */
   MOREAUJEANGOSI,
-  /** Lsodar (ode solver with rootfinding process) */
-  LSODAROSI,
-  /** odepack HEM5 (Hairer) solver */
-  HEM5OSI,
+  /** SUNDIALS CVODE (Adams/BDF ode solver with rootfinding), event-driven integrator
+   *  (LSODAROSI and HEM5OSI were removed) */
+  CVODEOSI,
   /** Moreau-Jean with direct projection */
   MOREAUDIRECTPROJECTIONOSI,
   /** Moreau-Jean with combined projection */

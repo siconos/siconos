@@ -59,7 +59,7 @@ Key responsibilities of the Kernel include:
 
 - `MoreauJeanOSI`, `MoreauJeanGOSI`, `MoreauJeanBilbaoOSI`, `MoreauJeanCombinedProjectionOSI`, `MoreauJeanDirectProjectionOSI`
 - `EulerMoreauOSI`, `NewMarkAlphaOSI`, `ZeroOrderHoldOSI`
-- `LsodarOSI`, `Hem5OSI`, `D1MinusLinearOSI`, `SchatzmanPaoliOSI`
+- `CvodeOSI`, `D1MinusLinearOSI`, `SchatzmanPaoliOSI`
 
 ### One-Step Nonsmooth Problems (OSNS)
 

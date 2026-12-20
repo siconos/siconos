@@ -377,7 +377,7 @@ class EulerMoreauOSI : public OneStepIntegrator {
    *  \param tend end time
    *
    *  \param tout real end time
-   *  \param useless flag (for EulerMoreauOSI, used in LsodarOSI)
+   *  \param useless flag (for EulerMoreauOSI, used in CvodeOSI)
    */
   void integrate(double& tinit, double& tend, double& tout, int& useless) override;
 

@@ -489,7 +489,7 @@ void siconos::mechanics::fem::integrators::MoreauJeanOSI::computeFreeState() {
 void siconos::mechanics::fem::integrators::MoreauJeanOSI::integrate(double& tinit,
                                                                     double& tend, double& tout,
                                                                     int& notUsed) {
-  // Last parameter is not used (required for LsodarOSI but not for
+  // Last parameter is not used (required for CvodeOSI but not for
   // MoreauJeanOSI).
 
   double time_step = tend - tinit;

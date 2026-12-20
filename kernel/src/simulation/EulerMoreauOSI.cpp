@@ -852,7 +852,7 @@ void siconos::integrators::EulerMoreauOSI::computeFreeOutput(
 
 void siconos::integrators::EulerMoreauOSI::integrate(double& tinit, double& tend, double& tout,
                                                      int&) {
-  // Last parameter is not used (required for LsodarOSI but not for EulerMoreauOSI).
+  // Last parameter is not used (required for CvodeOSI but not for EulerMoreauOSI).
 
   // double h = tend - tinit;
   tout = tend;

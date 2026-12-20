@@ -66,13 +66,32 @@ target_compile_features(kernel PUBLIC cxx_std_20)
 
 # Links with other Siconos components
 target_link_libraries(kernel PUBLIC externals numerics)
-if(WITH_FORTRAN)
-  target_link_libraries(kernel PRIVATE externals_fortran) # lsodar and hem5
-endif()
 # Mostly for the fortran API (empty if HAS_FORTRAN is off but required anyway)
 target_include_directories(kernel PUBLIC $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/externals/tools>)
 
 # Links with non-Siconos libraries
+
+# SUNDIALS (CVODE, BSD-3-Clause): event-driven integrator CvodeOSI (default ODE solver).
+if(WITH_SUNDIALS)
+  find_package(SUNDIALS 6.0 CONFIG COMPONENTS cvode nvecserial)
+  if(NOT SUNDIALS_FOUND)
+    message(FATAL_ERROR "SUNDIALS (>= 6.0, CVODE) not found. Install it (conda-forge: "
+      "sundials, Debian/Ubuntu: libsundials-dev, Homebrew: sundials) and set SUNDIALS_DIR "
+      "if needed, or configure with -DWITH_SUNDIALS=OFF (no event-driven integrator).")
+  endif()
+  # SUNDIALS >= 6.5 defines SUNDIALS::cvode; older versions only SUNDIALS::cvode_shared/static.
+  foreach(_sundials_comp cvode nvecserial)
+    if(TARGET SUNDIALS::${_sundials_comp})
+      target_link_libraries(kernel PRIVATE SUNDIALS::${_sundials_comp})
+    elseif(TARGET SUNDIALS::${_sundials_comp}_shared)
+      target_link_libraries(kernel PRIVATE SUNDIALS::${_sundials_comp}_shared)
+    else()
+      target_link_libraries(kernel PRIVATE SUNDIALS::${_sundials_comp}_static)
+    endif()
+  endforeach()
+  target_compile_definitions(kernel PRIVATE SICONOS_HAS_SUNDIALS)
+  message(STATUS "kernel: SUNDIALS ${SUNDIALS_VERSION} found (CVODE, CvodeOSI)")
+endif()
 
 # GMP
 find_package(GMP REQUIRED)

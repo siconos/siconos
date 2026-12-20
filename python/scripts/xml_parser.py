@@ -8437,15 +8437,15 @@ class OneStepIntegrator_DefinitionType(GeneratedsSuper):
     subclass = None
     superclass = None
 
-    def __init__(self, MoreauJeanOSI=None, LsodarOSI=None):
+    def __init__(self, MoreauJeanOSI=None, CvodeOSI=None):
         if MoreauJeanOSI is None:
             self.MoreauJeanOSI = []
         else:
             self.MoreauJeanOSI = MoreauJeanOSI
-        if LsodarOSI is None:
-            self.LsodarOSI = []
+        if CvodeOSI is None:
+            self.CvodeOSI = []
         else:
-            self.LsodarOSI = LsodarOSI
+            self.CvodeOSI = CvodeOSI
 
     def factory(*args_, **kwargs_):
         if OneStepIntegrator_DefinitionType.subclass:
@@ -8467,20 +8467,20 @@ class OneStepIntegrator_DefinitionType(GeneratedsSuper):
     def insert_MoreauJeanOSI(self, index, value):
         self.MoreauJeanOSI[index] = value
 
-    def get_LsodarOSI(self):
-        return self.LsodarOSI
+    def get_CvodeOSI(self):
+        return self.CvodeOSI
 
-    def set_LsodarOSI(self, LsodarOSI):
-        self.LsodarOSI = LsodarOSI
+    def set_CvodeOSI(self, CvodeOSI):
+        self.CvodeOSI = CvodeOSI
 
-    def add_LsodarOSI(self, value):
-        self.LsodarOSI.append(value)
+    def add_CvodeOSI(self, value):
+        self.CvodeOSI.append(value)
 
-    def insert_LsodarOSI(self, index, value):
-        self.LsodarOSI[index] = value
+    def insert_CvodeOSI(self, index, value):
+        self.CvodeOSI[index] = value
 
     def hasContent_(self):
-        if self.MoreauJeanOSI or self.LsodarOSI:
+        if self.MoreauJeanOSI or self.CvodeOSI:
             return True
         else:
             return False
@@ -8547,8 +8547,8 @@ class OneStepIntegrator_DefinitionType(GeneratedsSuper):
             MoreauJeanOSI_.export(
                 outfile, level, namespace_, name_="MoreauJeanOSI", pretty_print=pretty_print
             )
-        for LsodarOSI_ in self.LsodarOSI:
-            LsodarOSI_.export(outfile, level, namespace_, name_="LsodarOSI", pretty_print=pretty_print)
+        for CvodeOSI_ in self.CvodeOSI:
+            CvodeOSI_.export(outfile, level, namespace_, name_="CvodeOSI", pretty_print=pretty_print)
 
     def exportLiteral(self, outfile, level, name_="OneStepIntegrator_DefinitionType"):
         level += 1
@@ -8574,12 +8574,12 @@ class OneStepIntegrator_DefinitionType(GeneratedsSuper):
         showIndent(outfile, level)
         outfile.write("],\n")
         showIndent(outfile, level)
-        outfile.write("LsodarOSI=[\n")
+        outfile.write("CvodeOSI=[\n")
         level += 1
-        for LsodarOSI_ in self.LsodarOSI:
+        for CvodeOSI_ in self.CvodeOSI:
             showIndent(outfile, level)
-            outfile.write("model_.LsodarOSIType(\n")
-            LsodarOSI_.exportLiteral(outfile, level, name_="LsodarOSIType")
+            outfile.write("model_.CvodeOSIType(\n")
+            CvodeOSI_.exportLiteral(outfile, level, name_="CvodeOSIType")
             showIndent(outfile, level)
             outfile.write("),\n")
         level -= 1
@@ -8602,10 +8602,10 @@ class OneStepIntegrator_DefinitionType(GeneratedsSuper):
             obj_ = MoreauJeanOSIType.factory()
             obj_.build(child_)
             self.MoreauJeanOSI.append(obj_)
-        elif nodeName_ == "LsodarOSI":
-            obj_ = LsodarOSIType.factory()
+        elif nodeName_ == "CvodeOSI":
+            obj_ = CvodeOSIType.factory()
             obj_.build(child_)
-            self.LsodarOSI.append(obj_)
+            self.CvodeOSI.append(obj_)
 
 
 # end class OneStepIntegrator_DefinitionType
@@ -8743,33 +8743,33 @@ class MoreauJeanOSIType(OSI):
 # end class MoreauJeanOSIType
 
 
-class LsodarOSIType(OSI):
+class CvodeOSIType(OSI):
     subclass = None
     superclass = OSI
 
     def __init__(self, DS_Concerned=None, Interactions_Concerned=None):
-        super(LsodarOSIType, self).__init__(
+        super(CvodeOSIType, self).__init__(
             DS_Concerned,
             Interactions_Concerned,
         )
         pass
 
     def factory(*args_, **kwargs_):
-        if LsodarOSIType.subclass:
-            return LsodarOSIType.subclass(*args_, **kwargs_)
+        if CvodeOSIType.subclass:
+            return CvodeOSIType.subclass(*args_, **kwargs_)
         else:
-            return LsodarOSIType(*args_, **kwargs_)
+            return CvodeOSIType(*args_, **kwargs_)
 
     factory = staticmethod(factory)
 
     def hasContent_(self):
-        if super(LsodarOSIType, self).hasContent_():
+        if super(CvodeOSIType, self).hasContent_():
             return True
         else:
             return False
 
     def export(
-        self, outfile, level, namespace_="", name_="LsodarOSIType", namespacedef_="", pretty_print=True
+        self, outfile, level, namespace_="", name_="CvodeOSIType", namespacedef_="", pretty_print=True
     ):
         if pretty_print:
             eol_ = "\n"
@@ -8785,20 +8785,20 @@ class LsodarOSIType(OSI):
             )
         )
         already_processed = set()
-        self.exportAttributes(outfile, level, already_processed, namespace_, name_="LsodarOSIType")
+        self.exportAttributes(outfile, level, already_processed, namespace_, name_="CvodeOSIType")
         if self.hasContent_():
             outfile.write(">%s" % (eol_,))
             self.exportChildren(
-                outfile, level + 1, namespace_="", name_="LsodarOSIType", pretty_print=pretty_print
+                outfile, level + 1, namespace_="", name_="CvodeOSIType", pretty_print=pretty_print
             )
             showIndent(outfile, level, pretty_print)
             outfile.write("</%s%s>%s" % (namespace_, name_, eol_))
         else:
             outfile.write("/>%s" % (eol_,))
 
-    def exportAttributes(self, outfile, level, already_processed, namespace_="", name_="LsodarOSIType"):
-        super(LsodarOSIType, self).exportAttributes(
-            outfile, level, already_processed, namespace_, name_="LsodarOSIType"
+    def exportAttributes(self, outfile, level, already_processed, namespace_="", name_="CvodeOSIType"):
+        super(CvodeOSIType, self).exportAttributes(
+            outfile, level, already_processed, namespace_, name_="CvodeOSIType"
         )
 
     def exportChildren(
@@ -8806,15 +8806,15 @@ class LsodarOSIType(OSI):
         outfile,
         level,
         namespace_="",
-        name_="LsodarOSIType",
+        name_="CvodeOSIType",
         fromsubclass_=False,
         pretty_print=True,
     ):
-        super(LsodarOSIType, self).exportChildren(
+        super(CvodeOSIType, self).exportChildren(
             outfile, level, namespace_, name_, True, pretty_print=pretty_print
         )
 
-    def exportLiteral(self, outfile, level, name_="LsodarOSIType"):
+    def exportLiteral(self, outfile, level, name_="CvodeOSIType"):
         level += 1
         already_processed = set()
         self.exportLiteralAttributes(outfile, level, already_processed, name_)
@@ -8822,10 +8822,10 @@ class LsodarOSIType(OSI):
             self.exportLiteralChildren(outfile, level, name_)
 
     def exportLiteralAttributes(self, outfile, level, already_processed, name_):
-        super(LsodarOSIType, self).exportLiteralAttributes(outfile, level, already_processed, name_)
+        super(CvodeOSIType, self).exportLiteralAttributes(outfile, level, already_processed, name_)
 
     def exportLiteralChildren(self, outfile, level, name_):
-        super(LsodarOSIType, self).exportLiteralChildren(outfile, level, name_)
+        super(CvodeOSIType, self).exportLiteralChildren(outfile, level, name_)
 
     def build(self, node):
         already_processed = set()
@@ -8836,14 +8836,14 @@ class LsodarOSIType(OSI):
         return self
 
     def buildAttributes(self, node, attrs, already_processed):
-        super(LsodarOSIType, self).buildAttributes(node, attrs, already_processed)
+        super(CvodeOSIType, self).buildAttributes(node, attrs, already_processed)
 
     def buildChildren(self, child_, node, nodeName_, fromsubclass_=False):
-        super(LsodarOSIType, self).buildChildren(child_, node, nodeName_, True)
+        super(CvodeOSIType, self).buildChildren(child_, node, nodeName_, True)
         pass
 
 
-# end class LsodarOSIType
+# end class CvodeOSIType
 
 
 class OneStepNSProblems_ListType(GeneratedsSuper):
@@ -9617,7 +9617,7 @@ GDSClassesMapping = {
     "FirstOrderLinearR": FirstOrderLinearRType,
     "NewtonImpactNSL": NewtonImpactNSLType,
     "iparam": vector,
-    "LsodarOSI": LsodarOSIType,
+    "CvodeOSI": CvodeOSIType,
     "FGyr": vector,
     "Interaction": InteractionType,
     "LagrangianRheonomousR": LagrangianRheonomousRType,
@@ -9822,7 +9822,7 @@ __all__ = [
     "LagrangianRheonomousRType",
     "LagrangianScleronomousRType",
     "LinearType",
-    "LsodarOSIType",
+    "CvodeOSIType",
     "ModelTime",
     "MoreauJeanOSIType",
     "NLinearType",

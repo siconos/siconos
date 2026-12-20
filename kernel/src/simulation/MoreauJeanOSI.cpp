@@ -1453,7 +1453,7 @@ void siconos::integrators::MoreauJeanOSI::computeFreeOutputPosition(
 
 void siconos::integrators::MoreauJeanOSI::integrate(double& tinit, double& tend, double& tout,
                                                     int& notUsed) {
-  // Last parameter is not used (required for LsodarOSI but not for
+  // Last parameter is not used (required for CvodeOSI but not for
   // MoreauJeanOSI).
 
   double h = tend - tinit;

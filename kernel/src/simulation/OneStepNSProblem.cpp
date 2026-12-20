@@ -344,7 +344,7 @@ siconos::nonsmooth_formulations::OneStepNSProblem::getOSIMatrix(
 
   // First, we deal with the non-standard cases (when iteration matrix is not available in
   // the graph)
-  if (osiType == siconos::integrators::IntegratorType::LSODAROSI) {
+  if (osiType == siconos::integrators::IntegratorType::CVODEOSI) {
     if (auto lds = dynamic_pointer_cast<siconos::modeling::LagrangianDS>(ds)) {
       luIterationMatrix = lds->LUMass();
     }  // else if (auto lds =
@@ -355,7 +355,7 @@ siconos::nonsmooth_formulations::OneStepNSProblem::getOSIMatrix(
       THROW_EXCEPTION(
           "siconos::nonsmooth_formulations::OneStepNSProblem::getOSIMatrix is implemented "
           "for "
-          "LsodarOSI "
+          "CvodeOSI "
           "only with LagrangianDS systems.");
   } else if (osiType == siconos::integrators::IntegratorType::NEWMARKALPHAOSI) {
     if (auto lds = dynamic_pointer_cast<siconos::modeling::LagrangianDS>(ds)) {

@@ -319,7 +319,7 @@ class D1MinusLinearOSI : public OneStepIntegrator {
   /** integrate the system, between tinit and tend (->iout=true), with possible
    * stop at tout (->iout=false) \param ti initial time \param tf end time
    *  \param t real end time
-   *  \param flag useless flag (for D1MinusLinearOSI, used in LsodarOSI)
+   *  \param flag useless flag (for D1MinusLinearOSI, used in CvodeOSI)
    */
   void integrate(double& ti, double& tf, double& t, int& flag) override {
     THROW_EXCEPTION("D1MinusLinearOSI::integrate - not implemented!");

@@ -427,7 +427,7 @@ void siconos::nonsmooth_formulations::MLCPProjectOnConstraints::
 
   // Get the W and Theta maps of one of the Interaction -
   // Warning: in the current version, if OSI!=MoreauJeanOSI, this fails.
-  // If OSI = MOREAU, centralInteractionBlocks = W if OSI = LSODAR,
+  // If OSI = MOREAU, centralInteractionBlocks = W if OSI = CVODE,
   // centralInteractionBlocks = M (mass matrices)
 
   // General form of the interactionBlock is : interactionBlock =

@@ -42,8 +42,7 @@ namespace siconos::integrators {
    - MoreauJeanBilbaoOSI
    - D1MinusLinearOSI
    - SchatzmanPaoliOSI
-   - LsodarOSI
-   - Hem5OSI
+   - CvodeOSI
    - NewMarkAlphaOSI
    - ZeroOrderHoldOSI
 */

@@ -256,7 +256,7 @@ class SchatzmanPaoliOSI : public OneStepIntegrator {
    *  stop at tout (->iout=false) \param tinit initial time \param tend end time
    *
    *  \param tout real end time
-   *  \param idid useless flag (for SchatzmanPaoliOSI, used in LsodarOSI)
+   *  \param idid useless flag (for SchatzmanPaoliOSI, used in CvodeOSI)
    */
   void integrate(double& tinit, double& tend, double& tout, int& idid) override;
 

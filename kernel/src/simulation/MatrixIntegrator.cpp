@@ -7,9 +7,9 @@
 
 #include "MatrixIntegrator.hpp"
 
+#include "CvodeOSI.hpp"
 #include "EventDriven.hpp"
 #include "FirstOrderLinearDS.hpp"
-#include "LsodarOSI.hpp"
 #include "SiconosConst.hpp"  // MACHINE_PREC
 #include "SiconosMatrix.hpp"
 #include "SiconosVector.hpp"
@@ -76,7 +76,7 @@ siconos::simulation::MatrixIntegrator::MatrixIntegrator(
   _nsds =
       std::make_shared<siconos::modeling::NonSmoothDynamicalSystem>(nsds.t0(), nsds.finalT());
 
-  _OSI = std::make_shared<siconos::integrators::LsodarOSI>();
+  _OSI = std::make_shared<siconos::integrators::CvodeOSI>();
   _nsds->insertDynamicalSystem(_DS);
   _sim = std::make_shared<siconos::simulation::EventDriven>(_nsds, _TD, 0);
   _sim->associate(_OSI, _DS);
@@ -114,7 +114,7 @@ void siconos::simulation::MatrixIntegrator::integrate() {
       else
         x0(i) = 1.;
       _DS->setX0(x0, siconos::algebra::alias_t);
-      // Reset LsodarOSI
+      // Reset CvodeOSI
       //_OSI->setIsInitialized(false);
       _DS->resetToInitialState();
       _sim->setIstate(1);
@@ -130,7 +130,7 @@ void siconos::simulation::MatrixIntegrator::integrate() {
     for (siconos::algebra::Index i = 0; i < p; i++) {
       x0.setZero();
       x0(i) = 1.;
-      // Reset LsodarOSI
+      // Reset CvodeOSI
       //_OSI->setIsInitialized(false);
       _DS->setX0(x0, siconos::algebra::alias_t);
       _DS->resetToInitialState();

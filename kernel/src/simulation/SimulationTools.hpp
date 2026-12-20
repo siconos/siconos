@@ -12,6 +12,7 @@ This should be used only by final user.
 
 #include "AVI.hpp"
 #include "CohesiveFrictionContact.hpp"
+#include "CvodeOSI.hpp"
 #include "D1MinusLinearOSI.hpp"
 #include "Equality.hpp"
 #include "EulerMoreauOSI.hpp"
@@ -22,10 +23,10 @@ This should be used only by final user.
 #include "GenericMechanical.hpp"
 #include "GlobalFrictionContact.hpp"
 #include "GlobalRollingFrictionContact.hpp"
-#include "Hem5OSI.hpp"
+#include "Hem5OSI.hpp"  // deprecated shell (removed), use CvodeOSI
 #include "InteractionManager.hpp"
 #include "LCP.hpp"
-#include "LsodarOSI.hpp"
+#include "LsodarOSI.hpp"  // deprecated shell (removed), use CvodeOSI
 #include "MLCP.hpp"
 #include "MLCPProjectOnConstraints.hpp"
 #include "MatrixIntegrator.hpp"

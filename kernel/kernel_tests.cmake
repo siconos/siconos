@@ -57,7 +57,10 @@ if(WITH_TESTING)
 
   # # ---- Simulation tools ---
   begin_tests(src/simulation/test DEPS "externals;numerics;CPPUNIT::CPPUNIT")
-  new_test(SOURCES LsodarTest.cpp ${SIMPLE_TEST_MAIN})
+  if(WITH_SUNDIALS)
+    # CvodeOSI on smooth systems and on a bouncing ball (exact impact times).
+    new_test(SOURCES CvodeTest.cpp ${SIMPLE_TEST_MAIN})
+  endif()
   new_test(SOURCES EulerMoreauTest.cpp ${SIMPLE_TEST_MAIN})
   new_test(SOURCES OSNSPTest.cpp ${SIMPLE_TEST_MAIN})
   # Non-regression tests of the time-stepping schemes (refs: <test name>.ref in
@@ -124,7 +127,7 @@ if(WITH_TESTING)
   endif()
 
   new_test(SOURCES testAVI.cpp ${SIMPLE_TEST_MAIN} DEPS LAPACK::LAPACK COMPILE_DEFINITIONS ${compile_defs})
-  if(HAS_FORTRAN)
+  if(WITH_SUNDIALS)  # MatrixIntegrator: CvodeOSI
     new_test(SOURCES ZOHTest.cpp ${SIMPLE_TEST_MAIN} DEPS LAPACK::LAPACK)
   endif()
 
