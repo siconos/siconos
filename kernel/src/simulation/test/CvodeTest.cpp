@@ -53,13 +53,14 @@ void checkConstantGradient(std::shared_ptr<siconos::modeling::DynamicalSystem> d
 
 // Ball (center height q) falling from q = 1 with v = 0 on the plane q = 0, restitution e:
 // impacts at t_1 = sqrt(2/g), t_{k+1} = t_k + 2 e^k sqrt(2g)/g.
-std::vector<double> bouncingBallImpacts(std::shared_ptr<CvodeOSI> osi, unsigned int count) {
+std::vector<double> bouncingBallImpacts(std::shared_ptr<CvodeOSI> osi, unsigned int count,
+                                        double position = 1., double velocity = 0.) {
   const double g = 9.81, e = 0.9, m = 1.;
   SiconosMatrix mass(1, 1);
   mass(0, 0) = m;
   SiconosVector q0(1), v0(1), weight(1);
-  q0(0) = 1.;
-  v0(0) = 0.;
+  q0(0) = position;
+  v0(0) = velocity;
   weight(0) = -m * g;
   auto ball = std::make_shared<siconos::modeling::LagrangianLinearTIDS>(
       q0, v0, mass, siconos::algebra::alias_t);
@@ -112,6 +113,25 @@ void checkBouncingBall(std::shared_ptr<CvodeOSI> osi) {
   }
 }
 
+// Impact at the initial time (q = 0, v = -1, as BouncingBallED-initialImpact of the
+// tutorials): the first integration interval [0, 0] is empty (CV_TOO_CLOSE), and CVODE must
+// restart from the state after the impact (v = e), then impacts at t_k = sum_j 2 e^j / g.
+void checkBouncingBallInitialImpact(std::shared_ptr<CvodeOSI> osi) {
+  const double g = 9.81, e = 0.9;
+  const unsigned int count = 4;
+  auto impacts = bouncingBallImpacts(osi, count + 1, 0., -1.);
+  CPPUNIT_ASSERT_EQUAL(static_cast<std::size_t>(count + 1), impacts.size());
+  CPPUNIT_ASSERT_DOUBLES_EQUAL(0., impacts[0], 1e-14);
+  double t = 0., v = 1.;
+  for (unsigned int k = 1; k <= count; ++k) {
+    v *= e;
+    t += 2. * v / g;
+    std::cout << std::setprecision(17) << "impact " << k << ": " << impacts[k] << ", exact "
+              << t << ", error " << impacts[k] - t << "\n";
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(t, impacts[k], 1e-8);
+  }
+}
+
 }  // namespace
 
 void CvodeTest::testCstGradTIDS() {
@@ -154,4 +174,5 @@ void CvodeTest::testBouncingBallAdams() {
   auto osi = std::make_shared<CvodeOSI>();
   osi->setMethod(CvodeOSI::Method::ADAMS);
   checkBouncingBall(osi);
+  checkBouncingBallInitialImpact(std::make_shared<CvodeOSI>());
 }

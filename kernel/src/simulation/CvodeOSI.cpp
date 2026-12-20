@@ -8,6 +8,7 @@
 #include "CvodeOSI.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -68,6 +69,9 @@ struct CvodeOSI::Solver {
   long nst{0};
   long nfe{0};
   long nge{0};
+  // CV_TOO_CLOSE at the first call after a (re)initialization: no step done, the next call
+  // must reinitialize from the state of the dynamical systems (changed by an event at tinit)
+  bool restart_pending{false};
 
   Solver() = default;
   Solver(const Solver&) = delete;
@@ -686,7 +690,7 @@ void CvodeOSI::updateCounters() {
 }
 
 void CvodeOSI::integrate(double& tinit, double& tend, double& tout, int& ioparam) {
-  bool restart = (ioparam == 1 || ioparam == 3);
+  bool restart = (ioparam == 1 || ioparam == 3 || (_solver && _solver->restart_pending));
   if (!_solver) {
     createSolver(tinit);
     restart = false;  // just initialized at tinit with the current state
@@ -697,9 +701,26 @@ void CvodeOSI::integrate(double& tinit, double& tend, double& tout, int& ioparam
     std::copy(x.data(), x.data() + _neq, N_VGetArrayPointer(s.y));
     check(CVodeReInit(s.memory, tinit, s.y), "CVodeReInit");
     s.nst = s.nfe = s.nge = 0;
+    s.restart_pending = false;
     ++_nrestarts;
   }
   auto& s = *_solver;
+
+  // First call after a (re)initialization with tend within a few ulps of tinit (e.g. an
+  // impact at the initial time): CVODE would fail with CV_TOO_CLOSE (same test as its
+  // cvInitialSetup, done here to avoid its error message). No step, the state is unchanged
+  // (LSODAR also returned at once when tout = t on its first call). The event processed at
+  // tend may change the state: the next call reinitializes CVODE from the state of the
+  // dynamical systems.
+  const double tdist = std::abs(tend - tinit);
+  const double tround =
+      std::numeric_limits<double>::epsilon() * std::max(std::abs(tinit), std::abs(tend));
+  if (s.nst == 0 && (tdist == 0. || tdist < 2. * tround)) {
+    s.restart_pending = true;
+    ioparam = 2;
+    tout = tend;
+    return;
+  }
 
   double treached = tinit;
   callback_error = nullptr;

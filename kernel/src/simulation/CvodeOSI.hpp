@@ -45,7 +45,10 @@ namespace siconos::integrators {
    - after a non-smooth event (ioparam = 1 or 3 on input), CVODE restarts from the current
      state of the dynamical systems (CVodeReInit, order 1). Otherwise (ioparam = 2), the
      integration continues from the history of CVODE, so that a time-discretisation event
-     does not restart the method.
+     does not restart the method;
+   - a first call after a (re)start with tend within a few ulps of tinit (CV_TOO_CLOSE,
+     e.g. an impact at the initial time) does no step and leaves the state unchanged; the
+     next call restarts CVODE from the state of the dynamical systems (changed by the event).
 
    Requires Siconos configured with WITH_SUNDIALS=ON (default); the constructor throws
    otherwise. See docs/devel/EVENT_DRIVEN_INTEGRATORS.md.
