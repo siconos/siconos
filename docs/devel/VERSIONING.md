@@ -71,7 +71,8 @@ Siconos with `find_package(siconos CONFIG)` or with the full number
 | bug-fix release | `YEAR-MM-PATCH` (`2026-12-1`) | `YEAR.MONTH.PATCH` |
 
 - siconos-tutorials gets **the same tag** on the commit that works with the release
-  (`2026-11` exists; `2026-12`, announced by the 2026-12-1 notes, is missing).
+  (`2026-11`; `2026-12`, on the last commit before the CvodeOSI changes, also for
+  `2026-12-1`).
 - A tag starts the full GitLab pipeline: all jobs, the docker images, the conda package, and
   `release_job`, which creates the GitLab release named after the tag.
 - No pipeline runs for a push to `main` in `nonsmooth/devel` (rule `workflow` of
