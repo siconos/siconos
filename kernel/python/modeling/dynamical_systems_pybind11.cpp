@@ -961,6 +961,32 @@ void wrap_dynamical_systems(py::module_& m) {
 
       .def("velocity", &siconos::modeling::LagrangianDS::velocity_python,
            py::return_value_policy::reference_internal)
+      .def(
+          "qMemory",
+          [](siconos::modeling::LagrangianDS& self, int index) {
+            const auto& memory = self.qMemory();
+            if (index < 0 || index >= static_cast<int>(memory.nbVectorsInMemory()))
+              throw py::index_error("qMemory: no stored state of index " +
+                                    std::to_string(index));
+            return siconos::algebra::SiconosVector(memory.getSiconosVector(
+                static_cast<siconos::algebra::blocks::size_type>(index)));
+          },
+          py::arg("index"),
+          "copy of the position stored in memory (0: latest, e.g. 1 after an impact of an "
+          "event-driven simulation: pre-impact position)")
+      .def(
+          "velocityMemory",
+          [](siconos::modeling::LagrangianDS& self, int index) {
+            const auto& memory = self.velocityMemory();
+            if (index < 0 || index >= static_cast<int>(memory.nbVectorsInMemory()))
+              throw py::index_error("velocityMemory: no stored state of index " +
+                                    std::to_string(index));
+            return siconos::algebra::SiconosVector(memory.getSiconosVector(
+                static_cast<siconos::algebra::blocks::size_type>(index)));
+          },
+          py::arg("index"),
+          "copy of the velocity stored in memory (0: latest, e.g. 1 after an impact of an "
+          "event-driven simulation: pre-impact velocity)")
       .def_property_readonly("velocity0", &siconos::modeling::LagrangianDS::velocity0,
                              "current values of the initial velocity state")
       .def_property_readonly("q0", &siconos::modeling::LagrangianDS::q0,

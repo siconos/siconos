@@ -12,6 +12,9 @@
 
 #include <memory>
 
+#include "Event.hpp"
+#include "EventDriven.hpp"
+#include "EventsManager.hpp"
 #include "InteractionManager.hpp"
 #include "NonSmoothDynamicalSystem.hpp"
 #include "OneStepIntegrator.hpp"
@@ -49,8 +52,42 @@ PYBIND11_MODULE(simulation, m) {
       .def("getInteraction", py::overload_cast<std::string>(
                                  &siconos::simulation::Topology::getInteraction, py::const_));
 
+  // --- events (event-driven simulations, control toolbox) ---
+  py::enum_<siconos::simulation::EventType>(m, "EventType", "type of an event")
+      .value("TD", siconos::simulation::EventType::TD, "time discretisation event")
+      .value("NS", siconos::simulation::EventType::NS,
+             "nonsmooth event (impact, contact change)")
+      .value("Sensor", siconos::simulation::EventType::Sensor)
+      .value("Observer", siconos::simulation::EventType::Observer)
+      .value("Actuator", siconos::simulation::EventType::Actuator)
+      .value("UserDefined1", siconos::simulation::EventType::UserDefined1)
+      .value("UserDefined2", siconos::simulation::EventType::UserDefined2);
+
+  py::class_<siconos::simulation::Event, py::smart_holder>(m, "Event")
+      .def("getType", &siconos::simulation::Event::getType, "type of the event (EventType)")
+      .def("getDoubleTimeOfEvent", &siconos::simulation::Event::getDoubleTimeOfEvent,
+           "time of the event")
+      .def("display", &siconos::simulation::Event::display);
+
+  py::class_<siconos::simulation::EventsManager, py::smart_holder>(m, "EventsManager")
+      .def("currentEvent", &siconos::simulation::EventsManager::currentEvent,
+           "the event at the starting time of the current integration")
+      .def("nextEvent", &siconos::simulation::EventsManager::nextEvent,
+           "the next event (its type tells whether the next step ends with an impact)")
+      .def("hasNextEvent", &siconos::simulation::EventsManager::hasNextEvent)
+      .def("startingTime", &siconos::simulation::EventsManager::startingTime)
+      .def("nextTime", &siconos::simulation::EventsManager::nextTime)
+      .def("display", &siconos::simulation::EventsManager::display);
+
   py::class_<siconos::simulation::Simulation, py::smart_holder>(m, "Simulation")
       .def("hasNextEvent", &siconos::simulation::Simulation::hasNextEvent)
+      .def("advanceToEvent", &siconos::simulation::Simulation::advanceToEvent,
+           "integrate up to the next event (time step end or detected nonsmooth event)")
+      .def("processEvents", &siconos::simulation::Simulation::processEvents,
+           "process the events at the current time (impacts, contact changes) and go on")
+      .def("eventsManager", &siconos::simulation::Simulation::eventsManager)
+      .def("timeStep", &siconos::simulation::Simulation::timeStep,
+           "nextTime() - startingTime()")
       .def("nextTime", &siconos::simulation::Simulation::nextTime)
       .def("insertNonSmoothProblem", &siconos::simulation::Simulation::insertNonSmoothProblem,
            py::arg("osns"), py::arg("Id") = 0, "Insert a non-smooth problem into the system")
@@ -117,7 +154,6 @@ PYBIND11_MODULE(simulation, m) {
            py::arg("nsds"), py::arg("td"), py::arg("nb") = 0)
       .def("computeOneStep", &siconos::simulation::TimeStepping::computeOneStep)
       .def("nextStep", &siconos::simulation::TimeStepping::nextStep)
-      .def("timeStep", &siconos::simulation::TimeStepping::timeStep)
       .def("insertIntegrator", &siconos::simulation::TimeStepping::insertIntegrator)
       .def("setNewtonOptions", &siconos::simulation::TimeStepping::setNewtonOptions,
            py::arg("newton_options"))
@@ -211,6 +247,36 @@ PYBIND11_MODULE(simulation, m) {
       .def("projectionTolq",
            &siconos::simulation::TimeSteppingDirectProjection::projectionTolq);
 
+  // --- event-driven simulation (docs/devel/EVENT_DRIVEN_INTEGRATORS.md) ---
+  py::class_<siconos::simulation::EventDriven, siconos::simulation::Simulation,
+             py::smart_holder>(m, "EventDriven",
+                               "event-driven simulation: integrate the smooth dynamics up to "
+                               "the next event (CvodeOSI), solve the impact and acceleration "
+                               "problems (OSNSP of ids constants.SICONOS_OSNSP_ED_IMPACT and "
+                               "SICONOS_OSNSP_ED_SMOOTH_ACC) at the events")
+      .def(py::init<std::shared_ptr<siconos::modeling::NonSmoothDynamicalSystem>,
+                    std::shared_ptr<siconos::simulation::TimeDiscretisation>>(),
+           py::arg("nsds"), py::arg("td"))
+      .def(py::init<std::shared_ptr<siconos::modeling::NonSmoothDynamicalSystem>,
+                    std::shared_ptr<siconos::simulation::TimeDiscretisation>, std::size_t>(),
+           py::arg("nsds"), py::arg("td"), py::arg("nb"))
+      .def("insertIntegrator", &siconos::simulation::EventDriven::insertIntegrator,
+           py::arg("osi"))
+      .def("setToleranceED", &siconos::simulation::EventDriven::setToleranceED, py::arg("tol"),
+           "tolerance of the index sets, event location and Newton steps (absolute)")
+      .def("toleranceED", &siconos::simulation::EventDriven::toleranceED)
+      .def("setNewtonMaxIteration", &siconos::simulation::EventDriven::setNewtonMaxIteration,
+           py::arg("max_iter"))
+      .def("newtonMaxIteration", &siconos::simulation::EventDriven::newtonMaxIteration)
+      .def("setNewtonTolerance", &siconos::simulation::EventDriven::setNewtonTolerance,
+           py::arg("tol"))
+      .def("newtonTolerance", &siconos::simulation::EventDriven::newtonTolerance)
+      .def("setLocalizeEventsMaxIteration",
+           &siconos::simulation::EventDriven::setLocalizeEventsMaxIteration,
+           py::arg("max_iter"))
+      .def("istate", &siconos::simulation::EventDriven::istate)
+      .def("setIstate", &siconos::simulation::EventDriven::setIstate, py::arg("istate"));
+
   auto igpy =
       py::class_<siconos::graphs::InteractionsGraph, py::smart_holder>(m, "InteractionsGraph");
 
@@ -219,6 +285,12 @@ PYBIND11_MODULE(simulation, m) {
       static_cast<int>(siconos::simulation::SICONOS_OSNSP_TS_VELOCITY);
   constants.attr("SICONOS_OSNSP_TS_POS") =
       static_cast<int>(siconos::simulation::SICONOS_OSNSP_TS_POS);
+  constants.attr("SICONOS_OSNSP_ED_SMOOTH_ACC") =
+      static_cast<int>(siconos::simulation::SICONOS_OSNSP_ED_SMOOTH_ACC);
+  constants.attr("SICONOS_OSNSP_ED_IMPACT") =
+      static_cast<int>(siconos::simulation::SICONOS_OSNSP_ED_IMPACT);
+  constants.attr("SICONOS_OSNSP_ED_SMOOTH_POS") =
+      static_cast<int>(siconos::simulation::SICONOS_OSNSP_ED_SMOOTH_POS);
 
   py::enum_<siconos::simulation::TimeSteppingType>(m, "TimeSteppingType",
                                                    "define the type of time stepping scheme")

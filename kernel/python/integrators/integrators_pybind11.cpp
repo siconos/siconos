@@ -10,6 +10,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include "CvodeOSI.hpp"
 #include "EulerMoreauOSI.hpp"
 #include "MoreauJeanBilbaoOSI.hpp"
 #include "MoreauJeanDirectProjectionOSI.hpp"
@@ -98,4 +99,53 @@ PYBIND11_MODULE(integrators, m) {
              siconos::integrators::OneStepIntegrator, py::smart_holder>(m,
                                                                         "MoreauJeanBilbaoOSI")
       .def(py::init<>());
+
+  // event-driven integration of the smooth dynamics by CVODE (SUNDIALS), with root finding
+  // of the constraints (docs/devel/EVENT_DRIVEN_INTEGRATORS.md)
+  auto cvode = py::class_<siconos::integrators::CvodeOSI,
+                          siconos::integrators::OneStepIntegrator, py::smart_holder>(
+      m, "CvodeOSI",
+      "event-driven integrator based on CVODE (SUNDIALS), for EventDriven simulations");
+  py::enum_<siconos::integrators::CvodeOSI::Method>(cvode, "Method")
+      .value("ADAMS", siconos::integrators::CvodeOSI::Method::ADAMS,
+             "Adams-Moulton, fixed-point iterations (non-stiff, default)")
+      .value("BDF", siconos::integrators::CvodeOSI::Method::BDF,
+             "BDF, Newton iterations (stiff)");
+  py::enum_<siconos::integrators::CvodeOSI::Jacobian>(cvode, "Jacobian")
+      .value("DYNAMICAL_SYSTEMS", siconos::integrators::CvodeOSI::Jacobian::DYNAMICAL_SYSTEMS,
+             "computed by the dynamical systems (default)")
+      .value("DIFFERENCE_QUOTIENT",
+             siconos::integrators::CvodeOSI::Jacobian::DIFFERENCE_QUOTIENT,
+             "approximated by CVODE");
+  cvode.def(py::init<>())
+      .def("setMethod", &siconos::integrators::CvodeOSI::setMethod, py::arg("method"),
+           "linear multistep method (before the first step)")
+      .def("method", &siconos::integrators::CvodeOSI::method)
+      .def("setJacobian", &siconos::integrators::CvodeOSI::setJacobian, py::arg("jacobian"),
+           "Jacobian of the Newton iterations of BDF (before the first step)")
+      .def(
+          "setTol",
+          [](siconos::integrators::CvodeOSI& self, double rtol, double atol) {
+            self.setTol(1, rtol, atol);
+          },
+          py::arg("rtol"), py::arg("atol"), "relative and absolute tolerances (scalars)")
+      .def(
+          "setTol",
+          [](siconos::integrators::CvodeOSI& self, double rtol, std::vector<double> atol) {
+            self.setTol(2, std::vector<double>{rtol}, std::move(atol));
+          },
+          py::arg("rtol"), py::arg("atol"),
+          "relative tolerance and absolute tolerances (one per component of the state)")
+      .def("getRtol", &siconos::integrators::CvodeOSI::getRtol)
+      .def("getAtol", &siconos::integrators::CvodeOSI::getAtol)
+      .def("setMaxNstep", &siconos::integrators::CvodeOSI::setMaxNstep, py::arg("max_steps"),
+           "maximum number of internal steps per call (default 500)")
+      .def("setMinMaxStepSizes", &siconos::integrators::CvodeOSI::setMinMaxStepSizes,
+           py::arg("min_step"), py::arg("max_step"))
+      .def("setMaxOrder", &siconos::integrators::CvodeOSI::setMaxOrder,
+           py::arg("max_order_non_stiff"), py::arg("max_order_stiff"))
+      .def("numberOfSteps", &siconos::integrators::CvodeOSI::numberOfSteps)
+      .def("numberOfRhsEvaluations", &siconos::integrators::CvodeOSI::numberOfRhsEvaluations)
+      .def("numberOfRootEvaluations", &siconos::integrators::CvodeOSI::numberOfRootEvaluations)
+      .def("numberOfRestarts", &siconos::integrators::CvodeOSI::numberOfRestarts);
 }
