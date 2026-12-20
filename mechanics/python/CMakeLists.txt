@@ -73,6 +73,7 @@ if(SICONOS_HAS_MECHANICS_OCC)
     PARENT_NAME mechanics/occ
   )
   set_target_properties(siconos_occ PROPERTIES OUTPUT_NAME "_occ")
+  target_include_directories(siconos_occ PRIVATE ${CMAKE_SOURCE_DIR}/kernel/python)
   install(TARGETS
     siconos_occ
     COMPONENT python
@@ -116,6 +117,8 @@ target_include_directories(pycollision PRIVATE ${CMAKE_SOURCE_DIR}/mechanics/src
 target_include_directories(pycollision PRIVATE ${CMAKE_SOURCE_DIR}/mechanics/src/collision/native)
 target_include_directories(pycollision PRIVATE ${CMAKE_SOURCE_DIR}/mechanics/src/collision)
 target_include_directories(pycollision PRIVATE ${CMAKE_SOURCE_DIR}/numerics/src/tools)
+# keep_alive_pybind11.hpp (aliased numpy arrays kept alive with the C++ objects)
+target_include_directories(pycollision PRIVATE ${CMAKE_SOURCE_DIR}/kernel/python)
 
 collect_files(VAR pyfiles DIRS ${CMAKE_CURRENT_SOURCE_DIR} EXTS py RECURSIVE)
 

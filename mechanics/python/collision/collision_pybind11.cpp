@@ -30,11 +30,14 @@
 #include "SiconosShape.hpp"
 #include "SpaceFilter.hpp"
 #include "StaticBody.hpp"
+#include "keep_alive_pybind11.hpp"
 
 // Required, see https://pybind11.readthedocs.io/en/stable/advanced/cast/stl.html
 PYBIND11_MAKE_OPAQUE(siconos::collision::SiconosContactorSet);
 
 namespace py = pybind11;
+// aliased numpy arguments kept alive as long as the C++ objects (keep_alive_pybind11.hpp)
+using siconos::pybind11_utils::keep_alive_with_object;
 
 PYBIND11_MODULE(_collision, m) {
   py::module_ modeling_module = py::module_::import("siconos.modeling");
@@ -129,12 +132,12 @@ PYBIND11_MODULE(_collision, m) {
   py::class_<siconos::collision::SiconosMesh, siconos::collision::SiconosShape,
              py::smart_holder>(m, "SiconosMesh")
       .def(py::init<std::vector<unsigned int>, Eigen::Ref<siconos::algebra::SiconosMatrix>>(),
-           py::keep_alive<1, 2>(), py::arg("indices"), py::arg("vertices"));
+           keep_alive_with_object<1, 2>(), py::arg("indices"), py::arg("vertices"));
 
   py::class_<siconos::collision::SiconosHeightMap, siconos::collision::SiconosShape,
              py::smart_holder>(m, "SiconosHeightMap")
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosMatrix>, double, double>(),
-           py::keep_alive<1, 1>(), py::arg("height_data"), py::arg("length_x"),
+           keep_alive_with_object<1, 2>(), py::arg("height_data"), py::arg("length_x"),
            py::arg("length_y"));
 
   py::class_<siconos::collision::native::SpaceFilter, siconos::simulation::InteractionManager,
@@ -148,23 +151,23 @@ PYBIND11_MODULE(_collision, m) {
              py::smart_holder>(m, "CircularDS")
       .def(py::init<double, double, Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>>(),
-           py::keep_alive<1, 4>(), py::keep_alive<1, 5>(), py::arg("radius"), py::arg("mass"),
-           py::arg("q0"), py::arg("v0"))
+           keep_alive_with_object<1, 4>(), keep_alive_with_object<1, 5>(), py::arg("radius"),
+           py::arg("mass"), py::arg("q0"), py::arg("v0"))
       .def("getMassValue", &siconos::collision::native::bodies::CircularDS::getMassValue);
 
   py::class_<siconos::collision::native::bodies::Circle,
              siconos::collision::native::bodies::CircularDS, py::smart_holder>(m, "Circle")
       .def(py::init<double, double, Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>>(),
-           py::keep_alive<1, 4>(), py::keep_alive<1, 5>(), py::arg("radius"), py::arg("mass"),
-           py::arg("q0"), py::arg("v0"));
+           keep_alive_with_object<1, 4>(), keep_alive_with_object<1, 5>(), py::arg("radius"),
+           py::arg("mass"), py::arg("q0"), py::arg("v0"));
 
   py::class_<siconos::collision::native::bodies::Disk,
              siconos::collision::native::bodies::CircularDS, py::smart_holder>(m, "Disk")
       .def(py::init<double, double, Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>>(),
-           py::keep_alive<1, 4>(), py::keep_alive<1, 5>(), py::arg("radius"), py::arg("mass"),
-           py::arg("q0"), py::arg("v0"));
+           keep_alive_with_object<1, 4>(), keep_alive_with_object<1, 5>(), py::arg("radius"),
+           py::arg("mass"), py::arg("q0"), py::arg("v0"));
 
   py::class_<siconos::collision::SiconosCollisionManager,
              siconos::simulation::InteractionManager, py::smart_holder>(
@@ -192,11 +195,13 @@ PYBIND11_MODULE(_collision, m) {
       //       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector7>,
       //                     Eigen::Ref<siconos::algebra::SiconosVector6>, double,
       //                     Eigen::Ref<siconos::algebra::SiconosMatrix33>>(),
-      //            py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory
-      //            alive
+      //            keep_alive_with_object<1, 2>(),  // keep python
+      //            object (np array arguments) memory alive
       //                                     // as long as object is referenced
-      //            py::keep_alive<1, 3>(), py::keep_alive<1, 5>(), py::arg("position"),
-      //            py::arg("velocity"), py::arg("mass"), py::arg("inertia"))
+      //            keep_alive_with_object<1, 3>(),
+      //            keep_alive_with_object<1, 5>(),
+      //            py::arg("position"), py::arg("velocity"), py::arg("mass"),
+      //            py::arg("inertia"))
       .def(py::init<const siconos::algebra::SiconosVector7&,
                     const siconos::algebra::SiconosVector6&, double,
                     const siconos::algebra::SiconosMatrix33&>(),
@@ -223,8 +228,8 @@ PYBIND11_MODULE(_collision, m) {
 
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>, double, double>(),
-           py::keep_alive<1, 2>(), py::keep_alive<1, 3>(), py::arg("q0"), py::arg("v0"),
-           py::arg("mass"), py::arg("inertia"))
+           keep_alive_with_object<1, 2>(), keep_alive_with_object<1, 3>(), py::arg("q0"),
+           py::arg("v0"), py::arg("mass"), py::arg("inertia"))
       .def("setUseContactorInertia",
            &siconos::collision::RigidBody2dDS::setUseContactorInertia)
       .def(

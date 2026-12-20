@@ -25,8 +25,11 @@
 #include "OccTimeStepping.hpp"
 #include "OccUtils.hpp"
 #include "TimeDiscretisation.hpp"
+#include "keep_alive_pybind11.hpp"
 
 namespace py = pybind11;
+// aliased numpy arguments kept alive as long as the C++ objects (keep_alive_pybind11.hpp)
+using siconos::pybind11_utils::keep_alive_with_object;
 void py_occ_move(siconos::mechanics::occ::OccContactShape& ocs,
                  const std::array<double, 7>& q) {
   // We do not want to expose ocs.data in python to avoid
@@ -64,10 +67,10 @@ PYBIND11_MODULE(_occ, m) {
       .def(py::init<Eigen::Ref<siconos::algebra::SiconosVector>,
                     Eigen::Ref<siconos::algebra::SiconosVector>, double,
                     Eigen::Ref<siconos::algebra::SiconosMatrix>>(),
-           py::keep_alive<1, 2>(),  // keep python object (np array arguments) memory alive
-                                    // as long as object is referenced
-           py::keep_alive<1, 3>(), py::keep_alive<1, 5>(), py::arg("q0"), py::arg("twist0"),
-           py::arg("mass"), py::arg("inertia"))
+           keep_alive_with_object<1, 2>(),  // keep python object (np array arguments) memory
+                                            // alive as long as object is referenced
+           keep_alive_with_object<1, 3>(), keep_alive_with_object<1, 5>(), py::arg("q0"),
+           py::arg("twist0"), py::arg("mass"), py::arg("inertia"))
       .def("addContactShape", &siconos::mechanics::occ::OccBody::addContactShape,
            "associate the body with a contact shape")
       .def("addShape", &siconos::mechanics::occ::OccBody::addShape,
@@ -130,8 +133,9 @@ PYBIND11_MODULE(_occ, m) {
       .def(py::init<const siconos::mechanics::occ::ContactPoint&,
                     const siconos::mechanics::occ::ContactPoint&,
                     const siconos::mechanics::occ::DistanceCalculator&>(),
-           py::keep_alive<1, 2>(),  // OccR keeps references to its contact points
-           py::keep_alive<1, 3>(), py::arg("contact1"), py::arg("contact2"),
+           keep_alive_with_object<1, 2>(),  // OccR keeps references
+                                            // to its contact points
+           keep_alive_with_object<1, 3>(), py::arg("contact1"), py::arg("contact2"),
            py::arg("indistance_calculator"))
       .def("setOffset1", &siconos::mechanics::occ::OccR::setOffset1)
       .def("setOffset2", &siconos::mechanics::occ::OccR::setOffset2);
