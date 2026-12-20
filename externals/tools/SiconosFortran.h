@@ -7,20 +7,23 @@
 
 
 /*! \file
-  C++ API (iso_c_binding) to the Fortran routine n2qn1 (externals/optim_misc/qnb.f, module
-  siconos_fortran2c_optim). The Fortran ODE solvers (odepack LSODAR, Hairer's HEM5) were
-  removed (event-driven integrator: CvodeOSI, SUNDIALS).
+  C++ API to n2qn1 (externals/optim_misc/qnb.c, C translation of the Fortran qnb.f; the
+  name of this header and of the namespace come from the former Fortran binding). The
+  Fortran ODE solvers (odepack LSODAR, Hairer's HEM5) were removed (event-driven integrator:
+  CvodeOSI, SUNDIALS).
 
 */
 
 #ifndef SICONOSFORTRAN_H
 #define SICONOSFORTRAN_H
 
+#include <cstdio>
+
 namespace siconos::fortran {
 
 namespace optim {
-// n2qn1 (externals/optim_misc/qnb.f) is compiled only with WITH_NONFREE_EXTERNALS=ON.
-#if defined(HAS_FORTRAN) && defined(HAS_N2QN1)
+// n2qn1 (externals/optim_misc/qnb.c) is compiled only with WITH_NONFREE_EXTERNALS=ON.
+#if defined(HAS_N2QN1)
 
 /** Computes the minimum of a constrained function
 
@@ -40,18 +43,23 @@ namespace optim {
     \param[in] bsup constraint on x (upper bound)
     \param[in, out] iz work vector (size = 2n+1)
     \param[in, out] rz work vector (size = 1/2*n*(n+9))
+
+    Reverse communication: while mode > 7 on return, compute f and g at x and call again
+    with the same arguments. At most 500 iterations and 1500 evaluations per minimization;
+    the convergence report is written in the file fort.16 (imp = 3). Not reentrant (static
+    state, the SAVE statements of qnb.f).
 */
 extern "C" void n2qn1(const int* n, double* x, double* f, double* g, double* dxmin,
                       double* df1, double* epsabs, int* mode, const double* binf,
                       const double* bsup, int* iz, double* rz);
 
 #else
-extern "C" inline void n2qn1(int* n, double* x, double* f, double* g, double* dxmin,
+extern "C" inline void n2qn1(const int* n, double* x, double* f, double* g, double* dxmin,
                              double* df1, double* epsabs, int* mode, const double* binf,
                              const double* bsup, int* iz, double* rz) {
   printf(
-      "n2qn1 is not available (Siconos built without Fortran or with "
-      "WITH_NONFREE_EXTERNALS=OFF). This function has no effects.\n");
+      "n2qn1 is not available (Siconos built with WITH_NONFREE_EXTERNALS=OFF). This "
+      "function has no effects.\n");
 }
 #endif
 

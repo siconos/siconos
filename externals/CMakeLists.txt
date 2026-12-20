@@ -14,17 +14,9 @@ message("-- Set up for ${PROJECT_NAME}_externals library ...\n")
 
 include(ComponentSetup)
 
-# Fortran part: only the non-free n2qn1 (optim_misc/qnb.f, distance computations of
-# mechanics/occ and mechanisms; license not open source). The Fortran ODE solvers (odepack
-# LSODAR, Hairer's HEM5) were removed: the event-driven integrator is CvodeOSI (SUNDIALS).
-if(WITH_FORTRAN AND WITH_NONFREE_EXTERNALS)
-  create_siconos_component(externals_fortran)
-  target_include_directories(externals_fortran INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tools>) # For SiconosFortran.h
-  target_sources(externals_fortran PRIVATE optim_misc/qnb.f siconos_fortran2c_optim.f90)
-  target_compile_definitions(externals_fortran INTERFACE HAS_N2QN1)
-  set_property(TARGET externals_fortran PROPERTY LINKER_LANGUAGE Fortran)
-  target_compile_options(externals_fortran PRIVATE "-w")
-endif()
+# No Fortran source left: the Fortran ODE solvers (odepack LSODAR, Hairer's HEM5) were
+# removed (event-driven integrator: CvodeOSI, SUNDIALS) and n2qn1 is compiled from its C
+# translation optim_misc/qnb.c (qnb.f is kept as the original source).
 
 # Windows stuff --> should probably be reviewed and updated
 #include(WindowsExternalsSetup)
@@ -37,6 +29,14 @@ target_sources(externals PRIVATE
   SOL/lumod-c/commonlib.c SOL/lumod-c/lumod_dense.c)
 # For numerics: 
 target_include_directories(externals INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/SOL/lumod-c>)
+
+# - n2qn1 (optim_misc/qnb.c, C translation of qnb.f; distance computations of mechanics/occ
+# and mechanisms), license not open source (optim_misc/copyright): only with
+# WITH_NONFREE_EXTERNALS=ON. Declared in tools/SiconosFortran.h. -
+if(WITH_NONFREE_EXTERNALS)
+  target_sources(externals PRIVATE optim_misc/qnb.c)
+  target_compile_definitions(externals PUBLIC HAS_N2QN1)
+endif()
 
 # - sort -
 # --- Sort ---
@@ -74,11 +74,6 @@ if(GAMSCAPI_FOUND AND CMAKE_DL_LIBS) # needed by GAMS (?). Here or in numerics ?
 endif()
 
 
-if(TARGET externals_fortran)
-  target_link_libraries(externals PUBLIC externals_fortran)
-  target_compile_definitions(externals_fortran INTERFACE HAS_FORTRAN)
-endif()
-
 set_target_properties(externals PROPERTIES LINKER_LANGUAGE C)
 target_compile_features(externals PUBLIC c_std_11)
 
@@ -90,9 +85,6 @@ if(HAS_MKL_CBLAS)
 endif()
 
 # ---- Installation ----
-if(TARGET externals_fortran)
-  siconos_component_install_setup(externals_fortran NODOC)
-endif()
 siconos_component_install_setup(externals NODOC)
 install(FILES tools/SiconosFortran.h DESTINATION include/siconos)
 

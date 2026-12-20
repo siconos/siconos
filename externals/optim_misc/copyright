@@ -6,13 +6,15 @@ computations of mechanics/occ and mechanisms then do nothing.
 ql0001.f (Schittkowski's QL, academic use only), used by the LCP_QP and
 LCP_NSQP solvers, was removed in 2026-12 with these solvers.
 
-# qnb.f
+# qnb.f, qnb.c
 
-License agreement unknown.
+License agreement unknown. qnb.c is a C translation of qnb.f (2026-12), with the
+same authors and license; qnb.f is kept as the original source and is not
+compiled.
 
 # copyrights
 
-Files: qnb.f
+Files: qnb.f qnb.c
 Copyright: 2013 Claude Lemarechal
            2013 Eliane Panier
            2013 J. Charles Gilbert
