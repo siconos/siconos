@@ -16,7 +16,7 @@
 
 TestCase* build_test_collection(int n_data, const char** data_collection,
                                 int* number_of_tests) {
-  *number_of_tests = 8;  // n_data * n_solvers;
+  *number_of_tests = 12;  // n_data * n_solvers;
   TestCase* collection = (TestCase*)malloc((*number_of_tests) * sizeof(TestCase));
 
   int current = 0;
@@ -96,6 +96,28 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
   collection[current].options->iparam[SICONOS_VI_IPARAM_ACTIVATE_UPDATE] = 1;
   // expected to fail
   collection[current].will_fail = 1;
+  current++;
+
+  // APGD (fc3d_apgd), the three variants on Capsules-i101-404 (sliding contacts; error per
+  // block in the tests: 1e-6 needs more than 20000 iterations)
+  for (int variant = SICONOS_FRICTION_3D_APGD_CONVEX;
+       variant <= SICONOS_FRICTION_3D_APGD_DE_SAXCE_OUTER; ++variant) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(SICONOS_FRICTION_3D_APGD);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-5;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 20000;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_APGD_IPARAM_VARIANT] = variant;
+    // the convex relaxation does not solve the Coulomb problem when contacts slide
+    if (variant == SICONOS_FRICTION_3D_APGD_CONVEX) collection[current].will_fail = 1;
+    current++;
+  }
+
+  // ========== FC3D_Example1_SBM.dat ========
+  // APGD, default variant (De Saxce), sparse-block matrix
+  d = 1;
+  collection[current].filename = data_collection[d];
+  collection[current].options = solver_options_create(SICONOS_FRICTION_3D_APGD);
+  collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
   current++;
 
   *number_of_tests = current;

@@ -233,6 +233,27 @@ void fc3d_VI_FixedPointProjection_Cylinder(FrictionContactProblem* problem, doub
                                            SolverOptions* options);
 
 /**
+   Accelerated projected gradient descent (APGD, Mazhar, Heyn, Negrut, Tasora, ACM TOG 2015)
+   for the friction-contact 3D problem, with three variants
+   (iparam[SICONOS_FRICTION_3D_APGD_IPARAM_VARIANT], see SICONOS_FRICTION_3D_APGD_VARIANT):
+   the convex relaxation (CCP), the De Saxce velocity in the projected step (default), and an
+   outer fixed point on the De Saxce term. Nesterov momentum, backtracking on the Lipschitz
+   estimate L, adaptive restart; stops on fc3d_compute_error() and returns the best iterate.
+   See docs/devel/FRICTION_CONTACT.md#apgd.
+
+   \param problem the friction-contact 3D problem to solve
+   \param reaction global vector (n), in-out parameter (starting point)
+   \param velocity global vector (n), out parameter
+   \param info return 0 if the solution is found
+   \param options the solver options
+*/
+void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* velocity, int* info,
+               SolverOptions* options);
+
+/** Default parameters of fc3d_apgd() (set_default of the solver registry). */
+void fc3d_apgd_set_default(SolverOptions* options);
+
+/**
    Extra Gradient solver for friction-contact 3D problem based on the De Saxce
    Formulation
 

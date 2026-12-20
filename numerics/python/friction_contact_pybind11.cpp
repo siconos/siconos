@@ -1186,6 +1186,8 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
              "Panagiotopoulos, fixed point, local formulation")
       .value("SICONOS_FRICTION_3D_ADMM", FRICTION_SOLVER::SICONOS_FRICTION_3D_ADMM,
              "ADMM local formulation")
+      .value("SICONOS_FRICTION_3D_APGD", FRICTION_SOLVER::SICONOS_FRICTION_3D_APGD,
+             "Accelerated projected gradient descent (APGD), local formulation")
 
       // Fischer Burmeister/Path, Glocker formulation, one contact solver
       .value("SICONOS_FRICTION_3D_NCPGlockerFBPATH",
@@ -1679,6 +1681,32 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
       .value("SICONOS_FRICTION_3D_PROXIMAL_PROX", SICONOS_FRICTION_3D_PROXIMAL_PROX)
       .value("SICONOS_FRICTION_3D_PROXIMAL_REGULARIZATION",
              SICONOS_FRICTION_3D_PROXIMAL_REGULARIZATION)
+      .export_values();
+
+  py::enum_<SICONOS_FRICTION_3D_APGD_IPARAM>(params, "SICONOS_FRICTION_3D_APGD_IPARAM_enum")
+      .value("SICONOS_FRICTION_3D_APGD_IPARAM_VARIANT",
+             SICONOS_FRICTION_3D_APGD_IPARAM_VARIANT)
+      .value("SICONOS_FRICTION_3D_APGD_IPARAM_RESTART",
+             SICONOS_FRICTION_3D_APGD_IPARAM_RESTART)
+      .value("SICONOS_FRICTION_3D_APGD_IPARAM_MAX_OUTER",
+             SICONOS_FRICTION_3D_APGD_IPARAM_MAX_OUTER)
+      .value("SICONOS_FRICTION_3D_APGD_IPARAM_OUTER_DONE",
+             SICONOS_FRICTION_3D_APGD_IPARAM_OUTER_DONE)
+      .value("SICONOS_FRICTION_3D_APGD_IPARAM_PRODUCTS_DONE",
+             SICONOS_FRICTION_3D_APGD_IPARAM_PRODUCTS_DONE)
+      .export_values();
+
+  py::enum_<SICONOS_FRICTION_3D_APGD_DPARAM>(params, "SICONOS_FRICTION_3D_APGD_DPARAM_enum")
+      .value("SICONOS_FRICTION_3D_APGD_DPARAM_L_SHRINK",
+             SICONOS_FRICTION_3D_APGD_DPARAM_L_SHRINK)
+      .value("SICONOS_FRICTION_3D_APGD_DPARAM_L0", SICONOS_FRICTION_3D_APGD_DPARAM_L0)
+      .export_values();
+
+  py::enum_<SICONOS_FRICTION_3D_APGD_VARIANT>(params, "SICONOS_FRICTION_3D_APGD_VARIANT_enum")
+      .value("SICONOS_FRICTION_3D_APGD_CONVEX", SICONOS_FRICTION_3D_APGD_CONVEX)
+      .value("SICONOS_FRICTION_3D_APGD_DE_SAXCE", SICONOS_FRICTION_3D_APGD_DE_SAXCE)
+      .value("SICONOS_FRICTION_3D_APGD_DE_SAXCE_OUTER",
+             SICONOS_FRICTION_3D_APGD_DE_SAXCE_OUTER)
       .export_values();
 
   py::enum_<SICONOS_FRICTION_3D_ADMM_IPARAM>(params, "SICONOS_FRICTION_3D_ADMM_IPARAM_enum")

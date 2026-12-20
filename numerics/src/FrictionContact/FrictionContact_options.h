@@ -118,6 +118,8 @@ enum FRICTION_SOLVER {
   SICONOS_FRICTION_3D_PFP = 522,
   /** ADMM local formulation */
   SICONOS_FRICTION_3D_ADMM = 523,
+  /** Accelerated projected gradient descent (APGD), fc3d_apgd() */
+  SICONOS_FRICTION_3D_APGD = 526,
 /** Parallel NSGS using graph coloring */
 #if defined SICONOS_OMP && defined SICONOS_PETSC
   SICONOS_FRICTION_3D_NSGS_GRAPH = 530,
@@ -708,6 +710,45 @@ enum SICONOS_FRICTION_3D_PROXIMAL {
  * Parameters for the ADMM solver, a first-order optimization method that
  * splits the problem into simpler subproblems.
  */
+
+/* ===========================================================================
+ * APGD (SICONOS_FRICTION_3D_APGD, fc3d_apgd(), docs/devel/FRICTION_CONTACT.md#apgd)
+ * =========================================================================== */
+
+/** Indices of the integer parameters of APGD */
+enum SICONOS_FRICTION_3D_APGD_IPARAM {
+  /** variant of the method (see SICONOS_FRICTION_3D_APGD_VARIANT), default De Saxce */
+  SICONOS_FRICTION_3D_APGD_IPARAM_VARIANT = 7,
+  /** adaptive restart of the momentum (1, default) or not (0) */
+  SICONOS_FRICTION_3D_APGD_IPARAM_RESTART = 8,
+  /** maximum number of outer iterations of the De Saxce outer variant (default 200) */
+  SICONOS_FRICTION_3D_APGD_IPARAM_MAX_OUTER = 9,
+  /** output: number of outer iterations done (De Saxce outer variant) */
+  SICONOS_FRICTION_3D_APGD_IPARAM_OUTER_DONE = 10,
+  /** output: number of products with W */
+  SICONOS_FRICTION_3D_APGD_IPARAM_PRODUCTS_DONE = 11
+};
+
+/** Indices of the double parameters of APGD */
+enum SICONOS_FRICTION_3D_APGD_DPARAM {
+  /** factor applied to the Lipschitz estimate L after each iteration (default 0.9) */
+  SICONOS_FRICTION_3D_APGD_DPARAM_L_SHRINK = 2,
+  /** initial Lipschitz estimate L (<= 0, default: ||W(r0 - 1)|| / ||r0 - 1||) */
+  SICONOS_FRICTION_3D_APGD_DPARAM_L0 = 3
+};
+
+/** Variants of APGD: the linear term c of the quadratic 1/2 r'Wr + c'r */
+enum SICONOS_FRICTION_3D_APGD_VARIANT {
+  /** c = q: the convex relaxation of Anitescu-Tasora (cone complementarity problem); its
+      solution is not a Coulomb solution when contacts slide */
+  SICONOS_FRICTION_3D_APGD_CONVEX = 0,
+  /** c = q + s e_N, s = mu ||(W y + q)_T|| recomputed at each iteration from the extrapolated
+      point y (De Saxce velocity in the projected step; default) */
+  SICONOS_FRICTION_3D_APGD_DE_SAXCE = 1,
+  /** outer fixed point on s: APGD on the convex QP with c = q + s e_N, s updated from its
+      solution (warm start) */
+  SICONOS_FRICTION_3D_APGD_DE_SAXCE_OUTER = 2
+};
 
 /** Indices for ADMM solver integer parameters */
 enum SICONOS_FRICTION_3D_ADMM_IPARAM {
