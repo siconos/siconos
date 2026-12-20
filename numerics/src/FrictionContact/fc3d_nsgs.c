@@ -26,6 +26,7 @@
 #include "fc3d_Path.h"                                 // for fc3d_Path_init...
 #include "fc3d_compute_error.h"                        // for fc3d_compute_e...
 #include "fc3d_local_problem_tools.h"                  // for fc3d_local_pro...
+#include "fc3d_nsgs_acceleration.h"                    // for FC3D_NSGS_Acceleration
 #include "fc3d_nsgs_hooks.h"                           // for FC3D_NSGS_Hooks
 #include "fc3d_onecontact_nonsmooth_Newton_solvers.h"  // for fc3d_onecontac...
 #include "fc3d_projection.h"                           // for fc3d_projectio...
@@ -688,6 +689,20 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
       options->iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION] ==
       SICONOS_FRICTION_3D_NSGS_ERROR_EVALUATION_FULL;
 
+  /* acceleration of the sweeps: the full error after each sweep replaces the error
+     evaluation chosen above */
+  FC3D_NSGS_Acceleration acceleration;
+  const int with_acceleration =
+      fc3d_nsgs_acceleration_init(&acceleration, nc, options, reaction);
+  if (with_acceleration && with_freezing_contact) {
+    /* a frozen contact is not solved, so its extrapolated value would never be projected
+       back on the cone, and the sweep map changes between sweeps: no freezing */
+    numerics_printf_verbose(1,
+                            "------- FC3D - NSGS - freezing of contacts ignored with the "
+                            "acceleration of the sweeps");
+    with_freezing_contact = 0;
+  }
+
 #ifdef NSGS_FC3D_BATCHED_PASSES
   {
     double* light_error_2 = NV_calloc(nc);
@@ -817,7 +832,14 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
         }
       }
 
-      if (with_error_evaluation_light) {
+      if (with_acceleration) {
+        /* full error of the sweep result (convergence test), then the start of the next
+           sweep (fc3d_nsgs_acceleration.h) */
+        incr_error = calculate_light_error(light_error_sum, nc, reaction, norm_r);
+        hasNotConverged = fc3d_nsgs_acceleration_step(&acceleration, problem, options,
+                                                      computeError, reaction, velocity,
+                                                      SOLVER_TOL(options), &full_error, hooks);
+      } else if (with_error_evaluation_light) {
         incr_error = calculate_light_error(light_error_sum, nc, reaction, norm_r);
         hasNotConverged = determine_convergence(incr_error, tolerance, iter, options);
       } else if (with_error_evaluation_light_with_full_final) {
@@ -986,7 +1008,14 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
           hooks->reaction_changed(hooks->data, contact, r_old, reaction);
       }
 
-      if (with_error_evaluation_light) {
+      if (with_acceleration) {
+        /* full error of the sweep result (convergence test), then the start of the next
+           sweep (fc3d_nsgs_acceleration.h) */
+        incr_error = calculate_light_error(light_error_sum, nc, reaction, norm_r);
+        hasNotConverged = fc3d_nsgs_acceleration_step(&acceleration, problem, options,
+                                                      computeError, reaction, velocity,
+                                                      SOLVER_TOL(options), &full_error, hooks);
+      } else if (with_error_evaluation_light) {
         incr_error = calculate_light_error(light_error_sum, nc, reaction, norm_r);
         hasNotConverged = determine_convergence(incr_error, tolerance, iter, options);
       } else if (with_error_evaluation_light_with_full_final) {
@@ -1040,7 +1069,12 @@ void fc3d_nsgs_with_hooks(FrictionContactProblem* problem, double* reaction, dou
   }
 #endif
   /* Full criterium */
-  if (with_error_evaluation_light_with_full_final) {
+  if (with_acceleration) {
+    fc3d_nsgs_acceleration_finish(&acceleration, problem, options, computeError, reaction,
+                                  velocity, SOLVER_TOL(options), &full_error, hooks);
+    hasNotConverged = (full_error > SOLVER_TOL(options));
+    fc3d_nsgs_acceleration_free(&acceleration);
+  } else if (with_error_evaluation_light_with_full_final) {
     full_error = calculate_full_error_final(problem, options, computeError, reaction, velocity,
                                             tolerance, norm_q);
 
@@ -1105,6 +1139,9 @@ void fc3d_nsgs_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] = SICONOS_FRICTION_3D_NSGS_SHUFFLE_FALSE;
   options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE_SEED] = 0;
   options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] = 0;
+  options->iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION_WINDOW] = 200;
+  options->iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION] =
+      SICONOS_FRICTION_3D_NSGS_ACCELERATION_AUTO;
   options->iparam[SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION] =
       SICONOS_FRICTION_3D_NSGS_FILTER_LOCAL_SOLUTION_FALSE;
   options->iparam[SICONOS_FRICTION_3D_NSGS_RELAXATION] =

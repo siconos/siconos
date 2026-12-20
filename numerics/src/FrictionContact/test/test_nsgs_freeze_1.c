@@ -15,7 +15,7 @@
 
 TestCase* build_test_collection(int n_data, const char** data_collection,
                                 int* number_of_tests) {
-  int n_solvers = 5;
+  int n_solvers = 6;
   *number_of_tests = n_data * n_solvers;
   TestCase* collection = malloc((*number_of_tests) * sizeof(TestCase));
 
@@ -34,6 +34,19 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] = 10;
     collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
 
+    current++;
+  }
+
+  // nsgs + freezing + Nesterov acceleration: the freezing is ignored (a frozen contact would
+  // not be projected back on the cone), docs/devel/FRICTION_CONTACT.md#nsgs-acc
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(topsolver);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-5;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT] = 10;
+    collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 10000;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION] =
+        SICONOS_FRICTION_3D_NSGS_ACCELERATION_NESTEROV;
     current++;
   }
 

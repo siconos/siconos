@@ -141,6 +141,9 @@ void fc3d_tresca_fixed_point_set_default(SolverOptions* options) {
   assert(options->numberOfInternalSolvers == 1);
   options->internalSolvers[0] = solver_options_create(SICONOS_FRICTION_3D_NSGS);
   options->internalSolvers[0]->iparam[SICONOS_IPARAM_MAX_ITER] = 1000;
+  /* plain sweeps on the Tresca subproblems (the default AUTO of FC3D_NSGS is Nesterov) */
+  options->internalSolvers[0]->iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION] =
+      SICONOS_FRICTION_3D_NSGS_ACCELERATION_NONE;
 
   // internal solver of the internal solver
   assert(options->internalSolvers[0]->numberOfInternalSolvers == 1);

@@ -275,8 +275,47 @@ enum SICONOS_FRICTION_3D_IPARAM {
  *  fc3d_nsgs(). */
 enum SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM {
   /** the global velocity v = M^{-1}(q + H r) is recomputed from r every k sweeps
-   *  (k = iparam[...], 0: never, only updated contact by contact); default 1 */
+   *  (k = iparam[...], 0: never, only updated contact by contact); default 10 */
   SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V = 20,
+};
+
+/** Indices of the acceleration of the sweeps of fc3d_nsgs() (FC3D_NSGS and the solvers that
+ *  run it: GFC3D_NSGS, GFC3D_NSGS_WR), docs/devel/FRICTION_CONTACT.md#nsgs-acc */
+enum SICONOS_FRICTION_3D_NSGS_ACCELERATION_IPARAM {
+  /** acceleration of the sweeps (see SICONOS_FRICTION_3D_NSGS_ACCELERATION), default AUTO
+      (since 2026-12-20; none before) */
+  SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION = 21,
+  /** memory m of the Anderson acceleration (default 5) */
+  SICONOS_FRICTION_3D_NSGS_IPARAM_ANDERSON_MEMORY = 22,
+  /** output: restarts (Nesterov) or rejected candidates (Anderson) */
+  SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION_COUNT = 23,
+  /** window W of the safeguard of the Nesterov acceleration (default 200, 0: none): W plain
+      sweeps when, over the last W sweeps, more than W/3 restarts happened and the best error
+      did not go below 0.99 x its reference, then back to the extrapolation */
+  SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION_WINDOW = 28,
+  /** output: number of switches to plain sweeps (Nesterov safeguard) */
+  SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION_FALLBACK = 29
+};
+
+/** Acceleration of the NSGS sweeps. With an acceleration the full error is evaluated after
+ *  each sweep (one product with M) and is the convergence test; the best iterate is
+ *  returned. */
+enum SICONOS_FRICTION_3D_NSGS_ACCELERATION {
+  /** plain sweeps */
+  SICONOS_FRICTION_3D_NSGS_ACCELERATION_NONE = 0,
+  /** Nesterov extrapolation between sweeps (beta of APGD/FISTA), restart when the full error
+      grows */
+  SICONOS_FRICTION_3D_NSGS_ACCELERATION_NESTEROV = 1,
+  /** Anderson acceleration of the fixed point of the sweep (memory m), candidate projected on
+      the cones, safeguarded by the full error */
+  SICONOS_FRICTION_3D_NSGS_ACCELERATION_ANDERSON = 2,
+  /** default: NESTEROV on rigid bodies, NONE otherwise. FC3D_NSGS: NESTEROV (the local
+      problems of Siconos come from rigid bodies; finite elements use the global
+      formulation); GFC3D_NSGS, GFC3D_NSGS_WR: NESTEROV when M is the mass matrix of rigid
+      bodies (block diagonal with blocks of at most 12 dofs, gfc3d_rigid_bodies_mass()), NONE
+      otherwise (finite elements: on LMA_block at 1e-8 Nesterov solved 2 problems of 25
+      against 5, docs/devel/FRICTION_CONTACT.md#nsgs-default) */
+  SICONOS_FRICTION_3D_NSGS_ACCELERATION_AUTO = 3
 };
 
 /** Sparse storage strategy values for friction-contact 3D solvers. */

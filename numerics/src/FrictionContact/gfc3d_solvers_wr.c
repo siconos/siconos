@@ -33,8 +33,9 @@
 #include <string.h>
 #include <time.h>
 
-#include "gfc3d_ipm_tools.h"  // for primalResidual, dualResidual ...
-#include "siconos_debug.h"    // for DEBUG_EXPR, DEBUG_P...
+#include "fc3d_nsgs_acceleration.h"  // for fc3d_nsgs_acceleration_resolve_auto
+#include "gfc3d_ipm_tools.h"         // for primalResidual, dualResidual ...
+#include "siconos_debug.h"           // for DEBUG_EXPR, DEBUG_P...
 
 #pragma GCC diagnostic ignored "-Wmissing-prototypes"
 
@@ -61,7 +62,11 @@ void gfc3d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     // call nsgs solver for the local problem
     // long clk_tck = CLOCKS_PER_SEC;
     // clock_t t1 = clock();
+    /* AUTO acceleration: Nesterov on rigid bodies only */
+    const int acceleration =
+        fc3d_nsgs_acceleration_resolve_auto(options, gfc3d_rigid_bodies_mass(problem->M));
     fc3d_nsgs(reduced_problem, reaction, velocity, info, options);
+    options->iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION] = acceleration;
     // clock_t t2 = clock();
     // printf("\nTIME = %10.4f\n", (double)(t2 - t1) / (double)clk_tck);
 

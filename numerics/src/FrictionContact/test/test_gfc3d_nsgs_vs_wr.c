@@ -148,6 +148,10 @@ static int run(const char* filename, int coupled, int solver, int local_solver, 
      global problem, GFC3D_NSGS_WR on the error of the reduced problem, since 2026-12-19),
      the sweeps are compared at a fixed number (a negative tolerance: an error can be 0) */
   options->dparam[SICONOS_DPARAM_TOL] = -1.0;
+  /* plain sweeps: with the default AUTO (Nesterov on rigid bodies) the restarts are decided
+     on the errors, which differ (global for GFC3D_NSGS, reduced for GFC3D_NSGS_WR) */
+  options->iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION] =
+      SICONOS_FRICTION_3D_NSGS_ACCELERATION_NONE;
   if (local_solver >= 0) solver_options_update_internal(options, 0, local_solver);
   if (variant == 1) {
     options->iparam[SICONOS_FRICTION_3D_NSGS_SHUFFLE] = SICONOS_FRICTION_3D_NSGS_SHUFFLE_TRUE;

@@ -40,9 +40,11 @@
 #include "SolverOptions.h"
 #include "SparseBlockMatrix.h"
 #include "fc3d_Solvers.h"            // for fc3d_nsgs_set_default
+#include "fc3d_nsgs_acceleration.h"  // for fc3d_nsgs_acceleration_resolve_auto
 #include "fc3d_nsgs_hooks.h"         // for fc3d_nsgs_with_hooks
 #include "gfc3d_Solvers.h"           // for gfc3d_nsgs
 #include "gfc3d_compute_error.h"     // for gfc3d_compute_error
+#include "gfc3d_ipm_tools.h"         // for gfc3d_rigid_bodies_mass
 #include "gfc3d_reduced_operator.h"  // for GFC3D_ReducedOperator
 #include "numerics_errors.h"         // for numerics_error
 #include "numerics_verbose.h"        // for numerics_printf_verbose
@@ -199,7 +201,11 @@ void gfc3d_nsgs(GlobalFrictionContactProblem* restrict problem, double* restrict
 
   FC3D_NSGS_Hooks hooks = {&d, hook_start_sweep, hook_before_local, hook_reaction_changed,
                            hook_compute_error};
+  /* AUTO acceleration: Nesterov on rigid bodies only */
+  const int acceleration =
+      fc3d_nsgs_acceleration_resolve_auto(options, gfc3d_rigid_bodies_mass(problem->M));
   fc3d_nsgs_with_hooks(&d.proxy, reaction, velocity, info, options, &hooks);
+  options->iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION] = acceleration;
 
   /* outputs from the final reaction (not from the accumulated v) */
   gfc3d_nsgs_velocity_from_reaction(&d, reaction, globalVelocity);
