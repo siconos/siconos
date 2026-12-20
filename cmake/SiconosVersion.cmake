@@ -12,14 +12,22 @@
 # 2026.11.1 for a bug-fix release). Use dots, not '-': CMake and Python
 # (PEP 440, where 2026-11 means 2026.post11) need a dotted numeric version.
 #
-# Everything else (libraries, siconos-config-version.cmake, python package,
-# scripts, doxygen, sphinx) uses the variables below. codemeta.json (read by
-# Software Heritage) is static and is only checked here.
+# Pre-releases (PEP 440 suffixes, docs/devel/releases/VERSIONING.md):
+#   YEAR.0rcN        release candidate N (tag YEAR.rcN), month not known yet;
+#   <version>.devN   development toward <version>, between two tags
+#                    (e.g. 2027.0rc1.dev0 on main before the tag 2027.rc1).
+# They sort before the release (2026.12.1 < 2027.0rc1.dev0 < 2027.0rc1 < 2027.M).
+#
+# SICONOS_VERSION is the full version (python package, scripts, doxygen, sphinx,
+# CMake package directory lib/cmake/siconos-<version>, conda);
+# MAJOR_VERSION.MINOR_VERSION.PATCH_VERSION its numeric part, for CMake
+# (siconos-config-version.cmake: 2027.0.0 for 2027.0rc1.dev0). codemeta.json
+# (read by Software Heritage) is static and is only checked here.
 set(_siconos_root "${CMAKE_CURRENT_LIST_DIR}/..")
 file(STRINGS "${_siconos_root}/VERSION" _siconos_version LIMIT_COUNT 1)
 string(STRIP "${_siconos_version}" _siconos_version)
-if(NOT _siconos_version MATCHES "^([0-9]+)\\.([0-9]+)(\\.([0-9]+))?$")
-  message(FATAL_ERROR "VERSION file: '${_siconos_version}' is not YEAR.MONTH[.PATCH]")
+if(NOT _siconos_version MATCHES "^([0-9]+)\\.([0-9]+)(\\.([0-9]+))?(rc[0-9]+)?(\\.dev[0-9]+)?$")
+  message(FATAL_ERROR "VERSION file: '${_siconos_version}' is not YEAR.MONTH[.PATCH][rcN][.devN]")
 endif()
 set(MAJOR_VERSION ${CMAKE_MATCH_1})
 set(MINOR_VERSION ${CMAKE_MATCH_2})
