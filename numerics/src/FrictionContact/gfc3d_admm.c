@@ -20,8 +20,7 @@
 #include "SolverOptions.h"                 // for SolverOptions, solver_opti...
 #include "float.h"                         // for DBL_EPSILON
 #include "gfc3d_Solvers.h"                 // for gfc3d_checkTrivialCaseGlobal
-#include "gfc3d_balancing.h"
-#include "gfc3d_compute_error.h"  // for gfc3d_compute_error
+#include "gfc3d_compute_error.h"           // for gfc3d_compute_error
 #include "gfc3d_ipm_tools.h"
 #include "natural_map_error.h"  // for NATURAL_MAP_ERROR_RHO_BLOCK
 #include "numerics_errors.h"
@@ -702,34 +701,19 @@ static void gfc3d_admm_anderson_step(gfc3d_admm_anderson* aa) {
   aa->steps++;
 }
 
-void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
-                double* restrict reaction, double* restrict velocity,
-                double* restrict globalVelocity, int* restrict info,
+void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
+                double* restrict velocity, double* restrict globalVelocity, int* restrict info,
                 SolverOptions* restrict options) {
   /* verbose=1; */
 
+  /* The rescaling of the problem (SICONOS_FRICTION_3D_IPARAM_RESCALING) is done by
+     gfc3d_driver, around the solver: here, problem is already the rescaled one. */
+
   int* iparam = options->iparam;
   double* dparam = options->dparam;
-  int nc = problem_original->numberOfContacts;
-  int n = problem_original->M->size0;
+  int nc = problem->numberOfContacts;
+  int n = problem->M->size0;
   int m = 3 * nc;
-
-  /**************************************************************************/
-  /* Balancing                        ***************************************/
-  /**************************************************************************/
-
-  GlobalFrictionContactProblem* problem = gfc3d_balancing_problem(problem_original, options);
-  gfc3d_balancing_go_to_balanced_variables(problem, options, reaction, velocity,
-                                           globalVelocity);
-  GlobalFrictionContactProblem* original_problem = NULL;
-  if (iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-    GlobalFrictionContactProblem_balancing_data* data =
-        (GlobalFrictionContactProblem_balancing_data*)problem->env;
-    original_problem = data->original_problem;
-    assert(original_problem);
-    original_problem->norm_b = NV_nrm2(m, original_problem->b);
-    original_problem->norm_q = NV_nrm2(n, original_problem->q);
-  }
 
   double* q = problem->q;
   double* b = problem->b;
@@ -1421,18 +1405,12 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
       /* the error is computed on a copy of u in velocity: the convex error reads u, the
          other one overwrites it with H^T v + b; the ADMM variable u is kept */
       NV_copy(m, u, velocity);
-      if (iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-        gfc3d_balancing_back_to_original_variables(problem, options, reaction, velocity, v);
-        (*computeError)(original_problem, reaction, velocity, v, tolerance, options,
-                        original_problem->norm_q, original_problem->norm_b, &error);
-      } else {
-        problem->M = M_original; /* error on the user's matrices */
-        problem->H = H_original;
-        (*computeError)(problem, reaction, velocity, v, tolerance, options, norm_q, norm_b,
-                        &error);
-        problem->M = M_loop;
-        problem->H = H_loop;
-      }
+      problem->M = M_original; /* error on the user's matrices */
+      problem->H = H_original;
+      (*computeError)(problem, reaction, velocity, v, tolerance, options, norm_q, norm_b,
+                      &error);
+      problem->M = M_loop;
+      problem->H = H_loop;
 
       tmp_m = options->dWork; /* options->dWork may be reallocated by computeError */
       tmp_n = &options->dWork[m];
@@ -1467,10 +1445,6 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
         }
 
         NV_scal(m, 1.0 / rho, reaction);
-
-        if (iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-          gfc3d_balancing_go_to_balanced_variables(problem, options, reaction, velocity, v);
-        }
       }
       // getchar();
     }
@@ -1485,18 +1459,12 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
        when the last iteration converged) */
     NV_scal(m, rho, reaction);
     NV_copy(m, u, velocity);
-    if (iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-      gfc3d_balancing_back_to_original_variables(problem, options, reaction, velocity, v);
-      (*computeError)(original_problem, reaction, velocity, v, tolerance, options,
-                      original_problem->norm_q, original_problem->norm_b, &error);
-    } else {
-      problem->M = M_original; /* error on the user's matrices */
-      problem->H = H_original;
-      (*computeError)(problem, reaction, velocity, v, tolerance, options, norm_q, norm_b,
-                      &error);
-      problem->M = M_loop;
-      problem->H = H_loop;
-    }
+    problem->M = M_original; /* error on the user's matrices */
+    problem->H = H_original;
+    (*computeError)(problem, reaction, velocity, v, tolerance, options, norm_q, norm_b,
+                    &error);
+    problem->M = M_loop;
+    problem->H = H_loop;
     if (error < dparam[SICONOS_DPARAM_TOL]) {
       *info = 0;
     }
@@ -1509,14 +1477,12 @@ void gfc3d_ADMM(GlobalFrictionContactProblem* restrict problem_original,
   iparam[SICONOS_IPARAM_ITER_DONE] = iter;
 
   /***** Free memory *****/
-  /* restore the matrices of problem (the user's problem without balancing) before freeing the
-     sparse copies and the symmetrized M */
+  /* restore the matrices of problem before freeing the sparse copies and the symmetrized M */
   if (problem->M != M_original && problem->M != Msym) NM_free(problem->M);
   if (problem->H != H_original) NM_free(problem->H);
   problem->M = M_original;
   problem->H = H_original;
   if (Msym) Msym = NM_free(Msym);
-  problem = gfc3d_balancing_free(problem, options);
   W = NM_free(W);
   Htrans = NM_free(Htrans);
 #ifdef SICONOS_HAS_CHOLMOD

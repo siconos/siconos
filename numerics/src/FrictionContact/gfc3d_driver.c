@@ -6,6 +6,7 @@
 // of non smooth dynamical systems.
 
 #include <assert.h>  // for assert
+#include <math.h>    // for fmin
 #include <stdio.h>   // for NULL, fprintf, stderr
 
 #include "natural_map_error.h"  // for natural_map_error_cache_begin
@@ -33,38 +34,74 @@
 #include "NumericsVector.h"
 #endif
 
-static int gfc3d_balancing_check_drift(GlobalFrictionContactProblem* balanced_problem,
-                                       GlobalFrictionContactProblem* problem, double* reaction,
-                                       double* velocity, double* globalVelocity,
-                                       SolverOptions* options) {
-  if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] > 0) {
-    int nc = problem->numberOfContacts;
-    int n = problem->M->size0;
-    int m = 3 * nc;
+/* Solver of a global friction-contact problem, as called by the driver. */
+typedef void (*gfc3d_solver_fn)(GlobalFrictionContactProblem*, double*, double*, double*, int*,
+                                SolverOptions*);
 
-    double norm_b = NV_nrm2(m, balanced_problem->b);
-    double norm_q = NV_nrm2(n, balanced_problem->q);
-    double error_balancing = 1e24;
-    double tolerance = options->dparam[SICONOS_DPARAM_TOL];
-    gfc3d_compute_error(balanced_problem, reaction, velocity, globalVelocity, tolerance,
-                        options, norm_q, norm_b, &error_balancing);
+/* At most this number of runs of a warm-started solver in gfc3d_solve_rescaled() */
+#define GFC3D_RESCALED_MAX_RUNS 3
 
-    /* Come back to original variables */
+/* Run solver on the problem rescaled as options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING]
+   says (gfc3d_balancing_problem()), then go back to the variables of problem. The solver
+   stops on the error of the rescaled problem: the error reported (dparam[RESIDU], and info)
+   is that of the original problem, recomputed here by compute_error, which must be the error
+   the solver stops on (gfc3d_compute_error_convex() for GFC3D_ADMM on the associated convex
+   problem, ADMM_IPARAM_UPDATE_S = NO). The two errors differ by the scaling: when the solver
+   converged on the rescaled problem but the error of the original one is above the
+   tolerance, a solver that starts from the given point (warm_start) runs again from it, on
+   the rescaled problem, with the tolerance divided by twice the ratio of the two errors (at
+   most GFC3D_RESCALED_MAX_RUNS runs in all, within iparam[MAX_ITER] iterations; ITER_DONE
+   is their sum). Without rescaling, solver is called on problem directly. */
+static void gfc3d_solve_rescaled(gfc3d_solver_fn solver, ComputeErrorGlobalPtr compute_error,
+                                 int warm_start, GlobalFrictionContactProblem* problem,
+                                 double* reaction, double* velocity, double* globalVelocity,
+                                 int* info, SolverOptions* options) {
+  if (options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] <= 0) {
+    solver(problem, reaction, velocity, globalVelocity, info, options);
+    return;
+  }
+
+  int n = problem->M->size0;
+  int m = problem->dimension * problem->numberOfContacts;
+  const double tolerance = options->dparam[SICONOS_DPARAM_TOL];
+  const int max_iter = options->iparam[SICONOS_IPARAM_MAX_ITER];
+  const double norm_q = NV_nrm2(n, problem->q);
+  const double norm_b = NV_nrm2(m, problem->b);
+  double tolerance_run = tolerance;
+  double error = 0.0;
+  int iter_done = 0;
+  for (int run = 0; run < GFC3D_RESCALED_MAX_RUNS; run++) {
+    GlobalFrictionContactProblem* balanced_problem = gfc3d_balancing_problem(problem, options);
+    gfc3d_balancing_go_to_balanced_variables(balanced_problem, options, reaction, velocity,
+                                             globalVelocity);
+    options->dparam[SICONOS_DPARAM_TOL] = tolerance_run;
+    options->iparam[SICONOS_IPARAM_MAX_ITER] = max_iter - iter_done;
+    solver(balanced_problem, reaction, velocity, globalVelocity, info, options);
+    iter_done += options->iparam[SICONOS_IPARAM_ITER_DONE];
+
+    const double error_balanced = options->dparam[SICONOS_DPARAM_RESIDU];
     gfc3d_balancing_back_to_original_variables(balanced_problem, options, reaction, velocity,
                                                globalVelocity);
+    balanced_problem = gfc3d_balancing_free(balanced_problem, options);
 
-    norm_b = NV_nrm2(m, problem->b);
-    norm_q = NV_nrm2(n, problem->q);
-    double error = 0.0;
-    gfc3d_compute_error(problem, reaction, velocity, globalVelocity, tolerance, options,
-                        norm_q, norm_b, &error);
-
-    numerics_printf_verbose(0, "error with balancing = %8.4e", error_balancing);
-    numerics_printf_verbose(0, "error with original = %8.4e", error);
+    compute_error(problem, reaction, velocity, globalVelocity, tolerance, options, norm_q,
+                  norm_b, &error);
+    numerics_printf_verbose(1,
+                            "---- GFC3D - rescaling: run %d, error of the rescaled problem "
+                            "%8.4e (tolerance %8.4e), of the original problem %8.4e",
+                            run, error_balanced, tolerance_run, error);
+    /* stop when converged, when the solver did not (more runs would not help), or when the
+       error cannot be compared */
+    if (error <= tolerance || *info != 0 || !warm_start || !(error_balanced > 0.0) ||
+        iter_done >= max_iter)
+      break;
+    tolerance_run = 0.5 * tolerance_run * fmin(error_balanced / error, 1.0);
   }
-  // else continue
-
-  return 0;
+  options->dparam[SICONOS_DPARAM_TOL] = tolerance;
+  options->iparam[SICONOS_IPARAM_MAX_ITER] = max_iter;
+  options->iparam[SICONOS_IPARAM_ITER_DONE] = iter_done;
+  options->dparam[SICONOS_DPARAM_RESIDU] = error;
+  *info = (error <= tolerance) ? 0 : 1;
 }
 
 static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reaction,
@@ -166,26 +203,8 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
       break;
     }
     case SICONOS_GLOBAL_FRICTION_3D_NSN_AC: {
-      /* Balancing */
-      /* here, the balancing is done outside the solver */
-      /* therfore the solver does not account for the possible drift of error measure between
-         the balanced problem and the original one */
-
-      GlobalFrictionContactProblem* balanced_problem =
-          gfc3d_balancing_problem(problem, options);
-      gfc3d_balancing_go_to_balanced_variables(balanced_problem, options, reaction, velocity,
-                                               globalVelocity);
-      /* Call the solver with balanced data */
-      gfc3d_nonsmooth_Newton_AlartCurnier(balanced_problem, reaction, velocity, globalVelocity,
-                                          &info, options);
-
-      /* check if the drift is large */
-      // int info_check_drift =
-      gfc3d_balancing_check_drift(balanced_problem, problem, reaction, velocity,
-                                  globalVelocity, options);
-
-      balanced_problem = gfc3d_balancing_free(balanced_problem, options);
-
+      gfc3d_solve_rescaled(gfc3d_nonsmooth_Newton_AlartCurnier, gfc3d_compute_error, 1,
+                           problem, reaction, velocity, globalVelocity, &info, options);
       break;
     }
     case SICONOS_GLOBAL_FRICTION_3D_GAMS_PATH: {
@@ -216,8 +235,13 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
       break;
     }
     case SICONOS_GLOBAL_FRICTION_3D_ADMM: {
-      /* globalFrictionContact_rescaling(problem, 1.0/1.512808e-04, 1.0/1.407230e+01, 1.0); */
-      gfc3d_ADMM(problem, reaction, velocity, globalVelocity, &info, options);
+      /* the error ADMM stops on: Coulomb's law, or the associated convex problem */
+      gfc3d_solve_rescaled(gfc3d_ADMM,
+                           options->iparam[SICONOS_FRICTION_3D_ADMM_IPARAM_UPDATE_S] ==
+                                   SICONOS_FRICTION_3D_ADMM_UPDATE_S_YES
+                               ? gfc3d_compute_error
+                               : gfc3d_compute_error_convex,
+                           1, problem, reaction, velocity, globalVelocity, &info, options);
       break;
     }
     case SICONOS_GLOBAL_FRICTION_3D_ADMM_WR: {
@@ -240,17 +264,8 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
       break;
     }
     case SICONOS_GLOBAL_FRICTION_3D_IPM_FP: {
-      GlobalFrictionContactProblem* balanced_problem =
-          gfc3d_balancing_problem(problem, options);
-      gfc3d_balancing_go_to_balanced_variables(balanced_problem, options, reaction, velocity,
-                                               globalVelocity);
-
-      gfc3d_IPM_FP(balanced_problem, reaction, velocity, globalVelocity, &info, options);
-
-      gfc3d_balancing_check_drift(balanced_problem, problem, reaction, velocity,
-                                  globalVelocity, options);
-
-      balanced_problem = gfc3d_balancing_free(balanced_problem, options);
+      gfc3d_solve_rescaled(gfc3d_IPM_FP, gfc3d_compute_error, 0, problem, reaction, velocity,
+                           globalVelocity, &info, options);
       break;
     }
 
