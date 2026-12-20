@@ -372,8 +372,16 @@ Bindings are written with pybind11 (``*_pybind11.cpp`` files in
    siconos.io                      HDF5 runner, vview, tools
 
 pybind11 converts arguments to temporary objects. A C++ object must not keep a
-reference to an argument: it must store a copy, or the binding must use
-``py::keep_alive``. User functions (external forces, nonlinear relations) are
+reference to an argument: it must store a copy, or the binding must keep the argument
+alive. The objects aliasing numpy arrays (``alias_t`` arguments, ``LagrangianLinearTIR``,
+``FirstOrderLinearTIR``...) use ``keep_alive_with_object<Nurse, Patient>``
+(``kernel/python/keep_alive_pybind11.hpp``), not ``py::keep_alive``: the latter ties the
+array to the Python wrapper of the object, and with ``py::smart_holder`` the C++ object
+outlives its wrapper when C++ owns it (a relation built in a function and linked to an
+interaction): the array was freed, and the relation read freed memory.
+``keep_alive_with_object`` keeps the array until the C++ object is destroyed (weak
+pointer on the holder; the arrays of destroyed objects are released at the next full
+garbage collection). User functions (external forces, nonlinear relations) are
 ``std::function`` objects, so they can be Python callables. The former plugin
 mechanism (C functions loaded by name) has been removed.
 

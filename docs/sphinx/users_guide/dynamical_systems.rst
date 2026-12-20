@@ -58,7 +58,8 @@ The common rules for all members are, 'Name' being the variable:
 * name() gives read access to the object (an Eigen vector or matrix, or a view of it);
 * setConstantName(value, siconos::algebra::copy_t) copies value into the system;
 * setConstantName(value, siconos::algebra::alias_t) links the system to value (no copy: any change
-  in one of them affects the other, and value must outlive the system).
+  in one of them affects the other, and value must outlive the system; in Python, the numpy
+  array is kept alive as long as the system).
 
 User-defined functions: some members can be computed by a function given by the user (any C++
 callable: function, lambda, functor; any Python callable in the Python API). In that case, the

@@ -15,6 +15,16 @@ of the file were added first, and each subsequent addition is placed on a line
   devel
 --------------------------------------------------------------------------------
 
+	* [kernel] Numpy arrays aliased by DSs and relations (alias_t arguments,
+	  LagrangianLinearTIR, FirstOrderLinearTIR...) kept alive as long as the C++
+	  objects (keep_alive_with_object), not only as long as their Python wrappers: a
+	  relation built in a function read freed memory once the function returned
+	  (wrong distances in the guitar example of the tutorials). The mass of the
+	  aliasing LagrangianLinearTIDS constructor was not kept alive at all.
+	* [kernel] EventDriven, CvodeOSI, EventsManager, Event, EventType bound;
+	  Simulation.advanceToEvent, processEvents, eventsManager, timeStep;
+	  LagrangianDS.qMemory(i), velocityMemory(i); constants SICONOS_OSNSP_ED_*.
+	* [cmake] siconos-config.cmake sets SICONOS_HAS_SUNDIALS.
 	* [cmake] version 2027.0rc1.dev0: development toward the release candidate
 	  2027.rc1. The VERSION file accepts the PEP 440 suffixes rcN and .devN
 	  (CMake uses the numeric part, 2027.0.0); scheme in
@@ -240,7 +250,7 @@ Main changes (details in docs/devel/releases/RELEASE_2026.rc2.md):
 	* [kernel] NewtonEuler5DR renamed NewtonEulerVelocityAngularVelocityR,
 	  Lagrangian sparse scleronomous and rheonomous relations
 	* [vkernel] registry-backed storage, dynamic add/remove, FEM/disk contacts
-	* [python] boundary conditions, GPU and parallel solvers in pybind11
+	* [kernel] boundary conditions, GPU and parallel solvers in pybind11
 	* [build] pre-commit hooks (clang-format, ruff, shellcheck), ASan in CI
 
 --------------------------------------------------------------------------------
@@ -254,7 +264,7 @@ Main changes:
 	* [numerics] Solver registration system with unified drivers (REGISTER_SOLVER macros)
 	* [numerics] Rolling friction contact solvers (3D/2D, NSGS, NSN, IPM)
 	* [numerics] Plasticity 2D module (renamed from Mohr-Coulomb)
-	* [python] pybind11 bindings replacing SWIG (with Eigen-NumPy zero-copy mapping)
+	* [kernel] pybind11 bindings replacing SWIG (with Eigen-NumPy zero-copy mapping)
 	* [kernel] C++20 modernization: namespace encapsulation (siconos::), removal of SP::
 	* [build] scikit-build integration, nlohmann/json support
 

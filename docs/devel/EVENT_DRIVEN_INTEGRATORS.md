@@ -102,6 +102,30 @@ The default tolerances are those of the former `LsodarOSI`: `rtol = 10 eps`,
 - the zero-order hold (`ZOHTest`) and the control tests (`PIDTest`, `SMCTest`,
   `ObserverTest`, `TwistingTest`) with their former LSODAR references.
 
+## Python
+
+`siconos.integrators.CvodeOSI` (`setMethod(CvodeOSI.Method.BDF)`, `setJacobian`,
+`setTol(rtol, atol)` with a scalar or one `atol` per component, `setMaxNstep`,
+`setMinMaxStepSizes`, `setMaxOrder`, counters) and `siconos.simulation.EventDriven`
+(`insertIntegrator`, `insertNonSmoothProblem(osnspb, constants.SICONOS_OSNSP_ED_IMPACT /
+SICONOS_OSNSP_ED_SMOOTH_ACC)`, `setToleranceED`, Newton settings). The loop:
+
+```python
+events = simulation.eventsManager()
+while simulation.hasNextEvent():
+    simulation.advanceToEvent()
+    impact = events.nextEvent().getType() == ss.EventType.NS
+    simulation.processEvents()
+    if impact:  # pre-impact state: ds.qMemory(1), ds.velocityMemory(1)
+        ...
+```
+
+Test `kernel/python/tests/test_event_driven.py` (the bouncing ball of `CvodeTest`: impact
+times and velocities in closed form); tutorial notebook
+`siconos-notebooks/st03_bouncing_ball_ed.ipynb`. Like the C++ examples, it sets
+`setToleranceED(1e-8)`: with the default (2.2e-12), the ball keeps bouncing after the
+accumulation point of the impacts (26877 impacts up to t = 10 instead of 147 and rest).
+
 ## Builds and CI
 
 - default: `WITH_SUNDIALS=ON`, `WITH_FORTRAN=OFF`: no Fortran compiler needed. CI: GitLab
@@ -116,6 +140,7 @@ The default tolerances are those of the former `LsodarOSI`: `rtol = 10 eps`,
 1. Tutorials (siconos-tutorials, branch `feature/remove_fortran_code`): `LsodarOSI` replaced
    by `CvodeOSI`; regenerate the references of the event-driven examples with a tolerance
    check (event location is sensitive to `DEFAULT_TOL_ED`, close to round-off).
-2. Python bindings of `CvodeOSI`; `sundials` in the conda-forge recipe at the next release.
+2. Python bindings of `CvodeOSI` and `EventDriven` (done, see above); `sundials` in the
+   conda-forge recipe at the next release.
 3. Constrained mechanical systems with IDA (SUNDIALS, index-1 DAE) as further development
    (what HEM5 was meant for).
