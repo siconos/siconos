@@ -1630,6 +1630,8 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
       .export_values();
 
   py::enum_<SICONOS_FRICTION_2D_NSN_IPARAM>(params, "SICONOS_FRICTION_2D_NSN_IPARAM_enum")
+      .value("SICONOS_FRICTION_2D_NSN_NEWTON_FACTORIZATION",
+             SICONOS_FRICTION_2D_NSN_NEWTON_FACTORIZATION)
       .value("SICONOS_FRICTION_2D_NSN_WARM_START_STRATEGY",
              SICONOS_FRICTION_2D_NSN_WARM_START_STRATEGY)
       .value("SICONOS_FRICTION_2D_NSN_WARM_START_MAX_ITER",

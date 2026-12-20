@@ -11,6 +11,7 @@
 #include <float.h>   // for DBL_EPSILON
 #include <math.h>    // for fabs, INFINITY
 
+#include "nonsmooth_newton_factorization.h"        // for nonsmooth_newton_factorize
 #include "nonsmooth_newton_levenberg_marquardt.h"  // for nonsmooth_newton_lm_direction
 #include "siconos_debug.h"                         // for DEBUG_PRINTF, DEBUG_EXPR, ...
 #ifndef __cplusplus
@@ -455,68 +456,6 @@ static NumericsMatrix* proximal_regularization(NumericsMatrix* jacobian, int num
  *                block entries
  * \param[out] block_matrix triplet sparse matrix to initialize
  */
-/* Factorization of the Newton matrix kept across the iterations
-   (SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE): F is a copy of the matrix
-   of the system in compressed columns; when the matrix of the next iteration has the same
-   pattern, its values are copied into F and F is refactorized with the pivot sequence of the
-   last factorization (NM_LU_refactorize; KLU refactorizes again from scratch when the old
-   pivots are unstable for the new values). */
-typedef struct {
-  NumericsMatrix* F;
-  CS_INT* pattern; /* column pointers, then row indices, of the factorized matrix */
-  size_t pattern_size;
-  int factorizations;   /* new factorizations (pattern changed, first one) */
-  int refactorizations; /* refactorizations with the kept data */
-} GFC3D_NSN_AC_Factorization;
-
-static void gfc3d_nsn_ac_factorization_free(GFC3D_NSN_AC_Factorization* fz) {
-  if (fz->F) NM_free(fz->F);
-  free(fz->pattern);
-  memset(fz, 0, sizeof(*fz));
-}
-
-/* F factorized with the values of A (NM_SPARSE); NULL if the factorization failed */
-static NumericsMatrix* gfc3d_nsn_ac_factorize(GFC3D_NSN_AC_Factorization* fz,
-                                              NumericsMatrix* A) {
-  CSparseMatrix* C = NM_csc(A);
-  if (!C) return NULL;
-  const size_t ncol = (size_t)C->n;
-  const size_t nnz = (size_t)C->p[ncol];
-  const size_t size = ncol + 1 + nnz;
-  if (fz->F && fz->pattern_size == size &&
-      !memcmp(fz->pattern, C->p, (ncol + 1) * sizeof(CS_INT)) &&
-      !memcmp(fz->pattern + ncol + 1, C->i, nnz * sizeof(CS_INT))) {
-    memcpy(NM_csc(fz->F)->x, C->x, nnz * sizeof(double));
-    if (!NM_LU_refactorize(fz->F)) {
-      fz->refactorizations++;
-      return fz->F;
-    }
-  }
-  /* new pattern (or failed refactorization): copy of A, new factorization */
-  if (fz->F) NM_free(fz->F);
-  fz->F = NM_create(NM_SPARSE, A->size0, A->size1);
-  NM_csc_alloc(fz->F, (CS_INT)nnz);
-  CSparseMatrix* Cf = NM_csc(fz->F);
-  memcpy(Cf->p, C->p, (ncol + 1) * sizeof(CS_INT));
-  memcpy(Cf->i, C->i, nnz * sizeof(CS_INT));
-  memcpy(Cf->x, C->x, nnz * sizeof(double));
-  numericsSparseMatrix(fz->F)->origin = NSM_CSC;
-  NSM_linear_solver_params* p = NSM_linearSolverParams(fz->F);
-  if (p && NSM_linear_solver_is_available(NSM_KLU)) p->solver = NSM_KLU;
-  fz->factorizations++;
-  if (NM_LU_factorize(fz->F)) return NULL;
-  if (fz->pattern_size != size) {
-    free(fz->pattern);
-    fz->pattern = (CS_INT*)malloc(size * sizeof(CS_INT));
-    fz->pattern_size = fz->pattern ? size : 0;
-  }
-  if (fz->pattern) {
-    memcpy(fz->pattern, C->p, (ncol + 1) * sizeof(CS_INT));
-    memcpy(fz->pattern + ncol + 1, C->i, nnz * sizeof(CS_INT));
-  }
-  return fz->F;
-}
-
 static void setup_contact_jacobian_blocks(int num_contacts, double* block_values,
                                           CSparseMatrix* block_matrix) {
   block_matrix->m = 3 * num_contacts;
@@ -1037,7 +976,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
                                                     (int)jacobian_triplet->n, nsm_jacobian);
 
   /* Factorization kept across the iterations (KLU_REFACTORIZE) */
-  GFC3D_NSN_AC_Factorization fz;
+  NonsmoothNewtonFactorization fz;
   memset(&fz, 0, sizeof(fz));
   const int refactorize = options->iparam[SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION] ==
                           SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE;
@@ -1289,7 +1228,7 @@ restart:
          from one iteration to the next) */
       NumericsMatrix* J_factorized = NULL;
       if (refactorize) {
-        J_factorized = gfc3d_nsn_ac_factorize(&fz, J_to_solve);
+        J_factorized = nonsmooth_newton_factorize(&fz, J_to_solve);
         if (!J_factorized) linear_solver_info = 1;
       }
       if (linear_solver_info) {
@@ -1496,7 +1435,7 @@ restart:
                           "---- GFC3D - NSN_AC - Newton matrix: %d factorizations, %d "
                           "refactorizations",
                           fz.factorizations, fz.refactorizations);
-  gfc3d_nsn_ac_factorization_free(&fz);
+  nonsmooth_newton_factorization_free(&fz);
   NM_clear(nm_jacobian);
   free(nm_jacobian);
   if (reg_eye) {

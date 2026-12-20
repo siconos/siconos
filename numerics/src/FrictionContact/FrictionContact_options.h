@@ -532,6 +532,10 @@ enum SICONOS_FRICTION_3D_NSN_IPARAM {
 
 /** Indices for global 2D NSN solver integer parameters */
 enum SICONOS_FRICTION_2D_NSN_IPARAM {
+  /** Factorization of the Newton matrix (values of
+   * SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION, default KLU_REFACTORIZE), same index as
+   * SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION */
+  SICONOS_FRICTION_2D_NSN_NEWTON_FACTORIZATION = 19,
   /** Warm-start strategy: run a few SICONOS_GLOBAL_FRICTION_2D_VI_FPP iterations before NSN
    *  (see SICONOS_FRICTION_2D_NSN_WARM_START)
    */
@@ -638,7 +642,8 @@ enum SICONOS_FRICTION_2D_NSN_FORMULATION {
 };
 
 /** Factorization of the Newton matrix J (regularized) of SICONOS_GLOBAL_FRICTION_3D_NSN_AC
- * (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile, docs/devel/FRICTION_CONTACT.md
+ * and SICONOS_GLOBAL_FRICTION_2D_NSN_AC (nonsmooth_newton_factorization.h,
+ * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile, docs/devel/FRICTION_CONTACT.md
  * #nsn-ac-refactorize). The pattern of J is the same at every iteration (its entries are
  * rewritten in place; the regularizations add to its diagonal): the pivot sequence of the
  * previous factorization can be kept. */
