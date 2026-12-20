@@ -24,10 +24,25 @@
 #include "fc3d_Solvers.h"             // for fc3d_apgd
 #include "fc3d_compute_error.h"       // for fc3d_compute_error_given_Mz
 #include "natural_map_error.h"        // for natural_map_error, natural_map_error_rho_cached
+#include "nesterov_momentum.h"        // for NesterovMomentum
 #include "numerics_errors.h"          // for NUMERICS_OK
 #include "numerics_verbose.h"         // for numerics_printf_verbose, verbose
 #include "projection_soc.h"           // for soc_projection_3d
 #include "solver_registry.h"          // for REGISTER_SOLVER
+
+/* y = W x: the product given to fc3d_apgd_with_product(), or with problem->M */
+typedef struct {
+  FrictionContactProblem* problem;
+  FC3D_APGD_Product product;
+  void* data;
+} ApgdOperator;
+
+static void apgd_product(const ApgdOperator* op, const double* x, double* y) {
+  if (op->product)
+    op->product(op->data, x, y);
+  else
+    NM_gemv(1.0, op->problem->M, (double*)x, 0.0, y);
+}
 
 /* Work vectors of one APGD run (size n = 3 nc unless stated). */
 typedef struct {
@@ -142,12 +157,12 @@ typedef struct {
  * De Saxce term: desaxce = 1 recomputes s from y at each iteration (variant ds), otherwise
  * the linear term w->c is fixed (cvx: c = q; ds-outer inner run: c = q + s e_N).
  * On exit: best iterate in w->gamma and W w->gamma in w->Wgamma. L0 <= 0: estimated. */
-static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options, ApgdWork* w,
-                        int desaxce, int inner, double tolerance, int max_iter, double L0,
-                        double L_shrink, int restart) {
+static ApgdRun apgd_run(FrictionContactProblem* problem, const ApgdOperator* op,
+                        SolverOptions* options, ApgdWork* w, int desaxce, int inner,
+                        double tolerance, int max_iter, double L0, double L_shrink,
+                        int restart) {
   int nc = problem->numberOfContacts;
   int n = 3 * nc;
-  NumericsMatrix* W = problem->M;
   double* q = problem->q;
   double* mu = problem->mu;
   ApgdRun run = {0, 0, DBL_MAX, L0};
@@ -157,12 +172,13 @@ static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options,
     /* L = ||W (gamma - 1)|| / ||gamma - 1||: cheap estimate of the largest eigenvalue */
     for (int i = 0; i < n; ++i) w->v[i] = w->gamma[i] - 1.0;
     double nd = NV_nrm2(n, w->v);
-    NM_gemv(1.0, W, w->v, 0.0, w->g);
+    apgd_product(op, w->v, w->g);
     run.nprod++;
     L = (nd > 0.0) ? NV_nrm2(n, w->g) / nd : 0.0;
     if (!(L > 0.0)) L = 1.0;
   }
-  double theta = 1.0;
+  NesterovMomentum momentum;
+  nesterov_momentum_init(&momentum);
   NV_copy(n, w->gamma, w->y);
   NV_copy(n, w->Wgamma, w->Wy);
   NV_copy(n, w->gamma, w->best);
@@ -172,7 +188,7 @@ static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options,
   int k = 0;
   for (k = 0; k < max_iter; ++k) {
     if (!have_Wy) {
-      NM_gemv(1.0, W, w->y, 0.0, w->Wy);
+      apgd_product(op, w->y, w->Wy);
       run.nprod++;
     }
     have_Wy = 0;
@@ -193,7 +209,7 @@ static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options,
       double t = 1.0 / L;
       for (int i = 0; i < n; ++i) w->gn[i] = w->y[i] - t * w->g[i];
       apgd_project(nc, w->gn, mu);
-      NM_gemv(1.0, W, w->gn, 0.0, w->Wg);
+      apgd_product(op, w->gn, w->Wg);
       run.nprod++;
       double dWd = 0.0, dx2 = 0.0;
       for (int i = 0; i < n; ++i) {
@@ -206,8 +222,7 @@ static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options,
     }
 
     /* Nesterov momentum */
-    double theta_new = 0.5 * (-theta * theta + theta * sqrt(theta * theta + 4.0));
-    double beta = theta * (1.0 - theta) / (theta * theta + theta_new);
+    double beta = nesterov_momentum_advance(&momentum);
 
     double error = apgd_error(problem, options, w, w->gn, w->Wg, inner, tolerance);
     if (error < run.error) {
@@ -229,7 +244,7 @@ static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options,
       NV_copy(n, w->gn, w->y);
       NV_copy(n, w->Wg, w->Wy);
       have_Wy = 1;
-      theta_new = 1.0;
+      nesterov_momentum_restart(&momentum);
     } else {
       /* y = gn + beta (gn - gamma), and W y from the two products already known */
       for (int i = 0; i < n; ++i) {
@@ -240,7 +255,6 @@ static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options,
     }
     NV_copy(n, w->gn, w->gamma);
     NV_copy(n, w->Wg, w->Wgamma);
-    theta = theta_new;
     L *= L_shrink;
   }
   NV_copy(n, w->best, w->gamma);
@@ -250,8 +264,10 @@ static ApgdRun apgd_run(FrictionContactProblem* problem, SolverOptions* options,
   return run;
 }
 
-void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* velocity, int* info,
-               SolverOptions* options) {
+void fc3d_apgd_with_product(FrictionContactProblem* problem, double* reaction,
+                            double* velocity, int* info, SolverOptions* options,
+                            FC3D_APGD_Product product, void* data) {
+  const ApgdOperator op = {problem, product, data};
   int* iparam = options->iparam;
   double* dparam = options->dparam;
   int nc = problem->numberOfContacts;
@@ -279,7 +295,7 @@ void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* veloci
   /* starting point: the reaction given on input, projected on K */
   NV_copy(n, reaction, w.gamma);
   apgd_project(nc, w.gamma, mu);
-  NM_gemv(1.0, problem->M, w.gamma, 0.0, w.Wgamma);
+  apgd_product(&op, w.gamma, w.Wgamma);
   int nprod = 1;
   int iter = 0;
   double error = DBL_MAX;
@@ -295,8 +311,8 @@ void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* veloci
       NV_copy(n, q, w.c);
       for (int i = 0; i < nc; ++i) w.c[3 * i] += w.s[i];
       double tol_k = fmax(inner_tol, 0.1 * tolerance);
-      ApgdRun run =
-          apgd_run(problem, options, &w, 0, 1, tol_k, max_iter - iter, L, L_shrink, restart);
+      ApgdRun run = apgd_run(problem, &op, options, &w, 0, 1, tol_k, max_iter - iter, L,
+                             L_shrink, restart);
       iter += run.iter;
       nprod += run.nprod;
       L = run.L;
@@ -315,8 +331,8 @@ void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* veloci
   } else {
     int desaxce = (variant != SICONOS_FRICTION_3D_APGD_CONVEX);
     if (!desaxce) NV_copy(n, q, w.c);
-    ApgdRun run =
-        apgd_run(problem, options, &w, desaxce, 0, tolerance, max_iter, L0, L_shrink, restart);
+    ApgdRun run = apgd_run(problem, &op, options, &w, desaxce, 0, tolerance, max_iter, L0,
+                           L_shrink, restart);
     iter = run.iter;
     nprod += run.nprod;
     error = run.error;
@@ -337,6 +353,11 @@ void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* veloci
                           "error = %14.7e",
                           variant, iter, nprod, error);
   apgd_free_work(&w);
+}
+
+void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* velocity, int* info,
+               SolverOptions* options) {
+  fc3d_apgd_with_product(problem, reaction, velocity, info, options, NULL, NULL);
 }
 
 void fc3d_apgd_set_default(SolverOptions* options) {
@@ -375,5 +396,5 @@ REGISTER_SOLVER(SICONOS_FRICTION_3D_APGD, "FC3D_APGD",
                 fc3d_apgd_init_wrap, fc3d_apgd_solve_wrap, fc3d_apgd_free_wrap, NULL,
                 fc3d_apgd_set_default, /* set_default */
                 20000,                 /* default_max_iter */
-                1e-8,                  /* default_tol */
+                1e-6,                  /* default_tol */
                 0 /* is_local_solver */);

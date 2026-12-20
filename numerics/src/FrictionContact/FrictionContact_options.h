@@ -209,6 +209,9 @@ enum FRICTION_SOLVER {
   SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_PROX = 620,
   /** APGD (SICONOS_FRICTION_3D_APGD) on the reduced problem W = H^T M^{-1} H */
   SICONOS_GLOBAL_FRICTION_3D_APGD_WR = 621,
+  /** APGD without W: products W x = H^T (M^{-1} H x) (velocity update, as
+      SICONOS_GLOBAL_FRICTION_3D_NSGS) */
+  SICONOS_GLOBAL_FRICTION_3D_APGD = 622,
 
   /* -----------------------------------------------------------------------
    * Global 2D Frictional Contact solvers (IDs 700-799)

@@ -250,6 +250,27 @@ void fc3d_VI_FixedPointProjection_Cylinder(FrictionContactProblem* problem, doub
 void fc3d_apgd(FrictionContactProblem* problem, double* reaction, double* velocity, int* info,
                SolverOptions* options);
 
+/** y = W x, the product with the Delassus matrix given to fc3d_apgd_with_product() */
+typedef void (*FC3D_APGD_Product)(void* data, const double* x, double* y);
+
+/**
+   fc3d_apgd() with the product y = W x given by a function: W is not assembled (e.g. the
+   global problem, W = H^T M^{-1} H, gfc3d_apgd()). Only the diagonal blocks of problem->M
+   are read (balance rho of the error, fc3d_compute_error_given_Mz()), with problem->q and
+   problem->mu. product = NULL: fc3d_apgd().
+
+   \param problem the problem (q, mu, and the diagonal blocks of M)
+   \param reaction in-out, the starting point and the solution
+   \param velocity out, W r + q
+   \param info 0 if the solution is found
+   \param options the options of fc3d_apgd()
+   \param product y = W x, or NULL
+   \param data first argument of product
+*/
+void fc3d_apgd_with_product(FrictionContactProblem* problem, double* reaction,
+                            double* velocity, int* info, SolverOptions* options,
+                            FC3D_APGD_Product product, void* data);
+
 /** Default parameters of fc3d_apgd() (set_default of the solver registry). */
 void fc3d_apgd_set_default(SolverOptions* options);
 

@@ -228,6 +228,10 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
       gfc3d_admm_wr(problem, reaction, velocity, globalVelocity, &info, options);
       break;
     }
+    case SICONOS_GLOBAL_FRICTION_3D_APGD: {
+      gfc3d_apgd(problem, reaction, velocity, globalVelocity, &info, options);
+      break;
+    }
     case SICONOS_GLOBAL_FRICTION_3D_APGD_WR: {
       numerics_printf_verbose(1,
                               " ========== Call APGD_WR solver with reformulation into "

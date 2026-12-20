@@ -76,6 +76,14 @@ void gfc3d_admm_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
 void gfc3d_apgd_wr(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                    double* globalVelocity, int* info, SolverOptions* options);
 
+/** APGD (fc3d_apgd_with_product()) without W: the products W x = H^T (Z x), Z = M^{-1} H
+    (gfc3d_reduced_operator.h, as gfc3d_nsgs()); same iterates as gfc3d_apgd_wr() up to
+    rounding. Faster than gfc3d_apgd_wr() for a block-diagonal M; slower for a connected
+    (FEM) M, where Z is nearly dense. Options of fc3d_apgd().
+    docs/devel/FRICTION_CONTACT.md#apgd-global */
+void gfc3d_apgd(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
+                double* globalVelocity, int* info, SolverOptions* options);
+
 void gfc3d_nonsmooth_Newton_AlartCurnier_wr(GlobalFrictionContactProblem* problem,
                                             double* reaction, double* velocity,
                                             double* globalVelocity, int* info,

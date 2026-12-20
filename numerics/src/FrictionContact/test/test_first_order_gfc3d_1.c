@@ -15,7 +15,7 @@
 
 TestCase* build_test_collection(int n_data, const char** data_collection,
                                 int* number_of_tests) {
-  int n_solvers = 11;
+  int n_solvers = 13;
   *number_of_tests = n_data * n_solvers;
   TestCase* collection = (TestCase*)malloc((*number_of_tests) * sizeof(TestCase));
 
@@ -138,6 +138,19 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
         SICONOS_FRICTION_3D_ADMM_UPDATE_S_NO;
     collection[current].options->iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING] =
         SICONOS_FRICTION_3D_RESCALING_BALANCING_MHHT;
+    current++;
+  }
+  // APGD without W (velocity update) and on the reduced problem
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(SICONOS_GLOBAL_FRICTION_3D_APGD);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
+    current++;
+  }
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(SICONOS_GLOBAL_FRICTION_3D_APGD_WR);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-8;
     current++;
   }
 
