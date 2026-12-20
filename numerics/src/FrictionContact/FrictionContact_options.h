@@ -503,6 +503,9 @@ enum SICONOS_FRICTION_3D_NSN_IPARAM {
   SICONOS_FRICTION_3D_NSN_MEMORY_ALLOCATED = 17,
   /** MPI communicator for distributed solving */
   SICONOS_FRICTION_3D_NSN_MPI_COM = 18,
+  /** Factorization of the Newton matrix of SICONOS_GLOBAL_FRICTION_3D_NSN_AC (see
+     SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION; default KLU_REFACTORIZE) */
+  SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION = 19,
   /** Warm-start strategy for SICONOS_GLOBAL_FRICTION_3D_NSN_AC (see
      SICONOS_FRICTION_3D_NSN_WARM_START) */
   SICONOS_FRICTION_3D_NSN_WARM_START_STRATEGY = 20,
@@ -632,6 +635,22 @@ enum SICONOS_FRICTION_2D_NSN_FORMULATION {
   SICONOS_FRICTION_2D_NSN_FORMULATION_ALART_CURNIER = 0,
   /** Jean--Moreau radius mu * r_N */
   SICONOS_FRICTION_2D_NSN_FORMULATION_JEAN_MOREAU = 1,
+};
+
+/** Factorization of the Newton matrix J (regularized) of SICONOS_GLOBAL_FRICTION_3D_NSN_AC
+ * (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile, docs/devel/FRICTION_CONTACT.md
+ * #nsn-ac-refactorize). The pattern of J is the same at every iteration (its entries are
+ * rewritten in place; the regularizations add to its diagonal): the pivot sequence of the
+ * previous factorization can be kept. */
+enum SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION {
+  /** new factorization at each iteration, default sparse solver (NSM_default_linear_solver);
+      the behaviour before 2026-12-20 */
+  SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_NEW = 0,
+  /** KLU when it is built (default sparse solver otherwise): one factorization, then
+      refactorizations with the same pivot sequence while the pattern does not change, a new
+      factorization when KLU finds the refactorization unstable (pivot growth, condition
+      estimate: NM_KLU_refactorize) */
+  SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE = 1
 };
 
 enum SICONOS_FC3D_NSN_LINEAR_SOLVER {

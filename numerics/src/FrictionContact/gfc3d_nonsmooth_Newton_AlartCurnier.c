@@ -306,7 +306,10 @@ static CS_INT build_jacobian_pattern(CSparseMatrix* mass_matrix, CSparseMatrix* 
  * \brief Refresh the contact blocks \f$A\f$ and \f$B\f$ of the Jacobian.
  *
  * Only the entries with magnitude larger than DBL_EPSILON are kept, which
- * avoids storing exact zeros in the sparse pattern.
+ * avoids storing exact zeros in the sparse pattern, unless keep_zeros: every entry of the
+ * 3x3 blocks is then stored, and the pattern of the Jacobian is the same at every iteration
+ * (SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE: the pivot sequence is kept;
+ * with the zeros dropped the pattern changed whenever a contact changed status).
  *
  * \param[in] mass_matrix triplet sparse matrix \f$M\f$
  * \param[in] contact_matrix triplet sparse matrix \f$H\f$
@@ -316,10 +319,12 @@ static CS_INT build_jacobian_pattern(CSparseMatrix* mass_matrix, CSparseMatrix* 
  *                are overwritten
  * \param[in] contact_block_start triplet index returned by
  *            build_jacobian_pattern()
+ * \param[in] keep_zeros 1: every entry of A and B stored
  */
 static void update_jacobian_blocks(CSparseMatrix* mass_matrix, CSparseMatrix* contact_matrix,
                                    CSparseMatrix* contact_jac_A, CSparseMatrix* contact_jac_B,
-                                   CSparseMatrix* jacobian, CS_INT contact_block_start) {
+                                   CSparseMatrix* jacobian, CS_INT contact_block_start,
+                                   int keep_zeros) {
   assert(mass_matrix->nz >= 0);
   assert(contact_matrix->nz >= 0);
   assert(contact_jac_A->nz >= 0);
@@ -346,7 +351,7 @@ static void update_jacobian_blocks(CSparseMatrix* mass_matrix, CSparseMatrix* co
   jacobian->nz = contact_block_start;
 
   for (int e = 0; e < contact_jac_A->nz; ++e) {
-    if (fabs(contact_jac_A->x[e]) > DBL_EPSILON) {
+    if (keep_zeros || fabs(contact_jac_A->x[e]) > DBL_EPSILON) {
       jacobian->i[jacobian->nz] = contact_jac_A->i[e] + mass_matrix->m + contact_matrix->n;
       jacobian->p[jacobian->nz] = contact_jac_A->p[e] + mass_matrix->n;
       jacobian->x[jacobian->nz] = contact_jac_A->x[e];
@@ -358,7 +363,7 @@ static void update_jacobian_blocks(CSparseMatrix* mass_matrix, CSparseMatrix* co
 
   /* Overwrite B. */
   for (int e = 0; e < contact_jac_B->nz; ++e) {
-    if (fabs(contact_jac_B->x[e]) > DBL_EPSILON) {
+    if (keep_zeros || fabs(contact_jac_B->x[e]) > DBL_EPSILON) {
       jacobian->i[jacobian->nz] = contact_jac_B->i[e] + mass_matrix->m + contact_matrix->n;
       jacobian->p[jacobian->nz] = contact_jac_B->p[e] + mass_matrix->n + contact_jac_A->n;
       jacobian->x[jacobian->nz] = contact_jac_B->x[e];
@@ -450,6 +455,68 @@ static NumericsMatrix* proximal_regularization(NumericsMatrix* jacobian, int num
  *                block entries
  * \param[out] block_matrix triplet sparse matrix to initialize
  */
+/* Factorization of the Newton matrix kept across the iterations
+   (SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE): F is a copy of the matrix
+   of the system in compressed columns; when the matrix of the next iteration has the same
+   pattern, its values are copied into F and F is refactorized with the pivot sequence of the
+   last factorization (NM_LU_refactorize; KLU refactorizes again from scratch when the old
+   pivots are unstable for the new values). */
+typedef struct {
+  NumericsMatrix* F;
+  CS_INT* pattern; /* column pointers, then row indices, of the factorized matrix */
+  size_t pattern_size;
+  int factorizations;   /* new factorizations (pattern changed, first one) */
+  int refactorizations; /* refactorizations with the kept data */
+} GFC3D_NSN_AC_Factorization;
+
+static void gfc3d_nsn_ac_factorization_free(GFC3D_NSN_AC_Factorization* fz) {
+  if (fz->F) NM_free(fz->F);
+  free(fz->pattern);
+  memset(fz, 0, sizeof(*fz));
+}
+
+/* F factorized with the values of A (NM_SPARSE); NULL if the factorization failed */
+static NumericsMatrix* gfc3d_nsn_ac_factorize(GFC3D_NSN_AC_Factorization* fz,
+                                              NumericsMatrix* A) {
+  CSparseMatrix* C = NM_csc(A);
+  if (!C) return NULL;
+  const size_t ncol = (size_t)C->n;
+  const size_t nnz = (size_t)C->p[ncol];
+  const size_t size = ncol + 1 + nnz;
+  if (fz->F && fz->pattern_size == size &&
+      !memcmp(fz->pattern, C->p, (ncol + 1) * sizeof(CS_INT)) &&
+      !memcmp(fz->pattern + ncol + 1, C->i, nnz * sizeof(CS_INT))) {
+    memcpy(NM_csc(fz->F)->x, C->x, nnz * sizeof(double));
+    if (!NM_LU_refactorize(fz->F)) {
+      fz->refactorizations++;
+      return fz->F;
+    }
+  }
+  /* new pattern (or failed refactorization): copy of A, new factorization */
+  if (fz->F) NM_free(fz->F);
+  fz->F = NM_create(NM_SPARSE, A->size0, A->size1);
+  NM_csc_alloc(fz->F, (CS_INT)nnz);
+  CSparseMatrix* Cf = NM_csc(fz->F);
+  memcpy(Cf->p, C->p, (ncol + 1) * sizeof(CS_INT));
+  memcpy(Cf->i, C->i, nnz * sizeof(CS_INT));
+  memcpy(Cf->x, C->x, nnz * sizeof(double));
+  numericsSparseMatrix(fz->F)->origin = NSM_CSC;
+  NSM_linear_solver_params* p = NSM_linearSolverParams(fz->F);
+  if (p && NSM_linear_solver_is_available(NSM_KLU)) p->solver = NSM_KLU;
+  fz->factorizations++;
+  if (NM_LU_factorize(fz->F)) return NULL;
+  if (fz->pattern_size != size) {
+    free(fz->pattern);
+    fz->pattern = (CS_INT*)malloc(size * sizeof(CS_INT));
+    fz->pattern_size = fz->pattern ? size : 0;
+  }
+  if (fz->pattern) {
+    memcpy(fz->pattern, C->p, (ncol + 1) * sizeof(CS_INT));
+    memcpy(fz->pattern + ncol + 1, C->i, nnz * sizeof(CS_INT));
+  }
+  return fz->F;
+}
+
 static void setup_contact_jacobian_blocks(int num_contacts, double* block_values,
                                           CSparseMatrix* block_matrix) {
   block_matrix->m = 3 * num_contacts;
@@ -969,6 +1036,12 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   NumericsMatrix* nm_jacobian = NM_create_with_data(NM_SPARSE, (int)jacobian_triplet->m,
                                                     (int)jacobian_triplet->n, nsm_jacobian);
 
+  /* Factorization kept across the iterations (KLU_REFACTORIZE) */
+  GFC3D_NSN_AC_Factorization fz;
+  memset(&fz, 0, sizeof(fz));
+  const int refactorize = options->iparam[SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION] ==
+                          SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE;
+
   /* Optional Jacobian regularization matrix (regul * I). */
   NumericsMatrix* reg_eye = NULL;
   const int regularization = options->iparam[SICONOS_FRICTION_3D_NSN_REGULARIZATION];
@@ -1144,7 +1217,7 @@ restart:
 
     /* Refresh the contact blocks of the global Jacobian. */
     update_jacobian_blocks(NM_triplet(problem->M), NM_triplet(problem->H), &jac_A_sparse,
-                           &jac_B_sparse, jacobian_triplet, contact_block_start);
+                           &jac_B_sparse, jacobian_triplet, contact_block_start, refactorize);
 
     /* Newton direction: newton_direction = -Psi(x_k). */
     NV_copy(system_size, system_residual, newton_direction);
@@ -1212,19 +1285,31 @@ restart:
      * underlying triplet data has changed since the previous iteration. */
     int linear_solver_info = 0;
     if (!(use_lm && lm_info == 0)) {
-      if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL &&
-          J_to_solve != nm_jacobian) {
+      /* KLU_REFACTORIZE: the factors of J_to_solve are those of fz.F (the pivot sequence kept
+         from one iteration to the next) */
+      NumericsMatrix* J_factorized = NULL;
+      if (refactorize) {
+        J_factorized = gfc3d_nsn_ac_factorize(&fz, J_to_solve);
+        if (!J_factorized) linear_solver_info = 1;
+      }
+      if (linear_solver_info) {
+        /* factorization failed: reported below */
+      } else if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL &&
+                 J_to_solve != nm_jacobian) {
         /* factors of the regularized matrix, refinement on the exact Jacobian */
         double refinement_residual = 0.0;
         int refinement_solves = 0;
         linear_solver_info = NM_LU_solve_refined(
-            NM_preserve(NM_unpreserve(J_to_solve)), nm_jacobian, newton_direction,
-            GFC3D_NSN_AC_MAX_REFINEMENT, &refinement_residual, &refinement_solves);
+            J_factorized ? J_factorized : NM_preserve(NM_unpreserve(J_to_solve)), nm_jacobian,
+            newton_direction, GFC3D_NSN_AC_MAX_REFINEMENT, &refinement_residual,
+            &refinement_solves);
         numerics_printf_verbose(2,
                                 "---- GFC3D - NSN_AC iteration %d, zero-diagonal "
                                 "regularization: %d solves, relative residual %e",
                                 iteration, refinement_solves, refinement_residual);
-      } else
+      } else if (J_factorized)
+        linear_solver_info = NM_LU_solve(J_factorized, newton_direction, 1);
+      else
         linear_solver_info =
             NM_LU_solve(NM_preserve(NM_unpreserve(J_to_solve)), newton_direction, 1);
     }
@@ -1407,6 +1492,11 @@ restart:
   }
 #endif
 
+  numerics_printf_verbose(1,
+                          "---- GFC3D - NSN_AC - Newton matrix: %d factorizations, %d "
+                          "refactorizations",
+                          fz.factorizations, fz.refactorizations);
+  gfc3d_nsn_ac_factorization_free(&fz);
   NM_clear(nm_jacobian);
   free(nm_jacobian);
   if (reg_eye) {
@@ -1458,6 +1548,8 @@ void gfc3d_nonsmooth_newton_alart_curnier_set_default(SolverOptions* options) {
    * of ZERO_DIAGONAL and YES. */
   options->iparam[SICONOS_FRICTION_3D_NSN_REGULARIZATION] =
       SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL;
+  options->iparam[SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION] =
+      SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE;
   options->dparam[SICONOS_FRICTION_3D_NSN_TAU] = 1.0;
   options->dparam[SICONOS_FRICTION_3D_NSN_REGUL] = 1e-6;
 
