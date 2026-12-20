@@ -91,6 +91,11 @@ typedef struct {
   CS_INT* J_map; /* triplet -> compressed columns of J (CSparseMatrix_compress_map) */
   int J_map_tried;
   int solve_refinement; /* refinement steps of each solve with J (iparam SOLVE_REFINEMENT) */
+  /* smoothing of the s rows by the predictor-corrector of the hybrid path following:
+     s^2 = |u_T|^2 + smooth_c mu^2 (0: none, ANM series); smooth_mu: the mu of the fixed-mu
+     IPM (anm_refinement) and of anm_build_point */
+  double smooth_c;
+  double smooth_mu;
   double* work_nd;
   double* work_m;
 } anm_model;
@@ -174,6 +179,13 @@ static void anm_add_Q(anm_model* md, double alpha, const double* x, const double
   }
 }
 
+/* |u_T| of contact c, smoothed by md->smooth_c mu^2 (hybrid predictor-corrector) */
+static double anm_tangent_norm(const anm_model* md, const double* u, int c, double mu) {
+  const double nt = hypot(u[3 * c + 1], u[3 * c + 2]);
+  if (md->smooth_c <= 0.0) return nt;
+  return sqrt(nt * nt + md->smooth_c * (mu * mu));
+}
+
 /* residual of the homotopy R(x) - mu (F + R0), F = (0, 2 e, 0, 0) */
 static void anm_residual(anm_model* md, const double* x, double mu, double* out) {
   const double* u = x + ANM_U(md);
@@ -183,8 +195,10 @@ static void anm_residual(anm_model* md, const double* x, double mu, double* out)
   anm_jprod(md->n, u, r, out + ANM_R(md));
   for (int c = 0; c < md->n; c++) {
     out[ANM_R(md) + 3 * c] -= 2.0 * mu;
-    out[ANM_S(md) + c] =
-        s[c] * s[c] - u[3 * c + 1] * u[3 * c + 1] - u[3 * c + 2] * u[3 * c + 2];
+    /* one expression (the contraction into FMAs is part of the reference results) */
+    out[ANM_S(md) + c] = s[c] * s[c] - u[3 * c + 1] * u[3 * c + 1] -
+                         u[3 * c + 2] * u[3 * c + 2] -
+                         (md->smooth_c > 0.0 ? md->smooth_c * mu * mu : 0.0);
   }
   anm_dual(md, x, out + ANM_V(md));
   NV_axpy(md->size, -mu, md->R0, out);
@@ -199,7 +213,7 @@ static void anm_ipm_residual(anm_model* md, const double* x, double mu, double* 
   anm_jprod(md->n, u, r, out + ANM_R(md));
   for (int c = 0; c < md->n; c++) {
     out[ANM_R(md) + 3 * c] -= 2.0 * mu;
-    out[ANM_S(md) + c] = s[c] - hypot(u[3 * c + 1], u[3 * c + 2]);
+    out[ANM_S(md) + c] = s[c] - anm_tangent_norm(md, u, c, mu);
   }
   anm_dual(md, x, out + ANM_V(md));
 }
@@ -231,13 +245,13 @@ static double anm_cone_violation(int n, const double* x) {
   return out;
 }
 
-/* s = |u_T| and v = M^-1 (q + H P r) from (u, r) */
+/* s = |u_T| (smoothed at md->smooth_mu) and v = M^-1 (q + H P r) from (u, r) */
 static int anm_build_point(anm_model* md, double* x) {
   const double* u = x + ANM_U(md);
   const double* r = x + ANM_R(md);
   double* s = x + ANM_S(md);
   double* v = x + ANM_V(md);
-  for (int c = 0; c < md->n; c++) s[c] = hypot(u[3 * c + 1], u[3 * c + 2]);
+  for (int c = 0; c < md->n; c++) s[c] = anm_tangent_norm(md, u, c, md->smooth_mu);
   NV_copy(md->m, md->q, v);
   anm_Ht_r(md, 1.0, r, 1.0, v);
   return NM_LU_solve(NM_preserve(md->M_lu), v, 1);
@@ -314,7 +328,10 @@ static NumericsMatrix* anm_jacobian(anm_model* md, const double* x, int anm) {
       CSparseMatrix_entry(T, row, cu + 3 * c + 2, -2.0 * u2);
       CSparseMatrix_entry(T, row, cs + c, 2.0 * s[c]);
     } else {
-      const double nt = hypot(u1, u2);
+      const double nt =
+          md->smooth_c > 0.0
+              ? sqrt(u1 * u1 + u2 * u2 + md->smooth_c * (md->smooth_mu * md->smooth_mu))
+              : hypot(u1, u2);
       CSparseMatrix_entry(T, row, cu + 3 * c + 1, nt > 0.0 ? -u1 / nt : 0.0);
       CSparseMatrix_entry(T, row, cu + 3 * c + 2, nt > 0.0 ? -u2 / nt : 0.0);
       CSparseMatrix_entry(T, row, cs + c, 1.0);
@@ -388,6 +405,7 @@ static int anm_refinement(anm_model* md, double* x, double mu, double tol, doubl
                           double* work) {
   const int size = md->size, nd = md->nd;
   int flag = 0;
+  md->smooth_mu = mu;
   anm_build_point(md, x);
   for (int it = 0; it < ANM_REFINEMENT_MAX_ITER; it++) {
     anm_ipm_residual(md, x, mu, rhs);
@@ -756,6 +774,290 @@ static double anm_original_error(GlobalFrictionContactProblem* problem, anm_mode
   return isfinite(error) ? error : INFINITY;
 }
 
+/* ---- Hybrid path following (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-chute) ----
+ * SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID: a pseudo-arclength predictor-corrector
+ * follows the homotopy path G(x, mu) = R(x) - mu (F + R0) = 0 from the starting point, with
+ * the s rows smoothed (s^2 = |u_T|^2 + c mu^2); the ANM series take over when it reaches
+ * mu_end mu0 or the error switch_error, stalls, or goes back up the path, from its end point
+ * or from a checkpoint (points spaced in mu kept on the way), without smoothing.
+ * Port of the prototype anm_pade3/anm_pc.c (environment variables ANM_PC, ANM_HYBRID,
+ * ANM_SMOOTH_C, ANM_SMOOTH_P = 2, ANM_PC_SWITCH, ANM_PC_MU_END -> iparam PATH_FOLLOWING,
+ * dparam PC_SMOOTHING, PC_SWITCH_ERROR, PC_MU_END). Same iterates as the prototype, bit for
+ * bit, except: |u_T| by hypot when there is no smoothing (the ANM series then give the
+ * iterates of PATH_FOLLOWING_ANM), and the Pade step of this file (the prototype also
+ * accepted Pade steps shorter than 1.05 times the polynomial step); the frozen-s check of the
+ * prototype is not ported. */
+
+/* corrector: chord Newton iterations, convergence when |G| <= ANM_PC_ETA mu */
+#define ANM_PC_KMAX 4
+#define ANM_PC_ETA 0.1
+/* predictor: mu changes by at most a factor ANM_PC_THETA (or 1 / ANM_PC_THETA) per step */
+#define ANM_PC_THETA 0.1
+/* step growth after a corrector converged in one iteration */
+#define ANM_PC_GROW 1.5
+/* attempts of a step (step halved after each rejection, recovery every third) */
+#define ANM_PC_ATTEMPTS 40
+/* stagnation: hand over after this many recoveries or steps */
+#define ANM_PC_MAX_RESTARTS 10
+#define ANM_PC_MAX_STEPS 600
+/* checkpoints: at most ANM_PC_CK_MAX, a new one when mu decreased by ANM_PC_CK_RATIO */
+#define ANM_PC_CK_MAX 8
+#define ANM_PC_CK_RATIO 3.0
+
+typedef struct {
+  int restarts, steps, rejected, factorizations, solves, folds;
+} anm_pc_stats;
+
+typedef struct {
+  double* x; /* ANM_PC_CK_MAX points */
+  double mu[ANM_PC_CK_MAX];
+  int count;
+} anm_checkpoints;
+
+/* stop flags of the predictor-corrector (hybrid hand-over to the ANM series) */
+enum {
+  ANM_PC_STEP_REJECTED = 1, /* no step accepted after ANM_PC_ATTEMPTS attempts */
+  ANM_PC_MU_UP = 2,         /* mu went back up the path (> 1e3 its minimum) */
+  ANM_PC_MU_ZERO = 6,       /* mu < 1e-30 */
+  ANM_PC_SOLVE = 11,        /* linear solver */
+  ANM_PC_MU_END = 12,       /* end of the path, mu < mu_end mu0 */
+  ANM_PC_SWITCH = 13,       /* error below switch_error */
+  ANM_PC_STAGNATION = 14    /* too many recoveries or steps */
+};
+
+static double anm_pc_residual(anm_model* md, const double* x, double mu, double* out) {
+  anm_residual(md, x, mu, out);
+  return anm_norm_inf(md->size, out);
+}
+
+/* (u, r) strictly inside the cones and s >= 0 */
+static int anm_pc_inside(const anm_model* md, const double* x) {
+  for (int c = 0; c < 2 * md->n; c++) {
+    const double* y = x + 3 * c;
+    if (!(y[0] > hypot(y[1], y[2]))) return 0;
+  }
+  for (int c = 0; c < md->n; c++)
+    if (x[ANM_S(md) + c] < 0.0) return 0;
+  return 1;
+}
+
+/* F + R0 - dR/dmu: the derivative of G with respect to mu is -FR */
+static void anm_pc_fill_FR(const anm_model* md, double mu, double* FR) {
+  NV_copy(md->size, md->R0, FR);
+  for (int c = 0; c < md->n; c++) {
+    FR[ANM_R(md) + 3 * c] += 2.0;
+    FR[ANM_S(md) + c] += 2.0 * md->smooth_c * mu;
+  }
+}
+
+/* unit tangent (tx, tmu) of the path from y2 = J^-1 (F + R0), oriented by sign */
+static void anm_pc_tangent(int size, const double* y2, double sign, double* tx, double* tmu) {
+  const double nrm = sqrt(NV_dot(size, y2, y2) + 1.0);
+  for (int k = 0; k < size; k++) tx[k] = sign * y2[k] / nrm;
+  *tmu = sign / nrm;
+}
+
+/* Predictor-corrector from (x, *mu_io). On return: x, *mu_io the last accepted point, *fail
+ * the stop flag (0 if *success), *it_out the number of steps, the checkpoints ck. */
+static void anm_pc_loop(GlobalFrictionContactProblem* problem, anm_model* md, double* x,
+                        double* mu_io, double tol, int max_iter, double switch_error,
+                        double mu_end, double tol_refinement, SolverOptions* error_options,
+                        double norm_q, double norm_b, double* r_work, double* u_work,
+                        double* x_best, double* best_error, double* error_out, int* success,
+                        int* fail, int* it_out, double* buf, anm_checkpoints* ck) {
+  const int size = md->size, n = md->n;
+  double* FR = buf;       /* F + R0 (+ smoothing) */
+  double* tx = FR + size; /* tangent, x part */
+  double* y2 = tx + size; /* J^-1 FR */
+  double* xp = y2 + size; /* predicted point */
+  double* xc = xp + size; /* corrector iterate */
+  double* res = xc + size;
+  double* dx = res + size;
+  const double mu0 = *mu_io;
+  double mu = mu0, mu_min = mu0, tmu = 0.0;
+  anm_pc_stats st = {0};
+  *fail = 0;
+  *it_out = 0;
+  anm_pc_fill_FR(md, mu, FR);
+  {
+    NumericsMatrix* J = anm_jacobian(md, x, 1);
+    st.factorizations++;
+    NV_copy(size, FR, y2);
+    if (anm_solve(md, J, y2)) {
+      *fail = ANM_PC_SOLVE;
+      return;
+    }
+    st.solves++;
+    anm_pc_tangent(size, y2, -1.0, tx, &tmu); /* mu decreasing */
+  }
+  double h = 0.2 * mu / fabs(tmu);
+  int it = 0;
+  double error = INFINITY;
+  while (it < max_iter) {
+    int accepted = 0, k_used = 0;
+    double mu_new = mu;
+    for (int attempt = 0; attempt < ANM_PC_ATTEMPTS && !accepted; attempt++) {
+      if (attempt > 0 && attempt % 3 == 0) {
+        /* recovery, as the roll-back of the ANM: IPM at fixed mu, homotopy term through the
+           refined point, new tangent */
+        anm_refinement(md, x, mu, tol_refinement, res, dx);
+        anm_build_point(md, x);
+        anm_residual(md, x, mu, res);
+        NV_axpy(size, 1.0 / mu, res, md->R0);
+        anm_pc_fill_FR(md, mu, FR);
+        NumericsMatrix* J0 = anm_jacobian(md, x, 1);
+        st.factorizations++;
+        NV_copy(size, FR, y2);
+        if (anm_solve(md, J0, y2)) break;
+        st.solves++;
+        anm_pc_tangent(size, y2, (NV_dot(size, y2, tx) + tmu) >= 0.0 ? 1.0 : -1.0, tx, &tmu);
+        st.restarts++;
+        numerics_printf_verbose(
+            2, "---- GFC3D - IPM_ANM - predictor-corrector recovery, mu %.3e", mu);
+      }
+      /* predictor, limited by the cones and by a factor ANM_PC_THETA on mu */
+      double hh = h;
+      if (tmu < 0.0)
+        hh = fmin(hh, (1.0 - ANM_PC_THETA) * mu / (-tmu));
+      else if (tmu > 0.0)
+        hh = fmin(hh, (1.0 / ANM_PC_THETA - 1.0) * mu / tmu);
+      for (int k = 0; k < size; k++) dx[k] = hh * tx[k];
+      double ab = anm_step_length(n, x, dx, 0.9);
+      if (ab < 0) ab = 0.5;
+      hh *= ab;
+      for (int k = 0; k < size; k++) xp[k] = x[k] + hh * tx[k];
+      const double mup = mu + hh * tmu;
+      /* corrector: chord Newton on [G(x, mu) = 0; <t, (x, mu) - (xp, mup)> = 0] */
+      NumericsMatrix* J = anm_jacobian(md, xp, 1);
+      st.factorizations++;
+      anm_pc_fill_FR(md, mup, FR);
+      NV_copy(size, FR, y2);
+      int bad = anm_solve(md, J, y2);
+      st.solves++;
+      NV_copy(size, xp, xc);
+      double muc = mup;
+      int conv = 0;
+      for (int k = 0; k < ANM_PC_KMAX && !bad; k++) {
+        double g = anm_pc_residual(md, xc, muc, res);
+        if (g <= ANM_PC_ETA * muc && k > 0) {
+          conv = 1;
+          k_used = k;
+          break;
+        }
+        NV_scal(size, -1.0, res);
+        if (anm_solve(md, J, res)) {
+          bad = 1;
+          break;
+        }
+        st.solves++;
+        double c1 = 0.0;
+        for (int l = 0; l < size; l++) c1 += tx[l] * (xc[l] - xp[l]);
+        c1 += tmu * (muc - mup);
+        const double dmu = -(c1 + NV_dot(size, tx, res)) / (NV_dot(size, tx, y2) + tmu);
+        for (int l = 0; l < size; l++) dx[l] = res[l] + dmu * y2[l];
+        double a = anm_step_length(n, xc, dx, 0.95);
+        if (a < 0.0) a = 0.0;
+        if (a < 1e-8) { /* the corrector cannot move inside the cones */
+          bad = 2;
+          break;
+        }
+        NV_axpy(size, a, dx, xc);
+        muc += a * dmu;
+        if (!(muc > 0.0)) {
+          bad = 3;
+          break;
+        }
+        if (k == ANM_PC_KMAX - 1) {
+          g = anm_pc_residual(md, xc, muc, res);
+          if (g <= ANM_PC_ETA * muc) {
+            conv = 1;
+            k_used = ANM_PC_KMAX;
+          }
+        }
+      }
+      if (conv && !bad && anm_pc_inside(md, xc)) {
+        accepted = 1;
+        /* new tangent from y2 = J(xp)^-1 FR, oriented by continuity */
+        const double old_tmu = tmu;
+        anm_pc_tangent(size, y2, (NV_dot(size, y2, tx) + tmu) >= 0.0 ? 1.0 : -1.0, tx, &tmu);
+        if ((old_tmu < 0.0) != (tmu < 0.0)) st.folds++;
+        NV_copy(size, xc, x);
+        mu_new = muc;
+        h = hh * (attempt > 0   ? 1.0
+                  : k_used <= 1 ? ANM_PC_GROW
+                  : k_used == 2 ? 1.2
+                  : k_used == 3 ? 1.0
+                                : 0.7);
+        if (h < 1e-30) h = 1e-30;
+      } else {
+        st.rejected++;
+        h = 0.5 * hh;
+        if (h < 1e-300) break;
+      }
+    }
+    if (!accepted) {
+      *fail = ANM_PC_STEP_REJECTED;
+      break;
+    }
+    mu = mu_new;
+    st.steps++;
+    if (ck->count == 0 || mu <= ck->mu[ck->count - 1] / ANM_PC_CK_RATIO) {
+      if (ck->count == ANM_PC_CK_MAX) { /* the oldest one is dropped */
+        memmove(ck->x, ck->x + size, sizeof(double) * (size_t)((ANM_PC_CK_MAX - 1) * size));
+        memmove(ck->mu, ck->mu + 1, sizeof(double) * (ANM_PC_CK_MAX - 1));
+        ck->count--;
+      }
+      NV_copy(size, x, ck->x + ck->count * size);
+      ck->mu[ck->count++] = mu;
+    }
+    it++;
+    error =
+        anm_original_error(problem, md, x, tol, error_options, norm_q, norm_b, r_work, u_work);
+    if (error < *best_error) {
+      *best_error = error;
+      NV_copy(size, x, x_best);
+    }
+    numerics_printf_verbose(2,
+                            "---- GFC3D - IPM_ANM - predictor-corrector step %d, mu %.3e, h "
+                            "%.2e, corrector %d, error %.2e",
+                            it, mu, h, k_used, error);
+    if (error <= tol) {
+      *success = 1;
+      break;
+    }
+    if (error <= switch_error) {
+      *fail = ANM_PC_SWITCH;
+      break;
+    }
+    if (mu < 1e-30) {
+      *fail = ANM_PC_MU_ZERO;
+      break;
+    }
+    if (mu < mu_min) mu_min = mu;
+    if (mu > 1e3 * mu_min) {
+      *fail = ANM_PC_MU_UP;
+      break;
+    }
+    if (mu < mu_end * mu0) {
+      *fail = ANM_PC_MU_END;
+      break;
+    }
+    if (st.restarts > ANM_PC_MAX_RESTARTS || st.steps > ANM_PC_MAX_STEPS) {
+      *fail = ANM_PC_STAGNATION;
+      break;
+    }
+  }
+  numerics_printf_verbose(1,
+                          "---- GFC3D - IPM_ANM - predictor-corrector: %d steps, %d rejected, "
+                          "%d recoveries, %d factorizations, %d solves, %d folds, error %.2e, "
+                          "mu %.2e, flag %d",
+                          st.steps, st.rejected, st.restarts, st.factorizations, st.solves,
+                          st.folds, error, mu, *fail);
+  *mu_io = mu;
+  *error_out = error;
+  *it_out = it;
+}
+
 void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
                    double* restrict velocity, double* restrict globalVelocity,
                    int* restrict info, SolverOptions* restrict options) {
@@ -774,6 +1076,8 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
   /* Pade step (needs the terms up to degree >= 4); 0: polynomial step */
   const double pade_tol =
       (degree >= 4) ? options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL] : 0.0;
+  const int hybrid = options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING] ==
+                     SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID;
 
   if (problem->dimension != 3 || nd != 3 * n) {
     numerics_printf_verbose(0, "gfc3d_ipm_anm: only 3D problems");
@@ -798,6 +1102,8 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
   md.work_nd = NV_alloc(nd);
   md.work_m = NV_alloc(m);
   md.solve_refinement = options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT];
+  md.smooth_c =
+      hybrid ? options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SMOOTHING] : 0.0;
   for (int c = 0; c < n; c++) {
     md.p[3 * c] = 1.0;
     md.p[3 * c + 1] = problem->mu[c];
@@ -835,6 +1141,7 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
     x[ANM_R(&md) + 3 * c + 2] = 0.1 * start;
   }
   double mu = NV_dot(nd, x + ANM_U(&md), x + ANM_R(&md)) / (double)nd;
+  md.smooth_mu = mu;
   const double mu_max = mu;
   double mu_min = mu;
   int status = anm_build_point(&md, x);
@@ -855,206 +1162,295 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
                           "---- GFC3D - IPM_ANM - degree %d, tol_anm %.1e, Pade tol %.1e, mu0 "
                           "%.3e",
                           degree, tol_anm, pade_tol, mu);
+
+  /* hybrid path following: predictor-corrector first, then the ANM series from its end point
+     or from a checkpoint (from older ones, at last from the starting point, when the series
+     fail) */
+  anm_checkpoints ck = {0};
+  int attempt_ck = -2, pc_steps = 0, pc_fail = 0;
+  double* x_init = NULL;
+  const double mu_init = mu;
+  if (hybrid && !fail) {
+    double* pc_buf = NV_alloc(7 * size);
+    ck.x = NV_alloc(ANM_PC_CK_MAX * size);
+    x_init = NV_alloc(size);
+    NV_copy(size, x, x_init);
+    anm_pc_loop(problem, &md, x, &mu, tol, max_iter,
+                options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SWITCH_ERROR],
+                options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_MU_END], tol_refinement,
+                error_options, norm_q, norm_b, r_work, u_work, x_best, &best_error, &error,
+                &success, &fail, &it, pc_buf, &ck);
+    free(pc_buf);
+    pc_steps = it;
+    pc_fail = fail;
+    md.smooth_c = 0.0; /* the ANM series follow the path without smoothing */
+    if (!success) {
+      if (pc_fail == ANM_PC_MU_END || pc_fail == ANM_PC_SWITCH)
+        attempt_ck = ck.count; /* from the end point of the predictor-corrector */
+      else {                   /* newest checkpoint with mu >= 10 mu */
+        attempt_ck = ck.count - 1;
+        while (attempt_ck >= 0 && ck.mu[attempt_ck] < 10.0 * mu) attempt_ck--;
+      }
+    }
+  }
+
   numerics_printf_verbose(
       1, "| step |  a_max   |    mu    | |x_1|    | |x_N|    | dir |  error_K |  error   |");
 
-  while (!fail && it < max_iter) {
-    const double scaling_step = scaling;
-    /* progress test, first part: the step starts from a point already started from */
-    int no_progress = 0;
-    for (int k = 0; k < n_starts && k < ANM_STUCK_WINDOW; k++)
-      if (mu_starts[k] == mu) no_progress = 1;
-    mu_starts[n_starts++ % ANM_STUCK_WINDOW] = mu;
-    const double mu_start = mu;
-    double a_max = 0.0;
-    NV_copy(size, x, x_prev);
-    if (anm_series(&md, x, mu, degree, tol_anm, &scaling, X, MU, &a_max, rhs)) {
-      fail = 8;
-      break;
-    }
-    const double a = direction * a_max;
-    anm_eval(size, degree, X, a, x);
-    mu = anm_poly(degree, MU, a);
-    double mu_der_end = anm_poly_der(degree, MU, a);
-    double t_step = 1.0; /* step length in units of a_max */
-    double t_pade = 1.0;
-    if (pade_tol > 0.0 && anm_pade_build(&pade, X, MU, a, pade_tol, &t_pade)) {
-      /* safeguard: the Pade point must be inside the cones, with mu > 0 and s >= 0, and its
-         homotopy residual at most 10 times that of the polynomial point; otherwise t is
-         brought back towards 1 */
+  for (int handover = 0; !success; handover++) {
+    if (x_init) { /* hybrid */
+      if (it >= max_iter) break;
+      /* hand-over from the end of the predictor-corrector (attempt_ck = ck.count), from a
+         checkpoint (0 <= attempt_ck < ck.count; the older ones refined as the roll-back
+         history) or from the starting point (-1); back to the central path at mu (no
+         smoothing), homotopy term through this point */
+      hist.count = 0;
+      if (attempt_ck < ck.count) {
+        for (int j = 0; j < attempt_ck; j++) {
+          NV_copy(size, ck.x + j * size, work);
+          anm_refinement(&md, work, ck.mu[j], tol_refinement, rhs, x_prev);
+          anm_build_point(&md, work);
+          anm_history_push(&hist, size, work, ck.mu[j], -1.0, scaling);
+        }
+        if (attempt_ck >= 0) {
+          NV_copy(size, ck.x + attempt_ck * size, x);
+          mu = ck.mu[attempt_ck];
+        } else {
+          NV_copy(size, x_init, x);
+          mu = mu_init;
+        }
+      }
+      const int flag = anm_refinement(&md, x, mu, tol_refinement, rhs, work);
+      anm_build_point(&md, x);
       anm_residual(&md, x, mu, rhs);
-      const double res_tol =
-          10.0 * anm_norm_inf(size, rhs) + 1e-13 * (1.0 + anm_norm_inf(size, x));
-      double mu_pade = 0.0, mu_der_pade = 0.0, t = t_pade;
-      int ok = 0;
-      for (int k = 0; k < ANM_PADE_SHORTEN && !ok; k++) {
-        if (k) t = 1.0 + 0.5 * (t - 1.0);
-        if (t < 1.05) break;
-        anm_pade_eval(&pade, t, work, &mu_pade, &mu_der_pade);
-        double s_min = INFINITY;
-        for (int c = 0; c < n; c++) s_min = fmin(s_min, work[ANM_S(&md) + c]);
-        if (!(mu_pade > 0.0 && s_min >= 0.0 &&
-              fmax(anm_cone_violation(n, work + ANM_R(&md)),
-                   anm_cone_violation(n, work + ANM_U(&md))) <= 0.0))
-          continue;
-        anm_residual(&md, work, mu_pade, rhs);
-        ok = anm_norm_inf(size, rhs) <= res_tol;
-      }
-      if (ok) {
-        NV_copy(size, work, x);
-        mu = mu_pade;
-        mu_der_end = mu_der_pade;
-        t_step = t;
-        pade.accepted++;
-        pade.t_sum += t;
-        if (t < t_pade) pade.shortened++;
-      }
+      NV_axpy(size, 1.0 / mu, rhs, md.R0);
+      fail = 0;
+      direction = -1.0;
+      mu_min = mu;
+      last_monotony_change = it - 10;
+      since_roll_back = 0;
+      stuck = 0;
+      n_starts = 0;
+      anm_history_push(&hist, size, x, mu, direction, scaling);
+      numerics_printf_verbose(
+          1,
+          "---- GFC3D - IPM_ANM - hand-over %d: predictor-corrector flag %d "
+          "after %d steps, %d checkpoints, ANM from %s %d (mu %.3e), best "
+          "error %.2e, refinement flag %d",
+          handover, pc_fail, pc_steps, ck.count,
+          attempt_ck == ck.count ? "end point" : "checkpoint", attempt_ck, mu, best_error,
+          flag);
     }
-    anm_history_push(&hist, size, x, mu, direction, scaling_step);
-    /* progress test, second part: the step moves x and mu by round-off only */
-    {
-      double dx = 0.0, nx = 0.0;
-      for (int k = 0; k < size; k++) {
-        dx = fmax(dx, fabs(x[k] - x_prev[k]));
-        nx = fmax(nx, fabs(x_prev[k]));
-      }
-      if (dx <= ANM_STUCK_REL * nx && fabs(mu - mu_start) <= ANM_STUCK_REL * fabs(mu_start))
-        no_progress = 1;
-    }
-    if (no_progress) {
-      if (++stuck >= ANM_STUCK_STEPS) {
-        fail = 9;
+    while (!fail && it < max_iter) {
+      const double scaling_step = scaling;
+      /* progress test, first part: the step starts from a point already started from */
+      int no_progress = 0;
+      for (int k = 0; k < n_starts && k < ANM_STUCK_WINDOW; k++)
+        if (mu_starts[k] == mu) no_progress = 1;
+      mu_starts[n_starts++ % ANM_STUCK_WINDOW] = mu;
+      const double mu_start = mu;
+      double a_max = 0.0;
+      NV_copy(size, x, x_prev);
+      if (anm_series(&md, x, mu, degree, tol_anm, &scaling, X, MU, &a_max, rhs)) {
+        fail = 8;
         break;
       }
-    } else
-      stuck = 0;
-
-    const double global_error = anm_global_error(&md, x, work);
-    error = anm_original_error(problem, &md, x, tol, error_options, norm_q, norm_b, r_work,
-                               u_work);
-    if (error < best_error) {
-      best_error = error;
-      NV_copy(size, x, x_best);
-    }
-    double var_rel_r = 0.0;
-    {
-      const double nr = anm_norm_inf(nd, x + ANM_R(&md));
-      for (int k = 0; k < nd; k++)
-        var_rel_r = fmax(var_rel_r, fabs(x[ANM_R(&md) + k] - x_prev[ANM_R(&md) + k]));
-      var_rel_r = (nr > 0) ? var_rel_r / nr : 0.0;
-    }
-    numerics_printf_verbose(1, "| %4d | %.2e | %.2e | %.2e | %.2e | %+2.0f | %.2e | %.2e |",
-                            it, a_max * t_step, mu, NV_nrm2(size, X + size),
-                            NV_nrm2(size, X + degree * size), direction, global_error, error);
-    if (mu > 0.0 && mu < mu_min) mu_min = mu;
-
-    /* change of monotony of mu(a): roll back, then turn if the next step sees it again */
-    int roll_back = 0;
-    {
-      const double mu_der = mu_der_end;
-      const double mu_der_0 = MU[1];
-      if (!(fabs(mu_der_0) < ANM_FLATNESS && fabs(mu_der) < ANM_FLATNESS)) {
-        if ((mu_der < -ANM_FLATNESS && mu_der_0 > 0) ||
-            (mu_der > 0 && mu_der_0 < -ANM_FLATNESS)) {
-          const int previous = last_monotony_change;
-          last_monotony_change = it;
-          if (it == previous + 1) {
-            direction = -direction;
-            numerics_printf_verbose(2, "gfc3d_ipm_anm: change of monotony of mu(a) confirmed");
-          } else
-            roll_back = 1;
+      const double a = direction * a_max;
+      anm_eval(size, degree, X, a, x);
+      mu = anm_poly(degree, MU, a);
+      double mu_der_end = anm_poly_der(degree, MU, a);
+      double t_step = 1.0; /* step length in units of a_max */
+      double t_pade = 1.0;
+      if (pade_tol > 0.0 && anm_pade_build(&pade, X, MU, a, pade_tol, &t_pade)) {
+        /* safeguard: the Pade point must be inside the cones, with mu > 0 and s >= 0, and its
+           homotopy residual at most 10 times that of the polynomial point; otherwise t is
+           brought back towards 1 */
+        anm_residual(&md, x, mu, rhs);
+        const double res_tol =
+            10.0 * anm_norm_inf(size, rhs) + 1e-13 * (1.0 + anm_norm_inf(size, x));
+        double mu_pade = 0.0, mu_der_pade = 0.0, t = t_pade;
+        int ok = 0;
+        for (int k = 0; k < ANM_PADE_SHORTEN && !ok; k++) {
+          if (k) t = 1.0 + 0.5 * (t - 1.0);
+          if (t < 1.05) break;
+          anm_pade_eval(&pade, t, work, &mu_pade, &mu_der_pade);
+          double s_min = INFINITY;
+          for (int c = 0; c < n; c++) s_min = fmin(s_min, work[ANM_S(&md) + c]);
+          if (!(mu_pade > 0.0 && s_min >= 0.0 &&
+                fmax(anm_cone_violation(n, work + ANM_R(&md)),
+                     anm_cone_violation(n, work + ANM_U(&md))) <= 0.0))
+            continue;
+          anm_residual(&md, work, mu_pade, rhs);
+          ok = anm_norm_inf(size, rhs) <= res_tol;
+        }
+        if (ok) {
+          NV_copy(size, work, x);
+          mu = mu_pade;
+          mu_der_end = mu_der_pade;
+          t_step = t;
+          pade.accepted++;
+          pade.t_sum += t;
+          if (t < t_pade) pade.shortened++;
         }
       }
-    }
-
-    if (error <= tol) {
-      success = 1;
-      break;
-    }
-    if (a_max < 1e-10) {
-      fail = 1;
-      break;
-    }
-    if (mu > 1e3 * mu_min) {
-      fail = 2;
-      break;
-    }
-    if (mu > mu_max) {
-      fail = 3;
-      break;
-    }
-    if (var_rel_r < 1e-20) {
-      fail = 7;
-      break;
-    }
-
-    if ((since_roll_back >= ANM_ROLL_BACK_PERIOD_FAR &&
-         global_error > ANM_ROLL_BACK_ERROR_NEAR) ||
-        (since_roll_back >= ANM_ROLL_BACK_PERIOD_NEAR &&
-         global_error < ANM_ROLL_BACK_ERROR_NEAR)) {
-      roll_back = 1;
-      since_roll_back = 0;
-    }
-
-    if (mu < 0.0 || fmin(anm_cone_violation(n, x + ANM_R(&md)),
-                         anm_cone_violation(n, x + ANM_U(&md))) > 0.0) {
-      /* mu = 0 is crossed in the step: end at the root of mu(a) if it solves the problem */
-      double a_root = 0.0;
-      if (anm_find_root(degree, MU, direction, a_max, &a_root)) {
-        anm_eval(size, degree, X, a_root, x);
-        mu = anm_poly(degree, MU, a_root);
-        error = anm_original_error(problem, &md, x, tol, error_options, norm_q, norm_b, r_work,
-                                   u_work);
-        if (error < best_error) {
-          best_error = error;
-          NV_copy(size, x, x_best);
+      anm_history_push(&hist, size, x, mu, direction, scaling_step);
+      /* progress test, second part: the step moves x and mu by round-off only */
+      {
+        double dx = 0.0, nx = 0.0;
+        for (int k = 0; k < size; k++) {
+          dx = fmax(dx, fabs(x[k] - x_prev[k]));
+          nx = fmax(nx, fabs(x_prev[k]));
         }
-        if (error <= tol) {
-          success = 1;
+        if (dx <= ANM_STUCK_REL * nx && fabs(mu - mu_start) <= ANM_STUCK_REL * fabs(mu_start))
+          no_progress = 1;
+      }
+      if (no_progress) {
+        if (++stuck >= ANM_STUCK_STEPS) {
+          fail = 9;
+          break;
+        }
+      } else
+        stuck = 0;
+
+      const double global_error = anm_global_error(&md, x, work);
+      error = anm_original_error(problem, &md, x, tol, error_options, norm_q, norm_b, r_work,
+                                 u_work);
+      if (error < best_error) {
+        best_error = error;
+        NV_copy(size, x, x_best);
+      }
+      double var_rel_r = 0.0;
+      {
+        const double nr = anm_norm_inf(nd, x + ANM_R(&md));
+        for (int k = 0; k < nd; k++)
+          var_rel_r = fmax(var_rel_r, fabs(x[ANM_R(&md) + k] - x_prev[ANM_R(&md) + k]));
+        var_rel_r = (nr > 0) ? var_rel_r / nr : 0.0;
+      }
+      numerics_printf_verbose(1, "| %4d | %.2e | %.2e | %.2e | %.2e | %+2.0f | %.2e | %.2e |",
+                              it, a_max * t_step, mu, NV_nrm2(size, X + size),
+                              NV_nrm2(size, X + degree * size), direction, global_error,
+                              error);
+      if (mu > 0.0 && mu < mu_min) mu_min = mu;
+
+      /* change of monotony of mu(a): roll back, then turn if the next step sees it again */
+      int roll_back = 0;
+      {
+        const double mu_der = mu_der_end;
+        const double mu_der_0 = MU[1];
+        if (!(fabs(mu_der_0) < ANM_FLATNESS && fabs(mu_der) < ANM_FLATNESS)) {
+          if ((mu_der < -ANM_FLATNESS && mu_der_0 > 0) ||
+              (mu_der > 0 && mu_der_0 < -ANM_FLATNESS)) {
+            const int previous = last_monotony_change;
+            last_monotony_change = it;
+            if (it == previous + 1) {
+              direction = -direction;
+              numerics_printf_verbose(2,
+                                      "gfc3d_ipm_anm: change of monotony of mu(a) confirmed");
+            } else
+              roll_back = 1;
+          }
+        }
+      }
+
+      if (error <= tol) {
+        success = 1;
+        break;
+      }
+      if (a_max < 1e-10) {
+        fail = 1;
+        break;
+      }
+      if (mu > 1e3 * mu_min) {
+        fail = 2;
+        break;
+      }
+      if (mu > mu_max) {
+        fail = 3;
+        break;
+      }
+      if (var_rel_r < 1e-20) {
+        fail = 7;
+        break;
+      }
+
+      if ((since_roll_back >= ANM_ROLL_BACK_PERIOD_FAR &&
+           global_error > ANM_ROLL_BACK_ERROR_NEAR) ||
+          (since_roll_back >= ANM_ROLL_BACK_PERIOD_NEAR &&
+           global_error < ANM_ROLL_BACK_ERROR_NEAR)) {
+        roll_back = 1;
+        since_roll_back = 0;
+      }
+
+      if (mu < 0.0 || fmin(anm_cone_violation(n, x + ANM_R(&md)),
+                           anm_cone_violation(n, x + ANM_U(&md))) > 0.0) {
+        /* mu = 0 is crossed in the step: end at the root of mu(a) if it solves the problem */
+        double a_root = 0.0;
+        if (anm_find_root(degree, MU, direction, a_max, &a_root)) {
+          anm_eval(size, degree, X, a_root, x);
+          mu = anm_poly(degree, MU, a_root);
+          error = anm_original_error(problem, &md, x, tol, error_options, norm_q, norm_b,
+                                     r_work, u_work);
+          if (error < best_error) {
+            best_error = error;
+            NV_copy(size, x, x_best);
+          }
+          if (error <= tol) {
+            success = 1;
+            break;
+          }
+        }
+        roll_back = 1;
+      }
+      {
+        double s_min = INFINITY;
+        for (int c = 0; c < n; c++) s_min = fmin(s_min, x[ANM_S(&md) + c]);
+        if (s_min < 0.0) roll_back = 1;
+      }
+
+      if (roll_back) {
+        /* back to the end of the previous step, IPM at fixed mu to come back to the central
+           path, new homotopy term so that this point is on the path */
+        int ok = 0;
+        since_roll_back = 0;
+        roll_backs++;
+        for (int k = 0; k < ANM_ROLL_BACK_MAX && !ok; k++) {
+          if (hist.count > 1) hist.count--;
+          const int top = anm_history_top(&hist);
+          NV_copy(size, hist.x[top], x);
+          mu = hist.mu[top];
+          direction = hist.direction[top];
+          scaling = hist.scaling[top];
+          const int flag = anm_refinement(&md, x, mu, tol_refinement, rhs, work);
+          anm_build_point(&md, x);
+          anm_residual(&md, x, mu, rhs);
+          NV_axpy(size, 1.0 / mu, rhs, md.R0);
+          double s_min = INFINITY;
+          for (int c = 0; c < n; c++) s_min = fmin(s_min, x[ANM_S(&md) + c]);
+          const int inside = fmin(anm_cone_violation(n, x + ANM_R(&md)),
+                                  anm_cone_violation(n, x + ANM_U(&md))) < 0.0;
+          ok = s_min >= 0.0 && inside && mu > 0.0 && flag != 1 && flag != 10 && flag != 11;
+          numerics_printf_verbose(
+              2, "gfc3d_ipm_anm: roll-back %d, mu %.2e, refinement flag %d", k, mu, flag);
+        }
+        if (!ok) {
+          fail = 4;
           break;
         }
       }
-      roll_back = 1;
+      since_roll_back++;
+      it++;
     }
-    {
-      double s_min = INFINITY;
-      for (int c = 0; c < n; c++) s_min = fmin(s_min, x[ANM_S(&md) + c]);
-      if (s_min < 0.0) roll_back = 1;
-    }
-
-    if (roll_back) {
-      /* back to the end of the previous step, IPM at fixed mu to come back to the central
-         path, new homotopy term so that this point is on the path */
-      int ok = 0;
-      since_roll_back = 0;
-      roll_backs++;
-      for (int k = 0; k < ANM_ROLL_BACK_MAX && !ok; k++) {
-        if (hist.count > 1) hist.count--;
-        const int top = anm_history_top(&hist);
-        NV_copy(size, hist.x[top], x);
-        mu = hist.mu[top];
-        direction = hist.direction[top];
-        scaling = hist.scaling[top];
-        const int flag = anm_refinement(&md, x, mu, tol_refinement, rhs, work);
-        anm_build_point(&md, x);
-        anm_residual(&md, x, mu, rhs);
-        NV_axpy(size, 1.0 / mu, rhs, md.R0);
-        double s_min = INFINITY;
-        for (int c = 0; c < n; c++) s_min = fmin(s_min, x[ANM_S(&md) + c]);
-        const int inside = fmin(anm_cone_violation(n, x + ANM_R(&md)),
-                                anm_cone_violation(n, x + ANM_U(&md))) < 0.0;
-        ok = s_min >= 0.0 && inside && mu > 0.0 && flag != 1 && flag != 10 && flag != 11;
-        numerics_printf_verbose(2, "gfc3d_ipm_anm: roll-back %d, mu %.2e, refinement flag %d",
-                                k, mu, flag);
-      }
-      if (!ok) {
-        fail = 4;
-        break;
-      }
-    }
-    since_roll_back++;
-    it++;
+    /* hybrid: the series failed after the hand-over, again from an older checkpoint, at last
+       from the starting point */
+    if (!x_init || success || attempt_ck < 0 || it >= max_iter) break;
+    numerics_printf_verbose(1, "---- GFC3D - IPM_ANM - ANM failed (flag %d) from %d, retry",
+                            fail, attempt_ck);
+    attempt_ck = (attempt_ck > ck.count - 1) ? ck.count - 1 : attempt_ck - 1;
+    while (attempt_ck >= 0 && ck.mu[attempt_ck] < 3.0 * mu) attempt_ck--;
   }
+  free(ck.x);
+  free(x_init);
+  options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PC_STEPS] = pc_steps;
   if (!success && !fail) fail = 5;
 
   if (!success) {
@@ -1117,6 +1513,11 @@ void gfc3d_IPM_ANM_set_default(SolverOptions* options) {
   options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_TOL_REFINEMENT] = 1e-16;
   options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL] = 1e-6;
   options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT] = 0;
+  options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING] =
+      SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_ANM;
+  options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SWITCH_ERROR] = 1e-6;
+  options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_MU_END] = 3.06e-11;
+  options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SMOOTHING] = 1.0;
   gfc3d_ipm_polish_set_default(options);
   if (options->internalSolvers[0])
     options->internalSolvers[0]->iparam[SICONOS_IPARAM_MAX_ITER] = ANM_POLISH_MAX_ITER;

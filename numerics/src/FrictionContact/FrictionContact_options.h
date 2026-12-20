@@ -1130,7 +1130,26 @@ enum SICONOS_FRICTION_3D_IPM_ANM_IPARAM {
   /** maximum number of iterative refinement steps of each solve with the Jacobian (default
    *  0: none; on Chute the refinement did not change the steps nor the end point and took 2/3
    *  of the solve time) */
-  SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT = 27
+  SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT = 27,
+  /** path following (see SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING; default ANM) */
+  SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING = 28,
+  /** output: number of steps of the predictor-corrector (HYBRID) */
+  SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PC_STEPS = 29
+};
+
+/** Path following of GFC3D_IPM_ANM (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-chute, port of
+ *  the prototype anm_pade3/anm_pc.c described there) */
+enum SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING {
+  /** ANM series (power series of degree iparam DEGREE, Pade step) from the starting point */
+  SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_ANM = 0,
+  /** pseudo-arclength predictor-corrector (chord Newton corrector, s rows smoothed by
+   *  dparam PC_SMOOTHING mu^2) from the starting point, then the ANM series from its end
+   *  point when mu reaches dparam PC_MU_END mu0 or the error dparam PC_SWITCH_ERROR, or from
+   *  a checkpoint of its path when it stalls or goes back up; again from older checkpoints,
+   *  at last from the starting point, when the series fail. FCLIB Chute (175 problems, tol
+   *  1e-8, 1800 s, prototype): 78 solved against 70 for ANM, at the same speed on the
+   *  problems both solve; the gain is robustness on the larger problems (nc 1068 to 3852) */
+  SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID = 1
 };
 
 /** Real parameters of GFC3D_IPM_ANM */
@@ -1149,7 +1168,15 @@ enum SICONOS_FRICTION_3D_IPM_ANM_DPARAM {
   /** Pade step: tolerance on the difference of the Pade approximants of orders N and N-1,
    *  relative to the increment (default 1e-6; 0: polynomial step, length a_max).
    *  docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-chute */
-  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL = 16
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL = 16,
+  /** HYBRID: hand-over to the ANM series when the error of the predictor-corrector is below
+   *  this value (default 1e-6) */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SWITCH_ERROR = 17,
+  /** HYBRID: hand-over to the ANM series when mu < this value times mu0 (default 3.06e-11:
+   *  mu = 1e-9 from the default starting point, mu0 = 32.67) */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_MU_END = 18,
+  /** HYBRID: smoothing c of the predictor-corrector, s^2 = |u_T|^2 + c mu^2 (default 1) */
+  SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SMOOTHING = 19
 };
 
 enum SICONOS_FRICTION_3D_IPM_IPARAM_MEHROTRA {
