@@ -70,6 +70,12 @@ void gfc3d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
 void gfc3d_admm_wr(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                    double* globalVelocity, int* info, SolverOptions* options);
 
+/** APGD (fc3d_apgd()) on the reduced problem W = H^T M^{-1} H, q_red, then the global
+    velocity; the residual returned is the global error (gfc3d_compute_error()).
+    docs/devel/FRICTION_CONTACT.md#apgd */
+void gfc3d_apgd_wr(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
+                   double* globalVelocity, int* info, SolverOptions* options);
+
 void gfc3d_nonsmooth_Newton_AlartCurnier_wr(GlobalFrictionContactProblem* problem,
                                             double* reaction, double* velocity,
                                             double* globalVelocity, int* info,

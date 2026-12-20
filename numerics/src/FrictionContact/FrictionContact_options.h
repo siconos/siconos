@@ -207,6 +207,8 @@ enum FRICTION_SOLVER {
       tolerance of the IPM) on the reduced problem from the IPM end point; the NSN polishing of
       GFC3D_IPM_SNM is off (gfc3d_driver) */
   SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_PROX = 620,
+  /** APGD (SICONOS_FRICTION_3D_APGD) on the reduced problem W = H^T M^{-1} H */
+  SICONOS_GLOBAL_FRICTION_3D_APGD_WR = 621,
 
   /* -----------------------------------------------------------------------
    * Global 2D Frictional Contact solvers (IDs 700-799)

@@ -1254,6 +1254,9 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
              "Global 3D Alart-Curnier fixed point")
       .value("SICONOS_GLOBAL_FRICTION_3D_ADMM",
              FRICTION_SOLVER::SICONOS_GLOBAL_FRICTION_3D_ADMM, "Global 3D ADMM solver")
+      .value("SICONOS_GLOBAL_FRICTION_3D_APGD_WR",
+             FRICTION_SOLVER::SICONOS_GLOBAL_FRICTION_3D_APGD_WR,
+             "APGD on the reduced problem W = H^T M^{-1} H")
       .value("SICONOS_GLOBAL_FRICTION_3D_ADMM_WR",
              FRICTION_SOLVER::SICONOS_GLOBAL_FRICTION_3D_ADMM_WR,
              "Global 3D ADMM solver (wrapped)")
