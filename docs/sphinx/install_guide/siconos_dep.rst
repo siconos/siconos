@@ -15,8 +15,7 @@ Siconos required and optional dependencies
 
 
 
-* a compiler suite, with C++ and C compilers. A Fortran compiler is only needed for the
-  non-free external n2qn1 (mechanisms, option WITH_FORTRAN, OFF by default).
+* a compiler suite, with C++ and C compilers. No Fortran compiler is needed.
 
   C++20 support is required.
 

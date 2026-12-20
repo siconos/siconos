@@ -23,8 +23,15 @@ of the file were added first, and each subsequent addition is placed on a line
 	  externals/netlib/odepack and externals/hairer deleted.
 	* [control] ControlLsodarSimulation renamed ControlCvodeSimulation (the old
 	  name is a deprecated alias); LinearSMCOT2 with CvodeOSI.
-	* [cmake] WITH_SUNDIALS ON by default, WITH_FORTRAN OFF by default: Fortran is
-	  needed only by the non-free n2qn1 (mechanisms).
+	* [cmake] WITH_SUNDIALS ON by default, WITH_FORTRAN OFF by default: no
+	  Siconos source needs Fortran.
+	* [externals] n2qn1: C translation of qnb.f (externals/optim_misc/qnb.c,
+	  same authors and license, iterates identical to the Fortran to the bit),
+	  compiled into libsiconos_externals with WITH_NONFREE_EXTERNALS=ON (OFF by
+	  default, ON in config_samples/with_mechanisms.cmake); the Fortran binding
+	  siconos_fortran2c_optim.f90 and libsiconos_externals_fortran removed. The
+	  iteration and evaluation limits (500, 1500) now apply to each minimization
+	  (the Fortran binding kept the counts of the previous one as limits).
 	* [numerics] LCP_QP and LCP_NSQP removed with ql0001 (externals/optim_misc,
 	  Schittkowski's QL, academic use only): use LEMKE, PIVOT, ENUM... Solver ids
 	  206 and 207 are free.

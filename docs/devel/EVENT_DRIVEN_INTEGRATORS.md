@@ -18,9 +18,10 @@ restarts. The ODE solver is a `OneStepIntegrator`:
 | `Hem5OSI` | HEM5 (Hairer, Fortran) | removed in 2026-12 (was not fully working); deprecated empty shell |
 
 LSODAR and HEM5 (with Hairer's `decsol`/`linsp`) were the Fortran code of the default build;
-`externals/netlib/odepack` and `externals/hairer` were deleted with them. Fortran is now
-needed only by the non-free external `n2qn1` (mechanisms, `WITH_FORTRAN` and
-`WITH_NONFREE_EXTERNALS`); `ql0001` was removed with the LCP_QP/LCP_NSQP solvers.
+`externals/netlib/odepack` and `externals/hairer` were deleted with them. `ql0001` was
+removed with the LCP_QP/LCP_NSQP solvers, and the non-free `n2qn1` (mechanisms,
+`WITH_NONFREE_EXTERNALS`) is compiled from its C translation `externals/optim_misc/qnb.c`:
+no Fortran is left in the build.
 
 The other users of an ODE solver, `MatrixIntegrator` (zero-order hold, `ZeroOrderHoldOSI`),
 `ControlCvodeSimulation` (formerly `ControlLsodarSimulation`, a deprecated alias) and
@@ -71,7 +72,11 @@ event-driven integrator, zero-order hold or control simulation.
   LSODAR with `istate = 1`. A time-discretisation event (`ioparam = 2`) does not restart
   CVODE: it continues from its history and interpolates at the output time (`CV_NORMAL`,
   CVODE may step past `tend`). A state modified outside the integrator at such an event is
-  ignored, as with LSODAR.
+  ignored, as with LSODAR. A first call after a (re)start with `tend` within a few ulps of
+  `tinit` (`CV_TOO_CLOSE`, e.g. an impact at the initial time,
+  `BouncingBallED-initialImpact`) does no step and leaves the state unchanged, as LSODAR
+  returned at once when `tout = t` on its first call; the next call restarts CVODE from the
+  DS state, which the event at `tinit` has changed (impact).
 - **Options**: `setMaxNstep` (internal steps per call, CVODE default 500), `setMinMaxStepSizes`,
   `setMaxOrder` (Adams, BDF). Counters: `numberOfSteps`, `numberOfRhsEvaluations`,
   `numberOfRootEvaluations`, `numberOfRestarts`.
