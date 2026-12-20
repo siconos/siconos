@@ -193,6 +193,26 @@ Nonsmooth Gauss-Seidel (:cpp:enumerator:`SICONOS_FRICTION_3D_NSGS`)
   * SICONOS_FRICTION_3D_NSGS_RELAXATION_TRUE: relaxation is used with parameter dparam[8],
 
 
+* iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION]: acceleration of the sweeps, seen as a
+  fixed-point map :math:`r \mapsto T(r)`. The full error is computed after each sweep (it
+  replaces the error evaluation above) and the best iterate is returned. The freezing of
+  contacts (iparam[SICONOS_FRICTION_3D_NSGS_FREEZING_CONTACT]) is ignored.
+
+  * SICONOS_FRICTION_3D_NSGS_ACCELERATION_AUTO (default): Nesterov on rigid bodies, none
+    otherwise. FC3D_NSGS: Nesterov. GFC3D_NSGS and GFC3D_NSGS_WR: Nesterov when :math:`M` is
+    the mass matrix of rigid bodies (block diagonal, blocks of at most 12 dofs), none otherwise
+    (finite elements, where it solved fewer problems at 1e-8)
+  * SICONOS_FRICTION_3D_NSGS_ACCELERATION_NONE: plain sweeps (the default before 2026-12-20)
+  * SICONOS_FRICTION_3D_NSGS_ACCELERATION_NESTEROV: extrapolation
+    :math:`r = T(r) + \beta_k (T(r) - T(r_{prev}))` with the Nesterov sequence, restarted
+    (:math:`\beta = 0`) when the error increases, with a safeguard: plain sweeps when, over the last
+    iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION_WINDOW] = 200 sweeps, more than a third
+    restarted and the best error did not decrease by 1 %, as many plain sweeps, then back to
+    the extrapolation (0: no safeguard)
+  * SICONOS_FRICTION_3D_NSGS_ACCELERATION_ANDERSON: Anderson acceleration (type II) over
+    the last iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ANDERSON_MEMORY] = 5 sweeps, projected on
+    the cones; the candidate is kept only if its error is lower than that of :math:`T(r)`
+
 * dparam[SICONOS_DPARAM_TOL] = 1e-4: user tolerance on the loop
 * dparam[SICONOS_FRICTION_3D_DPARAM_INTERNAL_ERROR_RATIO] = 10.0
 * dparam[SICONOS_FRICTION_3D_NSGS_RELAXATION_VALUE]: the relaxation parameter omega
@@ -201,6 +221,10 @@ Output:
 
 * iparam[SICONOS_IPARAM_ITER_DONE]: number of iterations performed
 * dparam[SICONOS_DPARAM_RESIDU]: error reached
+* iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION_COUNT]: restarts (Nesterov) or rejected
+  candidates (Anderson)
+* iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION_FALLBACK]: number of switches to plain
+  sweeps (Nesterov safeguard)
 
 Default internal solver: :cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_NSN_GP`.
 
@@ -644,6 +668,39 @@ Solver based on the `ADMM method <https://stanford.edu/~boyd/admm.html>`_.
 * dparam[SICONOS_FRICTION_3D_ADMM_RESTART_ETA] = 0.999;
 * dparam[SICONOS_FRICTION_3D_ADMM_BALANCING_RESIDUAL_TAU] = 2.
 * dparam[SICONOS_FRICTION_3D_ADMM_BALANCING_RESIDUAL_PHI] = 2.;
+
+APGD (:cpp:enumerator:`SICONOS_FRICTION_3D_APGD`)
+"""""""""""""""""""""""""""""""""""""""""""""""""
+
+Accelerated projected gradient descent (Nesterov momentum, backtracking on the Lipschitz
+estimate, adaptive restart) of Mazhar, Heyn, Negrut and Tasora (ACM Trans. Graph. 34(3), 2015),
+on the quadratic :math:`\frac12 r^\top W r + c^\top r` over the friction cones. It needs only
+products with :math:`W` (about 1.15 per iteration). It stops on the error of
+:cpp:func:`fc3d_compute_error` and returns the best iterate.
+
+**Driver:** :cpp:func:`fc3d_apgd`
+
+**Parameters:**
+
+* iparam[SICONOS_IPARAM_MAX_ITER] = 20000;
+* iparam[SICONOS_FRICTION_3D_APGD_IPARAM_VARIANT]: the linear term :math:`c`
+
+  * SICONOS_FRICTION_3D_APGD_DE_SAXCE (default): :math:`c = q + s\,e_N`,
+    :math:`s = \mu\|(W y + q)_T\|` recomputed at each iteration (De Saxcé velocity: solves
+    the Coulomb problem, no convergence proof)
+  * SICONOS_FRICTION_3D_APGD_DE_SAXCE_OUTER: fixed point on :math:`s`, each convex problem
+    solved by APGD with a warm start
+  * SICONOS_FRICTION_3D_APGD_CONVEX: :math:`c = q`, the convex relaxation of Anitescu and
+    Tasora (cone complementarity problem); not a Coulomb solution when contacts slide
+
+* iparam[SICONOS_FRICTION_3D_APGD_IPARAM_RESTART] = 1 (adaptive restart);
+* iparam[SICONOS_FRICTION_3D_APGD_IPARAM_MAX_OUTER] = 200 (outer variant);
+* dparam[SICONOS_DPARAM_TOL] = 1e-6;
+* dparam[SICONOS_FRICTION_3D_APGD_DPARAM_L_SHRINK] = 0.9 (L multiplied after each iteration);
+* dparam[SICONOS_FRICTION_3D_APGD_DPARAM_L0] = 0 (estimated from one product).
+
+Outputs: iparam[SICONOS_FRICTION_3D_APGD_IPARAM_PRODUCTS_DONE] (products with :math:`W`),
+iparam[SICONOS_FRICTION_3D_APGD_IPARAM_OUTER_DONE] (outer variant).
 
 
 "One contact" solvers

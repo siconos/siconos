@@ -144,7 +144,8 @@ NSGS (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_NSGS`)
 Nonsmooth Gauss-Seidel solver on the global problem, without forming the Delassus matrix
 :math:`W = H^\top M^{-1} H`: each local problem uses the diagonal block :math:`W_{\alpha\alpha}`, and
 the global velocity is updated after each contact. It gives the same iterates as
-:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_NSGS_WR`.
+:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_NSGS_WR`, but it stops on the error of the global
+problem (the error it reports), where ``NSGS_WR`` stops on the error of the reduced problem.
 
 **Driver:** :cpp:func:`gfc3d_nsgs`
 
@@ -152,17 +153,36 @@ the global velocity is updated after each contact. It gives the same iterates as
 
 * iparam[SICONOS_IPARAM_MAX_ITER] = 10000
 * dparam[SICONOS_DPARAM_TOL] = 1e-4
-* iparam[SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V] = 1: the global velocity is recomputed
-  from the reactions.
+* iparam[SICONOS_GLOBAL_FRICTION_3D_NSGS_IPARAM_RECOMPUTE_V] = 10: the global velocity is recomputed
+  from the reactions every 10 sweeps (0: never), against the drift of its updates.
 
 Internal solver: :cpp:enumerator:`SICONOS_FRICTION_3D_ONECONTACT_NSN_GP`.
+
+The accelerations of :cpp:enumerator:`SICONOS_FRICTION_3D_NSGS`
+(iparam[SICONOS_FRICTION_3D_NSGS_IPARAM_ACCELERATION]) apply; the default AUTO is the Nesterov
+extrapolation when :math:`M` is the mass matrix of rigid bodies, plain sweeps otherwise.
+
+APGD (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_APGD`, :cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_APGD_WR`)
+""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
+
+:cpp:enumerator:`SICONOS_FRICTION_3D_APGD` on the reduced problem. ``APGD`` does not form
+:math:`W = H^\top M^{-1} H`: the products are :math:`W x = H^\top (Z x)` with
+:math:`Z = M^{-1} H`, as :cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_NSGS`. ``APGD_WR``
+forms :math:`W`. Both give the same iterates up to rounding. ``APGD`` is faster when
+:math:`M` is block diagonal (rigid bodies), ``APGD_WR`` when :math:`M` is a connected FEM
+matrix: then :math:`Z` is nearly dense.
+
+**Drivers:** :cpp:func:`gfc3d_apgd`, :cpp:func:`gfc3d_apgd_wr`
+
+**Parameters:** those of :cpp:enumerator:`SICONOS_FRICTION_3D_APGD`
+(iparam[SICONOS_IPARAM_MAX_ITER] = 20000, dparam[SICONOS_DPARAM_TOL] = 1e-6).
 
 Nonsmooth Newton, Alart-Curnier (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_NSN_AC`)
 """"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
 Nonsmooth Newton method on the global problem: one sparse LU factorization of the Newton
-matrix per iteration, line search, and a Levenberg-Marquardt step when the Newton
-iteration stalls.
+matrix per iteration (by default a KLU refactorization that keeps the pivot sequence),
+line search, and a Levenberg-Marquardt step when the Newton iteration stalls.
 
 **Driver:** :cpp:func:`gfc3d_nonsmooth_Newton_AlartCurnier`
 
@@ -178,6 +198,14 @@ iteration stalls.
   * SICONOS_FRICTION_3D_NSN_FORMULATION_ALARTCURNIER_GENERATED
   * SICONOS_FRICTION_3D_NSN_FORMULATION_JEANMOREAU_GENERATED
   * SICONOS_FRICTION_3D_NSN_FORMULATION_NULL
+
+* iparam[SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION]
+
+  * SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE (default): KLU (when it is
+    built), one factorization then refactorizations with the same pivot sequence, a new
+    factorization when they become unstable; the pattern of the Newton matrix is kept fixed
+  * SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_NEW: a new factorization at each iteration
+    with the default sparse solver
 
 * iparam[SICONOS_FRICTION_3D_NSN_RHO_STRATEGY]
 
@@ -314,6 +342,21 @@ on which the other interior point methods stall.
 * dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_ARC_LENGTH] = 1: arc length of the first step
 * dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_STARTING_POINT] = 10: starting point
 * dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_TOL_REFINEMENT] = 1e-16: tolerance of the roll-backs
+* dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL] = 1e-6: Padé step (0: polynomial step)
+* iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING]
+
+  * SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_ANM (default): the series from the starting point
+  * SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID: a predictor-corrector (pseudo-arclength,
+    with the cone constraint on the tangential velocity smoothed by
+    dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SMOOTHING] :math:`\mu^2`, default 1) follows the
+    path first; the series take over when :math:`\mu` falls below
+    dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_MU_END] = 3.06e-11 times its starting value,
+    when the error falls below dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SWITCH_ERROR] = 1e-6,
+    or when the predictor-corrector stalls; they restart from an older point of its path if they
+    fail. More robust on the large granular problems (FCLIB Chute: 78 of 175 solved at 1e-8,
+    against 70); output iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PC_STEPS], the steps of the
+    predictor-corrector
+
 * polishing by :cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_NSN_AC` with at most 100 iterations
 
 PATH (GAMS) (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_GAMS_PATH`)
@@ -427,6 +470,13 @@ Solver based on the `ADMM method <https://stanford.edu/~boyd/admm.html>`_.
   * SICONOS_FRICTION_3D_RESCALING_BALANCING_M,
   * SICONOS_FRICTION_3D_RESCALING_BALANCING_MH
 
+  The rescaling is done by :cpp:func:`gfc3d_driver` (also for GFC3D_NSN_AC and GFC3D_IPM_FP):
+  the solver stops on the error of the rescaled problem, and the error reported
+  (dparam[SICONOS_DPARAM_RESIDU], info) is that of the original problem, with the error the solver
+  stops on (the associated convex problem when UPDATE_S is NO). When it is above the tolerance,
+  ADMM and NSN_AC run again from their last point with a smaller tolerance (at most 3 runs in all,
+  within the maximum number of iterations).
+
 * iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING_CONE]=SICONOS_FRICTION_3D_RESCALING_CONE_NO; (RESCALING_CONE_YES is not implemented for GFC3D_ADMM: ignored with a warning)
 * dparam[SICONOS_DPARAM_TOL] = 1e-6;
 * dparam[SICONOS_FRICTION_3D_ADMM_RHO] = 0.1;
@@ -532,6 +582,10 @@ Nonsmooth Newton, Alart-Curnier (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_2D_NSN
   test problems it moved the iterate to a wrong region); dparam[SICONOS_FRICTION_2D_NSN_LM_COEF] = 1
 * iparam[SICONOS_FRICTION_2D_NSN_REGULARIZATION] = SICONOS_FRICTION_2D_NSN_REGULARIZATION_ZERO_DIAGONAL,
   dparam[SICONOS_FRICTION_2D_NSN_REGUL] = 1e-6, as in 3D
+* iparam[SICONOS_FRICTION_2D_NSN_NEWTON_FACTORIZATION] =
+  SICONOS_FRICTION_3D_NSN_NEWTON_FACTORIZATION_KLU_REFACTORIZE: KLU refactorization of the
+  Newton matrix with the kept pivot sequence, as in 3D (NEW: a new factorization at each
+  iteration)
 * iparam[SICONOS_FRICTION_2D_NSN_WARM_START_STRATEGY] = SICONOS_FRICTION_2D_NSN_WARM_START_AUTO: warm start by
   :cpp:enumerator:`SICONOS_GLOBAL_FRICTION_2D_VI_FPP`
   (iparam[SICONOS_FRICTION_2D_NSN_WARM_START_MAX_ITER] = 50 iterations) only if the first

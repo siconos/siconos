@@ -2607,8 +2607,9 @@ of M.
 
 The 175 problems of FCLIB `Global/siconos/Chute` (130 to 6060 contacts) are solved at 1e−8
 (error per vector, NSN polishing on) by GFC3D_IPM_SNM on 25 problems only, and by
-GFC3D_IPM_ANM on 64, given enough time. This section records why the IPMs stall, and the
-prototypes that make the path following cheaper.
+GFC3D_IPM_ANM on 64 with its former step, given enough time. This section records why the IPMs
+stall, and the prototypes that make the path following cheaper. With the Padé step, ANM solves
+70; the hybrid path follower 78 (see [Comparison of the IPM solvers](#ipm-chute-comparison)).
 
 **In the code (2026-12-16):** the Padé step and the solves without refinement of
 GFC3D_IPM_ANM, by default (dparam `SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL` = 1e−6,
@@ -2840,11 +2841,58 @@ three problems the earlier hybrid failed (nc 979, 1408, 1436), with no retry.
 - 19 failures, all on large problems (nc 1900 to 4130), after a median of 3290 steps; 10
   timeouts.
 
-The run with the hand-over at μ = 1e−9 is in progress (`ipm_stall/b175_IPM_HYB2.h5`).
+Full run with the hand-over at μ = 1e−9 (`ipm_stall/b175_IPM_HYB2.h5`), against
+GFC3D_IPM_ANM with its former step (polynomial, refined solves):
+- 78 solved (nc 130 to 3852, median 14 s, at most 1226 s), 24 failed (nc 1900 to 5922), 73
+  timeouts (nc ≥ 3482): the hand-over at μ = 1e−9 is cheaper but solves no more problems;
+- on the 63 problems both solve, 8.6 times faster in the median (2.3 to 23 times), 3.1 times
+  fewer steps; but most of this gain comes from the Padé step and the solves without
+  refinement, which the hybrid uses after the hand-over (see below);
+- 15 problems that ANM does not solve, 1 lost (nc 1900: 1.5e−5 after 83 s, against 8.3e−9 in
+  816 s for ANM); 79 solved by one or the other;
+- 13 of the 24 failures stop at the 5000-step limit; the predictor–corrector often stagnates
+  and hands over at a large μ (1e−3), from which ANM does not finish; two end just above the
+  tolerance (nc 3271: 2.2e−8, nc 3278: 1.1e−8).
+
+<a id="ipm-chute-comparison"></a>
+
+### Comparison of the IPM solvers with their defaults (2026-12-17)
+
+fclib-bench `make gfc3d-ipm-compare` (`presets/gfc3d_ipm.json`, `presets/gfc3d_ipm_hybrid.json`;
+the hybrid runs in a copy of the numerics library built by `hybrid/build_hybrid.py`, the
+prototype in place of `gfc3d_ipm_anm.c`), Siconos `824e681f7` on the workstation, 175 Chute
+problems, tol 1e−8, error per vector, NSN polishing on, 1800 s per problem, 32 runs at once
+(results in `fclib-bench/results/gfc3d_ipm/`):
+
+| solver | solved | failed | timeout | median time of the solved |
+|---|---|---|---|---|
+| hybrid (prototype) | 78 | 26 | 71 | 14.6 s |
+| GFC3D_IPM_ANM (Padé, no refinement) | 70 | 67 | 38 | 9.2 s |
+| GFC3D_IPM_SNM_PROX | 35 | 51 | 89 | 26.8 s |
+| GFC3D_IPM_SNM | 25 | 150 | 0 | 0.33 s |
+| GFC3D_IPM_FP | 19 | 156 | 0 | 1.2 s |
+| GFC3D_IPM_SNM_WR | 0 | 175 | 0 | – |
+
+- With the Padé step, GFC3D_IPM_ANM solves 70 problems instead of 64, and ends its runs
+  instead of timing out: 67 failures, after a median of 408 s and 751 steps at an error of
+  8.6e−5, and 38 timeouts, all above 4000 contacts. Two failures end just above the
+  tolerance (nc 1068: 4.1e−8, nc 1900: 3.1e−8).
+- On the 67 problems both solve, ANM with Padé is as fast as the hybrid: time ratio
+  ANM/hybrid 0.91 in the median (0.29 to 4.7). The hybrid solves 11 more (nc 1068 to 3852),
+  ANM 3 that the hybrid does not (nc 2750, 3015, 3686).
+- The hybrid gives the same 78 as with the scratch library: the result does not depend on
+  the NSN polishing of the installed branch.
+- 81 problems are solved by at least one IPM, all with nc ≤ 3852.
+- GFC3D_IPM_SNM and FP stop early (median 0.3 s and 1.2 s on the solved ones) and solve
+  little; SNM_PROX solves more but slowly; SNM_WR (on the reduced problem) solves none.
+
+The hybrid is therefore worth porting for its robustness (11 more problems), not for its
+speed; the Padé step already gave most of the speed-up.
 
 ### Open points
 
-- Analyse the failures of the hybrid on the large problems.
+- Analyse the failures of the hybrid on the large problems, and the early stops of
+  GFC3D_IPM_ANM (67 failures at 8.6e−5 in the median: stuck test or step limit).
 - A cheaper Padé step: fewer terms in the QR, one residual check on a bisected t.
 - Series degree above 25, now that the solves are cheap.
 - Smoothing in the ANM series itself, with the slack ξ² = μ (μ = ξ² keeps the system
