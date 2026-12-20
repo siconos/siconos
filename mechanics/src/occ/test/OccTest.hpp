@@ -20,7 +20,7 @@ class OccTest : public CppUnit::TestFixture {
   CPPUNIT_TEST(computeUVBounds);
 
   CPPUNIT_TEST(move);
-#ifdef HAS_FORTRAN
+#ifdef HAS_N2QN1
   CPPUNIT_TEST(distance);
 #endif
   CPPUNIT_TEST_SUITE_END();
@@ -32,7 +32,7 @@ class OccTest : public CppUnit::TestFixture {
 
   void move();
 
-#ifdef HAS_FORTRAN
+#ifdef HAS_N2QN1
   void distance();
 #endif
 

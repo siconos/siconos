@@ -164,7 +164,7 @@ list(GET COMPONENTS -1 last_component)
 # ============= The project =============
 # Set project name and project languages
 # Languages:
-# - Fortran is optional, needed only by the non-free n2qn1 (mechanisms).
+# - Fortran is optional and not needed by any Siconos source.
 # - CXX is required for kernel and following components
 # - C always required
 
@@ -326,7 +326,7 @@ endif()
 if(NOT WITH_SUNDIALS)
   message(WARNING "Without SUNDIALS: no event-driven integrator (CvodeOSI), no zero-order hold (ZeroOrderHoldOSI) and no control simulations.")
 endif()
-if(WITH_FORTRAN AND NOT WITH_NONFREE_EXTERNALS)
+if(NOT WITH_NONFREE_EXTERNALS)
   message(STATUS "WITH_NONFREE_EXTERNALS is off: n2qn1 (mechanisms distances) is not compiled.\n")
 endif()
 message(STATUS "------------ Installation information ------------\n")

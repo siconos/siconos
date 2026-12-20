@@ -270,7 +270,7 @@ if(WITH_TESTING)
       endif()
       add_test(NAME ${pt_NAME} COMMAND ${command} WORKING_DIRECTORY ${rundir})
       set(libs
-          "$<TARGET_FILE_DIR:numerics>:$<TARGET_FILE_DIR:kernel>:$<TARGET_FILE_DIR:mechanics>:$<TARGET_FILE_DIR:externals>:$<TARGET_FILE_DIR:externals_fortran>"
+          "$<TARGET_FILE_DIR:numerics>:$<TARGET_FILE_DIR:kernel>:$<TARGET_FILE_DIR:mechanics>:$<TARGET_FILE_DIR:externals>"
       )
       # the neighbor search, a library of its own: else the installed one
       if(TARGET cuNSearch)

@@ -125,8 +125,8 @@ about:
   repository: https://github.com/siconos/siconos
   documentation: https://nonsmooth.gricad-pages.univ-grenoble-alpes.fr/siconos/
   # Siconos is Apache-2.0; the bundled externals compiled in the package (SOL lumod, sort,
-  # Boost headers) are MIT and BSL-1.0 (REUSE.toml). Without Fortran (WITH_FORTRAN=OFF), the
-  # non-free n2qn1 (externals/optim_misc) is not compiled.
+  # Boost headers) are MIT and BSL-1.0 (REUSE.toml). With WITH_NONFREE_EXTERNALS=OFF (the
+  # default), the non-free n2qn1 (externals/optim_misc) is not compiled.
   license: Apache-2.0 AND MIT AND BSL-1.0
   license_file:
     - COPYING

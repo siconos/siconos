@@ -88,7 +88,7 @@ function(create_siconos_component COMPONENT)
 
   # === Sanitizer
   # Add option(WITH_SANITIZER "Activate asan sanitizer" ON) in config file to activate it
-  if(WITH_SANITIZER AND NOT (${COMPONENT} STREQUAL "externals" OR ${COMPONENT} STREQUAL "externals_fortran"))
+  if(WITH_SANITIZER AND NOT ${COMPONENT} STREQUAL "externals")
     target_compile_options(${COMPONENT} PUBLIC "-fsanitize=address")
     target_compile_options(${COMPONENT} PUBLIC "-fsanitize=undefined")
     target_compile_options(${COMPONENT} PUBLIC "-fno-omit-frame-pointer")

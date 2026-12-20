@@ -25,17 +25,17 @@ option(WITH_GENERATION "Generation of serialization functions with doxygen XML" 
 
 # --- Build/compiling options ---
 option(WITH_CXX "Enable CXX compiler for numerics" ON)
-# Fortran: only for the non-free external n2qn1 below (mechanisms). The Fortran integrators
-# LsodarOSI (odepack) and Hem5OSI (Hairer) were removed: the event-driven integrator is
-# CvodeOSI (SUNDIALS).
-option(WITH_FORTRAN "Enable Fortran compiler (non-free external n2qn1)" OFF)
+# Fortran: no Siconos source needs it. The Fortran integrators LsodarOSI (odepack) and
+# Hem5OSI (Hairer) were removed (event-driven integrator: CvodeOSI, SUNDIALS) and n2qn1 is
+# compiled from its C translation (externals/optim_misc/qnb.c).
+option(WITH_FORTRAN "Enable the Fortran compiler (not needed by Siconos)" OFF)
 # SUNDIALS (CVODE, BSD-3-Clause, >= 6.0): event-driven integrator CvodeOSI, also used by the
 # zero-order hold (MatrixIntegrator) and the control simulations.
 option(WITH_SUNDIALS "SUNDIALS (CVODE) for the event-driven integrator CvodeOSI" ON)
-# n2qn1 (externals/optim_misc/qnb.f, distance computations of mechanics/occ and mechanisms)
-# is not open source (unknown license): OFF for packages (conda-forge, Linux distributions).
-# See externals/README.md.
-cmake_dependent_option(WITH_NONFREE_EXTERNALS "Compile the Fortran source of externals/optim_misc (n2qn1), whose license is not open source" ON "WITH_FORTRAN" OFF)
+# n2qn1 (externals/optim_misc/qnb.c, C translation of qnb.f; distance computations of
+# mechanics/occ and mechanisms) is not open source (unknown license): OFF by default and for
+# packages (conda-forge, Linux distributions). See externals/README.md.
+option(WITH_NONFREE_EXTERNALS "Compile externals/optim_misc (n2qn1), whose license is not open source" OFF)
 
 option(FORCE_SKIP_RPATH "Do not build shared libraries with rpath. Useful only for packaging" OFF)
 option(NO_RUNTIME_BUILD_DEP "Do not check for runtime dependencies. Useful only for packaging" OFF)

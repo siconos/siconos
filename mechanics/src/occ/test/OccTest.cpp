@@ -126,7 +126,7 @@ void OccTest::move() {
   CPPUNIT_ASSERT(std::abs(rotat.W() - 0.35634832254989918) < 1e-9);
 }
 
-#ifdef HAS_FORTRAN
+#ifdef HAS_N2QN1
 void OccTest::distance() {
   std::cout << "Start distance computation test \n";
   constexpr auto pi = std::numbers::pi;
