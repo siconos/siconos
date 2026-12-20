@@ -429,7 +429,7 @@ Each formulation must be associated with a solver, picked from the list given in
 
   import siconos.numerics as sn
   #  Nonsmooth problem
-  osnspb = snsf.LCP(sn.solver_ids.SICONOS_LCP_NSQP)
+  osnspb = snsf.LCP(sn.solver_ids.SICONOS_LCP_LEMKE)
 
 Note that the solvers come from Siconos numerics and are identified by an id. The correspondence between ids and solvers is given in :ref:`lcp_solvers`.
 

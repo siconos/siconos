@@ -21,7 +21,7 @@ Event-driven implementation
 Integration of the smooth dynamics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Between events, the dynamics are integrated with the Lsodar algorithm, through the function EventDriven::integrate.
+Between events, the dynamics are integrated with CVODE (:cpp:class:`CvodeOSI`, SUNDIALS), through the function EventDriven::integrate.
 
 Considering two given functions f(x,t) and g(x,t), a call to::
 
@@ -303,7 +303,7 @@ Here is a typical construction of the simulation::
   // -- Time discretisation --
   TimeDiscretisation * t = new TimeDiscretisation(timeStep,s);
   // -- OneStepIntegrators --
-  OneStepIntegrator * OSI = new Lsodar(setOfDS,s);
+  auto OSI = std::make_shared<siconos::integrators::CvodeOSI>();
   // -- OneStepNsProblem --
   OneStepNSProblem * impact = new LCP(s, "impact",solverName,101, 0.0001,"max",0.6);
   OneStepNSProblem * acceleration = new LCP(s, "acceleration",solverName,101, 0.0001,"max",0.6);
@@ -311,7 +311,7 @@ Here is a typical construction of the simulation::
 In Siconos, the algorithm described above becomes:
 
 #. Integration of the bilateral smooth dynamics.
-   To integrate these systems with Lsodar, we need to define f(x,t) and g(x,t).
+   To integrate these systems with CvodeOSI, we need to define f(x,t) and g(x,t).
    To compute f(x,t), we:
 
    * formulate and solve an "LCP at acceleration level" to compute :math:`(y[2],\lambda[2])`;
@@ -328,7 +328,7 @@ In Siconos, the algorithm described above becomes:
    Corresponding code::
 
      s->advanceToEvent()
-     // This calls Lsodar->integrate and schedules new nonsmooth events if necessary
+     // This calls CvodeOSI::integrate and schedules new nonsmooth events if necessary
 
    The next steps are done during the call to eventsManager->processEvents(); they are detailed below.
 

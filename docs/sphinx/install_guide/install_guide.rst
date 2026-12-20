@@ -294,13 +294,20 @@ Options for developers and advanced users
 
 * WITH_MUMPS=ON/OFF: enables/disables the MUMPS library (http://mumps.enseeiht.fr).
 
-* WITH_NONFREE_EXTERNALS=ON/OFF: compiles the Fortran sources of ``externals/optim_misc``,
-  ``ql0001`` (used by the LCP_QP and LCP_NSQP solvers) and ``n2qn1`` (distance computations of
-  the OpenCASCADE parts of mechanics and mechanisms). Their licenses are not open source
-  (academic use only for ``ql0001``, unknown for ``n2qn1``, see ``externals/optim_misc/copyright``).
+* WITH_NONFREE_EXTERNALS=ON/OFF: compiles the Fortran source of ``externals/optim_misc``,
+  ``n2qn1`` (distance computations of the OpenCASCADE parts of mechanics and mechanisms).
+  Its license is not open source (unknown, see ``externals/optim_misc/copyright``).
   ON by default when Fortran is enabled; set it to OFF to build a package that can be
-  redistributed (as the conda recipe does).
+  redistributed.
 
+* WITH_SUNDIALS=ON/OFF: enables/disables SUNDIALS (https://computing.llnl.gov/projects/sundials, CVODE >= 6.0),
+  the ODE solver of the event-driven integrator CvodeOSI, of the zero-order hold and of the
+  control simulations. ON by default.
+
+* WITH_FORTRAN=ON/OFF: enables the Fortran compiler, only for the non-free external n2qn1
+  (WITH_NONFREE_EXTERNALS, distances of mechanics/occ and mechanisms). OFF by default. The
+  Fortran event-driven integrators LsodarOSI (odepack) and Hem5OSI (Hairer) were removed:
+  use CvodeOSI (WITH_SUNDIALS).
 * WITH_FCLIB=ON/OFF: enables/disables the fclib interface (https://github.com/FrictionalContactLibrary/fclib).
   This option is OFF by default.
   An fclib installation (version 3.1.0 or later) is used if cmake finds it; otherwise the latest version of fclib

@@ -242,15 +242,15 @@ In this second part, an event-driven algorithm is used to solve the problem. The
 
 The dynamics are decomposed into "modes", time intervals where the dynamics are smooth, and discrete events, where the dynamics are nonsmooth.
 
-Here, nonsmooth events are impacts between balls. Each time such an event is detected, a nonsmooth problem is formulated and solved (here as an LCP), while between events the systems are integrated with Lsodar, an ODE solver with root finding.
+Here, nonsmooth events are impacts between balls. Each time such an event is detected, a nonsmooth problem is formulated and solved (here as an LCP), while between events the systems are integrated with CVODE (CvodeOSI), an ODE solver with root finding.
 
-During the integration, Lsodar searches for the roots of some equations (the constraints, i.e. the
+During the integration, CVODE searches for the roots of some equations (the constraints, i.e. the
 Interactions of the NonSmoothDynamicalSystem). Each time a root is found, a new nonsmooth event is
 created and a nonsmooth problem must be formulated and solved. This requires two LCPs, one at the
 "velocity" level (impact), and another at the "acceleration" level. The whole event-driven
 algorithm for Lagrangian systems is described in :ref:`event_driven_lagrange`::
 
-  auto OSI = std::make_shared<siconos::integrators::LsodarOSI>();
+  auto OSI = std::make_shared<siconos::integrators::CvodeOSI>();
   auto t = std::make_shared<siconos::simulation::TimeDiscretisation>(t0, h);
   auto impact = std::make_shared<siconos::nonsmooth_formulations::LCP>();
   auto acceleration = std::make_shared<siconos::nonsmooth_formulations::LCP>();

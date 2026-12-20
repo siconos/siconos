@@ -151,7 +151,6 @@ Solve a problem
    :maxdepth: 3
 
    vi
-   qp
    convex_qp
    lcp
    avi

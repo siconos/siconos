@@ -55,14 +55,12 @@ Numerically, this set is defined as
 
 * Schatzman-Paoli (:cpp:class:`SchatzmanPaoliOSI`)
 * Zero-order hold (:cpp:class:`ZeroOrderHoldOSI`)
-* Lsodar (:cpp:class:`LsodarOSI`)
+* CVODE (:cpp:class:`CvodeOSI`)
 
-For the 'event-driven' simulation strategy. Integrator based on the LSODAR (https://computation.llnl.gov/casc/odepack/) root-finding routine:
-"Lsodar solves problems dy/dt = f with full or banded Jacobian and automatic method selection, and at the same time, it finds the roots of any of a set of given functions of the form g(t,y). This is often useful for finding stop conditions or points at which switches are to be made in the function f".
-In Siconos, Lsodar is used by the event-driven algorithm to integrate the dynamics and stop at new nonsmooth events (violation of a constraint).
-
-* Hem5 (:cpp:class:`Hem5OSI`)
-
-For the 'event-driven' simulation strategy. Based on Ernst Hairer's HEM5 integrator (http://www.unige.ch/~hairer/software.html).
+For the 'event-driven' simulation strategy. Integrator based on CVODE (SUNDIALS, https://computing.llnl.gov/projects/sundials),
+a variable-order, variable-step multistep solver (Adams-Moulton with fixed-point iterations by default, or BDF with Newton
+iterations for stiff problems) with root finding. In Siconos, CVODE is used by the event-driven algorithm to integrate the
+dynamics and stop at new nonsmooth events (violation of a constraint). It replaces LsodarOSI (odepack LSODAR, Fortran) and
+Hem5OSI (Hairer's HEM5), removed: these names remain as deprecated classes whose constructor throws.
 
 * Newmark (:cpp:class:`NewMarkAlphaOSI`)

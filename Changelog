@@ -12,6 +12,24 @@ of the file were added first, and each subsequent addition is placed on a line
 
 
 --------------------------------------------------------------------------------
+  devel
+--------------------------------------------------------------------------------
+
+	* [kernel] CvodeOSI: event-driven integrator based on SUNDIALS CVODE (>= 6.0)
+	  (Adams with fixed-point iterations by default, or BDF with Newton
+	  iterations; root finding), also used by MatrixIntegrator (zero-order hold).
+	* [kernel] LsodarOSI (odepack LSODAR) and Hem5OSI (Hairer's HEM5), Fortran,
+	  removed: deprecated empty classes whose constructor throws, use CvodeOSI.
+	  externals/netlib/odepack and externals/hairer deleted.
+	* [control] ControlLsodarSimulation renamed ControlCvodeSimulation (the old
+	  name is a deprecated alias); LinearSMCOT2 with CvodeOSI.
+	* [cmake] WITH_SUNDIALS ON by default, WITH_FORTRAN OFF by default: Fortran is
+	  needed only by the non-free n2qn1 (mechanisms).
+	* [numerics] LCP_QP and LCP_NSQP removed with ql0001 (externals/optim_misc,
+	  Schittkowski's QL, academic use only): use LEMKE, PIVOT, ENUM... Solver ids
+	  206 and 207 are free.
+
+--------------------------------------------------------------------------------
   v 2026-12-1
 --------------------------------------------------------------------------------
 

@@ -170,7 +170,7 @@ them.
    ├── MoreauJeanBilbaoOSI
    ├── SchatzmanPaoliOSI, D1MinusLinearOSI, NewMarkAlphaOSI
    ├── ZeroOrderHoldOSI            (linear systems, used by control)
-   └── LsodarOSI, Hem5OSI          (event-driven integrators)
+   └── CvodeOSI                    (event-driven integrator, SUNDIALS CVODE)
 
    OneStepNSProblem
    ├── LinearOSNS
@@ -195,15 +195,15 @@ Siconos has two families of simulation strategies (see :ref:`simulation_nsds`):
 **Event-capturing (time-stepping)**: ``TimeStepping`` and its variants
    Fixed time step. Impulses (not forces) are computed at each step, so impacts
    and accumulations of impacts need no event detection. Used with all OSIs
-   except ``LsodarOSI``/``Hem5OSI``. Nonlinear systems are solved with a Newton
+   except ``CvodeOSI``. Nonlinear systems are solved with a Newton
    loop (``TimeSteppingType``: ``LINEAR``, ``LINEAR_IMPLICIT``, ``NONLINEAR``,
    ``NONLINEAR_FULL``). ``TimeSteppingCombinedProjection`` and
    ``TimeSteppingDirectProjection`` also project positions onto the
    constraints.
 
 **Event-driven**: ``EventDriven``
-   The smooth dynamics are integrated with an ODE/DAE solver (``LsodarOSI``,
-   ``Hem5OSI``) up to the next event, which is located with root finding. At
+   The smooth dynamics are integrated with an ODE solver (``CvodeOSI``,
+   SUNDIALS CVODE) up to the next event, which is located with root finding. At
    events, an impact problem (velocity level) and a contact problem
    (acceleration level) are solved. This strategy is accurate when there are
    few events, but cannot go through accumulations of impacts (Zeno behaviour).
@@ -346,7 +346,7 @@ Mechanics, control and io
 **control** (``control/src``)
    ``Sensor`` → ``Observer`` → ``Actuator``/controller, scheduled by a
    ``ControlManager`` through events of the ``EventsManager``.
-   ``ControlZOHSimulation`` and ``ControlLsodarSimulation`` drive a plant with
+   ``ControlZOHSimulation`` and ``ControlCvodeSimulation`` drive a plant with
    its controllers.
 
 **io** (``io/src``, ``io/python``)
@@ -420,7 +420,7 @@ Directory structure
 .. code-block:: text
 
    siconos/
-   ├── externals/        third-party code (blas_lapack wrappers, netlib, hairer, PATH_SDK…)
+   ├── externals/        third-party code (blas_lapack wrappers, netlib templates, SOL, PATH_SDK…)
    ├── numerics/
    │   ├── src/
    │   │   ├── LCP/ MLCP/ MCP/ NCP/ AVI/ VI/ QP/ Relay/ SOCP/

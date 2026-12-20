@@ -15,7 +15,8 @@ Siconos required and optional dependencies
 
 
 
-* a compiler suite, with C++ and C compilers (and optionally a Fortran compiler, option WITH_FORTRAN).
+* a compiler suite, with C++ and C compilers. A Fortran compiler is only needed for the
+  non-free external n2qn1 (mechanisms, option WITH_FORTRAN, OFF by default).
 
   C++20 support is required.
 
@@ -39,6 +40,11 @@ Siconos required and optional dependencies
   KLU is used when found (sparse LU factorizations)
 
 * GMP (see :ref:`about_gmp`)
+
+* SUNDIALS, version >= 6.0 (https://computing.llnl.gov/projects/sundials): CVODE, the ODE
+  solver of the event-driven integrator CvodeOSI, of the zero-order hold and of the control
+  simulations (conda-forge: sundials, Debian/Ubuntu: libsundials-dev, Homebrew: sundials).
+  Option WITH_SUNDIALS, ON by default.
 
 * Python 3, with the packaging and wheel modules (used by the siconos script)
 

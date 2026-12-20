@@ -19,11 +19,13 @@ Directories `PATH_SDK`, `sort`, and `optim_misc` contain sources that
 are not permissive as defined by https://opensource.org/osd-annotated
 
 These directories may be removed and Siconos can still compile and
-function. The Fortran sources of `optim_misc` (`ql0001.f`, `qnb.f`) are
-compiled only with the CMake option `WITH_NONFREE_EXTERNALS=ON` (the default
-when Fortran is enabled); with `WITH_NONFREE_EXTERNALS=OFF` (packages, e.g.
-conda-forge), the LCP_QP and LCP_NSQP solvers return an error and the n2qn1
-distance computations of mechanics/occ and mechanisms do nothing.
+function. The Fortran source of `optim_misc` (`qnb.f`, n2qn1) is compiled only
+with the CMake option `WITH_NONFREE_EXTERNALS=ON` (the default when Fortran is
+enabled, `WITH_FORTRAN=ON`, itself OFF by default); with
+`WITH_NONFREE_EXTERNALS=OFF` (packages, e.g. conda-forge), the n2qn1 distance
+computations of mechanics/occ and mechanisms do nothing. `ql0001.f`
+(Schittkowski's QL, academic use only) was removed in 2026-12 with the LCP_QP and
+LCP_NSQP solvers.
 
 Directory lbl contains the C wrapper C wrapper around MA27 and MA57
 written by D. Orban. LBL is a unified C interface to the multifrontal

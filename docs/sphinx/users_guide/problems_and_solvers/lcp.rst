@@ -304,42 +304,6 @@ parameters:
 * iparam[SICONOS_IPARAM_MAX_ITER] = 1000
 * dparam[SICONOS_DPARAM_TOL] = 1e-6
 
-QP-reformulation
-----------------
-
-Quadratic program formulation (:cpp:enumerator:`SICONOS_LCP_QP`)
-""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
-
-Quadratic program formulation for solving an LCP.
-
-The QP solved is
-
-Minimize: :math:`z^T (M z + q)` subject to :math:`Mz  + q  \geq  0`
-
-which is the classical reformulation that can be found
-in Cottle, Pang and Stone (2009).
-
-If the matrix is not symmetric, use the NSQP solver.
-
-driver: :cpp:func:`lcp_qp()`
-
-parameters:
-
-* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
-* dparam[SICONOS_DPARAM_TOL] = 1e-6
-
-Quadratic program formulation (:cpp:enumerator:`SICONOS_LCP_NSQP`)
-"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
-
-Nonsymmetric (and not "nonsmooth", as one might think in a platform dedicated to nonsmooth problems) quadratic program formulation for solving an LCP with a nonsymmetric matrix.
-
-driver: :cpp:func:`lcp_nsqp()`
-
-parameters:
-
-* iparam[SICONOS_IPARAM_MAX_ITER] = 1000
-* dparam[SICONOS_DPARAM_TOL] = 1e-6
-
 AVI reformulation
 -----------------
 
