@@ -269,7 +269,12 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/config.h.cmake)
   # To ensure a default inclusion of SiconosConfig.h everywhere
   target_include_directories(siconos_config INTERFACE
       $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}>)
-  target_precompile_headers(siconos_config INTERFACE $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/SiconosConfig.h>)
+  # C++: precompiled. C: forced inclusion only (a precompiled header for C makes CMake compile
+  # an empty cmake_pch.h.c, an empty translation unit for -Wpedantic).
+  target_precompile_headers(siconos_config INTERFACE
+    $<BUILD_INTERFACE:$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_BINARY_DIR}/SiconosConfig.h>>)
+  target_compile_options(siconos_config INTERFACE
+    $<BUILD_INTERFACE:$<$<COMPILE_LANGUAGE:C>:$<IF:$<C_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_BINARY_DIR}/SiconosConfig.h>>)
   siconos_component_install_setup(siconos_config)
   target_precompile_headers(siconos_config INTERFACE $<INSTALL_INTERFACE:${CMAKE_INSTALL_PREFIX}/include/siconos/SiconosConfig.h>)
   install(FILES ${CMAKE_BINARY_DIR}/SiconosConfig.h DESTINATION include/${PROJECT_NAME})
