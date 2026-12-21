@@ -54,9 +54,16 @@ if(WITH_FCLIB)
     if(NOT TARGET fclib::fclib)
       add_library(fclib::fclib ALIAS fclib)
     endif()
-    # Silence warnings in fclib sources only (not in targets linked to it).
-    target_compile_options(fclib PRIVATE
-      $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-w>)
+    # Silence warnings in fclib sources only (not in targets linked to it): the library and
+    # its own tests (built with WITH_TESTING), compiled as C++ when fclib has WITH_CXX.
+    foreach(_fclib_target IN ITEMS fclib fctest1 fctest_merit)
+      if(TARGET ${_fclib_target})
+        target_compile_options(${_fclib_target} PRIVATE
+          $<$<COMPILE_LANG_AND_ID:C,GNU,Clang,AppleClang>:-w>
+          $<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:-w>)
+      endif()
+    endforeach()
+    unset(_fclib_target)
     set(FCLIB_LOCATION "${fclib_SOURCE_DIR} (downloaded)")
   endif()
 endif()
