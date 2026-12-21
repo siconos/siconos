@@ -990,6 +990,21 @@ int NM_LU_factorize(NumericsMatrix* A);
 int NM_LU_refactorize(NumericsMatrix* A);
 
 /**
+   NM_LU_refactorize without the pivot growth test of KLU (an O(nnz) pass, about 10 % of a
+   refactorization); the condition estimate is still checked. With a growth just below its
+   threshold, KLU chooses new pivots, which may fill L and U much more than the old ones,
+   for all the following refactorizations (gfc3d IPM_SNM on a PrimitiveSoup problem: 7 times
+   the fill, each refactorization 35 times longer) although the old pivots give an accurate
+   solution after iterative refinement. For callers that check the residual of their solves
+   and factorize again (NM_LU_factorize) when it is too large. Same as NM_LU_refactorize
+   with the other solvers.
+
+   \param[in] A the NumericsMatrix
+   \return 0 on success
+*/
+int NM_LU_refactorize_unchecked(NumericsMatrix* A);
+
+/**
    LDL^T factorization of a symmetric sparse matrix (NM_SPARSE, compressed-column form) whose
    values have changed since its last factorization but not its pattern (same CSC column
    pointers and row indices, explicit zeros included). With the LDL package (LDLT_solver

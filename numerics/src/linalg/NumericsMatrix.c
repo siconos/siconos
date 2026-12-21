@@ -4310,7 +4310,7 @@ int NM_LU_factorize(NumericsMatrix* Ao) {
   return info;
 }
 
-int NM_LU_refactorize(NumericsMatrix* Ao) {
+static int nm_lu_refactorize(NumericsMatrix* Ao, int check_growth) {
   NumericsMatrix* A = Ao->destructible;
   if (A->storageType != NM_SPARSE) {
     NM_set_LU_factorized(Ao, false);
@@ -4333,7 +4333,7 @@ int NM_LU_refactorize(NumericsMatrix* Ao) {
       }
 #ifdef SICONOS_HAS_KLU
       case NSM_KLU:
-        done = !NM_KLU_refactorize(A);
+        done = !NM_KLU_refactorize_check(A, check_growth);
         break;
 #endif
 #ifdef WITH_UMFPACK
@@ -4356,6 +4356,10 @@ int NM_LU_refactorize(NumericsMatrix* Ao) {
   NM_internalData(A)->isLUfactorized = false;
   return NM_LU_factorize(Ao);
 }
+
+int NM_LU_refactorize(NumericsMatrix* Ao) { return nm_lu_refactorize(Ao, 1); }
+
+int NM_LU_refactorize_unchecked(NumericsMatrix* Ao) { return nm_lu_refactorize(Ao, 0); }
 
 int NM_LU_solve(NumericsMatrix* Ao, double* b, size_t nrhs) {
   lapack_int info = 1;

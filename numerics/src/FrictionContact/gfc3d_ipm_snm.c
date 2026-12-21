@@ -742,6 +742,12 @@ typedef struct {
   int J_layout_fixed;
   /* MUMPS for J (gfc3d_ipm_use_mumps): 0 not decided yet, 1 yes, -1 no */
   int J_mumps;
+  /* 1: J refactorized without KLU's pivot growth test (NM_LU_refactorize_unchecked), the
+     residuals of the solves (iterative refinement) checked instead (gfc3d_ipm_snm_solve) */
+  int J_check_residual;
+  /* 1-norm of J for the residual check, computed when needed (< 0: not yet for these
+     values) */
+  double J_norm;
   size_t subdiff_u_nzmax, H_nzmax, M_nzmax;
 
   /* file / string handles */
@@ -769,16 +775,26 @@ static void gfc3d_ipm_snm_to_row_order(const double* x, double* y, int m, int nd
   NV_copy((size - m - 2 * nd), x + m + 2 * nd, y + m + 2 * nd);
 }
 
+/* Largest normwise backward error |J sol - rhs| / (|J|_1 |sol| + |rhs|) accepted after the
+   iterative refinement of gfc3d_ipm_snm_solve, with J_check_residual. Measured with
+   refinement on 40 rigid-body FCLIB problems (Capsules, KaplasTower, PrimitiveSoup, Spheres,
+   BoxStacks; 4245 solves, without the pivot growth test): at most 8e-12, median 3e-16;
+   unstable pivots give relative residuals of 1e-2 and more (NM_KLU.c). */
+#define GFC3D_IPM_SNM_BACKWARD_ERROR_MAX 1e-8
+
 /* Solve J sol = rhs (rhs in the order of the equations) with the LU of J and iterative
    refinement, at most max_refine solves. The refinement stops when the residual is below
    1e-14 (absolute) or when a correction no longer halves it: the residual is then at its
    round-off level (rule of NM_LU_solve_refined; before, the absolute test alone gave the
    max_refine = 10 solves for most systems of the FEM problems, where it cannot be met, with
    a residual that no longer decreased after the second one). rhs_tmp and rhs_row are work
-   vectors of the size of rhs. */
-static void gfc3d_ipm_snm_solve(NumericsMatrix* J, const double* rhs, double* rhs_tmp,
-                                double* rhs_row, double* sol, int m, int nd, int size,
-                                int max_refine) {
+   vectors of the size of rhs. With J_norm (1-norm of J, computed into *J_norm when it is
+   negative and needed) and max_refine > 1, returns 1 when the final residual exceeds
+   GFC3D_IPM_SNM_BACKWARD_ERROR_MAX (|J|_1 |sol| + |rhs|): the factorization is not accurate
+   enough. Returns 0 otherwise. */
+static int gfc3d_ipm_snm_solve(NumericsMatrix* J, const double* rhs, double* rhs_tmp,
+                               double* rhs_row, double* sol, int m, int nd, int size,
+                               int max_refine, double* J_norm) {
   gfc3d_ipm_snm_to_row_order(rhs, rhs_row, m, nd, size);
   NV_copy(size, rhs_row, rhs_tmp);
   for (int k = 0; k < size; k++) sol[k] = 0.0;
@@ -790,9 +806,20 @@ static void gfc3d_ipm_snm_solve(NumericsMatrix* J, const double* rhs, double* rh
     NV_copy(size, rhs_row, rhs_tmp);
     NM_gemv(-1.0, J, sol, 1.0, rhs_tmp);
     const double residual = NV_nrm2(size, rhs_tmp);
-    if (residual <= 1e-14 || !(residual < 0.5 * residual_before)) break;
+    if (residual <= 1e-14 || !(residual < 0.5 * residual_before)) {
+      residual_before = residual;
+      break;
+    }
     residual_before = residual;
   }
+  if (!J_norm || max_refine == 1) return 0;
+  /* residual_before: residual of sol. The 1-norm of J (one pass over its entries) only when
+     the residual is not small compared with rhs */
+  const double nrm_rhs = NV_nrm2(size, rhs_row);
+  if (residual_before <= GFC3D_IPM_SNM_BACKWARD_ERROR_MAX * nrm_rhs) return 0;
+  if (*J_norm < 0.0) *J_norm = cs_norm(NM_csc(J));
+  return !(residual_before <=
+           GFC3D_IPM_SNM_BACKWARD_ERROR_MAX * (*J_norm * NV_nrm2(size, sol) + nrm_rhs));
 }
 
 /* Factorization of the Newton matrix J of the form LS_4X4_NOSCAL for this iteration, with
@@ -804,10 +831,33 @@ static void gfc3d_ipm_snm_solve(NumericsMatrix* J, const double* rhs, double* rh
    refactorization, with a new factorization when it is unstable; CSparse: symbolic analysis
    kept); otherwise (first iterations, where J is assembled by NM_insert, which may skip zero
    entries) J is factorized again and its pattern stored. The solves (gfc3d_ipm_snm_solve) then
-   use this factorization. */
+   use this factorization. With J_check_residual (iterative refinement on), the KLU
+   refactorization skips the pivot growth test (NM_LU_refactorize_unchecked): the residuals
+   of the solves are checked instead (gfc3d_ipm_snm_solve_checked). */
+static int gfc3d_ipm_snm_refactorize(gfc3d_IPM_SNM_workspace* ws, NumericsMatrix* J) {
+  return ws->J_check_residual ? NM_LU_refactorize_unchecked(J) : NM_LU_refactorize(J);
+}
+
+/* new factorization of J (new pivots), dropping the kept one */
+static int gfc3d_ipm_snm_new_factorization(gfc3d_IPM_SNM_workspace* ws, NumericsMatrix* J) {
+  NSM_linear_solver_params* p = NSM_linearSolverParams(J);
+  if (p->linear_solver_data && p->solver_free_hook) p->solver_free_hook(p);
+  p->linear_solver_data = NULL;
+  p->solver_free_hook = NULL;
+  NM_set_LU_factorized(J, false);
+  const int mode = ws->options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION];
+  if ((mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_KLU_REFACTORIZE ||
+       mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO ||
+       mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_MUMPS) &&
+      NSM_linear_solver_is_available(NSM_KLU))
+    p->solver = NSM_KLU;
+  return NM_LU_factorize(J);
+}
+
 static void gfc3d_ipm_snm_factorize_J(gfc3d_IPM_SNM_workspace* ws, NumericsMatrix* J) {
   CSparseMatrix* C = NM_csc(J);
   NSM_linear_solver_params* p = NSM_linearSolverParams(J);
+  ws->J_norm = -1.0;    /* new values */
   if (!C || !p) return; /* NM_LU_solve factorizes */
   /* AUTO / MUMPS: MUMPS on mesh-like problems, a new factorization at each iteration (the LU
      of MUMPS is not refactorized); minus_H is H^T of the problem (nd x m) */
@@ -837,24 +887,14 @@ static void gfc3d_ipm_snm_factorize_J(gfc3d_IPM_SNM_workspace* ws, NumericsMatri
   }
   if (had_map) {
     /* the compressed columns of J were updated in place: same pattern by construction */
-    if (p->linear_solver_data && !NM_LU_refactorize(J)) return;
+    if (p->linear_solver_data && !gfc3d_ipm_snm_refactorize(ws, J)) return;
   } else if (ws->J_pattern && ws->J_pattern_size == size && p->linear_solver_data &&
              !memcmp(ws->J_pattern, C->p, (ncol + 1) * sizeof(CS_INT)) &&
              !memcmp(ws->J_pattern + ncol + 1, C->i, nnz * sizeof(CS_INT))) {
-    if (!NM_LU_refactorize(J)) return;
+    if (!gfc3d_ipm_snm_refactorize(ws, J)) return;
   }
   /* new pattern (or failed refactorization): new factorization */
-  if (p->linear_solver_data && p->solver_free_hook) p->solver_free_hook(p);
-  p->linear_solver_data = NULL;
-  p->solver_free_hook = NULL;
-  NM_set_LU_factorized(J, false);
-  const int mode = ws->options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION];
-  if ((mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_KLU_REFACTORIZE ||
-       mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO ||
-       mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_MUMPS) &&
-      NSM_linear_solver_is_available(NSM_KLU))
-    p->solver = NSM_KLU;
-  if (NM_LU_factorize(J)) return;
+  if (gfc3d_ipm_snm_new_factorization(ws, J)) return;
   if (had_map) return; /* pattern unchanged */
   if (ws->J_pattern_size != size) {
     free(ws->J_pattern);
@@ -864,6 +904,21 @@ static void gfc3d_ipm_snm_factorize_J(gfc3d_IPM_SNM_workspace* ws, NumericsMatri
   if (!ws->J_pattern) return;
   memcpy(ws->J_pattern, C->p, (ncol + 1) * sizeof(CS_INT));
   memcpy(ws->J_pattern + ncol + 1, C->i, nnz * sizeof(CS_INT));
+}
+
+/* gfc3d_ipm_snm_solve with the residual check of J_check_residual: when it fails (the kept
+   pivots inaccurate for these values), new factorization of J and solve again. */
+static void gfc3d_ipm_snm_solve_checked(gfc3d_IPM_SNM_workspace* ws, NumericsMatrix* J,
+                                        const double* rhs, double* rhs_tmp, double* sol, int m,
+                                        int nd, int size, int max_refine) {
+  /* MUMPS factorizes J anew at each iteration (gfc3d_ipm_snm_factorize_J): no check */
+  double* J_norm = ws->J_check_residual && ws->J_mumps <= 0 ? &ws->J_norm : NULL;
+  if (!gfc3d_ipm_snm_solve(J, rhs, rhs_tmp, ws->rhs_row, sol, m, nd, size, max_refine, J_norm))
+    return;
+  numerics_printf_verbose(1,
+                          "IPM_SNM: inaccurate solve with the kept pivots, new factorization");
+  if (gfc3d_ipm_snm_new_factorization(ws, J)) return;
+  gfc3d_ipm_snm_solve(J, rhs, rhs_tmp, ws->rhs_row, sol, m, nd, size, max_refine, NULL);
 }
 
 /* rhs := J sol - rhs, rhs and the result in the order of the equations */
@@ -1192,8 +1247,8 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
         if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
             SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES)
           max_refine = 10;
-        gfc3d_ipm_snm_solve(J, rhs_2, rhs_tmp, ws->rhs_row, sol, m, nd, m + 2 * nd + n,
-                            max_refine);
+        gfc3d_ipm_snm_solve_checked(ws, J, rhs_2, rhs_tmp, sol, m, nd, m + 2 * nd + n,
+                                    max_refine);
 
         // Compute direction
         NV_copy(m, sol, d_globalVelocity);
@@ -1238,8 +1293,8 @@ static void gfc3d_ipm_snm_step_noscal(gfc3d_IPM_SNM_workspace* ws) {
       if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
           SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES)
         max_refine = 10;
-      gfc3d_ipm_snm_solve(J, rhs_2, rhs_tmp, ws->rhs_row, sol, m, nd, m + 2 * nd + n,
-                          max_refine);
+      gfc3d_ipm_snm_solve_checked(ws, J, rhs_2, rhs_tmp, sol, m, nd, m + 2 * nd + n,
+                                  max_refine);
 
       /* residuals of the second system, for the log only */
       if (verbose >= 1) {
@@ -1582,7 +1637,7 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
           SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES)
         max_refine = 10;
       gfc3d_ipm_snm_solve(J, rhs_2, rhs_tmp, ws->rhs_row, sol, m, nd, m + 2 * nd + n,
-                          max_refine);
+                          max_refine, NULL);
 
       // Compute direction
       NV_copy(m, sol, d_globalVelocity);
@@ -1642,7 +1697,7 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
           SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES)
         max_refine = 10;
       gfc3d_ipm_snm_solve(J, rhs_2, rhs_tmp, ws->rhs_row, sol, m, nd, m + 2 * nd + n,
-                          max_refine);
+                          max_refine, NULL);
 
       gfc3d_ipm_snm_residual(J, sol, rhs_2, rhs_tmp, m, nd, m + 2 * nd + n);
 
@@ -2033,6 +2088,11 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   ws.scale_sub_diff = scale_sub_diff;
   ws.problem = problem;
   ws.options = options;
+  /* refactorization without KLU's pivot growth test when the solves are refined: their
+     residuals are checked instead (gfc3d_ipm_snm_solve_checked) */
+  ws.J_check_residual = options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
+                        SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES;
+  ws.J_norm = -1.0;
   ws.data = data;
   ws.M = M;
   ws.H_tilde = H_tilde;

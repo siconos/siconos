@@ -109,6 +109,14 @@ NM_KLU_WS* NM_KLU_factorize(NumericsMatrix* A);
  */
 int NM_KLU_refactorize(NumericsMatrix* A);
 
+/** NM_KLU_refactorize, with the pivot growth test (O(nnz)) only if check_growth (the
+ * condition estimate is always checked)
+ * \param A the matrix
+ * \param check_growth 1: NM_KLU_refactorize; 0: for callers checking their residuals
+ * \return 0 on success (1: no previous factorization or failure, the factors are then freed)
+ */
+int NM_KLU_refactorize_check(NumericsMatrix* A, int check_growth);
+
 /** solve A X = B in place with the factors of NM_KLU_factorize
  * \param A the factorized matrix
  * \param b right-hand sides (column major, A->size0 x nrhs), overwritten by X

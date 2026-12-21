@@ -46,12 +46,17 @@ typedef int klu_int;
 #define NM_KLU_PIVOT_TOL_SAFE 1.0
 #define NM_KLU_RGROWTH_MIN 1e-10
 
-/* 1 if the numeric factorization looks unstable (see the pivoting above) */
+/* 1 if the numeric factorization looks unstable (see the pivoting above). check_growth 0:
+   the condition estimate only (O(n)), without the pivot growth (O(nnz), about 10 % of a
+   refactorization), for callers that check the residual of their solves. */
 static int nm_klu_unstable(CSparseMatrix* C, KLU_FN(symbolic) * symbolic,
-                           KLU_FN(numeric) * numeric, KLU_FN(common) * common) {
-  return KLU_FN(rcond)(symbolic, numeric, common) &&
+                           KLU_FN(numeric) * numeric, KLU_FN(common) * common,
+                           int check_growth) {
+  if (!KLU_FN(rcond)(symbolic, numeric, common)) return 0;
+  if (common->rcond < DBL_EPSILON) return 1;
+  return check_growth &&
          KLU_FN(rgrowth)((klu_int*)C->p, (klu_int*)C->i, C->x, symbolic, numeric, common) &&
-         (common->rgrowth < NM_KLU_RGROWTH_MIN || common->rcond < DBL_EPSILON);
+         common->rgrowth < NM_KLU_RGROWTH_MIN;
 }
 
 /* symbolic analysis + numeric factorization of C with KLU, with the pivoting above */
@@ -63,7 +68,7 @@ static int nm_klu_factor(CSparseMatrix* C, KLU_FN(common) * common,
   *symbolic = KLU_FN(analyze)((klu_int)C->n, (klu_int*)C->p, (klu_int*)C->i, common);
   if (!*symbolic) return 1;
   *numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, *symbolic, common);
-  if (*numeric && nm_klu_unstable(C, *symbolic, *numeric, common)) {
+  if (*numeric && nm_klu_unstable(C, *symbolic, *numeric, common, 1)) {
     numerics_printf_verbose(
         2,
         "NM_KLU: rgrowth %g, rcond %g with pivot tolerance %g, refactorize "
@@ -104,9 +109,12 @@ NM_KLU_WS* NM_KLU_factorize(NumericsMatrix* A) {
 
 /* Refactorization: klu_refactor keeps the pivot sequence of the last numeric factorization
  * (no pivot search, same pattern of L and U), 2 to 4 times faster than klu_factor. The old
- * pivots may be unstable for the new values: same test as above, and then a numeric
- * factorization with the default pivot tolerance (nm_klu_factor's fallback included). */
-int NM_KLU_refactorize(NumericsMatrix* A) {
+ * pivots may be unstable for the new values: same test as above (pivot growth only with
+ * check_growth), and then a numeric factorization with the default pivot tolerance
+ * (nm_klu_factor's fallback included). The new pivots may fill L and U much more than the
+ * old ones (gfc3d IPM_SNM, PrimitiveSoup: 7 times, each later refactorization 35 times
+ * longer): callers that check their residuals skip the pivot growth test. */
+int NM_KLU_refactorize_check(NumericsMatrix* A, int check_growth) {
   NSM_linear_solver_params* params = NSM_linearSolverParams(A);
   NM_KLU_WS* ws = (NM_KLU_WS*)params->linear_solver_data;
   CSparseMatrix* C = NM_csc(A);
@@ -115,14 +123,14 @@ int NM_KLU_refactorize(NumericsMatrix* A) {
   KLU_FN(common)* common = &ws->common;
   if (KLU_FN(refactor)((klu_int*)C->p, (klu_int*)C->i, C->x, ws->symbolic, ws->numeric,
                        common) &&
-      !nm_klu_unstable(C, ws->symbolic, ws->numeric, common))
+      !nm_klu_unstable(C, ws->symbolic, ws->numeric, common, check_growth))
     return 0;
   numerics_printf_verbose(2, "NM_KLU_refactorize: rgrowth %g, rcond %g, new pivots",
                           common->rgrowth, common->rcond);
   KLU_FN(free_numeric)(&ws->numeric, common);
   common->tol = NM_KLU_PIVOT_TOL;
   ws->numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, ws->symbolic, common);
-  if (ws->numeric && nm_klu_unstable(C, ws->symbolic, ws->numeric, common)) {
+  if (ws->numeric && nm_klu_unstable(C, ws->symbolic, ws->numeric, common, 1)) {
     KLU_FN(free_numeric)(&ws->numeric, common);
     common->tol = NM_KLU_PIVOT_TOL_SAFE;
     ws->numeric = KLU_FN(factor)((klu_int*)C->p, (klu_int*)C->i, C->x, ws->symbolic, common);
@@ -134,6 +142,8 @@ int NM_KLU_refactorize(NumericsMatrix* A) {
   }
   return 0;
 }
+
+int NM_KLU_refactorize(NumericsMatrix* A) { return NM_KLU_refactorize_check(A, 1); }
 
 int NM_KLU_solve(NumericsMatrix* A, double* b, size_t nrhs) {
   NM_KLU_WS* ws = (NM_KLU_WS*)NSM_linear_solver_data(NSM_linearSolverParams(A));
