@@ -22,8 +22,9 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
      GFC3D_IPM_SNM_PROX (the IPM, then the proximal point method on the reduced problem);
      GFC3D_IPM_SNM with a new factorization of its Newton matrix at each iteration (default
      sparse solver) instead of the KLU refactorization
-     (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems) */
-  int n_solvers = 5;
+     (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems); GFC3D_IPM_ANM with the hybrid
+     path following and the Newton systems reduced to v */
+  int n_solvers = 6;
   *number_of_tests = n_data * n_solvers;
   TestCase* collection = (TestCase*)malloc((*number_of_tests) * sizeof(TestCase));
 
@@ -68,6 +69,16 @@ TestCase* build_test_collection(int n_data, const char** data_collection,
     collection[current].options->iparam[SICONOS_IPARAM_MAX_ITER] = 200;
     collection[current].options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION] =
         SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_NEW;
+    current++;
+  }
+  for (int d = 0; d < n_data; d++) {
+    collection[current].filename = data_collection[d];
+    collection[current].options = solver_options_create(SICONOS_GLOBAL_FRICTION_3D_IPM_ANM);
+    collection[current].options->dparam[SICONOS_DPARAM_TOL] = 1e-10;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING] =
+        SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID;
+    collection[current].options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM] =
+        SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_SCHUR_V;
     current++;
   }
 

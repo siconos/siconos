@@ -1127,6 +1127,9 @@ enum SICONOS_FRICTION_3D_IPM_IPARAM_LS_FORM {
 enum SICONOS_FRICTION_3D_IPM_ANM_IPARAM {
   /** degree of the power series of a continuation step (default 25) */
   SICONOS_FRICTION_3D_IPM_ANM_IPARAM_DEGREE = 22,
+  /** linear systems of the Newton steps and of the series (see
+   *  SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM; default FULL) */
+  SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM = 23,
   /** maximum number of iterative refinement steps of each solve with the Jacobian (default
    *  0: none; on Chute the refinement did not change the steps nor the end point and took 2/3
    *  of the solve time) */
@@ -1150,6 +1153,16 @@ enum SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING {
    *  1e-8, 1800 s, prototype): 78 solved against 70 for ANM, at the same speed on the
    *  problems both solve; the gain is robustness on the larger problems (nc 1068 to 3852) */
   SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID = 1
+};
+
+/** Linear systems of GFC3D_IPM_ANM (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-anm-schur) */
+enum SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM {
+  /** the Jacobian in (u, r, s, v), size 2 nd + n + m, sparse LU (pattern kept) */
+  SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_FULL = 0,
+  /** u, s and r eliminated contact by contact (3x3 blocks, Arw(u) inverted): system
+   *  K dv = .. of size m, K = M + H P G P^T H^T (G block diagonal, nonsymmetric), sparse LU
+   *  (pattern kept); same solutions up to rounding, needs u inside its cone */
+  SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_SCHUR_V = 1
 };
 
 /** Real parameters of GFC3D_IPM_ANM */

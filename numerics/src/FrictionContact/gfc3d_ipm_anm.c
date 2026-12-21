@@ -98,6 +98,19 @@ typedef struct {
   double smooth_mu;
   double* work_nd;
   double* work_m;
+  /* Newton systems reduced to v (iparam NEWTON_SYSTEM = SCHUR_V, anm_schur_*): K = M +
+     H P G P H^T, G = blkdiag(G_c); K_map: contribution -> entry of K (fixed pattern) */
+  int schur;
+  NumericsMatrix* K;
+  CS_INT* K_map;
+  int K_info; /* 0, or failure of the last reduction (u not interior, s row zero) */
+  int* R_ptr; /* rows of H of contact c: R_idx[R_ptr[c] .. R_ptr[c + 1]] */
+  int* R_idx;
+  double* R_B;    /* (H P)(R_c, 3c..3c+2), |R_c| x 3 row-major, at R_ptr[c] * 3 */
+  double* R_work; /* |R_c| x 3 */
+  double* cdata;  /* per contact: u (3), r (3), a_T (2), beta of the point of the Jacobian */
+  double* schur_dr;
+  double* schur_g;
 } anm_model;
 
 /* offsets of the blocks of x and of the rows */
@@ -257,10 +270,333 @@ static int anm_build_point(anm_model* md, double* x) {
   return NM_LU_solve(NM_preserve(md->M_lu), v, 1);
 }
 
+/* ---- Newton systems reduced to v (iparam NEWTON_SYSTEM = SCHUR_V) ----
+ *
+ * The Jacobian (anm_jacobian) per contact c, with t = b_P + g, g = P_c H_c^T dv:
+ *   primal:          du - e0 ds = t                     (e0 = (1, 0, 0))
+ *   s row:           a_T . du_T + beta ds = b_S         (anm: a_T = -2 u_T, beta = 2 s;
+ *                                                         IPM: a_T = -u_T / |u_T|, beta = 1)
+ *   complementarity: Arw(r) du + Arw(u) dr = b_C
+ * gives ds = (b_S - a_T . t_T) / beta, du = t + e0 ds = L t + e0 b_S / beta with
+ * L = I - e0 (0, a_T)^T / beta, and dr = Arw(u)^-1 (b_C - Arw(r) du) = dr0 - G_c g with
+ * G_c = Arw(u)^-1 Arw(r) L and dr0 the value at g = 0. The equilibrium rows
+ * M dv - H P dr = b_D become
+ *   K dv = b_D + H P dr0,   K = M + H P G P H^T,   G = blkdiag(G_c),
+ * a system of size m with the pattern of M + H H^T (nonsymmetric: LU), against 2 nd + n + m
+ * for the full Jacobian. It needs Arw(u) invertible (u inside its cone) and beta != 0.
+ * docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-anm-schur */
+
+/* element count of an allocation (at least 1) */
+#define ANM_COUNT(k) ((size_t)((k) > 0 ? (k) : 1))
+
+/* z = Arw(u)^-1 y; returns 1 when u is not inside its cone */
+static int anm_arw_solve(const double* u, const double* y, double* z) {
+  const double nu = hypot(u[1], u[2]);
+  const double det = (u[0] - nu) * (u[0] + nu);
+  if (!(u[0] > 0.0) || !(det > 0.0)) return 1;
+  const double z0 = (u[0] * y[0] - u[1] * y[1] - u[2] * y[2]) / det;
+  z[1] = (y[1] - z0 * u[1]) / u[0];
+  z[2] = (y[2] - z0 * u[2]) / u[0];
+  z[0] = z0;
+  return 0;
+}
+
+/* y = Arw(r) x */
+static void anm_arw_prod(const double* r, const double* x, double* y) {
+  y[0] = r[0] * x[0] + r[1] * x[1] + r[2] * x[2];
+  y[1] = r[1] * x[0] + r[0] * x[1];
+  y[2] = r[2] * x[0] + r[0] * x[2];
+}
+
+static int anm_cmp_int(const void* a, const void* b) {
+  const int x = *(const int*)a, y = *(const int*)b;
+  return (x > y) - (x < y);
+}
+
+/* Pattern of K, built once: rows R_c of each contact, (H P)(R_c, c), and the compressed
+ * columns of K without duplicates (rows sorted) with the map of the contributions, in the
+ * order of anm_schur_jacobian: the entries of M (compressed columns), then per contact the
+ * |R_c| x |R_c| block (row-major). */
+static void anm_schur_setup(anm_model* md) {
+  const int n = md->n, m = md->m;
+  CSparseMatrix* Hc = NM_csc(md->H);
+  CSparseMatrix* Mc = NM_csc(md->M);
+  int* mark = (int*)malloc((size_t)m * sizeof(int));
+  for (int k = 0; k < m; k++) mark[k] = -1;
+  md->R_ptr = (int*)malloc((size_t)(n + 1) * sizeof(int));
+  md->R_ptr[0] = 0;
+  for (int c = 0; c < n; c++) {
+    int count = 0;
+    for (int i = 0; i < 3; i++)
+      for (CS_INT l = Hc->p[3 * c + i]; l < Hc->p[3 * c + i + 1]; l++) {
+        const int k = (int)Hc->i[l];
+        if (mark[k] != c) {
+          mark[k] = c;
+          count++;
+        }
+      }
+    md->R_ptr[c + 1] = md->R_ptr[c] + count;
+  }
+  const int nR = md->R_ptr[n];
+  int max_R = 0;
+  for (int c = 0; c < n; c++)
+    if (md->R_ptr[c + 1] - md->R_ptr[c] > max_R) max_R = md->R_ptr[c + 1] - md->R_ptr[c];
+  md->R_idx = (int*)malloc(ANM_COUNT(nR) * sizeof(int));
+  md->R_B = (double*)calloc(ANM_COUNT(3 * nR), sizeof(double));
+  md->R_work = (double*)malloc(ANM_COUNT(3 * max_R) * sizeof(double));
+  int* loc = (int*)malloc((size_t)m * sizeof(int));
+  for (int k = 0; k < m; k++) mark[k] = -1;
+  for (int c = 0; c < n; c++) {
+    int* R = md->R_idx + md->R_ptr[c];
+    int count = 0;
+    for (int i = 0; i < 3; i++)
+      for (CS_INT l = Hc->p[3 * c + i]; l < Hc->p[3 * c + i + 1]; l++) {
+        const int k = (int)Hc->i[l];
+        if (mark[k] != c) {
+          mark[k] = c;
+          R[count++] = k;
+        }
+      }
+    qsort(R, (size_t)count, sizeof(int), anm_cmp_int);
+    for (int a = 0; a < count; a++) loc[R[a]] = a;
+    double* B = md->R_B + 3 * md->R_ptr[c];
+    for (int i = 0; i < 3; i++)
+      for (CS_INT l = Hc->p[3 * c + i]; l < Hc->p[3 * c + i + 1]; l++)
+        B[3 * loc[Hc->i[l]] + i] += Hc->x[l] * md->p[3 * c + i];
+  }
+
+  /* contributions (row, column), in the order of anm_schur_jacobian */
+  CS_INT nnzM = Mc->p[Mc->n];
+  CS_INT ncontrib = nnzM;
+  for (int c = 0; c < n; c++) {
+    const CS_INT r = md->R_ptr[c + 1] - md->R_ptr[c];
+    ncontrib += r * r;
+  }
+  CS_INT* ti = (CS_INT*)malloc(ANM_COUNT(ncontrib) * sizeof(CS_INT));
+  CS_INT* tj = (CS_INT*)malloc(ANM_COUNT(ncontrib) * sizeof(CS_INT));
+  CS_INT e = 0;
+  for (CS_INT j = 0; j < Mc->n; j++)
+    for (CS_INT l = Mc->p[j]; l < Mc->p[j + 1]; l++) {
+      ti[e] = Mc->i[l];
+      tj[e++] = j;
+    }
+  for (int c = 0; c < n; c++) {
+    const int* R = md->R_idx + md->R_ptr[c];
+    const int r = md->R_ptr[c + 1] - md->R_ptr[c];
+    for (int a = 0; a < r; a++)
+      for (int b = 0; b < r; b++) {
+        ti[e] = R[a];
+        tj[e++] = R[b];
+      }
+  }
+  /* bucket by column, then unique sorted rows per column */
+  CS_INT* cp = (CS_INT*)calloc((size_t)m + 1, sizeof(CS_INT));
+  for (CS_INT k = 0; k < ncontrib; k++) cp[tj[k] + 1]++;
+  for (int j = 0; j < m; j++) cp[j + 1] += cp[j];
+  CS_INT* next = (CS_INT*)malloc((size_t)m * sizeof(CS_INT));
+  for (int j = 0; j < m; j++) next[j] = cp[j];
+  CS_INT* order = (CS_INT*)malloc(ANM_COUNT(ncontrib) * sizeof(CS_INT));
+  for (CS_INT k = 0; k < ncontrib; k++) order[next[tj[k]]++] = k;
+  CS_INT* Kp = (CS_INT*)malloc((size_t)(m + 1) * sizeof(CS_INT));
+  CS_INT* Ki = (CS_INT*)malloc(ANM_COUNT(ncontrib) * sizeof(CS_INT));
+  int* rows = (int*)malloc((size_t)m * sizeof(int));
+  md->K_map = (CS_INT*)malloc(ANM_COUNT(ncontrib) * sizeof(CS_INT));
+  for (int k = 0; k < m; k++) mark[k] = -1;
+  CS_INT nz = 0;
+  for (int j = 0; j < m; j++) {
+    Kp[j] = nz;
+    int count = 0;
+    for (CS_INT q = cp[j]; q < cp[j + 1]; q++) {
+      const int row = (int)ti[order[q]];
+      if (mark[row] != j) {
+        mark[row] = j;
+        rows[count++] = row;
+      }
+    }
+    qsort(rows, (size_t)count, sizeof(int), anm_cmp_int);
+    for (int a = 0; a < count; a++) {
+      loc[rows[a]] = (int)(nz + a);
+      Ki[nz + a] = rows[a];
+    }
+    for (CS_INT q = cp[j]; q < cp[j + 1]; q++) md->K_map[order[q]] = loc[ti[order[q]]];
+    nz += count;
+  }
+  Kp[m] = nz;
+  md->K = NM_create(NM_SPARSE, m, m);
+  NM_csc_alloc(md->K, nz);
+  CSparseMatrix* K = numericsSparseMatrix(md->K)->csc;
+  for (int j = 0; j <= m; j++) K->p[j] = Kp[j];
+  for (CS_INT k = 0; k < nz; k++) {
+    K->i[k] = Ki[k];
+    K->x[k] = 0.0;
+  }
+  numericsSparseMatrix(md->K)->origin = NSM_CSC;
+  numerics_printf_verbose(1,
+                          "---- GFC3D - IPM ANM - Newton systems reduced to v: K %d x %d, "
+                          "%ld nonzeros (full Jacobian %d x %d)",
+                          m, m, (long)nz, md->size, md->size);
+  free(rows);
+  free(Ki);
+  free(Kp);
+  free(order);
+  free(next);
+  free(cp);
+  free(tj);
+  free(ti);
+  free(loc);
+  free(mark);
+  md->cdata = (double*)malloc(ANM_COUNT(9 * n) * sizeof(double));
+  md->schur_dr = NV_alloc(md->nd);
+  md->schur_g = NV_alloc(md->nd);
+}
+
+static void anm_schur_free(anm_model* md) {
+  if (md->K) NM_free(md->K);
+  free(md->K_map);
+  free(md->R_ptr);
+  free(md->R_idx);
+  free(md->R_B);
+  free(md->R_work);
+  free(md->cdata);
+  free(md->schur_dr);
+  free(md->schur_g);
+}
+
+/* K at the point x (anm = 1: s rows of the homotopy, 0: of the IPM at fixed mu), refactorized
+ * with its fixed pattern; md->K_info = 1 when the reduction is not possible at x */
+static NumericsMatrix* anm_schur_jacobian(anm_model* md, const double* x, int anm) {
+  const int n = md->n;
+  const double* u = x + ANM_U(md);
+  const double* r = x + ANM_R(md);
+  const double* s = x + ANM_S(md);
+  if (!md->K) anm_schur_setup(md);
+  md->K_info = 0;
+  CSparseMatrix* Mc = NM_csc(md->M);
+  CSparseMatrix* K = numericsSparseMatrix(md->K)->csc;
+  double* Kx = K->x;
+  const CS_INT nzK = K->p[K->n];
+  for (CS_INT k = 0; k < nzK; k++) Kx[k] = 0.0;
+  CS_INT e = 0;
+  const CS_INT nnzM = Mc->p[Mc->n];
+  for (CS_INT l = 0; l < nnzM; l++) Kx[md->K_map[e++]] += Mc->x[l];
+  for (int c = 0; c < n; c++) {
+    const double* uc = u + 3 * c;
+    const double* rc = r + 3 * c;
+    double* cd = md->cdata + 9 * c;
+    double a1, a2, beta;
+    if (anm) {
+      a1 = -2.0 * uc[1];
+      a2 = -2.0 * uc[2];
+      beta = 2.0 * s[c];
+    } else {
+      const double nt = md->smooth_c > 0.0
+                            ? sqrt(uc[1] * uc[1] + uc[2] * uc[2] +
+                                   md->smooth_c * (md->smooth_mu * md->smooth_mu))
+                            : hypot(uc[1], uc[2]);
+      a1 = nt > 0.0 ? -uc[1] / nt : 0.0;
+      a2 = nt > 0.0 ? -uc[2] / nt : 0.0;
+      beta = 1.0;
+    }
+    for (int i = 0; i < 3; i++) {
+      cd[i] = uc[i];
+      cd[3 + i] = rc[i];
+    }
+    cd[6] = a1;
+    cd[7] = a2;
+    cd[8] = beta;
+    /* G_c = Arw(u)^-1 Arw(r) L, column by column: L e_j = e_j - e0 a_j / beta */
+    double G[9]; /* row-major */
+    int bad = (beta == 0.0);
+    for (int j = 0; j < 3 && !bad; j++) {
+      double Le[3] = {0.0, 0.0, 0.0}, y[3], z[3];
+      Le[j] = 1.0;
+      if (j > 0) Le[0] = -(j == 1 ? a1 : a2) / beta;
+      anm_arw_prod(rc, Le, y);
+      bad = anm_arw_solve(uc, y, z);
+      for (int i = 0; i < 3; i++) G[3 * i + j] = z[i];
+    }
+    if (bad) {
+      md->K_info = 1;
+      return md->K;
+    }
+    /* block (H P)(R_c, c) G_c (H P)(R_c, c)^T */
+    const int nr = md->R_ptr[c + 1] - md->R_ptr[c];
+    const double* B = md->R_B + 3 * md->R_ptr[c];
+    double* T = md->R_work;
+    for (int a = 0; a < nr; a++)
+      for (int j = 0; j < 3; j++)
+        T[3 * a + j] = B[3 * a] * G[j] + B[3 * a + 1] * G[3 + j] + B[3 * a + 2] * G[6 + j];
+    for (int a = 0; a < nr; a++)
+      for (int b = 0; b < nr; b++)
+        Kx[md->K_map[e++]] +=
+            T[3 * a] * B[3 * b] + T[3 * a + 1] * B[3 * b + 1] + T[3 * a + 2] * B[3 * b + 2];
+  }
+  /* same pattern: refactorization (a first factorization the first time) */
+  if (NM_LU_factorized(md->K)) {
+    if (NM_LU_refactorize(md->K)) md->K_info = 2;
+  }
+  return md->K;
+}
+
+/* b := J^-1 b by the reduction to v (J the Jacobian of the last anm_schur_jacobian) */
+static int anm_schur_solve(const anm_model* md, double* b) {
+  if (md->K_info) return md->K_info;
+  const int n = md->n, nd = md->nd;
+  double* bP = b + ANM_U(md);
+  double* bC = b + ANM_R(md);
+  double* bS = b + ANM_S(md);
+  double* bD = b + ANM_V(md);
+  double* dr0 = md->schur_dr;
+  for (int c = 0; c < n; c++) {
+    const double* cd = md->cdata + 9 * c;
+    const double* t = bP + 3 * c;
+    double du[3], y[3];
+    du[0] = t[0] + (bS[c] - cd[6] * t[1] - cd[7] * t[2]) / cd[8];
+    du[1] = t[1];
+    du[2] = t[2];
+    anm_arw_prod(cd + 3, du, y);
+    for (int i = 0; i < 3; i++) y[i] = bC[3 * c + i] - y[i];
+    anm_arw_solve(cd, y, dr0 + 3 * c);
+  }
+  /* K dv = b_D + H P dr0 */
+  for (int k = 0; k < nd; k++) md->work_nd[k] = md->p[k] * dr0[k];
+  NM_gemv(1.0, md->H, md->work_nd, 1.0, bD);
+  int info;
+  if (md->solve_refinement <= 0)
+    info = NM_LU_solve(md->K, bD, 1);
+  else {
+    double residual = 0.0;
+    int solves = 0;
+    info = NM_LU_solve_refined(md->K, md->K, bD, md->solve_refinement, &residual, &solves);
+  }
+  if (info) return info;
+  /* g = P H^T dv, then ds, du, dr per contact */
+  double* g = md->schur_g;
+  NM_tgemv(1.0, md->H, bD, 0.0, g);
+  for (int k = 0; k < nd; k++) g[k] *= md->p[k];
+  for (int c = 0; c < n; c++) {
+    const double* cd = md->cdata + 9 * c;
+    double t[3], y[3], dr[3];
+    for (int i = 0; i < 3; i++) t[i] = bP[3 * c + i] + g[3 * c + i];
+    const double ds = (bS[c] - cd[6] * t[1] - cd[7] * t[2]) / cd[8];
+    t[0] += ds; /* du */
+    anm_arw_prod(cd + 3, t, y);
+    for (int i = 0; i < 3; i++) y[i] = bC[3 * c + i] - y[i];
+    anm_arw_solve(cd, y, dr);
+    for (int i = 0; i < 3; i++) {
+      bP[3 * c + i] = t[i];
+      bC[3 * c + i] = dr[i];
+    }
+    bS[c] = ds;
+  }
+  return 0;
+}
+
 /* Jacobian of the homotopy (anm = 1: s row 2 s ds - 2 u_T du_T) or of the IPM at fixed mu
  * (anm = 0: s row ds - u_T/|u_T| du_T). Rows: primal, complementarity, s, equilibrium; the
  * diagonal blocks for the unknowns (u, r, s, v) are I, Arrow(u), 2s (or I), M. */
 static NumericsMatrix* anm_jacobian(anm_model* md, const double* x, int anm) {
+  if (md->schur) return anm_schur_jacobian(md, x, anm);
   const int nd = md->nd, n = md->n, m = md->m;
   const double* u = x + ANM_U(md);
   const double* r = x + ANM_R(md);
@@ -365,6 +701,7 @@ static NumericsMatrix* anm_jacobian(anm_model* md, const double* x, int anm) {
  * iterative refinement on J (none by default: the steps and the end point did not change on
  * Chute, and the refinement took 2/3 of the solve time) */
 static int anm_solve(const anm_model* md, NumericsMatrix* J, double* b) {
+  if (md->schur) return anm_schur_solve(md, b);
   if (md->solve_refinement <= 0) return NM_LU_solve(J, b, 1);
   double residual = 0.0;
   int solves = 0;
@@ -1102,6 +1439,8 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
   md.work_nd = NV_alloc(nd);
   md.work_m = NV_alloc(m);
   md.solve_refinement = options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT];
+  md.schur = (options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM] ==
+              SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_SCHUR_V);
   md.smooth_c =
       hybrid ? options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SMOOTHING] : 0.0;
   for (int c = 0; c < n; c++) {
@@ -1496,6 +1835,7 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
   free(md.p);
   NM_free(md.M_lu);
   if (md.J) NM_free(md.J);
+  anm_schur_free(&md);
   free(md.J_map);
   if (md.M != problem->M) NM_free(md.M);
   if (md.H != problem->H) NM_free(md.H);
@@ -1513,6 +1853,8 @@ void gfc3d_IPM_ANM_set_default(SolverOptions* options) {
   options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_TOL_REFINEMENT] = 1e-16;
   options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL] = 1e-6;
   options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT] = 0;
+  options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM] =
+      SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_FULL;
   options->iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING] =
       SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_ANM;
   options->dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PC_SWITCH_ERROR] = 1e-6;

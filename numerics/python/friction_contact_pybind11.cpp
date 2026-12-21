@@ -1914,6 +1914,8 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
                                                 "SICONOS_FRICTION_3D_IPM_ANM_IPARAM_enum")
       .value("SICONOS_FRICTION_3D_IPM_ANM_IPARAM_DEGREE",
              SICONOS_FRICTION_3D_IPM_ANM_IPARAM_DEGREE)
+      .value("SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM",
+             SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM)
       .value("SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT",
              SICONOS_FRICTION_3D_IPM_ANM_IPARAM_SOLVE_REFINEMENT)
       .value("SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING",
@@ -1928,6 +1930,14 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
              SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_ANM)
       .value("SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID",
              SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_HYBRID)
+      .export_values();
+
+  py::enum_<SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM>(
+      params, "SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_enum")
+      .value("SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_FULL",
+             SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_FULL)
+      .value("SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_SCHUR_V",
+             SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_SCHUR_V)
       .export_values();
 
   py::enum_<SICONOS_FRICTION_3D_IPM_ANM_DPARAM>(params,
