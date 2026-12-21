@@ -25,4 +25,3 @@ RUN git clone https://gricad-gitlab.univ-grenoble-alpes.fr/nonsmooth/siconos-tut
     echo "No '$BRANCH', use main"; \
     git switch main; \
     fi
-
