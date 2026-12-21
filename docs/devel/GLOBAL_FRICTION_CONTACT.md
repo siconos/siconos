@@ -53,6 +53,7 @@ Contents:
 - [IPM fixed-pattern Newton matrices](#ipm-fixed-pattern)
 - [GFC3D_IPM_ANM](#ipm-anm)
 - [IPM solvers on Chute: stalls, Padé step, hybrid path follower](#ipm-chute)
+- [rescaling of the problem by the driver](#rescaling)
 - [existence check](#existence)
 
 <a id="nsgs-velocity"></a>
@@ -1648,6 +1649,15 @@ The QP2 form rebuilds J at each iteration: unchanged. Same iterations and errors
 On the FEM problems the gain is KLU's numeric factorization (1.5 times faster than `cs_lu`
 per factorization on LMA 544: 1.37 s against 2.13 s); on the rigid ones the reused ordering.
 
+Since 2026-12-21, with iterative refinement on (`REFINEMENT` = YES, the default) the KLU
+refactorization skips the pivot growth test (`NM_LU_refactorize_unchecked`) and SNM checks
+the residuals of its refined solves instead: a normwise backward error above 1e−8 drops the
+factorization and factorizes again (`gfc3d_ipm_snm_solve_checked`). The growth test cost
+about 10 % of a refactorization and, when it fired just below its threshold, the new pivots
+filled L + U 7 times more for the rest of the run (PrimitiveSoup: 18 s instead of 2.9 s, same
+iterates). On 40 rigid-body problems: same iterates, median 1.05 times faster, the backward
+error at most 8e−12. Details in [SPARSE_LINEAR_SOLVERS.md](SPARSE_LINEAR_SOLVERS.md).
+
 ### GFC3D_IPM_FP: Schur complement on v with CHOLMOD (2026-12-12)
 
 The default form `LS_2X2_QPH` solves JR = [−M, Bᵀ; B, I], B = Qp H, symmetric quasi-definite,
@@ -2581,6 +2591,79 @@ removal), not the final accuracy after polishing. ANM + NSN ends at ~2–3e−9 
 or not they are present. That floor comes from double precision on lightly loaded stick
 contacts, measured relative to their own force.
 
+<a id="ipm-anm-schur"></a>
+
+### Newton systems reduced to v (2026-12-21)
+
+`iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM]` (23): `FULL` (0, default), the
+Jacobian in (u, r, s, v), of size 2 nd + n + m (nd = 3 nc unknowns u and r, n = nc unknowns s,
+m velocities); `SCHUR_V` (1): u, s and r eliminated contact by contact, a system in v of
+size m. Every linear system of the method uses it: the series terms (one factorization per
+step, several right-hand sides), the predictor and corrector of the hybrid path following.
+
+Per contact c, with t = b_P + g and g = P_c H_cᵀ dv, the rows of the Jacobian are
+
+    primal:            du − e0 ds = t                        e0 = (1, 0, 0)
+    s row:             a_T·du_T + β ds = b_S
+    complementarity:   Arw(r) du + Arw(u) dr = b_C
+
+with a_T = −2 u_T, β = 2 s for the ANM model (s² = |u_T|²) and a_T = −u_T/|u_T|, β = 1 for
+the IPM one (s = |u_T|, smoothed). Then
+
+    ds = (b_S − a_T·t_T) / β,   du = t + e0 ds = L t + e0 b_S / β,   L = I − e0 (0, a_T)ᵀ / β,
+    dr = Arw(u)⁻¹ (b_C − Arw(r) du) = dr0 − G_c g,   G_c = Arw(u)⁻¹ Arw(r) L,
+
+dr0 the value at g = 0, and the equilibrium rows M dv − H P dr = b_D become
+
+    K dv = b_D + H P dr0,   K = M + H P G P Hᵀ,   G = blkdiag(G_c).
+
+- Arw(u)⁻¹ y is explicit: z0 = (u0 y0 − ū·ȳ) / ((u0 − |ū|)(u0 + |ū|)), z̄ = (ȳ − z0 ū) / u0;
+  it needs u strictly inside its cone, which the interior point iterates are, and β ≠ 0.
+- K has the pattern of M + H Hᵀ, built once (`anm_schur_setup`: contributions deduplicated,
+  rows sorted, a map from each 3×3 block product to its entries of K); each Jacobian rewrites
+  the values and refactorizes (`NM_LU_refactorize`). G is not symmetric, nor is K: LU.
+- The full solution is recovered per contact (du, ds, dr from dv), so the rest of the method
+  (series, Padé step, roll-backs, stopping test) is unchanged: same iterates up to rounding.
+  The step counts differ when rounding is amplified along the path, as with any change of
+  linear solver; reactions agree to 1e−7..1e−5 where they are unique, up to 1e−3 relative on
+  Chute (H rank deficient, non-unique r).
+
+Mac, tol 1e−8, default path following (steps / time):
+
+| problem | FULL | SCHUR_V |
+|---|---|---|
+| BoxStacks nc 109 | 116 / 0.16 s | 112 / 0.11 s |
+| BoxStacks nc 112 | 65 / 0.09 s | 77 / 0.07 s |
+| Capsules nc 100 | fails at 1.5e−8, 0.22 s | same, 0.17 s |
+| Capsules nc 101 | 101 / 0.16 s | 69 / 0.08 s |
+| Chute nc 130 | 103 / 0.50 s | 103 / 0.45 s |
+| Chute nc 650 | 168 / 2.27 s | 205 / 1.90 s (1.46 × faster per step) |
+| LMA_block nc 64 | 33 / 3.58 s | 25 / 2.79 s |
+
+FCLIB `Global/siconos` (1106 problems), tol 1e−8, error per vector, timeout 300 s (Chute
+1200 s), Linux workstation (solved; failed / timeout; median time of the solved problems):
+
+| class | FULL | SCHUR_V |
+|---|---|---|
+| BoxStacks (16) | 16; 0 / 0; 1.94 s | 16; 0 / 0; 0.97 s |
+| Capsules (200) | 163; 37 / 0; 0.39 s | 155; 45 / 0; 0.29 s |
+| Chute (175) | 68; 60 / 47; 13.8 s | 73; 66 / 36; 10.8 s |
+| KaplasTower (200) | 196; 4 / 0; 2.2 s | 192; 8 / 0; 1.48 s |
+| LMA_block (25) | 14; 0 / 11; 21.3 s | 15; 0 / 10; 18.3 s |
+| PrimitiveSoup (190) | 151; 18 / 21; 15.9 s | 150; 25 / 15; 10.2 s |
+| Spheres (200) | 155; 4 / 41; 16.6 s | 155; 6 / 39; 12.5 s |
+| Spheres1mm (54) | 1; 3 / 50 | 3; 12 / 39 |
+| Spheres1mmScaled (46) | 11; 0 / 35; 74.9 s | 11; 0 / 35; 72.4 s |
+| total | 775 | 770 |
+
+SCHUR_V is faster on every class (median 1.2 to 2 times) and has fewer timeouts (Chute,
+PrimitiveSoup, Spheres1mm), but more failures on the small rigid-body stacks (Capsules,
+KaplasTower, PrimitiveSoup, Spheres1mm): it is not the default. Likely cause (not checked):
+near the end of the path u approaches the boundary of its cone, Arw(u) becomes
+ill-conditioned and the per-contact elimination loses accuracy that the pivoting LU of the
+full Jacobian keeps. Open: look at the problems that only FULL solves; fall back to FULL for
+the rest of the run when a reduced solve fails or the error stalls.
+
 ### Parameters
 
 | parameter | default |
@@ -2594,6 +2677,7 @@ contacts, measured relative to their own force.
 | dparam TOL_REFINEMENT (15) | 1e−16 |
 | dparam PADE_TOL (16) | 1e−6; 0: polynomial step (length a_max) |
 | iparam SOLVE_REFINEMENT (27) | 0: no iterative refinement of the solves with J |
+| iparam NEWTON_SYSTEM (23) | FULL; SCHUR_V: systems reduced to v ([above](#ipm-anm-schur)) |
 | iparam POLISH (20) | YES; internal solver GFC3D_NSN_AC, 100 iterations |
 
 Not ported: bifurcation detection (on Chute it sends the path to μ → ∞), and the symmetrization
@@ -2899,21 +2983,76 @@ speed; the Padé step already gave most of the speed-up.
   quadratic; cμ² is then quadratic in (x, μ)). It would make the path smooth in ξ at the
   end, where it behaves like √μ.
 - A smaller Newton system: elimination of u, s and r contact by contact, Schur complement on
-  v. The 3×3 blocks become ill-conditioned at the end of the path.
+  v. Done (option, 2026-12-21): [Newton systems reduced to v](#ipm-anm-schur).
 - Residual-triggered correction instead of the periodic roll-backs, as an option for FEM
   problems (see "Roll-backs").
-- Port of the hybrid into `gfc3d_ipm_anm.c`, with options instead of the environment
-  variables of the prototype (`ANM_LS_REFINE` and `ANM_PADE_TOL` are now the options
-  SOLVE_REFINEMENT and PADE_TOL):
+- The hybrid is ported (below); open: make it the default after looking at its Spheres
+  timeouts, and try it with the systems reduced to v.
 
-  | variable | meaning |
-  |---|---|
-  | `ANM_PC`, `ANM_HYBRID` | predictor–corrector, hand-over to ANM |
-  | `ANM_SMOOTH_C`, `ANM_SMOOTH_P` | smoothing c μ^p of the predictor–corrector |
-  | `ANM_PC_SWITCH` | error of the hand-over |
-  | `ANM_PC_MU_END` | μ of the hand-over, relative to μ0 |
-  | `ANM_FROZEN_S` | file of s*, for the frozen-s check |
+### Port of the hybrid (2026-12-20)
 
+`gfc3d_ipm_anm.c`, `iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING]` (28): `ANM` (0,
+default) or `HYBRID` (1): the pseudo-arclength predictor–corrector of the prototype
+`anm_pade3/anm_pc.c` (chord Newton corrector, s rows smoothed by s² = |u_T|² + c μ²,
+checkpoints spaced in μ), then the ANM series from its end point, with retries from older
+checkpoints. The environment variables of the prototype became options:
+
+| prototype | option | default |
+|---|---|---|
+| `ANM_PC`, `ANM_HYBRID` | iparam PATH_FOLLOWING (28) | ANM |
+| `ANM_SMOOTH_C` | dparam PC_SMOOTHING (19), c of c μ² | 1 |
+| `ANM_PC_SWITCH` | dparam PC_SWITCH_ERROR (17): hand-over at this error | 1e−6 |
+| `ANM_PC_MU_END` | dparam PC_MU_END (18): hand-over at μ < this × μ0 | 3.06e−11 |
+| — | iparam PC_STEPS (29): output, steps of the predictor–corrector | |
+
+`ANM_SMOOTH_P` (the power of μ) is fixed at 2 and `ANM_FROZEN_S` (a check) is not ported.
+Same iterates as the prototype except the Padé step; plain ANM unchanged bit for bit. Test:
+`test_ipm_snm_gfc3d_1.c` (HYBRID with the systems reduced to v).
+
+FCLIB `Global/siconos` (1106 problems), tol 1e−8, timeout 300 s (Chute 1200 s), Linux
+workstation, solved:
+
+| class | ANM | HYBRID |
+|---|---|---|
+| BoxStacks (16) | 16 | 16 |
+| Capsules (200) | 163 | 198 |
+| Chute (175) | 68 | 78 |
+| KaplasTower (200) | 195 | 200 |
+| LMA_block (25) | 15 | 16 |
+| PrimitiveSoup (190) | 155 | 155 |
+| Spheres (200) | 157 | 147 (51 timeouts against 37) |
+| Spheres1mm (54) | 1 | 0 |
+| Spheres1mmScaled (46) | 11 | 17 |
+| total | 777 | 827 |
+
+HYBRID solves 50 more problems, mostly on Capsules, Chute and Spheres1mmScaled; it loses
+Spheres by timeouts, where the predictor–corrector takes more steps.
+
+
+<a id="rescaling"></a>
+
+## Rescaling of the problem by the driver (2026-12-20)
+
+`iparam[SICONOS_FRICTION_3D_IPARAM_RESCALING]` (3): NO, SCALAR, BALANCING_M, BALANCING_MH,
+BALANCING_MHHT (`gfc3d_balancing.c`). It is applied by `gfc3d_driver` only
+(`gfc3d_solve_rescaled`), for GFC3D_NSN_AC, GFC3D_IPM_FP and GFC3D_ADMM; a direct call of a
+solver ignores it (GFC3D_ADMM rescaled the problem itself before). The driver rescales, runs
+the solver, goes back to the original variables and recomputes the error on the original
+problem with the error function the solver stops on:
+
+- the reported error (dparam RESIDU) and info are those of the original problem. Before, the
+  difference was only printed: IPM_FP with BALANCING_MHHT reported convergence at errors up
+  to 1.1e−4 for a tolerance of 1e−4;
+- GFC3D_ADMM with `ADMM_IPARAM_UPDATE_S` = NO solves the associated convex problem: its
+  error is `gfc3d_compute_error_convex`, not the Coulomb error (which gave failures at 5e−2
+  on converged runs of the test collection);
+- when the solver converged on the rescaled problem but the original error is above the
+  tolerance, the warm-started solvers (GFC3D_NSN_AC, GFC3D_ADMM) run again from their last
+  point, with the tolerance multiplied by 0.5 × min(err_rescaled / err_original, 1), at most
+  3 runs in all within iparam MAX_ITER (ITER_DONE is their sum). IPM_FP is not warm-started:
+  one run.
+
+Without rescaling (the default) nothing changes.
 
 <a id="existence"></a>
 
