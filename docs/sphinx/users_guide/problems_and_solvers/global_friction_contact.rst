@@ -343,6 +343,12 @@ on which the other interior point methods stall.
 * dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_STARTING_POINT] = 10: starting point
 * dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_TOL_REFINEMENT] = 1e-16: tolerance of the roll-backs
 * dparam[SICONOS_FRICTION_3D_IPM_ANM_DPARAM_PADE_TOL] = 1e-6: Padé step (0: polynomial step)
+* iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_NEWTON_SYSTEM]
+
+  * SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_FULL (default): linear systems in (u, r, s, v), of
+    size 7 nc + n
+  * SICONOS_FRICTION_3D_IPM_ANM_NEWTON_SYSTEM_SCHUR_V: u, s and r eliminated contact by contact,
+    linear systems in v only, of size n (matrix M + H P G P H^T, G block diagonal)
 * iparam[SICONOS_FRICTION_3D_IPM_ANM_IPARAM_PATH_FOLLOWING]
 
   * SICONOS_FRICTION_3D_IPM_ANM_PATH_FOLLOWING_ANM (default): the series from the starting point
