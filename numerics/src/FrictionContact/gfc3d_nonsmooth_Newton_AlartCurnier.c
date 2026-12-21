@@ -132,6 +132,20 @@ static const int GFC3D_NSN_AC_MAX_REFINEMENT = 10;
  * SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL (B is dimensionless: its diagonal entries
  * are between 0 and 1). */
 static const double GFC3D_NSN_AC_TAU_MAX = 1.0;
+
+/* Proximal point rescue (SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE): new centre when the
+ * residual of the proximal problem is below this fraction of the residual at the centre, or
+ * after GFC3D_NSN_AC_PPA_MAX_INNER iterations on the same centre; Armijo coefficient of its
+ * backtracking line search. */
+static const double GFC3D_NSN_AC_PPA_INNER_RATIO = 0.1;
+#define GFC3D_NSN_AC_PPA_MAX_INNER 10
+/* the rescue stops when its line search fails (back to the Newton / LM iteration); at most
+ * this number of activations per run */
+#define GFC3D_NSN_AC_PPA_MAX_ACTIVATIONS 2
+static const double GFC3D_NSN_AC_PPA_ARMIJO = 1e-4;
+/* at most this number of halvings of the step (steps below 1e-6 are failures: with a step of
+ * 1e-20 the Armijo condition holds to round-off without any decrease) */
+#define GFC3D_NSN_AC_PPA_MAX_HALVINGS 20
 static const double GFC3D_NSN_AC_LS_SLOPE_LOWER = 0.01;
 static const double GFC3D_NSN_AC_LS_SLOPE_UPPER = 0.99;
 
@@ -441,6 +455,65 @@ static NumericsMatrix* proximal_regularization(NumericsMatrix* jacobian, int num
   NumericsMatrix* J = NM_add(1.0, jacobian, 1.0, E);
   NM_free(E);
   return J;
+}
+
+/**
+ * \brief Residual of the proximal problem of the rescue,
+ * F(x) = Psi(x) + tau D (r - centre) on the Alart--Curnier rows (D = diag(scale)).
+ *
+ * \param x the iterate (v, u, r)
+ * \param[out] residual F(x), of the size of x
+ * \return its 2-norm
+ */
+static double proximal_point_residual(GlobalFrictionContactProblem* problem,
+                                      AlartCurnierFun3x3Ptr compute_ac_fun_3x3, double* x,
+                                      double* rho, double tau, const double* scale,
+                                      const double* centre, double* residual) {
+  const int num_contact_dofs = problem->H->size1;
+  const int num_global_dofs = problem->M->size0;
+  const int offset = num_global_dofs + num_contact_dofs;
+  compute_system_residual(problem, compute_ac_fun_3x3, x, x + offset, x + num_global_dofs, rho,
+                          residual);
+  for (int j = 0; j < num_contact_dofs; ++j)
+    residual[offset + j] += tau * scale[j] * (x[offset + j] - centre[j]);
+  return NV_nrm2(offset + num_contact_dofs, residual);
+}
+
+/**
+ * \brief Backtracking line search of the proximal point rescue on |F|^2 (Armijo with a
+ * strict decrease, step halved at most min(max_iter, GFC3D_NSN_AC_PPA_MAX_HALVINGS) times;
+ * the Goldstein--Price search of the Newton iteration works on |Psi|,
+ * which the proximal steps need not decrease).
+ *
+ * \param x the iterate, unchanged
+ * \param d the direction, solution of (J + tau D) d = -F(x)
+ * \param norm_F0 |F(x)|
+ * \param trial work vector of the size of x
+ * \param trial_residual work vector of the size of x
+ * \param[out] step the step length (the last one tried on failure)
+ * \param[out] norm_F |F(x + step d)|
+ * \return 0 if the Armijo condition holds, 1 otherwise
+ */
+static int proximal_point_linesearch(GlobalFrictionContactProblem* problem,
+                                     AlartCurnierFun3x3Ptr compute_ac_fun_3x3, const double* x,
+                                     const double* d, double* rho, double tau,
+                                     const double* scale, const double* centre, double norm_F0,
+                                     double* trial, double* trial_residual, int max_iter,
+                                     double* step, double* norm_F) {
+  const int size = problem->M->size0 + 2 * problem->H->size1;
+  double alpha = 1.0;
+  for (int k = 0;; ++k) {
+    NV_copy(size, x, trial);
+    NV_axpy(size, alpha, d, trial);
+    *norm_F = proximal_point_residual(problem, compute_ac_fun_3x3, trial, rho, tau, scale,
+                                      centre, trial_residual);
+    *step = alpha;
+    if (*norm_F < norm_F0 &&
+        *norm_F * *norm_F <= (1.0 - 2.0 * GFC3D_NSN_AC_PPA_ARMIJO * alpha) * norm_F0 * norm_F0)
+      return 0;
+    if (k >= max_iter || k >= GFC3D_NSN_AC_PPA_MAX_HALVINGS) return 1;
+    alpha *= 0.5;
+  }
 }
 
 /**
@@ -990,6 +1063,10 @@ void gfc3d_nonsmooth_Newton_AlartCurnier(GlobalFrictionContactProblem* problem,
   if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_YES) {
     reg_eye = NM_eye(nm_jacobian->size0);
   }
+  /* proximal point rescue: centre of the proximal problem */
+  const int ppa_rescue = options->iparam[SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE];
+  double* ppa_centre =
+      ppa_rescue ? (double*)malloc((size_t)num_contact_dofs * sizeof(double)) : NULL;
 
   /* Store the initial iterate as the current solution. */
   double* current_global_velocity = current_solution;
@@ -1039,6 +1116,7 @@ restart:
                              "USER_PROVIDED rho strategy selected but options->solverData is "
                              "NULL.");
       free(tau_scale);
+      free(ppa_centre);
       return;
     }
     NV_memcpy(rho, options->solverData, num_contact_dofs);
@@ -1054,8 +1132,9 @@ restart:
   /* Scale of the proximal term: s_i = rho_i W_ii, with 1 / W_ii the reference rho of the
    * split rule (exact diagonal blocks of W when M is block diagonal, otherwise the diagonal
    * approximation): 1 for the default rho on rigid bodies, the factor
-   * GLOBAL_FRICTION_NSN_RHO_DIAGONAL_FACTOR on meshes. */
-  if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL) {
+   * GLOBAL_FRICTION_NSN_RHO_DIAGONAL_FACTOR on meshes. Also the D of the proximal point
+   * rescue. */
+  if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL || ppa_rescue) {
     if (!tau_scale) tau_scale = (double*)malloc((size_t)num_contact_dofs * sizeof(double));
     int exact = 0;
     if (globalFrictionContact_compute_rho_from_diagonal_blocks(problem, tau_scale, &exact)) {
@@ -1130,6 +1209,16 @@ restart:
   int lm_stalled_iterations = 0;
   int previous_was_lm = 0;
 
+  /* proximal point rescue: from a stall to a failed line search (or the end of the run) */
+  int ppa_active = 0;
+  int ppa_activations = 0;
+  int ppa_new_centre = 1;
+  int ppa_inner = 0;
+  int ppa_centres = 0;
+  double ppa_tau = 0.0;
+  double ppa_centre_norm = 0.0; /* |Psi| at the centre */
+  double ppa_norm = 0.0;        /* |F| at the iterate */
+
   /* ====================================================================== *
    * Main Newton loop
    * ====================================================================== */
@@ -1168,10 +1257,60 @@ restart:
 
     DEBUG_PRINTF("norm of jacobian = %e\n", NM_norm_1(nm_jacobian));
 
+    /* Stalled Newton iteration (residual decreased by less than 1% during the last
+     * NONSMOOTH_NEWTON_LM_STALL_ITERATIONS iterations): use the
+     * Levenberg--Marquardt direction instead of the Newton direction. */
+    /* The LM direction is used for one iteration only: the next one tries Newton again. A
+     * slow LM iteration (less than 1% decrease) would otherwise select LM again, and the
+     * iteration stayed on the damped LM steps (3D LMA block with rho = 1: error 5.8 after
+     * 200 iterations, 46 iterations with Newton alone,
+     * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile). The scaled LM damps each unknown
+     * relative to its own column of J (velocities and reactions have very different scales).
+     */
+    const int stalled = nonsmooth_newton_lm_is_stalled(residual_norm, previous_residual_norm,
+                                                       &lm_stalled_iterations);
+    /* Proximal point rescue: from a stall that the LM step (if any) did not cure, until its
+     * line search fails */
+    if (ppa_rescue && !ppa_active && ppa_activations < GFC3D_NSN_AC_PPA_MAX_ACTIVATIONS &&
+        stalled && (previous_was_lm || !lm_fallback)) {
+      ppa_active = 1;
+      ppa_activations++;
+      ppa_new_centre = 1;
+      numerics_printf_verbose(1,
+                              "---- GFC3D - NSN_AC iteration %d, Newton stalled (residual %e, "
+                              "previous %e): proximal point rescue",
+                              iteration, residual_norm, previous_residual_norm);
+    }
+
     /* If regularization is enabled, solve the regularized system
      * (J + regul * I) d = -Psi(x_k). */
     NumericsMatrix* J_to_solve = nm_jacobian;
-    if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_YES) {
+    if (ppa_active) {
+      /* Proximal point rescue: (J + tau D) d = -(Psi + tau D (r - centre)), the centre held
+       * over several iterations; tau = min(1, c * error) at each new centre */
+      if (ppa_new_centre || ppa_norm <= GFC3D_NSN_AC_PPA_INNER_RATIO * ppa_centre_norm ||
+          ppa_inner >= GFC3D_NSN_AC_PPA_MAX_INNER) {
+        const double error = isfinite(options->dparam[SICONOS_DPARAM_RESIDU])
+                                 ? options->dparam[SICONOS_DPARAM_RESIDU]
+                                 : 1.0;
+        NV_copy(num_contact_dofs, current_reaction, ppa_centre);
+        ppa_tau = fmin(GFC3D_NSN_AC_TAU_MAX, tau_coef * error);
+        ppa_centre_norm = residual_norm;
+        ppa_inner = 0;
+        ppa_new_centre = 0;
+        ppa_centres++;
+        numerics_printf_verbose(2,
+                                "---- GFC3D - NSN_AC iteration %d, proximal point centre %d, "
+                                "tau = %e",
+                                iteration, ppa_centres, ppa_tau);
+      }
+      ppa_norm = proximal_point_residual(problem, compute_ac_fun_3x3, current_solution, rho,
+                                         ppa_tau, tau_scale, ppa_centre, linesearch_residual);
+      NV_copy(system_size, linesearch_residual, newton_direction);
+      NV_scal(system_size, -1., newton_direction);
+      J_to_solve = proximal_regularization(nm_jacobian, num_global_dofs, num_contact_dofs,
+                                           ppa_tau, tau_scale);
+    } else if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_YES) {
       J_to_solve = NM_add(regul, reg_eye, 1.0, nm_jacobian);
     } else if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL) {
       J_to_solve = zero_diagonal_regularization(nm_jacobian, jac_B, num_global_dofs,
@@ -1190,19 +1329,8 @@ restart:
                               iteration, tau);
     }
 
-    /* Stalled Newton iteration (residual decreased by less than 1% during the last
-     * NONSMOOTH_NEWTON_LM_STALL_ITERATIONS iterations): use the
-     * Levenberg--Marquardt direction instead of the Newton direction. */
-    /* The LM direction is used for one iteration only: the next one tries Newton again. A
-     * slow LM iteration (less than 1% decrease) would otherwise select LM again, and the
-     * iteration stayed on the damped LM steps (3D LMA block with rho = 1: error 5.8 after
-     * 200 iterations, 46 iterations with Newton alone,
-     * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-fem-profile). The scaled LM damps each unknown
-     * relative to its own column of J (velocities and reactions have very different scales).
-     */
-    const int stalled = nonsmooth_newton_lm_is_stalled(residual_norm, previous_residual_norm,
-                                                       &lm_stalled_iterations);
-    const int use_lm = lm_fallback && lm_coef > 0.0 && stalled && !previous_was_lm;
+    const int use_lm =
+        !ppa_active && lm_fallback && lm_coef > 0.0 && stalled && !previous_was_lm;
     previous_was_lm = use_lm;
     int lm_info = 1;
     if (use_lm) {
@@ -1234,7 +1362,7 @@ restart:
       if (linear_solver_info) {
         /* factorization failed: reported below */
       } else if (regularization == SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL &&
-                 J_to_solve != nm_jacobian) {
+                 !ppa_active && J_to_solve != nm_jacobian) {
         /* factors of the regularized matrix, refinement on the exact Jacobian */
         double refinement_residual = 0.0;
         int refinement_solves = 0;
@@ -1297,24 +1425,47 @@ restart:
     double step_length = 1.0;
     int line_search_status = 0;
 
-    switch (options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH]) {
-      case SICONOS_FRICTION_3D_NSN_LINESEARCH_NO:
-        /* Take the full Newton step. */
-        break;
+    if (ppa_active) {
+      /* proximal point rescue: backtracking on the residual F of the proximal problem */
+      const int max_ls = options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH] ==
+                                 SICONOS_FRICTION_3D_NSN_LINESEARCH_NO
+                             ? 0
+                             : options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER];
+      line_search_status = proximal_point_linesearch(
+          problem, compute_ac_fun_3x3, current_solution, newton_direction, rho, ppa_tau,
+          tau_scale, ppa_centre, ppa_norm, linesearch_workspace, linesearch_residual, max_ls,
+          &step_length, &ppa_norm);
+      ppa_inner++;
+      if (line_search_status) {
+        /* no decrease of the proximal residual: back to the Newton / LM iteration, from the
+           current iterate (the step is not taken) */
+        ppa_active = 0;
+        step_length = 0.0;
+        lm_stalled_iterations = 0;
+        numerics_printf_verbose(1,
+                                "---- GFC3D - NSN_AC iteration %d, proximal point line search "
+                                "failed: back to the Newton iteration",
+                                iteration);
+      }
+    } else
+      switch (options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH]) {
+        case SICONOS_FRICTION_3D_NSN_LINESEARCH_NO:
+          /* Take the full Newton step. */
+          break;
 
-      case SICONOS_FRICTION_3D_NSN_LINESEARCH_GOLDSTEINPRICE:
-        line_search_status = global_linesearch_goldstein_price(
-            problem, compute_ac_fun_3x3, current_solution, newton_direction, rho,
-            system_residual, jacobian_csc, linesearch_workspace, linesearch_residual,
-            &step_length, options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER],
-            (use_lm && lm_info == 0) ? 1.0 : GFC3D_NSN_AC_LS_INITIAL_ALPHA_MAX);
-        break;
+        case SICONOS_FRICTION_3D_NSN_LINESEARCH_GOLDSTEINPRICE:
+          line_search_status = global_linesearch_goldstein_price(
+              problem, compute_ac_fun_3x3, current_solution, newton_direction, rho,
+              system_residual, jacobian_csc, linesearch_workspace, linesearch_residual,
+              &step_length, options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER],
+              (use_lm && lm_info == 0) ? 1.0 : GFC3D_NSN_AC_LS_INITIAL_ALPHA_MAX);
+          break;
 
-      default:
-        *info = numerics_error("gfc3d_nonsmooth_Newton_AlartCurnier",
-                               "Unknown line search option.\n");
-        break;
-    }
+        default:
+          *info = numerics_error("gfc3d_nonsmooth_Newton_AlartCurnier",
+                                 "Unknown line search option.\n");
+          break;
+      }
 
     /* Unknown formulation or line-search option: abort the Newton loop. */
     if (*info < 0) {
@@ -1443,6 +1594,7 @@ restart:
   }
   free(previous_contact_status);
   free(tau_scale);
+  free(ppa_centre);
 }
 
 /**
@@ -1468,6 +1620,7 @@ void gfc3d_nonsmooth_newton_alart_curnier_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER] = 1000;
   /* Levenberg--Marquardt fallback when the Newton iteration stalls */
   options->iparam[SICONOS_FRICTION_3D_NSN_LM_FALLBACK] = 1;
+  options->iparam[SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE] = 0;
   options->dparam[SICONOS_FRICTION_3D_NSN_LM_COEF] = 1.0;
 
   options->dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.; /* rho of the CONSTANT strategy */

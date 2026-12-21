@@ -526,7 +526,19 @@ enum SICONOS_FRICTION_3D_NSN_IPARAM {
    * (Marquardt's scaling) and one LM iteration at a time (the next one tries Newton again);
    * reduced solvers: D = I, LM as long as stalled.
    */
-  SICONOS_FRICTION_3D_NSN_LM_FALLBACK = 23
+  SICONOS_FRICTION_3D_NSN_LM_FALLBACK = 23,
+  /** GFC3D_NSN_AC: proximal point rescue after a Newton stall (0: no, default; 1: yes).
+   *  When the iteration stalls (and, with SICONOS_FRICTION_3D_NSN_LM_FALLBACK, a
+   *  Levenberg--Marquardt step did not help), the rest of the run solves
+   *  \f$ \Phi_{AC}(u, r) + \tau D (r - \bar r) = 0 \f$ with the centre \f$ \bar r \f$ held
+   *  over several iterations (corrected right-hand side), instead of the proximal term
+   *  recentred at each iteration: \f$ (J + \tau D) d = -(\Psi + \tau D (r - \bar r)) \f$,
+   *  new centre when this residual is below 0.1 \f$ \|\Psi(\bar r)\| \f$ or after 10
+   *  iterations, \f$ \tau = \min(1, c\,\varepsilon) \f$ at each centre (c =
+   *  SICONOS_FRICTION_3D_NSN_TAU, D as for SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL),
+   *  backtracking line search on that residual
+   *  (docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-proximal) */
+  SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE = 29
 
 };
 
