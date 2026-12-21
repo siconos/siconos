@@ -61,6 +61,13 @@ if [ "$BUILD_MODE" != "configure" ] &&
     export CONF_FILE
 fi
 
+# The clone belongs to the runner's user and the job runs as another one (siconos-user in the
+# CI images): git then refuses the repository ("detected dubious ownership") and the build
+# loses its git information (commit, branch in the CDash notes).
+if command -v git > /dev/null 2>&1; then
+    git config --global --add safe.directory "$CI_PROJECT_DIR" || true
+fi
+
 ctest -S "${CI_PROJECT_DIR}/ci_gitlab/ctest_driver_install_siconos.cmake" \
      -Dmodel="$CTEST_BUILD_MODEL" \
      -DALLOW_PARALLEL_BUILD="$PARALLEL_BUILD" \
