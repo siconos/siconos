@@ -65,6 +65,27 @@ when `klu_rgrowth < 1e-10` or `klu_rcond < DBL_EPSILON` (unstable factorizations
 everywhere also fixes the cable but makes the FEM plasticity Jacobians 3.6 times longer to
 factorize.
 
+### Refactorization checked by the caller's residuals (2026-12-21)
+
+The same test after `klu_refactor` has two costs. The pivot growth is a pass over the
+entries of A and U, about 10 % of a refactorization. And when it is just below its threshold
+the new pivots (chosen with 0.001) may leave the fill-reducing order: on a PrimitiveSoup
+problem (`GFC3D_IPM_SNM`, J of 248 000 entries, rcond 6e-16, rgrowth 7e-11 at iteration 79)
+L + U grew from 0.78 to 5.3 million entries and each of the 36 following refactorizations
+from 0.012 s to 0.41 s (18 s instead of 2.9 s), although the old pivots gave the same iterates
+to the bit after iterative refinement.
+
+`NM_LU_refactorize_unchecked(A)` (KLU: `NM_KLU_refactorize_check(A, 0)`) skips the pivot
+growth test and keeps the condition estimate (O(n)), for callers that check the residuals of
+their solves. `GFC3D_IPM_SNM` uses it when its solves are refined (iparam `REFINEMENT` =
+YES, the default): after the refinement, a normwise backward error
+`|J x - b| / (|J|_1 |x| + |b|)` above 1e-8 (|J|_1 computed only when the residual exceeds
+1e-8 |b|) drops the factorization and factorizes again (new pivots, with the growth test).
+On 4245 solves of 40 rigid-body FCLIB problems the backward error stays below 8e-12 (median
+3e-16) and the fallback never triggers; same iterates on the 40 problems, median speed-up
+1.05 (1.02 to 6.2). The other callers (`NM_LU_refactorize`: NSN, plasticity, IPM_ANM) keep
+the test.
+
 ## MUMPS settings (2026-12-03)
 
 Set by numerics on each MUMPS instance after its initialization
