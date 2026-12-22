@@ -1620,7 +1620,10 @@ void gfc3d_nonsmooth_newton_alart_curnier_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER] = 1000;
   /* Levenberg--Marquardt fallback when the Newton iteration stalls */
   options->iparam[SICONOS_FRICTION_3D_NSN_LM_FALLBACK] = 1;
-  options->iparam[SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE] = 0;
+  /* proximal point rescue after a stall that the LM step did not cure (default since
+   * 2026-12-22: FCLIB Global/siconos at 1e-8, 370 solved against 337,
+   * docs/devel/GLOBAL_FRICTION_CONTACT.md#nsn-ppa-rescue) */
+  options->iparam[SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE] = 1;
   options->dparam[SICONOS_FRICTION_3D_NSN_LM_COEF] = 1.0;
 
   options->dparam[SICONOS_FRICTION_3D_NSN_RHO] = 1.; /* rho of the CONSTANT strategy */
