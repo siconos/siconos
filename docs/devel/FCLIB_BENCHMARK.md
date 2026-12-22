@@ -148,6 +148,59 @@ as failures for all. Times are floored at 1 µs and iterations at 1.
 Color Universal Design, 2008; distinguishable with the common color-vision deficiencies) with
 one marker per solver on solid lines, so that the curves stay distinct in grayscale.
 
+<a id="reduced-library"></a>
+
+## Reduced `Global/siconos` classes (2026-12-22)
+
+A full run of the `gfc3d` preset on `Global/siconos` (1106 problems, 2 tolerances, 120 s
+timeout) took about a day on the workstation. Each class now holds at most 50 problems
+(1106 → 387; 1.5 GB → 786 MB), chosen so that the performance profiles of the subset match
+those of the full class.
+
+| class | before | after |
+|---|---|---|
+| BoxStacks, LMA_block, Spheres1mmScaled | 16, 25, 46 | unchanged |
+| Capsules, KaplasTower, Spheres | 200 | 50 |
+| Chute | 175 | 50 |
+| PrimitiveSoup | 190 | 50 |
+| Spheres1mm | 54 | 50 |
+
+**Selection.** The ratio r_ps = t_ps / min_s t_ps of a problem does not depend on the other
+problems of the set, so the profile of a subset Q is the mean over Q of the 0/1 rows
+[r_ps ≤ τ_k]. Each problem gets these rows for the 9 solvers of `test_global_v3`
+(the `gfc3d` preset), both tolerances (1e−4, 1e−8), time and iterations, on 40 values of τ
+(log-spaced from 1 to the largest finite ratio) plus τ = ∞ (solved), and 9 rows
+[nc ≤ decile_k] for the problem sizes. The subset of 50 minimizes
+max |mean_Q − mean_P| + 0.1 · mean |mean_Q − mean_P| by steepest-descent swaps from 30
+stratified random starts. The problems cited in `GLOBAL_FRICTION_CONTACT.md` are always kept
+(Chute 3278 and 5111, KaplasTower nc 494 and 810, Spheres nc 3045, Spheres1mm 2873-1 and
+4547-1617). Scripts and lists: `/scratch/vincent/claude/fclib_reduce/` on the workstation
+(`select_subset.py`, `validate_subset.py`, `sel_v3.json`, plots).
+
+**Validation.** The distance is the maximum over the solvers and τ of |ρ_s^Q(τ) − ρ_s^P(τ)|,
+on the exact breakpoints. Random subsets of 50 give a median of 0.12–0.15 (Chute 1e−8: 0.075).
+
+| class | v3, time 1e−4 / 1e−8 | v3, iterations | v4, time 1e−4 / 1e−8 | v4, iterations | v3 against v4, full class (time) |
+|---|---|---|---|---|---|
+| Capsules | 0.080 / 0.070 | 0.085 / 0.055 | 0.105 / 0.085 | 0.085 / 0.055 | 0.490 / 0.105 |
+| Chute | 0.063 / 0.034 | 0.069 / 0.043 | not finished | | |
+| KaplasTower | 0.075 / 0.060 | 0.085 / 0.075 | 0.120 / 0.055 | 0.085 / 0.075 | 0.165 / 0.065 |
+| PrimitiveSoup | 0.066 / 0.044 | 0.077 / 0.058 | 0.103 / 0.066 | 0.077 / 0.059 | 0.089 / 0.058 |
+| Spheres | 0.065 / 0.065 | 0.070 / 0.065 | 0.115 / not finished | 0.070 / – | |
+| Spheres1mm | 0.019 / 0.010 | 0.021 / 0.010 | 0.029 / 0.010 | 0.021 / 0.010 | 0.185 / 0.037 |
+
+- `test_global_v4` is an independent check: another run (new timings), a newer build, and
+  one more solver (`GFC3D_NSN_PPA`). The iteration profiles hold. The time profiles move by
+  up to 0.12 at 1e−4, less than a second run of the *full* class moves them (last column:
+  v3 against v4 on their 9 common solvers, mostly solvers trading first place near τ = 1).
+  On the worst case (KaplasTower 1e−4, time, v4), the solvers keep their order at every τ.
+- Median nc within 7 % (Capsules 184 → 196, Chute 3278 → 3442, KaplasTower
+  437 → 406, PrimitiveSoup 1634 → 1678, Spheres 2256 → 2151).
+- Results stored before the reduction (`test_global_v1`–`v4`) contain the removed problems:
+  compare them with a new run on the kept problems only.
+- `numerics/src/FrictionContact/test/data_collection_gfc3d_fclib_full.c` still lists the
+  1027 problems of the full classes; its tests are commented out in `numerics_tests.cmake`.
+
 ## Analysis of the problems (`analyze`, `correlate`)
 
 `analyze` measures each global 3D problem of the classes (`analyze_problem`), one record per
