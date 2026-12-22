@@ -86,33 +86,21 @@ struct FrictionContactProblemWrapper {
 
   FrictionContactProblemWrapper(int dimension, int nc, py::object matrix,
                                 py::array_t<double> q, py::array_t<double> mu) {
-    // Check input vectors and matrices sizes
-    if (q.ndim() != 1 || q.shape(0) != dimension * nc)
-      throw std::runtime_error("q must be a 1D array of size dim * nc");
+    // Check input vectors and matrices sizes, before any allocation
+    const ssize_t size = (ssize_t)dimension * nc;
+    auto shape = checked_matrix_shape(matrix, "M");
+    if (shape.first != size || shape.second != size)
+      throw std::runtime_error("M must be a square matrix of size dim * nc");
+    q_array = checked_vector(q, size, "q");
+    mu_array = checked_vector(mu, nc, "mu");
 
-    if (mu.ndim() != 1 || mu.shape(0) != nc)
-      throw std::runtime_error("mu must be a 1D array of size nc");
-
-    q_array = q;
-    mu_array = mu;
-
-    NumericsMatrix* nm;
-    if (py::hasattr(matrix, "data") && py::hasattr(matrix, "indices") &&
-        py::hasattr(matrix, "indptr")) {
-      nm = set_matrix_sparse_new(*this, matrix, mem_for_Msparse);
-    } else if (py::isinstance<py::array>(matrix)) {
-      nm = set_matrix_dense_new(*this, matrix, mem_for_Mdense);
-    } else {
-      throw std::runtime_error("Unsupported matrix type");
-    }
+    NumericsMatrix* nm = set_matrix_new(*this, matrix, mem_for_Msparse, mem_for_Mdense);
     problem_ = new FrictionContactProblem;
     problem_->dimension = dimension;
     problem_->numberOfContacts = nc;
     problem_->M = nm;
     problem_->q = static_cast<double*>(q_array.mutable_data());
     problem_->mu = static_cast<double*>(mu_array.mutable_data());
-    assert(problem_->M->size0 == problem_->M->size1);
-    assert(problem_->M->size0 == dimension * nc);
   }
 
   ~FrictionContactProblemWrapper() {
@@ -138,15 +126,18 @@ struct FrictionContactProblemWrapper {
   py::array_t<double> q() const { return q_array; }
   py::array_t<double> mu() const { return mu_array; }
 
-  int solve(py::array_t<double> r, py::array_t<double> w, SolverOptions* solver_options) {
+  int solve(py::array r_obj, py::array w_obj, SolverOptions* solver_options) {
     int info = -1;
+    const ssize_t size = (ssize_t)problem_->dimension * problem_->numberOfContacts;
+    double* r = checked_output(r_obj, size, "reactions");
+    double* w = checked_output(w_obj, size, "velocities");
     int default_solver_options = 0;
     if (problem_->dimension == 2) {
       if (solver_options == nullptr) {
         solver_options = solver_options_create(SICONOS_FRICTION_2D_NSGS);
         default_solver_options = 1;
       }
-      info = fc2d_driver(problem_, r.mutable_data(), w.mutable_data(), solver_options);
+      info = fc2d_driver(problem_, r, w, solver_options);
       if (default_solver_options) {
         solver_options_delete(solver_options);
         solver_options = nullptr;
@@ -156,7 +147,7 @@ struct FrictionContactProblemWrapper {
         solver_options = solver_options_create(SICONOS_FRICTION_3D_NSGS);
         default_solver_options = 1;
       }
-      info = fc3d_driver(problem_, r.mutable_data(), w.mutable_data(), solver_options);
+      info = fc3d_driver(problem_, r, w, solver_options);
       if (default_solver_options) {
         solver_options_delete(solver_options);
         solver_options = nullptr;
@@ -241,29 +232,16 @@ struct RollingFrictionContactProblemWrapper {
   RollingFrictionContactProblemWrapper(int dimension, int nc, py::object matrix,
                                        py::array_t<double> q, py::array_t<double> mu,
                                        py::array_t<double> mu_r) {
-    // Check input vectors and matrices sizes
-    if (q.ndim() != 1 || q.shape(0) != dimension * nc)
-      throw std::runtime_error("q must be a 1D array of size dim * nc");
+    // Check input vectors and matrices sizes, before any allocation
+    const ssize_t size = (ssize_t)dimension * nc;
+    auto shape = checked_matrix_shape(matrix, "M");
+    if (shape.first != size || shape.second != size)
+      throw std::runtime_error("M must be a square matrix of size dim * nc");
+    q_array = checked_vector(q, size, "q");
+    mu_array = checked_vector(mu, nc, "mu");
+    mu_r_array = checked_vector(mu_r, nc, "mu_r");
 
-    if (mu.ndim() != 1 || mu.shape(0) != nc)
-      throw std::runtime_error("mu must be a 1D array of size nc");
-
-    if (mu_r.ndim() != 1 || mu_r.shape(0) != nc)
-      throw std::runtime_error("mu must be a 1D array of size nc");
-
-    q_array = q;
-    mu_array = mu;
-    mu_r_array = mu_r;
-
-    NumericsMatrix* nm;
-    if (py::hasattr(matrix, "data") && py::hasattr(matrix, "indices") &&
-        py::hasattr(matrix, "indptr")) {
-      nm = set_matrix_sparse_new(*this, matrix, mem_for_Msparse);
-    } else if (py::isinstance<py::array>(matrix)) {
-      nm = set_matrix_dense_new(*this, matrix, mem_for_Mdense);
-    } else {
-      throw std::runtime_error("Unsupported matrix type");
-    }
+    NumericsMatrix* nm = set_matrix_new(*this, matrix, mem_for_Msparse, mem_for_Mdense);
 
     problem = new RollingFrictionContactProblem;
     problem->dimension = dimension;
@@ -272,8 +250,6 @@ struct RollingFrictionContactProblemWrapper {
     problem->q = static_cast<double*>(q_array.mutable_data());
     problem->mu = static_cast<double*>(mu_array.mutable_data());
     problem->mu_r = static_cast<double*>(mu_r_array.mutable_data());
-    assert(problem->M->size0 == problem->M->size1);
-    assert(problem->M->size0 == dimension * nc);
   }
 
   ~RollingFrictionContactProblemWrapper() {
@@ -330,6 +306,29 @@ struct RhoOptionGuard {
   }
 };
 
+/* Copy of a NumericsMatrix as a numpy array (NM_DENSE, Fortran order) or a scipy CSC matrix
+   (other storages, through their compressed-column form NM_csc) */
+static py::object numerics_matrix_to_python_copy(NumericsMatrix* A) {
+  const py::ssize_t m = A->size0, n = A->size1;
+  if (A->storageType == NM_DENSE) {
+    py::array_t<double, py::array::f_style> a({m, n});
+    std::memcpy(a.mutable_data(), A->dense, (size_t)(m * n) * sizeof(double));
+    return std::move(a);
+  }
+  CSparseMatrix* C = NM_csc(A);
+  if (!C) throw std::runtime_error("cannot convert the matrix to compressed columns");
+  const py::ssize_t nnz = (py::ssize_t)C->p[n];
+  py::array_t<double> x(nnz);
+  py::array_t<int64_t> i(nnz), p(n + 1);
+  for (py::ssize_t k = 0; k < nnz; ++k) {
+    x.mutable_data()[k] = C->x[k];
+    i.mutable_data()[k] = (int64_t)C->i[k];
+  }
+  for (py::ssize_t k = 0; k <= n; ++k) p.mutable_data()[k] = (int64_t)C->p[k];
+  py::module sp = py::module::import("scipy.sparse");
+  return sp.attr("csc_matrix")(py::make_tuple(x, i, p), py::make_tuple(m, n));
+}
+
 struct GlobalFrictionContactProblemWrapper {
   GlobalFrictionContactProblem* problem{nullptr};
   std::shared_ptr<SparseMatrixMemoryOwner> mem_for_Msparse{nullptr};
@@ -344,34 +343,19 @@ struct GlobalFrictionContactProblemWrapper {
   GlobalFrictionContactProblemWrapper(int dimension, int nc, py::object matrixM,
                                       py::object matrixH, py::array_t<double> q,
                                       py::array_t<double> mu, py::object b_obj = py::none()) {
-    // Check input vectors and matrices sizes
-    if (q.ndim() != 1) throw std::runtime_error("q must be a 1D array");
+    // Check input vectors and matrices sizes, before any allocation
+    const ssize_t size = (ssize_t)dimension * nc;
+    auto shapeM = checked_matrix_shape(matrixM, "M");
+    auto shapeH = checked_matrix_shape(matrixH, "H");
+    if (shapeM.first != shapeM.second) throw std::runtime_error("M must be a square matrix");
+    if (shapeH.first != shapeM.first || shapeH.second != size)
+      throw std::runtime_error("H must be of shape (M.shape[0], dimension * nc)");
+    q_array = checked_vector(q, shapeM.first, "q");
+    mu_array = checked_vector(mu, nc, "mu");
+    if (!b_obj.is_none()) b_array = checked_vector(b_obj, size, "b");
 
-    if (mu.ndim() != 1 || mu.shape(0) != nc)
-      throw std::runtime_error("mu must be a 1D array of size nc");
-
-    q_array = q;
-    mu_array = mu;
-
-    NumericsMatrix* nm;
-    if (py::hasattr(matrixM, "data") && py::hasattr(matrixM, "indices") &&
-        py::hasattr(matrixM, "indptr")) {
-      nm = set_matrix_sparse_new(*this, matrixM, mem_for_Msparse);
-    } else if (py::isinstance<py::array>(matrixM)) {
-      nm = set_matrix_dense_new(*this, matrixM, mem_for_Mdense);
-    } else {
-      throw std::runtime_error("Unsupported matrix type");
-    }
-
-    NumericsMatrix* nH;
-    if (py::hasattr(matrixH, "data") && py::hasattr(matrixH, "indices") &&
-        py::hasattr(matrixH, "indptr")) {
-      nH = set_matrix_sparse_new(*this, matrixH, mem_for_Hsparse);
-    } else if (py::isinstance<py::array>(matrixH)) {
-      nH = set_matrix_dense_new(*this, matrixH, mem_for_Hdense);
-    } else {
-      throw std::runtime_error("Unsupported matrix type");
-    }
+    NumericsMatrix* nm = set_matrix_new(*this, matrixM, mem_for_Msparse, mem_for_Mdense);
+    NumericsMatrix* nH = set_matrix_new(*this, matrixH, mem_for_Hsparse, mem_for_Hdense);
 
     problem = new GlobalFrictionContactProblem;
     problem->dimension = dimension;
@@ -382,10 +366,7 @@ struct GlobalFrictionContactProblemWrapper {
     problem->mu = static_cast<double*>(mu_array.mutable_data());
 
     if (!b_obj.is_none()) {
-      b_array = b_obj.cast<py::array_t<double>>();
       own_b_ = false;
-      if (b_array.ndim() != 1 || b_array.shape(0) != dimension * nc)
-        throw std::runtime_error("b must be a 1D array of size dimension * nc");
       problem->b = static_cast<double*>(b_array.mutable_data());
     } else {
       double* b_data = (double*)calloc((size_t)dimension * nc, sizeof(double));
@@ -398,11 +379,6 @@ struct GlobalFrictionContactProblemWrapper {
     problem->M_inverse = nullptr;
     problem->name = nullptr;
     problem->env = nullptr;
-
-    assert(problem->M->size0 == problem->M->size1);
-    assert(problem->H->size0 == problem->M->size0);
-    assert(problem->H->size1 == dimension * nc);
-    assert(q.shape(0) == problem->M->size0);
   }
 
   ~GlobalFrictionContactProblemWrapper() {
@@ -446,10 +422,14 @@ struct GlobalFrictionContactProblemWrapper {
   py::array_t<double> mu() const { return mu_array; }
   py::array_t<double> b() const { return b_array; }
 
-  int solve(py::array_t<double> reaction, py::array_t<double> velocity,
-            py::array_t<double> globalVelocity, SolverOptions* solver_options,
-            py::object rho_obj = py::none()) {
+  int solve(py::array reaction_obj, py::array velocity_obj, py::array global_velocity_obj,
+            SolverOptions* solver_options, py::object rho_obj = py::none()) {
     int info = -1;
+    const ssize_t size = (ssize_t)problem->dimension * problem->numberOfContacts;
+    double* reaction = checked_output(reaction_obj, size, "reaction");
+    double* velocity = checked_output(velocity_obj, size, "velocity");
+    double* globalVelocity =
+        checked_output(global_velocity_obj, problem->M->size0, "global_velocity");
 
     std::unique_ptr<SolverOptions, decltype(&solver_options_delete)> owned_options(
         nullptr, solver_options_delete);
@@ -475,11 +455,9 @@ struct GlobalFrictionContactProblemWrapper {
     }
 
     if (problem->dimension == 2) {
-      info = gfc2d_driver(problem, reaction.mutable_data(), velocity.mutable_data(),
-                          globalVelocity.mutable_data(), options);
+      info = gfc2d_driver(problem, reaction, velocity, globalVelocity, options);
     } else if (problem->dimension == 3) {
-      info = gfc3d_driver(problem, reaction.mutable_data(), velocity.mutable_data(),
-                          globalVelocity.mutable_data(), options);
+      info = gfc3d_driver(problem, reaction, velocity, globalVelocity, options);
     } else {
       throw std::runtime_error("GlobalFrictionContactProblem solve: wrong dimension");
     }
@@ -579,16 +557,20 @@ struct GlobalFrictionContactProblemWrapper {
     return out;
   }
 
-  int warm_start(py::array_t<double> reaction, py::array_t<double> velocity,
-                 py::array_t<double> globalVelocity, SolverOptions* solver_options) {
+  int warm_start(py::array reaction_obj, py::array velocity_obj, py::array global_velocity_obj,
+                 SolverOptions* solver_options) {
+    const ssize_t size = (ssize_t)problem->dimension * problem->numberOfContacts;
+    double* reaction = checked_output(reaction_obj, size, "reaction");
+    double* velocity = checked_output(velocity_obj, size, "velocity");
+    double* globalVelocity =
+        checked_output(global_velocity_obj, problem->M->size0, "global_velocity");
     int default_solver_options = 0;
     if (solver_options == nullptr) {
       solver_options = solver_options_create(SICONOS_GLOBAL_FRICTION_2D_NSN_AC);
       default_solver_options = 1;
     }
     int info =
-        gfc2d_nsn_ac_warm_start(problem, reaction.mutable_data(), velocity.mutable_data(),
-                                globalVelocity.mutable_data(), solver_options);
+        gfc2d_nsn_ac_warm_start(problem, reaction, velocity, globalVelocity, solver_options);
     if (default_solver_options) {
       solver_options_delete(solver_options);
       solver_options = nullptr;
@@ -605,22 +587,17 @@ struct GlobalFrictionContactProblemWrapper {
 
     const int dim = problem->dimension;
     const int nc = problem->numberOfContacts;
-    const int n = problem->M->size0;
 
+    /* M and H as numpy arrays (dense storage) or scipy CSC matrices (sparse or sparse block
+       storage), copies of the matrices of the file */
     py::object matrixM;
     py::object matrixH;
-    if (problem->M->storageType == NM_DENSE && problem->H->storageType == NM_DENSE) {
-      py::array_t<double> Marray({n, n}, {sizeof(double), n * sizeof(double)});
-      std::memcpy(Marray.mutable_data(), problem->M->dense, n * n * sizeof(double));
-      matrixM = Marray;
-
-      py::array_t<double> Harray({n, dim * nc}, {sizeof(double), n * sizeof(double)});
-      std::memcpy(Harray.mutable_data(), problem->H->dense, n * dim * nc * sizeof(double));
-      matrixH = Harray;
-    } else {
+    try {
+      matrixM = numerics_matrix_to_python_copy(problem->M);
+      matrixH = numerics_matrix_to_python_copy(problem->H);
+    } catch (...) {
       globalFrictionContactProblem_free(problem);
-      throw std::runtime_error(
-          "GlobalFrictionContactProblem.from_file only supports dense matrices");
+      throw;
     }
 
     py::array_t<double> qarray(problem->M->size1);
@@ -683,38 +660,18 @@ struct GlobalRollingFrictionContactProblemWrapper {
                                              py::object matrixH, py::array_t<double> q,
                                              py::array_t<double> mu,
                                              py::array_t<double> mu_r) {
-    // Check input vectors and matrices sizes
-    if (q.ndim() != 1) throw std::runtime_error("q must be a 1D array");
+    // Check input vectors and matrices sizes, before any allocation
+    auto shapeM = checked_matrix_shape(matrixM, "M");
+    auto shapeH = checked_matrix_shape(matrixH, "H");
+    if (shapeM.first != shapeM.second) throw std::runtime_error("M must be a square matrix");
+    if (shapeH.first != shapeM.first || shapeH.second != (ssize_t)dimension * nc)
+      throw std::runtime_error("H must be of shape (M.shape[0], dimension * nc)");
+    q_array = checked_vector(q, shapeM.first, "q");
+    mu_array = checked_vector(mu, nc, "mu");
+    mu_r_array = checked_vector(mu_r, nc, "mu_r");
 
-    if (mu.ndim() != 1 || mu.shape(0) != nc)
-      throw std::runtime_error("mu must be a 1D array of size nc");
-
-    if (mu_r.ndim() != 1 || mu_r.shape(0) != nc)
-      throw std::runtime_error("mu must be a 1D array of size nc");
-
-    q_array = q;
-    mu_array = mu;
-    mu_r_array = mu_r;
-
-    NumericsMatrix* nm;
-    if (py::hasattr(matrixM, "data") && py::hasattr(matrixM, "indices") &&
-        py::hasattr(matrixM, "indptr")) {
-      nm = set_matrix_sparse_new(*this, matrixM, mem_for_Msparse);
-    } else if (py::isinstance<py::array>(matrixM)) {
-      nm = set_matrix_dense_new(*this, matrixM, mem_for_Mdense);
-    } else {
-      throw std::runtime_error("Unsupported matrix type");
-    }
-
-    NumericsMatrix* nH;
-    if (py::hasattr(matrixH, "data") && py::hasattr(matrixH, "indices") &&
-        py::hasattr(matrixH, "indptr")) {
-      nH = set_matrix_sparse_new(*this, matrixH, mem_for_Hsparse);
-    } else if (py::isinstance<py::array>(matrixH)) {
-      nH = set_matrix_dense_new(*this, matrixH, mem_for_Hdense);
-    } else {
-      throw std::runtime_error("Unsupported matrix type");
-    }
+    NumericsMatrix* nm = set_matrix_new(*this, matrixM, mem_for_Msparse, mem_for_Mdense);
+    NumericsMatrix* nH = set_matrix_new(*this, matrixH, mem_for_Hsparse, mem_for_Hdense);
 
     problem = new GlobalRollingFrictionContactProblem;
     problem->dimension = dimension;
@@ -724,10 +681,6 @@ struct GlobalRollingFrictionContactProblemWrapper {
     problem->q = static_cast<double*>(q_array.mutable_data());
     problem->mu = static_cast<double*>(mu_array.mutable_data());
     problem->mu_r = static_cast<double*>(mu_r_array.mutable_data());
-    assert(problem->M->size0 == problem->M->size1);
-    assert(problem->H->size0 == problem->M->size0);
-    assert(problem->H->size1 == dimension * nc);
-    assert(q.shape(0) == problem->M->size0);
   }
 
   ~GlobalRollingFrictionContactProblemWrapper() {
@@ -891,7 +844,9 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
       .def(py::init([](const std::string& fname) {
              return GlobalFrictionContactProblemWrapper::from_file(fname);
            }),
-           py::arg("fname"), "Build from file (dense matrices)")
+           py::arg("fname"),
+           "Build from a file (M and H: numpy arrays when stored dense, scipy CSC matrices "
+           "otherwise)")
       .def("M", &GlobalFrictionContactProblemWrapper::M)
       .def("H", &GlobalFrictionContactProblemWrapper::H)
       .def("q", &GlobalFrictionContactProblemWrapper::q)
@@ -967,7 +922,9 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
            py::arg("solver_options") = nullptr,
            "Run a VI-FPP warm start / fallback for the NSN solver")
       .def_static("from_file", &GlobalFrictionContactProblemWrapper::from_file,
-                  py::arg("fname"), "Read a global friction contact problem from a file")
+                  py::arg("fname"),
+                  "Read a global friction contact problem from a file (M and H: numpy arrays "
+                  "when stored dense, scipy CSC matrices otherwise)")
       .def("write_to_file", &GlobalFrictionContactProblemWrapper::write_to_file,
            py::arg("fname"), "Write the problem to a text file")
 #if defined(WITH_FCLIB)

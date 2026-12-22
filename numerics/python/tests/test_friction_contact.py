@@ -5,6 +5,8 @@
 # Siconos is a program dedicated to modeling, simulation and control
 # of non smooth dynamical systems.
 
+import os
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -579,3 +581,224 @@ def test_gfc2d_nsn_rho_from_diagonal_solve():
     assert np.allclose(reaction, [1.0, 0.0], atol=1e-8)
     assert np.allclose(velocity, [0.0, 0.0], atol=1e-8)
     assert problem.compute_error(reaction, velocity, global_velocity, 1e-10) <= 1e-10
+
+
+# ---------------------------------------------------------------------------------------
+# Global problem read from a data file, rebuilt with M and H in several formats
+# (connection between scipy / numpy and NumericsMatrix)
+# ---------------------------------------------------------------------------------------
+
+GFC3D_DATA_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "data", "GFC3D_TwoRods1.dat"
+)
+
+
+def _to_dense(A):
+    return A.toarray() if sp.issparse(A) else np.asarray(A)
+
+
+def _csr_unsorted(A):
+    """CSR with the column indices of each row in decreasing order"""
+    A = sp.csr_matrix(A)
+    for i in range(A.shape[0]):
+        s, e = A.indptr[i], A.indptr[i + 1]
+        A.indices[s:e] = A.indices[s:e][::-1].copy()
+        A.data[s:e] = A.data[s:e][::-1].copy()
+    A.has_sorted_indices = False
+    return A
+
+
+def _csr_duplicates(A):
+    """CSR where each entry is stored twice, as two halves (summed by scipy)"""
+    C = sp.coo_matrix(A)
+    rows = np.concatenate([C.row, C.row])
+    cols = np.concatenate([C.col, C.col])
+    vals = np.concatenate([0.5 * C.data, 0.5 * C.data])
+    # (csr_matrix((data, (i, j))) would sum the duplicates: built from the raw arrays)
+    order = np.lexsort((cols, rows))
+    indptr = np.concatenate([[0], np.cumsum(np.bincount(rows, minlength=A.shape[0]))])
+    D = sp.csr_matrix((vals[order], cols[order], indptr), shape=A.shape)
+    D.has_canonical_format = False
+    return D
+
+
+def _csr_int64(A):
+    A = sp.csr_matrix(A)
+    A.indices = A.indices.astype(np.int64)
+    A.indptr = A.indptr.astype(np.int64)
+    return A
+
+
+MATRIX_FORMATS = {
+    "csc": sp.csc_matrix,
+    "csr": sp.csr_matrix,
+    "coo": sp.coo_matrix,
+    "bsr": sp.bsr_matrix,
+    "csr_array": sp.csr_array,
+    "csr_unsorted": _csr_unsorted,
+    "csr_duplicates": _csr_duplicates,
+    "csr_int64": _csr_int64,
+    "dense": lambda A: np.ascontiguousarray(_to_dense(A)),
+    "dense_fortran": lambda A: np.asfortranarray(_to_dense(A)),
+}
+
+
+def _solve_gfc3d(problem, n, m):
+    options = sn.SolverOptions(sn.solver_ids.SICONOS_GLOBAL_FRICTION_3D_NSN_AC)
+    options.dparam[sn.params.SICONOS_DPARAM_TOL] = 1e-12
+    r, u, v = np.zeros(m), np.zeros(m), np.zeros(n)
+    info = problem.solve(r, u, v, options)
+    return info, r, u, v
+
+
+@pytest.fixture(scope="module")
+def gfc3d_from_file():
+    """M, H (dense), q, mu, b of the data file and the solution of its problem"""
+    problem = sn.GlobalFrictionContactProblem.from_file(GFC3D_DATA_FILE)
+    M, H = _to_dense(problem.M()), _to_dense(problem.H())
+    n, m = H.shape
+    data = {
+        "M": M,
+        "H": H,
+        "q": np.array(problem.q()),
+        "mu": np.array(problem.mu()),
+        "b": np.array(problem.b()),
+        "nc": m // 3,
+    }
+    info, r, u, v = _solve_gfc3d(problem, n, m)
+    assert info == 0
+    assert np.linalg.norm(r) > 0.0
+    data.update(r=r, u=u, v=v)
+    return data
+
+
+def _check_gfc3d_solution(data, r, u, v):
+    """(r, u, v) is the solution of the file's problem, checked with numpy"""
+    M, H, q, b = data["M"], data["H"], data["q"], data["b"]
+    scale = np.linalg.norm(q) + np.linalg.norm(H @ data["r"])
+    assert np.linalg.norm(M @ v - H @ r - q) <= 1e-10 * scale
+    assert np.linalg.norm(u - H.T @ v - b) <= 1e-10 * (np.linalg.norm(u) + 1e-300)
+    np.testing.assert_allclose(
+        r, data["r"], rtol=0, atol=1e-8 * np.linalg.norm(data["r"])
+    )
+    np.testing.assert_allclose(
+        v, data["v"], rtol=0, atol=1e-8 * np.linalg.norm(data["v"])
+    )
+
+
+@pytest.mark.parametrize("fmt", MATRIX_FORMATS)
+def test_gfc3d_from_file_matrix_formats(fmt, gfc3d_from_file):
+    """The problem of the data file, with M and H given in one format: the problem stores
+    exactly these matrices (a CSR H was read as the CSC of its transpose, with a wrong
+    pattern), its solution is the one of the dense problem, and the matrices passed are not
+    modified."""
+    data = gfc3d_from_file
+    M_in, H_in = MATRIX_FORMATS[fmt](data["M"]), MATRIX_FORMATS[fmt](data["H"])
+    M_copy, H_copy = (A.copy() for A in (M_in, H_in))
+    problem = sn.GlobalFrictionContactProblem(
+        dimension=3,
+        number_of_contacts=data["nc"],
+        M=M_in,
+        H=H_in,
+        q=data["q"],
+        mu=data["mu"],
+        b=data["b"],
+    )
+    np.testing.assert_array_equal(_to_dense(problem.M()), data["M"])
+    np.testing.assert_array_equal(_to_dense(problem.H()), data["H"])
+    info, r, u, v = _solve_gfc3d(problem, *data["H"].shape)
+    assert info == 0
+    _check_gfc3d_solution(data, r, u, v)
+    for A_in, A_copy in ((M_in, M_copy), (H_in, H_copy)):
+        if sp.issparse(A_in) and A_in.format in ("csr", "csc", "bsr"):
+            np.testing.assert_array_equal(A_in.indices, A_copy.indices)
+            np.testing.assert_array_equal(A_in.indptr, A_copy.indptr)
+            np.testing.assert_array_equal(A_in.data, A_copy.data)
+        else:
+            np.testing.assert_array_equal(_to_dense(A_in), _to_dense(A_copy))
+
+
+def test_gfc3d_nonsymmetric_sparse_roundtrip():
+    """A nonsymmetric M and a rectangular H given in CSR or COO are stored as they are (not
+    transposed), and a canonical CSC matrix is shared without copy."""
+    rng = np.random.default_rng(1)
+    n, nc = 7, 2
+    M = sp.random(n, n, density=0.5, format="csr", random_state=rng) + 10.0 * sp.eye(n)
+    H = sp.random(n, 3 * nc, density=0.5, format="csr", random_state=rng)
+    q, mu = np.ones(n), 0.3 * np.ones(nc)
+    for fmt in ("csr", "coo"):
+        problem = sn.GlobalFrictionContactProblem(
+            3, nc, M.asformat(fmt), H.asformat(fmt), q, mu
+        )
+        np.testing.assert_array_equal(_to_dense(problem.M()), M.toarray())
+        np.testing.assert_array_equal(_to_dense(problem.H()), H.toarray())
+    M_csc = sp.csc_matrix(M)
+    problem = sn.GlobalFrictionContactProblem(3, nc, M_csc, sp.csc_matrix(H), q, mu)
+    assert np.shares_memory(M_csc.data, problem.M().data)
+
+
+def test_gfc3d_from_file_vectors(gfc3d_from_file):
+    """q, mu, b given as strided views, float32 arrays or lists are read as their values (the
+    C structures read them through their data pointer, without strides)."""
+    data = gfc3d_from_file
+    q2 = np.zeros(2 * data["q"].size)
+    q2[::2] = data["q"]
+    problem = sn.GlobalFrictionContactProblem(
+        dimension=3,
+        number_of_contacts=data["nc"],
+        M=sp.csr_matrix(data["M"]),
+        H=sp.csr_matrix(data["H"]),
+        q=q2[::2],
+        mu=data["mu"].astype(np.float32),
+        b=list(data["b"]),
+    )
+    np.testing.assert_array_equal(problem.q(), data["q"])
+    info, r, u, v = _solve_gfc3d(problem, *data["H"].shape)
+    assert info == 0
+    _check_gfc3d_solution(data, r, u, v)
+
+
+def test_gfc3d_invalid_arguments(gfc3d_from_file):
+    """Wrong shapes, types and output arrays raise an error (they were accepted: asserts only,
+    removed in release builds; output arrays converted to temporary copies or written past
+    their end)."""
+    data = gfc3d_from_file
+    M, H, q, mu, b, nc = (data[k] for k in ("M", "H", "q", "mu", "b", "nc"))
+    n, m = H.shape
+    bad_builds = (
+        {"H": sp.csr_matrix(H.T)},  # transposed H
+        {"H": H[:-1]},  # rows of H != size of M
+        {"M": M[:, :-1]},  # M not square
+        {"q": q[:-1]},
+        {"mu": mu[:-1]},
+        {"b": b[:-1]},
+        {"M": M.tolist()},  # not a numpy array nor a scipy matrix
+    )
+    for bad in bad_builds:
+        args = {
+            "dimension": 3,
+            "number_of_contacts": nc,
+            "M": M,
+            "H": H,
+            "q": q,
+            "mu": mu,
+            "b": b,
+        }
+        args.update(bad)
+        with pytest.raises(RuntimeError):
+            sn.GlobalFrictionContactProblem(**args)
+
+    problem = sn.GlobalFrictionContactProblem(3, nc, M, H, q, mu, b)
+    options = sn.SolverOptions(sn.solver_ids.SICONOS_GLOBAL_FRICTION_3D_NSN_AC)
+    bad_outputs = (
+        (
+            np.zeros(m, dtype=np.float32),
+            np.zeros(m),
+            np.zeros(n),
+        ),  # results would be lost
+        (np.zeros(m - 1), np.zeros(m), np.zeros(n)),  # too short
+        (np.zeros(m), np.zeros(m), np.zeros(2 * n)[::2]),  # not contiguous
+    )
+    for r, u, v in bad_outputs:
+        with pytest.raises(RuntimeError):
+            problem.solve(r, u, v, options)

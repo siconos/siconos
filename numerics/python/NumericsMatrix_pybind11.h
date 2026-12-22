@@ -23,6 +23,9 @@
 #include <pybind11/iostream.h>
 #include <pybind11/pybind11.h>
 
+#include <string>   // for std::string, std::to_string
+#include <utility>  // for std::pair
+
 #include "NM_types.h"
 #include "NumericsMatrix.h"
 #include "NumericsSparseMatrix.h"
@@ -141,81 +144,6 @@ void set_array(T& self, double*& array_ptr, py::array_t<double> arr, int expecte
   array_ptr = static_cast<double*>(buf.ptr);
 }
 
-template <typename T>
-void set_matrix_sparse(T& self, NumericsMatrix* T::* matrix_attr, py::object pymat) {
-  // Ensure CSC format (conversion). Copy if not? Check this
-  // py::object csc_M = pymat.attr("tocsc")();
-  py::object csc_M = pymat.attr("tocsc")();
-
-  // Get numpy array. Warn FP: mind types (must be int64 in scipy because of cs.h types)
-  py::array_t<double> data_array = pymat.attr("data").cast<py::array_t<double>>();
-  py::array_t<int64_t> indptr_array = pymat.attr("indptr").cast<py::array_t<int64_t>>();
-  py::array_t<int64_t> indices_array = pymat.attr("indices").cast<py::array_t<int64_t>>();
-  auto shape = pymat.attr("shape").cast<std::pair<int, int>>();
-
-  if (indices_array.itemsize() != sizeof(int64_t)) {
-    throw std::runtime_error(
-        "indices must be of type int64_t to be complient with SuiteSparse");
-  }
-
-  // Build CSparseMatrix
-  CSparseMatrix* csc = new CSparseMatrix();
-  csc->nzmax = data_array.shape(0);
-  csc->m = shape.first;
-  csc->n = shape.second;
-
-  inspect_array(indices_array);
-  inspect_array(data_array);
-  //  sparseMat->csc->p = static_cast<int64_t *>(indptr_array.mutable_data());
-  //  sparseMat->csc->i = static_cast<int64_t *>(indices_array.mutable_data());
-  // sparseMat->csc->p = static_cast<int64_t *>(indptr_array.request().ptr);
-  // sparseMat->csc->i = static_cast<int64_t *>(indices_array.request().ptr);
-  //  sparseMat->csc->x = static_cast<double *>(data_array.mutable_data());
-  // sparseMat->csc->x = static_cast<double *>(data_array.request().ptr);
-  csc->x = csc_M.attr("data")
-               .cast<py::array_t<double, py::array::c_style | py::array::forcecast>>()
-               .mutable_data();
-
-  csc->i = csc_M.attr("indices")
-               .cast<py::array_t<int64_t, py::array::c_style | py::array::forcecast>>()
-               .mutable_data();
-
-  csc->p = csc_M.attr("indptr")
-               .cast<py::array_t<int64_t, py::array::c_style | py::array::forcecast>>()
-               .mutable_data();
-
-  csc->nz = -1;  // CSC format
-
-  NumericsMatrix*& matrix = self.*matrix_attr;
-  if (!matrix) {
-    // use NM_create and
-    matrix = NM_create(NM_SPARSE, shape.first, shape.second);
-  }
-
-  NumericsSparseMatrix* sparseMat = matrix->sparse;
-  sparseMat->origin = NSM_CSC;
-  sparseMat->csc = csc;
-
-  matrix->size0 = shape.first;
-  matrix->size1 = shape.second;
-
-  // Note FP: capsules and M.attr version below.
-  // stuff finally not needed. Check this carefully
-  //   // Capsules to ensure that data/memories are kept alive
-  //   py::capsule data_capsule = py::reinterpret_steal<py::capsule>(
-  //       PyCapsule_New(static_cast<void *>(data_array.mutable_data()), nullptr, nullptr));
-
-  //   py::capsule indices_capsule = py::reinterpret_steal<py::capsule>(
-  //       PyCapsule_New(static_cast<void *>(indices_array.mutable_data()), nullptr, nullptr));
-
-  //   py::capsule indptr_capsule = py::reinterpret_steal<py::capsule>(
-  //       PyCapsule_New(static_cast<void *>(indptr_array.mutable_data()), nullptr, nullptr));
-
-  //   csc_M.attr("data").attr("setflags")(py::arg("write") = false);
-  //   csc_M.attr("indices").attr("setflags")(py::arg("write") = false);
-  //   csc_M.attr("indptr").attr("setflags")(py::arg("write") = false);
-}
-
 // Utility struct to keep buffers from numpy 'alive'
 struct DenseMatrixMemoryOwner {
   py::array_t<double, py::array::f_style> data;
@@ -242,7 +170,8 @@ NumericsMatrix* set_matrix_dense_new(T& self, py::object numpy_matrix,
   if (!py::isinstance<py::array>(numpy_matrix))
     throw std::runtime_error("Expected a Numpy array");
 
-  auto array = numpy_matrix.cast<py::array_t<double, py::array::f_style>>();
+  auto array =
+      numpy_matrix.cast<py::array_t<double, py::array::f_style | py::array::forcecast>>();
 
   if (array.ndim() != 2) throw std::runtime_error("Matrix must be 2D");
 
@@ -255,7 +184,68 @@ NumericsMatrix* set_matrix_dense_new(T& self, py::object numpy_matrix,
   return nm;
 }
 
+/** true for a scipy sparse matrix or array, whatever its format */
+inline bool is_scipy_sparse(const py::object& m) {
+  return py::module::import("scipy.sparse").attr("issparse")(m).cast<bool>();
+}
+
+/** Shape of a matrix argument of a problem (a 2D numpy array or a scipy sparse matrix), to be
+    checked before any conversion: a failure then leaves nothing allocated.
+
+    \param m the matrix
+    \param name its name in the error messages
+    \return (rows, columns)
+ */
+inline std::pair<ssize_t, ssize_t> checked_matrix_shape(const py::object& m,
+                                                        const std::string& name) {
+  if (!is_scipy_sparse(m) && !py::isinstance<py::array>(m))
+    throw std::runtime_error(name + " must be a numpy array or a scipy sparse matrix");
+  py::tuple shape = m.attr("shape").cast<py::tuple>();
+  if (shape.size() != 2) throw std::runtime_error(name + " must be a 2D matrix");
+  return {shape[0].cast<ssize_t>(), shape[1].cast<ssize_t>()};
+}
+
+/** A vector argument of a problem as a contiguous float64 array (the array itself when it is
+    one, otherwise a copy: the C structures read it through its data pointer, without strides).
+
+    \param v the vector
+    \param size its expected size (negative: not checked)
+    \param name its name in the error messages
+ */
+inline py::array_t<double> checked_vector(const py::object& v, ssize_t size,
+                                          const std::string& name) {
+  auto a = py::array_t<double, py::array::c_style | py::array::forcecast>::ensure(v);
+  if (!a || a.ndim() != 1 || (size >= 0 && a.shape(0) != size))
+    throw std::runtime_error(name + " must be a 1D array" +
+                             (size >= 0 ? " of size " + std::to_string(size) : std::string()));
+  return a;
+}
+
+/** Data pointer of an output vector argument, in which a solver writes its results: it must
+    be a writeable C-contiguous float64 1D array of the expected size. Anything else is
+    refused: pybind11 would convert it to a temporary copy (the results lost) or the solver
+    would write past its end or without its strides.
+
+    \param a the array
+    \param size its expected size
+    \param name its name in the error messages
+ */
+inline double* checked_output(py::array a, ssize_t size, const std::string& name) {
+  if (!py::isinstance<py::array_t<double>>(a) || a.ndim() != 1 || a.shape(0) != size ||
+      !(a.flags() & py::array::c_style) || !a.writeable())
+    throw std::runtime_error(name +
+                             " must be a writeable contiguous float64 1D array of size " +
+                             std::to_string(size));
+  return static_cast<double*>(a.mutable_data());
+}
+
 /** Wrap the transfer from a scipy sparse to a XXpb matrix (e.g. M for FrictionContactProblem)
+
+    Any scipy sparse format is accepted: CSR, COO, BSR... are converted to CSC (a CSR matrix
+    used to be read as the CSC of its transpose, with a wrong pattern when it is not square).
+    The CSC arrays are then put in canonical form (sorted row indices, no duplicate entries,
+    as KLU and CSparse expect) on a copy, never in the caller's matrix. A canonical CSC float64
+    matrix is shared without copy (except the indices, converted to the CSparse index type).
 
     \param self the struct representing the problem
     \param scipy_matrix python sparse matrix
@@ -266,38 +256,55 @@ NumericsMatrix* set_matrix_dense_new(T& self, py::object numpy_matrix,
 template <typename T>
 NumericsMatrix* set_matrix_sparse_new(T& self, py::object scipy_matrix,
                                       std::shared_ptr<SparseMatrixMemoryOwner>& mem) {
-  // Check input matrix validity
-  if (!py::hasattr(scipy_matrix, "data") || !py::hasattr(scipy_matrix, "indices") ||
-      !py::hasattr(scipy_matrix, "indptr"))
-    throw std::runtime_error("Not a valid CSC scipy sparse matrix");
+  if (!is_scipy_sparse(scipy_matrix)) throw std::runtime_error("Not a scipy sparse matrix");
+  py::object csc = scipy_matrix;
+  if (csc.attr("format").cast<std::string>() != "csc") csc = csc.attr("tocsc")();
+  if (!csc.attr("has_canonical_format").cast<bool>()) {
+    if (csc.is(scipy_matrix)) csc = csc.attr("copy")();
+    csc.attr("sum_duplicates")(); /* sorts the indices too */
+  }
 
-  // Link/views between scipy sparse input matrix and the 'memory owner'
+  // Link/views between the CSC matrix and the 'memory owner'
   mem = std::make_shared<SparseMatrixMemoryOwner>();
-  mem->scipy_ref = scipy_matrix;  // To avoid memory destruction
-  mem->data = scipy_matrix.attr("data").cast<py::array_t<double, py::array::c_style>>();
-  mem->indices = scipy_matrix.attr("indices").cast<py::array_t<int64_t, py::array::c_style>>();
-  mem->indptr = scipy_matrix.attr("indptr").cast<py::array_t<int64_t, py::array::c_style>>();
+  mem->scipy_ref = csc;  // To avoid memory destruction
+  mem->data =
+      csc.attr("data").cast<py::array_t<double, py::array::c_style | py::array::forcecast>>();
+  mem->indices = csc.attr("indices")
+                     .cast<py::array_t<int64_t, py::array::c_style | py::array::forcecast>>();
+  mem->indptr = csc.attr("indptr")
+                    .cast<py::array_t<int64_t, py::array::c_style | py::array::forcecast>>();
 
-  auto shape = scipy_matrix.attr("shape").cast<std::pair<ssize_t, ssize_t>>();
+  auto shape = csc.attr("shape").cast<std::pair<ssize_t, ssize_t>>();
 
   // Build CSparse matrix with mem views
-  auto* csc = new CSparseMatrix;
-  csc->m = shape.first;
-  csc->n = shape.second;
-  csc->x = static_cast<double*>(mem->data.mutable_data());
-  csc->i = static_cast<int64_t*>(mem->indices.mutable_data());
-  csc->p = static_cast<int64_t*>(mem->indptr.mutable_data());
-  csc->nzmax = mem->data.shape(0);
-  csc->nz = -1;
-  mem->csc_view = csc;
+  auto* C = new CSparseMatrix;
+  C->m = shape.first;
+  C->n = shape.second;
+  C->x = static_cast<double*>(mem->data.mutable_data());
+  C->i = static_cast<int64_t*>(mem->indices.mutable_data());
+  C->p = static_cast<int64_t*>(mem->indptr.mutable_data());
+  C->nzmax = mem->data.shape(0);
+  C->nz = -1;
+  mem->csc_view = C;
 
   auto* nsm = NSM_new();
-  nsm->csc = csc;
+  nsm->csc = C;
   nsm->origin = NSM_CSC;
 
-  auto* nm = NM_create_with_data(NM_SPARSE, csc->m, csc->n, nsm);
+  auto* nm = NM_create_with_data(NM_SPARSE, C->m, C->n, nsm);
 
   return nm;
+}
+
+/** A matrix argument of a problem as a NumericsMatrix: NM_SPARSE for a scipy sparse matrix
+    (set_matrix_sparse_new), NM_DENSE for a numpy array (set_matrix_dense_new) */
+template <typename T>
+NumericsMatrix* set_matrix_new(T& self, py::object matrix,
+                               std::shared_ptr<SparseMatrixMemoryOwner>& sparse_mem,
+                               std::shared_ptr<DenseMatrixMemoryOwner>& dense_mem) {
+  if (is_scipy_sparse(matrix)) return set_matrix_sparse_new(self, matrix, sparse_mem);
+  if (py::isinstance<py::array>(matrix)) return set_matrix_dense_new(self, matrix, dense_mem);
+  throw std::runtime_error("Unsupported matrix type");
 }
 
 /** Free a NumericsMatrix built by set_matrix_dense_new or set_matrix_sparse_new.
