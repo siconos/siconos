@@ -14,7 +14,7 @@ the changes they record.
 |---|---|---|
 | `GFC3D_NSGS` (605) | Gauss–Seidel on the velocity update, no W | [GFC3D_NSGS](#nsgs-velocity) |
 | `GFC3D_NSGS_WR` (600) | reduction to W = Hᵀ M⁻¹ H, then FC3D_NSGS | [NSN and NSGS on FEM problems](#nsn-fem-profile) |
-| `GFC3D_NSN_AC` (607), `GFC2D_NSN_AC` (720) | nonsmooth Newton on Alart–Curnier, proximal term, LM fallback | [LM fallback](#nsn-lm-fallback), [rigid bodies](#nsn-ac-rigid), [proximal term](#nsn-proximal), [FEM problems](#nsn-fem-profile) |
+| `GFC3D_NSN_AC` (607), `GFC2D_NSN_AC` (720) | nonsmooth Newton on Alart–Curnier, proximal term, LM fallback, proximal point rescue | [LM fallback](#nsn-lm-fallback), [rigid bodies](#nsn-ac-rigid), [proximal term](#nsn-proximal), [proximal point rescue](#nsn-ppa-rescue), [FEM problems](#nsn-fem-profile) |
 | `GFC3D_NSN_AC_WR` (606) | reduction to W, then FC3D_NSN_AC | [NSN and NSGS on FEM problems](#nsn-fem-profile) |
 | `GFC3D_ADMM` (613) | ADMM, Cholesky of M + ρHHᵀ | [GFC3D_ADMM](#admm) |
 | `GFC3D_IPM_FP` (615), `GFC3D_IPM_SNM` (617) | interior point methods (NT scaling) | [linear systems](#ipm-linear-systems), [stopping test](#ipm-stopping), [fixed pattern](#ipm-fixed-pattern) |
@@ -46,6 +46,7 @@ Contents:
 - [GFC3D_NSN_AC: Levenberg–Marquardt fallback](#nsn-lm-fallback)
 - [GFC3D_NSN_AC on rigid bodies](#nsn-ac-rigid)
 - [GFC3D_NSN_AC: proximal term on the reactions](#nsn-proximal)
+  - [Proximal point rescue after a stall](#nsn-ppa-rescue)
 - [NSN and NSGS on FEM problems](#nsn-fem-profile)
 - [GFC3D_ADMM](#admm)
 - [IPM linear systems](#ipm-linear-systems)
@@ -728,14 +729,74 @@ the problem is close to degenerate, as its existence margin says (η_rel ≈ 1e�
 [existence check](#existence)). ADMM down to 1e−7, then NSN, is the working combination there
 (5600 ADMM iterations, about 2 s, on the nc 1013 problem).
 
-### Open
+<a id="nsn-ppa-rescue"></a>
 
-- Proximal point with the corrected right-hand side (centre r̄ held while
-  ‖Ψ + τ D (r − r̄)‖ > 0.1 ‖Ψ(r̄)‖, at most 10 inner iterations, τ = min(1, ε) at each centre;
-  scratch prototype, 2026-12-15): on the 251 non-timeout failures of the unscaled τ, 30 solved
-  against 8 (fixed τ = 0.1: 22, fixed τ = 1: 4: linear convergence); on the full FCLIB set 316
-  against 337 (38 gained, 59 lost, 1.17 × the iterations on the common ones). Not the default;
-  to try as a fallback after a Newton stall, beside the LM one.
+### Proximal point rescue after a stall (default since 2026-12-22)
+
+`iparam[SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE]` = 1 (default; 0 switches it off).
+
+**Origin.** As the *main* scheme, the proximal point method with a corrected right-hand side
+(scratch prototype, 2026-12-15) was worse than the proximal term above: 316 against 337 on the
+FCLIB set (38 gained, 59 lost, 1.17 × the iterations on the common problems). But on the 251
+non-timeout failures of the unscaled τ it solved 30 against 8: its linear convergence costs
+iterations where Newton works and helps where Newton stalls. Hence a rescue, entered only
+after a stall.
+
+**Scheme.** The proximal term of the default regularization is recentred at each iterate
+(centre r_k): it only regularizes the Newton matrix. The rescue holds the centre r̄ over
+several iterations and solves the proximal problem F(x) = Φ_AC(u, r) + τ D (r − r̄) = 0
+(with the equilibrium and velocity rows of Ψ unchanged), linearized with the corrected
+right-hand side:
+
+    (J + τ D) d = −(Ψ(x) + τ D (r − r̄)),   D = diag(ρ_i W_ii) as above.
+
+- **New centre** r̄ = r when ‖F‖ ≤ 0.1 ‖Ψ(r̄)‖ or after 10 iterations on the same centre;
+  τ = min(1, c ε) at each centre (c = `dparam[SICONOS_FRICTION_3D_NSN_TAU]`, ε the current
+  error). The solution of the proximal problem is the reaction closest to r̄ (D-weighted) among
+  the ones that solve the linearized problem, which selects one of the non-unique tangential
+  reactions; at a fixed point (r = r̄) it solves the original problem.
+- **Line search:** Armijo backtracking on ‖F‖² (coefficient 1e−4), with a *strict* decrease
+  and at most 20 halvings (steps below 1e−6 are failures).
+- **Exit:** when this line search fails, the step is not taken and the run goes back to the
+  Newton / LM iteration from the current iterate (stall counter reset).
+- **Entry:** a stall (residual decreased by less than 1 % over the stall window) when the
+  previous iteration was a Levenberg–Marquardt step ([LM fallback](#nsn-lm-fallback)), or
+  at once when the LM fallback is off. At most 2 activations per run.
+- **Memory:** one vector of size 3 nc (the centre).
+
+The guards come from a first version that lost problems near convergence (KaplasTower
+nc 810): the rescue fired with the error already near the tolerance, and the line search
+accepted steps of 1e−20, for which the Armijo condition holds to round-off without any
+decrease. With the strict decrease, the halving limit, the exit on failure and at most 2
+activations: 27 against 26 solved on a 56-problem study set (Mac), no loss.
+
+**Results.** FCLIB `Global/siconos` (1106 problems), tol 1e−8, error per vector, timeout
+120 s, zero start (Linux workstation, 2026-12-21):
+
+| class | NSN_AC (rescue off) | NSN_AC + rescue | gained / lost |
+|---|---|---|---|
+| BoxStacks (16) | 12 | 14 | 2 / 0 |
+| Capsules (200) | 100 | 111 | 12 / 1 |
+| Chute (175) | 14 | 14 | 0 / 0 |
+| KaplasTower (200) | 70 | 79 | 11 / 2 |
+| LMA_block (25) | 16 | 16 | 0 / 0 |
+| PrimitiveSoup (190) | 37 | 48 | 11 / 0 |
+| Spheres (200) | 86 | 86 | 0 / 0 |
+| Spheres1mm (54) | 0 | 0 | 0 / 0 |
+| Spheres1mmScaled (46) | 2 | 2 | 0 / 0 |
+| total | 337 | 370 | 36 / 3 |
+
+- The gains are runs that stopped at the iteration limit (failed: 319 → 285; median error of
+  these failures 8.8e−6 → 5.6e−6); the timeouts do not change.
+- On the 334 problems solved by both: median time ratio 1.01, median iteration ratio 1.00
+  (the rescue is entered only after a stall); 27 problems more than 1.5 × slower, at most
+  2.2 ×. The higher median times of the table (PrimitiveSoup 0.55 → 0.84 s) come from
+  the harder problems added to the solved set.
+- Chute and the Spheres classes are unchanged: the rescue does not cure the near-degenerate
+  packings ([above](#what-it-does-not-fix-the-chute-packings)), nor the timeouts (one LU of J
+  per iteration).
+
+### Open
 - `GFC2D_NSN_AC` keeps ZERO_DIAGONAL (same Newton matrix structure; not measured).
 - Time per iteration on the large classes: keep the pattern of J and refactorize (KLU), as for
   `GFC3D_IPM_SNM` ([IPM linear systems](#ipm-linear-systems)).

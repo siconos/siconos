@@ -77,6 +77,31 @@ or 'GLOBAL_FRICTION_2D' (:math:`d = 2`).
 
 The generic drivers are :cpp:func:`gfc3d_driver` (3D) and :cpp:func:`gfc2d_driver` (2D).
 
+**From Python.** ``GlobalFrictionContactProblem(dimension, number_of_contacts, M, H, q, mu, b)``
+(note the order: ``mu`` before ``b``; keywords are safer). ``M`` (n x n) and ``H``
+(n x dimension * number_of_contacts) are numpy arrays (any memory order) or scipy sparse
+matrices of any format (CSC, CSR, COO, BSR, sparse arrays...): a sparse matrix is converted to
+CSC with sorted indices and no duplicate entries, on a copy (the caller's matrix is never
+modified); a canonical CSC float64 matrix is shared without copy. The vectors may be any
+array-like of floats. The shapes are checked when the problem is built, and ``solve`` requires
+writeable contiguous float64 arrays of the right sizes for the reaction, the velocity and the
+global velocity (it writes into them). ``GlobalFrictionContactProblem.from_file(fname)`` reads a
+problem written by :cpp:func:`globalFrictionContact_printInFilename`, with dense or sparse
+matrices.
+
+.. code-block:: python
+
+   import numpy as np
+   import scipy.sparse as sp
+   import siconos.numerics as sn
+
+   problem = sn.GlobalFrictionContactProblem(
+       dimension=3, number_of_contacts=nc, M=sp.csr_matrix(M), H=sp.csr_matrix(H),
+       q=q, mu=mu, b=b)
+   options = sn.SolverOptions(sn.solver_ids.SICONOS_GLOBAL_FRICTION_3D_NSN_AC)
+   r, u, v = np.zeros(3 * nc), np.zeros(3 * nc), np.zeros(M.shape[0])
+   info = problem.solve(r, u, v, options)
+
 .. _gfc_error:
 
 Error strategy
@@ -230,10 +255,19 @@ line search, and a Levenberg-Marquardt step when the Newton iteration stalls.
 * iparam[SICONOS_FRICTION_3D_NSN_LM_FALLBACK] = 1: Levenberg-Marquardt step when the Newton
   iteration stalls, with the coefficient dparam[SICONOS_FRICTION_3D_NSN_LM_COEF] = 1.
 
-* iparam[SICONOS_FRICTION_3D_NSN_REGULARIZATION] = SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL:
-  dparam[SICONOS_FRICTION_3D_NSN_REGUL] = 1e-6 on the zero diagonal entries of the contact block of
-  the Newton matrix, which keeps the fill-reducing order of the sparse LU; the exact Newton direction
-  is recovered by iterative refinement.
+* iparam[SICONOS_FRICTION_3D_NSN_PROXIMAL_POINT_RESCUE] = 1: when the iteration stalls and a
+  Levenberg-Marquardt step did not help, proximal point iterations on the reactions,
+  :math:`\Phi_{AC}(u, r) + \tau D (r - \bar r) = 0` with the centre :math:`\bar r` held over
+  several iterations, until their line search fails (at most twice per run).
+
+* iparam[SICONOS_FRICTION_3D_NSN_REGULARIZATION] = SICONOS_FRICTION_3D_NSN_REGULARIZATION_PROXIMAL:
+  proximal term :math:`\tau_k D (r - r_k)` on the reactions, :math:`\tau_k = \min(1, c\,\varepsilon_{k-1})`
+  with :math:`c` = dparam[SICONOS_FRICTION_3D_NSN_TAU] = 1 and :math:`\varepsilon_{k-1}` the error
+  of the previous iterate (non-unique tangential reactions when :math:`H` is rank deficient).
+  SICONOS_FRICTION_3D_NSN_REGULARIZATION_ZERO_DIAGONAL: dparam[SICONOS_FRICTION_3D_NSN_REGUL] = 1e-6
+  on the zero diagonal entries of the contact block of the Newton matrix, which keeps the
+  fill-reducing order of the sparse LU; the exact Newton direction is recovered by iterative
+  refinement.
 
 * iparam[SICONOS_FRICTION_3D_NSN_WARM_START_STRATEGY] = SICONOS_FRICTION_3D_NSN_WARM_START_AUTO: warm
   start by :cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_VI_FPP`
