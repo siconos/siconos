@@ -333,6 +333,9 @@ if(WITH_TESTING)
   # after in-place updates of its values (MUMPS was given stale values).
   new_test(NAME test_gfc3d_ipm_kkt_ldlt SOURCES test_gfc3d_ipm_kkt_ldlt.c)
 
+  # The IPM solvers refuse frictionless contacts (mu = 0), with info = 1.
+  new_test(NAME test_gfc3d_ipm_frictionless SOURCES test_gfc3d_ipm_frictionless.c)
+
   # Compare GFC2D_NSN_AC vs reduced FC2D_NSGS velocities on a large problem.
   new_test(NAME test_gfc2d_nsn_vs_fc2d_nsgs SOURCES test_gfc2d_nsn_vs_fc2d_nsgs.c)
 

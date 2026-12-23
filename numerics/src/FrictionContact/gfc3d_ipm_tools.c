@@ -857,6 +857,25 @@ double gfc3d_ipm_original_error(GlobalFrictionContactProblem* problem,
   return isfinite(error) ? error : INFINITY;
 }
 
+int gfc3d_ipm_refuse_frictionless(const double* mu, int nc, const char* solver, int* info,
+                                  SolverOptions* options) {
+  int count = 0;
+  for (int c = 0; c < nc; c++)
+    if (!(mu[c] > 0.0)) count++;
+  if (!count) return 0;
+  numerics_error_log(solver,
+                     "%d of the %d contacts have a friction coefficient mu <= 0: frictionless "
+                     "contacts are not handled by the IPM solvers (their rescaling onto the "
+                     "second-order cone degenerates when mu = 0)",
+                     count, nc);
+  if (info) *info = 1;
+  if (options) {
+    options->iparam[SICONOS_IPARAM_ITER_DONE] = 0;
+    options->dparam[SICONOS_DPARAM_RESIDU] = INFINITY;
+  }
+  return 1;
+}
+
 void gfc3d_ipm_polish_set_default(SolverOptions* options) {
   options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_POLISH] = SICONOS_FRICTION_3D_IPM_POLISH_YES;
   options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_POLISH_ITER_DONE] = 0;

@@ -511,6 +511,9 @@ REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_TFP_WR, "GFC3D_TFP_WR",
 void gfc3d_ipm_snm_wr(GlobalFrictionContactProblem* problem, double* reaction,
                       double* velocity, double* globalVelocity, int* info,
                       SolverOptions* options) {
+  if (gfc3d_ipm_refuse_frictionless(problem->mu, problem->numberOfContacts, "gfc3d_ipm_snm_wr",
+                                    info, options))
+    return;
   NumericsMatrix* H = problem->H;
   // We compute only if the local problem has contacts
   DEBUG_PRINTF("Number of contacts = %i \n", H->size1 / 3);

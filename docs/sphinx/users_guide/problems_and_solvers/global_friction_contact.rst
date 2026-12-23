@@ -290,6 +290,14 @@ end, the returned point is polished by :cpp:enumerator:`SICONOS_GLOBAL_FRICTION_
 (iparam[SICONOS_FRICTION_3D_IPM_IPARAM_POLISH] = SICONOS_FRICTION_3D_IPM_POLISH_YES; the number of
 polishing iterations is returned in iparam[SICONOS_FRICTION_3D_IPM_IPARAM_POLISH_ITER_DONE]).
 
+Frictionless contacts are not handled: the problem is written on the self-dual second-order cone
+by the change of variables :math:`r = \mathrm{diag}(1, \mu, \mu)\, \tilde r`, which degenerates
+when :math:`\mu = 0` (the cone becomes the half-line of :math:`r_N`). When a friction coefficient
+is not positive, the IPM solvers (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_IPM_FP`,
+:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_IPM_SNM` and its variants,
+:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_IPM_ANM`) return info = 1 without iterating, with
+an error message.
+
 **IPM, fixed point on the De Saxcé shift** (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_IPM_FP`,
 formerly SICONOS_GLOBAL_FRICTION_3D_IPM, still accepted)
 

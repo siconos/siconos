@@ -193,6 +193,9 @@ static int fc3d_ipm_snm_read_doubles(FILE* f, double* x, int n) {
 void fc3d_IPM_SNM(FrictionContactProblem* restrict problem, double* restrict reaction,
                   double* restrict velocity, int* restrict info,
                   SolverOptions* restrict options) {
+  if (gfc3d_ipm_refuse_frictionless(problem->mu, problem->numberOfContacts, "fc3d_IPM_SNM",
+                                    info, options))
+    return;
   // the size of the problem detection
   const int n = problem->numberOfContacts;
   const blasint blas_n = n;

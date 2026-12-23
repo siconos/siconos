@@ -1418,6 +1418,9 @@ static void anm_pc_loop(GlobalFrictionContactProblem* problem, anm_model* md, do
 void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
                    double* restrict velocity, double* restrict globalVelocity,
                    int* restrict info, SolverOptions* restrict options) {
+  if (gfc3d_ipm_refuse_frictionless(problem->mu, problem->numberOfContacts, "gfc3d_IPM_ANM",
+                                    info, options))
+    return;
   const int m = problem->M->size0;
   const int nd = problem->H->size1;
   const int n = problem->numberOfContacts;

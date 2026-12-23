@@ -1828,6 +1828,9 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
 void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
                    double* restrict velocity, double* restrict globalVelocity,
                    int* restrict info, SolverOptions* restrict options) {
+  if (gfc3d_ipm_refuse_frictionless(problem->mu, problem->numberOfContacts, "gfc3d_IPM_SNM",
+                                    info, options))
+    return;
   // verbose = 3;
 
   // int type = NORM_2;

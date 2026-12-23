@@ -3142,6 +3142,9 @@ static void gfc3d_ipm_corrector_1x1_qph(gfc3d_IPM_workspace* ws) {
 void gfc3d_IPM_FP(GlobalFrictionContactProblem* restrict problem, double* restrict reaction,
                   double* restrict velocity, double* restrict globalVelocity,
                   int* restrict info, SolverOptions* restrict options) {
+  if (gfc3d_ipm_refuse_frictionless(problem->mu, problem->numberOfContacts, "gfc3d_IPM_FP",
+                                    info, options))
+    return;
   // verbose = 3;
 
   // int type = NORM_2;

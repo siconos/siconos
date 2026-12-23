@@ -333,6 +333,22 @@ SolverOptions* gfc3d_ipm_error_options_new(const SolverOptions* options);
  *  \param options the solver options, may be NULL */
 void gfc3d_ipm_error_options_free(SolverOptions* error_options, SolverOptions* options);
 
+/** Frictionless contacts are not handled by the IPM solvers (yet): their rescaling P_mu =
+ *  diag(1, mu, mu) onto the self-dual second-order cone degenerates when mu = 0 (the cone
+ *  becomes the half-line of r_N). When a friction coefficient is not positive (mu <= 0, or
+ *  NaN), an error is logged, *info is set to 1, options->iparam[SICONOS_IPARAM_ITER_DONE] to 0
+ *  and options->dparam[SICONOS_DPARAM_RESIDU] to INFINITY.
+ *
+ *  \param mu the friction coefficients, size nc
+ *  \param nc the number of contacts
+ *  \param solver the name of the solver, for the message
+ *  \param info the info of the solver (set to 1 when the problem is refused)
+ *  \param options the options of the solver (may be NULL)
+ *  \return 1 if the problem is refused (a friction coefficient is not positive), 0 otherwise
+ */
+int gfc3d_ipm_refuse_frictionless(const double* mu, int nc, const char* solver, int* info,
+                                  SolverOptions* options);
+
 /** gfc3d_compute_error of an IPM iterate on the original problem: reaction P_mu r (back from
  *  the friction-coefficient scaling), the user's M if the IPM replaced problem->M (M_original,
  *  may be NULL), u = H^T v + b.

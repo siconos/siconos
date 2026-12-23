@@ -266,6 +266,10 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
       break;
     }
     case SICONOS_GLOBAL_FRICTION_3D_IPM_SNM_PROX: {
+      /* frictionless contacts: refused by gfc3d_IPM_SNM, no proximal stage */
+      if (gfc3d_ipm_refuse_frictionless(problem->mu, problem->numberOfContacts,
+                                        "GFC3D_IPM_SNM_PROX", &info, options))
+        break;
       gfc3d_IPM_SNM(problem, reaction, velocity, globalVelocity, &info, options);
       const int ipm_iter_done = options->iparam[SICONOS_IPARAM_ITER_DONE];
 
