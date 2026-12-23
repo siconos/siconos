@@ -121,11 +121,10 @@ void fc3d_nonsmooth_newton_fischer_burmeister_set_default(SolverOptions* options
   options->iparam[SICONOS_FRICTION_3D_NSN_LINESEARCH_MAX_ITER] =
       100; /* max iter line search */
 
-#ifdef WITH_MUMPS
-  options->iparam[SICONOS_FRICTION_3D_NSN_LINEAR_SOLVER] = SICONOS_FRICTION_3D_NSN_USE_MUMPS;
-#else
+  /* CSparse, also when MUMPS is built: MUMPS is slower on the sparse W of rigid bodies
+   * (fixed cost per factorization, more Newton iterations on FCLIB Capsules); a dense W
+   * (FEM, reduced problem) is solved by LAPACK */
   options->iparam[SICONOS_FRICTION_3D_NSN_LINEAR_SOLVER] = SICONOS_FRICTION_3D_NSN_USE_CSLUSOL;
-#endif
 }
 
 typedef struct {

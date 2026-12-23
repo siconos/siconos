@@ -331,9 +331,10 @@ Nonsmooth Newton, Alart-Curnier (:cpp:enumerator:`SICONOS_FRICTION_3D_NSN_AC`)
 
 * iparam[SICONOS_FRICTION_3D_NSN_MPI_COM] = -1: MPI communicator (Fortran)
 
-* iparam[SICONOS_FRICTION_3D_NSN_LINEAR_SOLVER]: linear solver used at each Newton iteration
+* iparam[SICONOS_FRICTION_3D_NSN_LINEAR_SOLVER]: sparse linear solver used at each Newton
+  iteration when W is sparse (a dense W is solved by LAPACK)
 
-  * SICONOS_FRICTION_3D_NSN_USE_CSLUSOL
+  * SICONOS_FRICTION_3D_NSN_USE_CSLUSOL (default, also when numerics is built with MUMPS)
   * SICONOS_FRICTION_3D_NSN_USE_MUMPS
 
 * iparam[SICONOS_FRICTION_3D_IPARAM_ERROR_EVALUATION_FREQUENCY] = 1; (must be > 0 !)

@@ -139,8 +139,13 @@ static void compute_sparse_block_awpb(double* A, NumericsMatrix* W, double* B,
       cpy3x3(tmp, result->block[blockn]);
     }
   }
-  /* Invalidation of sparse storage, if any. */
+  /* Invalidation of sparse storage, if any; the sparse solver chosen for AWpB (iparam
+   * SICONOS_FRICTION_3D_NSN_LINEAR_SOLVER) is kept: NM_clearSparseStorage frees it, and the
+   * next solve would take the default solver of the build */
+  const int has_solver = AWpB->sparse && AWpB->sparse->linearSolverParams;
+  const NSM_linear_solver solver = has_solver ? AWpB->sparse->linearSolverParams->solver : 0;
   NM_clearSparseStorage(AWpB);
+  if (has_solver) NSM_linearSolverParams(AWpB)->solver = solver;
 }
 
 static void compute_sparse_awpb(double* A, NumericsMatrix* W, double* B,
@@ -151,6 +156,10 @@ static void compute_sparse_awpb(double* A, NumericsMatrix* W, double* B,
   assert(AWpB->sparse);
   assert(W->sparse);
 
+  /* the sparse solver chosen for AWpB (iparam SICONOS_FRICTION_3D_NSN_LINEAR_SOLVER) is kept:
+   * the storage is cleared and rebuilt below, and the next solve would otherwise take the
+   * default solver of the build (MUMPS when built) */
+  const NSM_linear_solver solver = NSM_linearSolverParams(AWpB)->solver;
   NM_clearSparseStorage(AWpB);
   NumericsMatrix* Amat = NM_create(NM_SPARSE, problemSize, problemSize);
   NumericsMatrix* Bmat = NM_create(NM_SPARSE, problemSize, problemSize);
@@ -167,6 +176,7 @@ static void compute_sparse_awpb(double* A, NumericsMatrix* W, double* B,
 
   /*  AWpB += AW */
   CHECK_RETURN(NM_gemm(1., Amat, W, 1., AWpB) == NUMERICS_OK);
+  NSM_linearSolverParams(AWpB)->solver = solver;
 
   NM_clear(Amat);
   NM_clear(Bmat);
