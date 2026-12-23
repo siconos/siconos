@@ -56,7 +56,10 @@ siconos_fclib_bench correlate analysis.h5 bench.h5 [--class ...] [--solvers a,b]
 
 Each run is made in a worker process (multiprocessing, spawn). The worker reads the problem
 (not timed), answers "ready", solves, and sends the record; the parent is the only writer of
-the result file. A run that exceeds `--timeout` (counted from "ready") is stopped and
+the result file. The worker keeps the data of the last file read (`read_problem_data`) for
+the following runs on the same problem, but builds a new siconos problem for each run
+(`build_problem`): no state left in the problem by a solver reaches the next one (see
+[Runs before 2026-12-23](#contaminated-runs)). A run that exceeds `--timeout` (counted from "ready") is stopped and
 recorded as `timeout`; a worker that dies (segfault, abort) gives `crash`. In both cases the
 worker is replaced and the benchmark goes on. The BLAS of the workers run on one thread
 (`VECLIB_MAXIMUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`
@@ -200,6 +203,37 @@ on the exact breakpoints. Random subsets of 50 give a median of 0.12–0.15 (Chu
   compare them with a new run on the kept problems only.
 - `numerics/src/FrictionContact/test/data_collection_gfc3d_fclib_full.c` still lists the
   1027 problems of the full classes; its tests are commented out in `numerics_tests.cmake`.
+- The `GFC3D_APGD_WR` rows of the selection come from `test_global_v3`, whose
+  `GFC3D_APGD_WR` results are wrong on many problems ([below](#contaminated-runs)): the
+  subset matches profiles of that solver that were wrong. The other 8 solvers are not
+  concerned.
+
+<a id="contaminated-runs"></a>
+### Runs before 2026-12-23: results that depend on the previous runs
+
+Until 2026-12-23 the worker reused one siconos problem object for all the runs on a file.
+With `--jobs 1` (`test_global_v1`–`v5`) the solvers of the preset ran one after the other on
+the same object, in the order of the preset; with `--jobs 16` (`test_global_v6`) a
+problem's consecutive runs were mostly spread over different workers. A
+solver could thus see the state left by the previous ones, through a bug of
+`NM_internalData_copy` (fixed the same day): the copy made by `NM_preserve` carried the
+factorization flags of a sparse matrix without its factors.
+
+- `GFC3D_NSGS_WR` or `GFC3D_NSN_AC_WR` LU-factorizes M of the problem (recovery of v);
+- `GFC3D_IPM_SNM` solves with `NM_preserve(M)` and Cholesky: the copy is "LU factorized"
+  (copied flag) and now holds Cholesky factors;
+- `GFC3D_APGD_WR` recovers v by an LU solve with M: the Cholesky factors are used as LU
+  factors. Same reactions and iterations as on a fresh problem, wrong v, error ≈ 1 →
+  `failed` (Chrono Jenga nc 172: 1.01 instead of 9.97e−5).
+
+`GFC3D_APGD_WR` solves 172 more problems at 1e−4 and 79 more at 1e−8 in `test_global_v6`
+than in `v5` (Chrono Stack, Wall, Emitter: 28/30 instead of 0/30), although `v6` lost runs
+to timeouts (96 runs at once on 52 cores). Its results in `v1`–`v5` are not
+usable. No other solver of the preset gained more than one problem from `v5` to `v6`, so the
+others were not visibly concerned. With the fix, each solver on a fresh problem gives the
+same status, error and iterations as after all the others on one object (6 problems: Jenga,
+BoxStacks, KaplasTower, LMA_block, FEA_Stack, Spheres; 10 solvers, 1e−4 and 1e−8); the test
+`test_NM_LU_solve_after_preserved_Cholesky` (`NM_test`) covers the copy.
 
 ## Analysis of the problems (`analyze`, `correlate`)
 
