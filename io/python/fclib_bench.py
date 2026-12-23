@@ -365,38 +365,34 @@ def problem_info(path):
         }
 
 
-def read_problem(path):
-    """(info, siconos problem, guess or None, solution or None) of an FCLIB file.
+def read_problem_data(path):
+    """(info, data, guess or None, solution or None) of an FCLIB file, without building the
+    siconos problem: data holds the matrices (scipy CSC) and vectors, for build_problem().
 
     guess and solution are dicts with the vectors stored in the file (v, u, r)."""
     import h5py
 
-    sn = _numerics()
     info = problem_info(path)
     with h5py.File(path, "r") as f:
         if info["kind"] == "global":
             g = f["fclib_global"]
             vec = g["vectors"]
             b = vec["w"][:] if "w" in vec else np.zeros(info["dim"] * info["nc"])
-            problem = sn.GlobalFrictionContactProblem(
-                info["dim"],
-                info["nc"],
-                _fclib_matrix(g["M"]),
-                _fclib_matrix(g["H"]),
-                np.ascontiguousarray(vec["f"][:]),
-                np.ascontiguousarray(vec["mu"][:]),
-                np.ascontiguousarray(b),
-            )
+            data = {
+                "M": _fclib_matrix(g["M"]),
+                "H": _fclib_matrix(g["H"]),
+                "q": np.ascontiguousarray(vec["f"][:]),
+                "mu": np.ascontiguousarray(vec["mu"][:]),
+                "b": np.ascontiguousarray(b),
+            }
         else:
             g = f["fclib_local"]
             vec = g["vectors"]
-            problem = sn.FrictionContactProblem(
-                info["dim"],
-                info["nc"],
-                _fclib_matrix(g["W"]),
-                np.ascontiguousarray(vec["q"][:]),
-                np.ascontiguousarray(vec["mu"][:]),
-            )
+            data = {
+                "W": _fclib_matrix(g["W"]),
+                "q": np.ascontiguousarray(vec["q"][:]),
+                "mu": np.ascontiguousarray(vec["mu"][:]),
+            }
 
         def vectors(group):
             return {k: group[k][:] for k in ("v", "u", "r") if k in group}
@@ -407,7 +403,35 @@ def read_problem(path):
             else None
         )
         solution = vectors(f["solution"]) if "solution" in f else None
-    return info, problem, guess, solution
+    return info, data, guess, solution
+
+
+def build_problem(info, data):
+    """A new siconos problem from read_problem_data(). The matrices and vectors are copied
+    into the problem: each run of the bench gets a fresh problem, so that no state left by a
+    solver in the problem (factors of M, internal data) reaches the next run."""
+    sn = _numerics()
+    if info["kind"] == "global":
+        return sn.GlobalFrictionContactProblem(
+            info["dim"],
+            info["nc"],
+            data["M"],
+            data["H"],
+            data["q"].copy(),
+            data["mu"].copy(),
+            data["b"].copy(),
+        )
+    return sn.FrictionContactProblem(
+        info["dim"], info["nc"], data["W"], data["q"].copy(), data["mu"].copy()
+    )
+
+
+def read_problem(path):
+    """(info, siconos problem, guess or None, solution or None) of an FCLIB file.
+
+    guess and solution are dicts with the vectors stored in the file (v, u, r)."""
+    info, data, guess, solution = read_problem_data(path)
+    return info, build_problem(info, data), guess, solution
 
 
 def discover(library, classes, pattern="*.hdf5", max_problems=None):
@@ -516,7 +540,12 @@ def at_max_iter(record):
 
 def _worker(conn):
     """Worker loop: receive (path, spec, tol, start, error_scope), answer 'ready' once the
-    problem is read, then the record."""
+    problem is read, then the record.
+
+    The data of the last file is cached (consecutive runs on one problem), the siconos problem
+    is built anew for each run: a solver may leave state in the problem (e.g. factors of M
+    with their flags), and the result of a run must not depend on the runs before it in the
+    same worker (it did: GFC3D_APGD_WR after NSGS_WR and IPM_SNM on one problem object)."""
     sn = _numerics()
     sn.numerics_set_verbose(0)
     cache = {}
@@ -528,8 +557,9 @@ def _worker(conn):
         try:
             if path not in cache:
                 cache.clear()
-                cache[path] = read_problem(path)
-            info, problem, guess, _ = cache[path]
+                cache[path] = read_problem_data(path)
+            info, data, guess, _ = cache[path]
+            problem = build_problem(info, data)
             conn.send(("ready", None))
             record = solve_problem(problem, info, spec, tol, start, guess, error_scope)
         except Exception:  # noqa: BLE001

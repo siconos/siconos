@@ -92,6 +92,15 @@ def test_read_problem(library):
     assert problem.numberOfContacts == 3
     info, problem, _, _ = fb.read_problem(str(library / "Local" / "B" / "B-1.hdf5"))
     assert info["kind"] == "local" and info["nc"] == 3
+    # the data read once gives a new problem per run (as in the workers): same records
+    info, data, _, _ = fb.read_problem_data(path)
+    spec = fb.load_specs(["GFC3D_NSGS_WR"])[0]
+    first = fb.solve_problem(fb.build_problem(info, data), info, spec, 1e-8)
+    problem = fb.build_problem(info, data)
+    assert problem is not fb.build_problem(info, data)
+    second = fb.solve_problem(problem, info, spec, 1e-8)
+    for key in ("status", "error", "iterations"):
+        assert first[key] == second[key]
 
 
 def test_specs(tmp_path):
