@@ -1037,15 +1037,16 @@ enum SICONOS_FRICTION_3D_IPM_IPARAM {
   SICONOS_FRICTION_3D_IPM_IPARAM_POLISH_ITER_DONE = 21,
   /** index in iparam of the factorization of the Newton matrix
    *  (SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION, default AUTO): GFC3D_IPM_SNM, form
-   *  LS_4X4_NOSCAL; GFC3D_IPM_FP, form LS_2X2_QPH */
+   *  LS_4X4_NOSCAL and LS_4X4_QP2; GFC3D_IPM_FP, form LS_2X2_QPH */
   SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION = 23
 };
 
 /** Factorization of the Newton matrix
- * (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems). GFC3D_IPM_SNM, form
- * LS_4X4_NOSCAL (values NEW, REFACTORIZE, KLU_REFACTORIZE, AUTO, MUMPS): the sparsity pattern
- * of J is the same at every iteration (the entries are rewritten in place), and the sparse LU
- * pivots on its diagonal: the pivot order of the previous factorization can be kept
+ * (docs/devel/GLOBAL_FRICTION_CONTACT.md#ipm-linear-systems). GFC3D_IPM_SNM, forms
+ * LS_4X4_NOSCAL and LS_4X4_QP2 (values NEW, REFACTORIZE, KLU_REFACTORIZE, AUTO, MUMPS; with
+ * LS_4X4_QP2, AUTO without MUMPS uses the default sparse solver instead of KLU): the sparsity
+ * pattern of J is the same at every iteration (the entries are rewritten in place), and the
+ * sparse LU pivots on its diagonal: the pivot order of the previous factorization can be kept
  * (NM_LU_refactorize). The pattern of J is compared with the factorized one, and a new
  * factorization is done when it differs (first iterations) or when the refactorization is
  * unstable (KLU). */

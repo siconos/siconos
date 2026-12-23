@@ -1821,6 +1821,17 @@ refactorized): residual of the MUMPS LDLᵀ solve 0.96 before, 5e-16 after. Meas
 | Cattaneo-Mindlin hc 0.02 (FEM/native, μ = 0.3) | 22 it, 19.1 s | 22 it, 6.3 s |
 | Hertz3D hc 0.01 (FEM/native, frictionless) | 20 it, 72.1 s | 20 it, 13.6 s |
 
+**SNM, form LS_4X4_QP2: fixed pattern (2026-12-23).** J was freed and assembled again at each
+iteration, and factorized from scratch by the default sparse solver. It is now assembled once
+with its fixed blocks; Q_{p²} (all the entries of the 3x3 blocks, zeros included) and the
+subdifferential of |u_T| are written in its triplet at each iteration, as for LS_4X4_NOSCAL, and
+the factorization goes through `gfc3d_ipm_snm_factorize_J` (pivot order kept, MUMPS on the
+mesh-like problems with AUTO) and the checked solves. With AUTO and without MUMPS, QP2 keeps the
+default sparse solver: KLU is slower than CSparse on this J. The projection error of the log is
+computed only with the log on (one solve with M per iteration). Cattaneo-Mindlin hc 0.02
+(μ = 0.3, 21 iterations, same error): KLU build 151 s → 146.5 s (KLU with the kept pivots 169 s,
+CSparse with the kept analysis 148 s: the numeric LU dominates), MUMPS build 5.0 s → 4.8 s.
+
 *(Formerly `docs/devel/GFC3D_IPM_LINEAR_SYSTEMS.md`.)*
 
 <a id="ipm-stopping"></a>

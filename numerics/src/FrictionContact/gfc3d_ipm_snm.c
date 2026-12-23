@@ -334,6 +334,35 @@ static int nm_insert_arrow_to_triplet(CSparseMatrix* triplet, const int start_i,
   return 0;
 }
 
+/* Appends to the triplet the blocks of the quadratic representation Q_vec (the values of
+   QRmat(vec, vecSize, varsCount)), one dense block of size dimension per variable, at
+   (start_i, start_j). All the entries of the blocks are written, zeros included: the pattern
+   does not depend on vec (in-place updates of the Newton matrix of LS_4X4_QP2). */
+static int nm_insert_quad_repr_to_triplet(CSparseMatrix* triplet, const int start_i,
+                                          const int start_j, const double* const vec,
+                                          const int vecSize, const int varsCount) {
+  const int dimension = vecSize / varsCount;
+  if (triplet->nzmax < (CS_INT)dimension * dimension * varsCount + triplet->nz) {
+    return numerics_error("nm_insert_quad_repr_to_triplet",
+                          " Size of allocated triplet memory is not sufficient.");
+  }
+  for (int i = 0; i < vecSize; i += dimension) {
+    const float_type nvec = dnrm2l(dimension, vec + i);
+    const float_type nvecb = dnrm2l(dimension - 1, vec + i + 1);
+    const float_type dvec = (vec[i] + nvecb) * (vec[i] - nvecb);
+    for (int k = 0; k < dimension; ++k) {
+      for (int j = 0; j < dimension; ++j) {
+        double x = 2.0 * vec[i + j] * vec[i + k];
+        if (j == k) x = j == 0 ? (double)(nvec * nvec) : x + (double)dvec;
+        triplet->x[triplet->nz] = x;
+        triplet->i[triplet->nz] = start_i + i + j;
+        triplet->p[triplet->nz++] = start_j + i + k;
+      }
+    }
+  }
+  return 0;
+}
+
 /* --------------------------- Interior-point method implementation
  * ------------------------------ */
 
@@ -822,7 +851,8 @@ static int gfc3d_ipm_snm_solve(NumericsMatrix* J, const double* rhs, double* rhs
            GFC3D_IPM_SNM_BACKWARD_ERROR_MAX * (*J_norm * NV_nrm2(size, sol) + nrm_rhs));
 }
 
-/* Factorization of the Newton matrix J of the form LS_4X4_NOSCAL for this iteration, with
+/* Factorization of the Newton matrix J of the forms LS_4X4_NOSCAL and LS_4X4_QP2 for this
+   iteration, with
    SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION = REFACTORIZE, KLU_REFACTORIZE, AUTO or
    MUMPS. With MUMPS (MUMPS, or AUTO on a mesh-like problem, when numerics is built with it),
    a new MUMPS factorization at each iteration. Otherwise J keeps its sparse linear solver data
@@ -846,9 +876,15 @@ static int gfc3d_ipm_snm_new_factorization(gfc3d_IPM_SNM_workspace* ws, Numerics
   p->solver_free_hook = NULL;
   NM_set_LU_factorized(J, false);
   const int mode = ws->options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION];
+  /* AUTO (and MUMPS when it is not built): KLU for LS_4X4_NOSCAL (1.5 times faster than
+     CSparse per factorization on the FEM problems); for LS_4X4_QP2 the default sparse solver,
+     KLU being slower on its J with the dense blocks Qp2 (Cattaneo-Mindlin hc 0.02: 169 s with
+     KLU, 148 s with CSparse) */
+  const int noscal = ws->options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_LS_FORM] ==
+                     SICONOS_FRICTION_3D_IPM_IPARAM_LS_4X4_NOSCAL;
   if ((mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_KLU_REFACTORIZE ||
-       mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO ||
-       mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_MUMPS) &&
+       (noscal && (mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_AUTO ||
+                   mode == SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_MUMPS))) &&
       NSM_linear_solver_is_available(NSM_KLU))
     p->solver = NSM_KLU;
   return NM_LU_factorize(J);
@@ -1416,6 +1452,9 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
   const double gmmp1 = ws->gmmp1;
   const double gmmp2 = ws->gmmp2;
   SolverOptions* options = ws->options;
+  const int reuse_factorization =
+      options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_NEWTON_FACTORIZATION] !=
+      SICONOS_FRICTION_3D_IPM_NEWTON_FACTORIZATION_NEW;
 
   /* handles and matrices */
   NumericsMatrix* M = ws->M;
@@ -1532,8 +1571,11 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
 
       // compute Projection Error
       // projerr = projectionError(velocity, reaction, n, tol);
-      projerr = projectionError_based_reaction_norm_infinity_conic(H, M, f, w, reaction, n,
-                                                                   NOT_ON_DUAL_CONE, ws->data);
+      /* only for the log (one solve with M): with the log off it is computed once at the end
+         of gfc3d_IPM_SNM */
+      if (verbose >= 1)
+        projerr = projectionError_based_reaction_norm_infinity_conic(
+            H, M, f, w, reaction, n, NOT_ON_DUAL_CONE, ws->data);
 
       if (totalresidual <= tol) {
         double unitur;
@@ -1562,57 +1604,68 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       }
 
       // First linear linear system
-      // (J is rebuilt at each iteration: free the one of the previous iteration)
-      if (J) J = NM_free(J);
-      J = NM_create(NM_SPARSE, m + 2 * nd + n, m + 2 * nd + n);
-      J_nzmax = (long)(M_nzmax + H_nzmax + (size_t)(2 * (d * 3 - 2) * n) + H_nzmax +
-                       (size_t)nd + (size_t)n + (size_t)(2 * n) + (size_t)n);
-      NM_triplet_alloc(J, J_nzmax);
-      J->sparse->origin = NSM_TRIPLET;
+      /* J is assembled once with its fixed blocks (M, H, identities, e); the blocks that
+         depend on the iterate, Qp2 = Q_{p^2} (NT scaling) and the subdifferential of |u_T|,
+         are then written in its triplet at each iteration, always with the same entries
+         (zeros included): the pattern of J does not change and its factorization keeps the
+         pivot order (gfc3d_ipm_snm_factorize_J), as for LS_4X4_NOSCAL. */
+      if (!J) {
+        J = NM_create(NM_SPARSE, m + 2 * nd + n, m + 2 * nd + n);
+        J_nzmax = (long)(M_nzmax + 2 * H_nzmax + (size_t)(2 * nd) + (size_t)(2 * n) +
+                         (size_t)(d * d * n) + (size_t)((d - 1) * n));
+        NM_triplet_alloc(J, J_nzmax);
+        J->sparse->origin = NSM_TRIPLET;
+        // (block rows: equilibrium, primal, complementarity, fixed point; see
+        // gfc3d_ipm_snm_to_row_order)
+        NM_insert(J, M, 0, 0);
+        NM_insert(J, minus_H, m, 0);
+        NM_insert(J, eye_nd, m, m);
+        NM_insert(J, minus_Ht, 0, m + nd);
+        NM_insert(J, eye_nd, m + nd, m + nd);
+        NM_insert(J, minus_e, m, m + 2 * nd);
+        NM_insert(J, eye_n, m + 2 * nd, m + 2 * nd);
+        J_nz_captured = J->sparse->triplet->nz; /* end of the fixed data */
+      } else {
+        /* the compressed columns are kept when the new values are copied to them (J_map) */
+        const int csc_in_place = reuse_factorization && ws->J_map && J->sparse->csc;
+        if (!csc_in_place) NM_clearCSC(J);
+        NM_clearDense(J);
+        NM_clearCSCTranspose(J);
+        NM_clearCSR(J);
+        /* the sparse solver data are kept when the factorization is reused */
+        if (!reuse_factorization && J->sparse->linearSolverParams) {
+          NSM_linearSolverParams_free(J->sparse->linearSolverParams);
+          J->sparse->linearSolverParams = NULL;
+        }
+        NM_internalData_free(J);
+        if (!NM_destructible(J)) {
+          NM_clear(J->destructible);
+          J->destructible = J;
+        }
+        J->sparse->triplet->nz = J_nz_captured; /* back to the end of the fixed data */
+      }
 
-      // arrow_r = Arrow_repr(reaction, nd, n);
-      // arrow_u = Arrow_repr(velocity, nd, n) ;
-
-      // Create subdiff_u
-      subdiff_u = NM_create(NM_SPARSE, n, nd);
-      size_t subdiff_u_nzmax = (size_t)(2 * n);
-      NM_triplet_alloc(subdiff_u, (CS_INT)subdiff_u_nzmax);
-
-      /* Matrix filling */
+      /* Matrix filling: Qp2 in the (complementarity, u) block, the subdifferential of |u_T|
+         in the (fixed point, u) block */
       scale_sub_diff = fmax(0.9, alpha_primal);
+      Nesterov_Todd_vector(2, velocity, reaction, nd, n, p2);
+      CSparseMatrix* J_cs = J->sparse->triplet;
+      nm_insert_quad_repr_to_triplet(J_cs, m + nd, m, p2, nd, n);
       for (int i = 0; i < n; ++i) {
         pos = i * d;
         nub = NV_nrm2(2, velocity + pos + 1);
-
-        NM_entry(subdiff_u, i, pos + 1, -1. * scale_sub_diff * velocity[pos + 1] / nub);
-        NM_entry(subdiff_u, i, pos + 2, -1. * scale_sub_diff * velocity[pos + 2] / nub);
-
+        for (int j = 1; j < d; j++) {
+          J_cs->x[J_cs->nz] = -1. * scale_sub_diff * velocity[pos + j] / nub;
+          J_cs->i[J_cs->nz] = mp2nd + i;
+          J_cs->p[J_cs->nz++] = m + pos + j;
+        }
         fixpConstraint[i] = s[i] - nub;  // fixpConstraint = s - |u_bar|
       }
-
-      Nesterov_Todd_vector(2, velocity, reaction, nd, n, p2);
-      Qp2 = QRmat(p2, nd, n);
-
-      // (block rows: equilibrium, primal, complementarity, fixed point; see
-      // gfc3d_ipm_snm_to_row_order)
-      NM_insert(J, M, 0, 0);
-      NM_insert(J, minus_H, m, 0);
-
-      NM_insert(J, Qp2, m + nd, m);
-      NM_insert(J, eye_nd, m, m);
-      NM_insert(J, subdiff_u, m + 2 * nd, m);
-
-      NM_insert(J, minus_Ht, 0, m + nd);
-      NM_insert(J, eye_nd, m + nd, m + nd);
-
-      NM_insert(J, minus_e, m, m + 2 * nd);
-      NM_insert(J, eye_n, m + 2 * nd, m + 2 * nd);
-
-      if (subdiff_u) {
-        subdiff_u = NM_free(subdiff_u);
-      }
-      if (Qp2) {
-        Qp2 = NM_free(Qp2);
+      if (!ws->J_layout_fixed) ws->J_layout_fixed = 1;
+      if (reuse_factorization && ws->J_map && J->sparse->csc) {
+        const CS_INT* map = ws->J_map;
+        double* Cx = J->sparse->csc->x;
+        for (CS_INT k = (CS_INT)J_nz_captured; k < J_cs->nz; k++) Cx[map[k]] = J_cs->x[k];
       }
 
       jacobian_is_nan = NM_isnan(J);
@@ -1620,6 +1673,7 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
         numerics_printf_verbose(1, "The Jacobian matrix J contains NaN");
         break;
       }
+      if (reuse_factorization) gfc3d_ipm_snm_factorize_J(ws, J);
 
       // Compute rhs
       NV_copy(m, dualConstraint, rhs);
@@ -1636,8 +1690,8 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
           SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES)
         max_refine = 10;
-      gfc3d_ipm_snm_solve(J, rhs_2, rhs_tmp, ws->rhs_row, sol, m, nd, m + 2 * nd + n,
-                          max_refine, NULL);
+      gfc3d_ipm_snm_solve_checked(ws, J, rhs_2, rhs_tmp, sol, m, nd, m + 2 * nd + n,
+                                  max_refine);
 
       // Compute direction
       NV_copy(m, sol, d_globalVelocity);
@@ -1696,8 +1750,8 @@ static void gfc3d_ipm_snm_step_qp2(gfc3d_IPM_SNM_workspace* ws) {
       if (options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT] ==
           SICONOS_FRICTION_3D_IPM_IPARAM_REFINEMENT_YES)
         max_refine = 10;
-      gfc3d_ipm_snm_solve(J, rhs_2, rhs_tmp, ws->rhs_row, sol, m, nd, m + 2 * nd + n,
-                          max_refine, NULL);
+      gfc3d_ipm_snm_solve_checked(ws, J, rhs_2, rhs_tmp, sol, m, nd, m + 2 * nd + n,
+                                  max_refine);
 
       gfc3d_ipm_snm_residual(J, sol, rhs_2, rhs_tmp, m, nd, m + 2 * nd + n);
 
@@ -2367,10 +2421,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
   ws.rhs_row = NULL;
   /* projection error returned in options->solverData: with the log off it is not computed
      in the iterations (one solve with M each), but once here for the last iterate */
-  if (verbose < 1 &&
-      options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_LS_FORM] ==
-          SICONOS_FRICTION_3D_IPM_IPARAM_LS_4X4_NOSCAL &&
-      !(NV_isnan(reaction, nd)))
+  if (verbose < 1 && !(NV_isnan(reaction, nd)))
     projerr = projectionError_based_reaction_norm_infinity_conic(H, M, f, w, reaction, n,
                                                                  NOT_ON_DUAL_CONE, data);
 
