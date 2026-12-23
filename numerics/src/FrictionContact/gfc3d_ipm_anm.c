@@ -29,6 +29,7 @@
 #include "CSparseMatrix.h"
 #include "FrictionContact_options.h"
 #include "NumericsMatrix.h"
+#include "NumericsSparseMatrix.h"
 #include "NumericsVector.h"
 #include "SiconosBlas.h"
 #include "gfc3d_Solvers.h"
@@ -111,7 +112,20 @@ typedef struct {
   double* cdata;  /* per contact: u (3), r (3), a_T (2), beta of the point of the Jacobian */
   double* schur_dr;
   double* schur_g;
+  /* sparse solver of J, K and M_lu (anm_set_solver), when lu_solver_set */
+  NSM_linear_solver lu_solver;
+  int lu_solver_set;
 } anm_model;
+
+/* Sparse solver of the LU factorizations of ANM (J, K, M_lu), the AUTO rule of GFC3D_IPM_SNM
+   and GFC3D_IPM_FP: in a build where MUMPS is the default sparse solver, MUMPS on the
+   mesh-like problems (gfc3d_ipm_mesh_like, decided once per solve) and CSparse otherwise
+   (MUMPS 3 to 10 times slower on rigid bodies, FCLIB Spheres and Capsules; 2 times faster on
+   LMA_block and FEA_Tire); in the other builds, the default sparse solver */
+static void anm_set_solver(const anm_model* md, NumericsMatrix* A) {
+  if (md->lu_solver_set && A && A->storageType == NM_SPARSE)
+    NSM_linearSolverParams(A)->solver = md->lu_solver;
+}
 
 /* offsets of the blocks of x and of the rows */
 #define ANM_U(md) 0
@@ -423,6 +437,7 @@ static void anm_schur_setup(anm_model* md) {
   }
   Kp[m] = nz;
   md->K = NM_create(NM_SPARSE, m, m);
+  anm_set_solver(md, md->K);
   NM_csc_alloc(md->K, nz);
   CSparseMatrix* K = numericsSparseMatrix(md->K)->csc;
   for (int j = 0; j <= m; j++) K->p[j] = Kp[j];
@@ -619,6 +634,7 @@ static NumericsMatrix* anm_jacobian(anm_model* md, const double* x, int anm) {
   const int first = (J == NULL);
   if (first) {
     J = NM_create(NM_SPARSE, md->size, md->size);
+    anm_set_solver(md, J);
     NM_triplet_alloc(J, nd + n + 2 * nnzH + 14 * n + 3 * n + nnzM);
     md->J = J;
   }
@@ -1435,7 +1451,15 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
                                                 : NM_copy_to_sparse(problem->M, DBL_EPSILON);
   md.H = (problem->H->storageType == NM_SPARSE) ? problem->H
                                                 : NM_copy_to_sparse(problem->H, DBL_EPSILON);
+  if (NSM_default_linear_solver() == NSM_MUMPS) {
+    /* H^T (nd x m) for the mesh-like test, as the B of GFC3D_IPM_SNM */
+    NumericsMatrix* Ht = NM_transpose(md.H);
+    md.lu_solver = gfc3d_ipm_mesh_like(md.M, Ht) ? NSM_MUMPS : NSM_CSPARSE;
+    md.lu_solver_set = 1;
+    NM_free(Ht);
+  }
   md.M_lu = NM_copy(md.M);
+  anm_set_solver(&md, md.M_lu);
   md.p = NV_alloc(nd);
   md.w = NV_alloc(nd);
   md.q = problem->q;
