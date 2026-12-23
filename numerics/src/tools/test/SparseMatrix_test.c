@@ -573,10 +573,13 @@ static int test_ldlt_zero_pivot(void) {
     info++;
   CSparseMatrix_free_lu_factors(f);
 
-  /* NumericsMatrix level */
+  /* NumericsMatrix level, with the LDL^T of CSparse (the default solver of a build with MUMPS
+     is MUMPS: it factorizes the singular matrix, with a null pivot detected) */
   NumericsMatrix* M = NM_create(NM_SPARSE, 2, 2);
   NM_triplet_alloc(M, 4);
   M->sparse->origin = NSM_TRIPLET;
+  NSM_linearSolverParams(M)->solver = NSM_CSPARSE;
+  NSM_linearSolverParams(M)->LDLT_solver = NSM_CSPARSE;
   NM_entry(M, 0, 0, 1.0);
   NM_entry(M, 1, 0, 1.0);
   NM_entry(M, 0, 1, 1.0);

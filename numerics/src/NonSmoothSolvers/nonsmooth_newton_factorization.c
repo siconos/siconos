@@ -30,6 +30,9 @@ NumericsMatrix* nonsmooth_newton_factorize(NonsmoothNewtonFactorization* fz,
       !memcmp(fz->pattern, C->p, (ncol + 1) * sizeof(CS_INT)) &&
       !memcmp(fz->pattern + ncol + 1, C->i, nnz * sizeof(CS_INT))) {
     memcpy(NM_csc(fz->F)->x, C->x, nnz * sizeof(double));
+    /* new values in the compressed columns: the storages derived from them (triplet of
+       MUMPS) are built again */
+    NSM_inc_version(numericsSparseMatrix(fz->F), NSM_CSC);
     if (!NM_LU_refactorize(fz->F)) {
       fz->refactorizations++;
       return fz->F;

@@ -531,6 +531,10 @@ static NumericsMatrix* anm_schur_jacobian(anm_model* md, const double* x, int an
         Kx[md->K_map[e++]] +=
             T[3 * a] * B[3 * b] + T[3 * a + 1] * B[3 * b + 1] + T[3 * a + 2] * B[3 * b + 2];
   }
+  /* the compressed columns of K hold the new values: their version is now the latest, so that
+     the storages derived from them are built again (the triplet given to MUMPS kept the
+     values of the first iteration otherwise) */
+  NSM_inc_version(numericsSparseMatrix(md->K), NSM_CSC);
   /* same pattern: refactorization (a first factorization the first time) */
   if (NM_LU_factorized(md->K)) {
     if (NM_LU_refactorize(md->K)) md->K_info = 2;

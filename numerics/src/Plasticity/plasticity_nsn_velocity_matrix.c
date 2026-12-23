@@ -379,6 +379,10 @@ void plasticity_velocity_matrix_fill(PlasticityVelocityMatrix* m, const double* 
       for (int i = 0; i < d; i++) x[pos[ni + i + nr * (nj + j)]] += De[i + 3 * j];
   }
   if (m->rs) equilibrate(m, K);
+  /* new values in the compressed columns: their version is now the latest, so that the
+     storages derived from them are built again (the triplet given to MUMPS kept the values of
+     the first fill otherwise) */
+  NSM_inc_version(numericsSparseMatrix(m->K), NSM_CSC);
   NM_set_LU_factorized(m->K, false); /* new values */
 }
 
