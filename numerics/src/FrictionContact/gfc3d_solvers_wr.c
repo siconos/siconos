@@ -351,60 +351,6 @@ void gfc3d_nonsmooth_Newton_AlartCurnier_reformulated_wr(GlobalFrictionContactPr
   DEBUG_END("gfc3d_nonsmooth_Newton_AlartCurnier_wr(...)\n")
 }
 
-void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* reaction,
-                            double* velocity, double* globalVelocity, int* info,
-                            SolverOptions* options) {
-  NumericsMatrix* H = problem->H;
-
-  // We compute only if the local problem has contacts
-  DEBUG_PRINTF("Number of contacts = %i \n", H->size1 / 3);
-  if (H->size1 > 0) {
-    // Reformulation
-
-    numerics_printf_verbose(1,
-                            "Reformulation info a reduced problem onto local variables ... "
-                            "this make take a while");
-    GlobalFrictionContactFactors* factors = NULL;
-    FrictionContactProblem* reduced_problem =
-        globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
-    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
-
-    DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
-    if (verbose) {
-      printf("Call to the fc3d solver ...\n");
-    }
-    fc3d_nsgs_velocity(reduced_problem, reaction, velocity, info, options);
-
-    globalFrictionContact_computeGlobalVelocity_with_factors(problem, factors, reaction,
-                                                             globalVelocity);
-    /* Number of contacts */
-    int nc = problem->numberOfContacts;
-    /* Dimension of the problem */
-    int m = 3 * nc;
-    int n = problem->M->size0;
-    double norm_q = NV_nrm2(n, problem->q);
-    double norm_b = NV_nrm2(m, problem->b);
-    double error;
-
-    gfc3d_wr_store_reference(problem, options, Hq);
-    gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
-                        options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
-    options->dparam[SICONOS_DPARAM_RESIDU] = error;
-    frictionContactProblem_free(reduced_problem);
-    globalFrictionContact_factors_free(factors);
-  } else {
-    globalFrictionContact_computeGlobalVelocity(problem, reaction, globalVelocity);
-    *info = 0;
-  }
-}
-REGISTER_SOLVER_3VAR(SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR, "GFC3D_NSGSV_WR",
-                     "Global 3D Friction Contact with reduction", NULL, NULL, NULL,
-                     NULL,                           /* error function */
-                     fc3d_nsgs_velocity_set_default, /* set_default */
-                     1000,                           /* default_max_iter */
-                     1e-4,                           /* default_tol */
-                     0 /* is_local_solver */);
-
 void gfc3d_proximal_wr(GlobalFrictionContactProblem* problem, double* reaction,
                        double* velocity, double* globalVelocity, int* info,
                        SolverOptions* options) {

@@ -1171,9 +1171,6 @@ void wrap_friction_contact(py::module_& m, py::module_& params, py::module_& sol
       .value("SICONOS_GLOBAL_FRICTION_3D_NSGS_WR",
              FRICTION_SOLVER::SICONOS_GLOBAL_FRICTION_3D_NSGS_WR,
              "Global 3D Frictional Contact solver NSGS (wrapped)")
-      .value("SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR",
-             FRICTION_SOLVER::SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR,
-             "Global 3D Frictional Contact solver NSGSV (wrapped)")
       .value("SICONOS_GLOBAL_FRICTION_3D_PROX_WR",
              FRICTION_SOLVER::SICONOS_GLOBAL_FRICTION_3D_PROX_WR,
              "Global 3D Frictional Contact solver PROX (wrapped)")

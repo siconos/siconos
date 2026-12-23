@@ -544,15 +544,6 @@ Nonsmooth Gauss-Seidel solver with reformulation.
 
 **Parameters:** same as :cpp:enumerator:`SICONOS_FRICTION_3D_NSGS` (max_iter 10000, tol 1e-4).
 
-NSGS, velocity, with reformulation (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR`)
-""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
-
-Nonsmooth Gauss-Seidel solver (velocity version) with reformulation.
-
-**Driver:** :cpp:func:`gfc3d_nsgs_velocity_wr`
-
-**Parameters:** same as :cpp:enumerator:`SICONOS_FRICTION_3D_NSGSV`.
-
 Proximal point, with reformulation (:cpp:enumerator:`SICONOS_GLOBAL_FRICTION_3D_PROX_WR`)
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 

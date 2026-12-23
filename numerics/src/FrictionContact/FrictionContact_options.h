@@ -175,7 +175,8 @@ enum FRICTION_SOLVER {
 
   /** Non-smooth Gauss-Seidel, global formulation with wrapper */
   SICONOS_GLOBAL_FRICTION_3D_NSGS_WR = 600,
-  SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR = 601,
+  /* 601: SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR, removed (its fc3d solver NSGSV rejected the
+     default local solver ONECONE_NSN); not to be reused */
   SICONOS_GLOBAL_FRICTION_3D_PROX_WR = 602,
   SICONOS_GLOBAL_FRICTION_3D_DSFP_WR = 603,
   SICONOS_GLOBAL_FRICTION_3D_TFP_WR = 604,

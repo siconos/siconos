@@ -157,14 +157,6 @@ static int gfc3d_driver_body(GlobalFrictionContactProblem* problem, double* reac
       gfc3d_nsgs_wr(problem, reaction, velocity, globalVelocity, &info, options);
       break;
     }
-    case SICONOS_GLOBAL_FRICTION_3D_NSGSV_WR: {
-      numerics_printf_verbose(
-          1,
-          " ========================== Call NSGSV_WR solver with reformulation into "
-          "Friction-Contact 3D problem ==========================\n");
-      gfc3d_nsgs_velocity_wr(problem, reaction, velocity, globalVelocity, &info, options);
-      break;
-    }
     case SICONOS_GLOBAL_FRICTION_3D_NSN_AC_WR: {
       numerics_printf_verbose(
           1,

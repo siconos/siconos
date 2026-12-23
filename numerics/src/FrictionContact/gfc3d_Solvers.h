@@ -148,24 +148,6 @@ void gfc3d_TrescaFixedPoint_wr(GlobalFrictionContactProblem* problem, double* re
                                SolverOptions* options);
 
 /**
-   Non-Smooth Gauss Seidel solver  for friction-contact 3D problem with iteration on velocities
-
-   \param problem the friction-contact 3D problem to solve
-   \param velocity global vector (n), in-out parameter
-   \param reaction global vector (n), in-out parameters
-   \param globalVelocity global vector (m), in-out parameters
-   \param info return 0 if the solution is found
-   \param options the solver options :
-   iparam[0] : Maximum iteration number
-   dparam[0] : tolerance
-   dparam[2] : localtolerance
-   dparam[1] : (out) error
-*/
-void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* reaction,
-                            double* velocity, double* globalVelocity, int* info,
-                            SolverOptions* options);
-
-/**
    Non-Smooth Gauss-Seidel with velocity update for the global friction-contact 3D problem
    (SICONOS_GLOBAL_FRICTION_3D_NSGS).
 
