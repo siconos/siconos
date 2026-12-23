@@ -481,6 +481,16 @@ const double* natural_map_error_cache_store_reference(SolverOptions* options, co
   return c->ref;
 }
 
+void natural_map_error_cache_copy(SolverOptions* to, const SolverOptions* from) {
+  if (!to || !to->errorData || !from || !from->errorData || to == from) return;
+  const NaturalMapErrorCache* c = (const NaturalMapErrorCache*)from->errorData;
+  if (c->rho)
+    natural_map_error_cache_store(to, c->key1, c->key2, c->nblocks, c->rho_mode, c->rho);
+  if (c->ref)
+    natural_map_error_cache_store_reference(to, c->ref_key[0], c->ref_key[1], c->ref_key[2],
+                                            c->ref_size, c->ref);
+}
+
 const double* natural_map_error_rho_cached(SolverOptions* options, NumericsMatrix* M,
                                            int nblocks, int dim, const int* index,
                                            int rho_mode, double* work) {

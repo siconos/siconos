@@ -829,11 +829,13 @@ SolverOptions* gfc3d_ipm_error_options_new(const SolverOptions* options) {
     if ((size_t)dp[k] < options->dSize && (size_t)dp[k] < e->dSize)
       e->dparam[dp[k]] = options->dparam[dp[k]];
   natural_map_error_cache_begin(e); /* rho and H^T M^-1 q computed once */
+  natural_map_error_cache_copy(e, options);
   return e;
 }
 
-void gfc3d_ipm_error_options_free(SolverOptions* error_options) {
+void gfc3d_ipm_error_options_free(SolverOptions* error_options, SolverOptions* options) {
   if (!error_options) return;
+  natural_map_error_cache_copy(options, error_options);
   natural_map_error_cache_end(error_options);
   solver_options_delete(error_options);
 }
@@ -905,7 +907,13 @@ void gfc3d_ipm_polish(GlobalFrictionContactProblem* problem, double* reaction,
       nsn->dparam[dp[k]] = options->dparam[dp[k]];
 
   int nsn_info = 1;
+  /* the NSN is called directly, not through gfc3d_driver: open its cache of the error, with
+     the values of the IPM, else each NSN iteration factorizes M for H^T M^{-1} q */
+  natural_map_error_cache_begin(nsn);
+  natural_map_error_cache_copy(nsn, options);
   gfc3d_nonsmooth_Newton_AlartCurnier(problem, r, u, v, &nsn_info, nsn);
+  natural_map_error_cache_copy(options, nsn);
+  natural_map_error_cache_end(nsn);
   options->iparam[SICONOS_FRICTION_3D_IPM_IPARAM_POLISH_ITER_DONE] =
       nsn->iparam[SICONOS_IPARAM_ITER_DONE];
 
@@ -917,7 +925,7 @@ void gfc3d_ipm_polish(GlobalFrictionContactProblem* problem, double* reaction,
     NM_tgemv(1.0, problem->H, v, 1.0, u);
     gfc3d_compute_error(problem, r, u, v, tol, error_options, NV_nrm2(m, problem->q),
                         NV_nrm2(nd, problem->b), &nsn_error);
-    gfc3d_ipm_error_options_free(error_options);
+    gfc3d_ipm_error_options_free(error_options, options);
     NV_copy(nd, problem->b, u);
     NM_tgemv(1.0, problem->H, v, 1.0, u);
   }

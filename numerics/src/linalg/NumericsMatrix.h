@@ -1354,6 +1354,21 @@ int NM_insert(NumericsMatrix* A, const NumericsMatrix* const B, const int start_
  */
 void NM_assert(NM_types type, NumericsMatrix* M);
 
+/** Solve A x = b by the conjugate gradient with the Jacobi (diagonal) preconditioner, from
+ *  x = 0, for a symmetric positive definite A (not checked: a nonpositive diagonal entry or
+ *  curvature stops it with -1)
+ *  \param A the matrix (any storage, square)
+ *  \param b the right-hand side
+ *  \param[out] x the solution
+ *  \param tol stopping test |b - A x| <= tol |b|
+ *  \param max_iter maximum number of iterations
+ *  \param[out] iter number of iterations done (may be NULL)
+ *  \return 0 if converged, 1 if not converged in max_iter iterations, -1 if A is not
+ *  positive definite (diagonal or curvature) or on allocation failure
+ */
+int NM_pcg_jacobi(NumericsMatrix* A, const double* b, double* x, double tol, int max_iter,
+                  int* iter);
+
 /** Check the matrix (the sparse format for now)
  *
  *  \param A the matrix to check

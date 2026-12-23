@@ -321,14 +321,17 @@ void printBlockVec(double* vec, int vecSize, int sizeBlock, int cl);
 /** Options of the stopping test on the original problem: the natural-map parameters of the
  *  error copied from the solver options (iparam 24-26, 30, dparam 5, 30), in separate options
  *  because gfc3d_compute_error uses options->dWork, which holds data of the IPMs. The cache of
- *  the error (rho, H^T M^-1 q) is opened on them.
+ *  the error (rho, H^T M^-1 q) is opened on them, with the values already in the cache of
+ *  the solver options (natural_map_error_cache_copy()).
  *  \param options the solver options
  *  \return the options (free with gfc3d_ipm_error_options_free()), NULL on failure */
 SolverOptions* gfc3d_ipm_error_options_new(const SolverOptions* options);
 
-/** Free the options of gfc3d_ipm_error_options_new() (closes the cache).
- *  \param error_options the options, may be NULL */
-void gfc3d_ipm_error_options_free(SolverOptions* error_options);
+/** Free the options of gfc3d_ipm_error_options_new() (closes the cache), after copying the
+ *  values of their cache to the cache of the solver options (used by gfc3d_ipm_polish()).
+ *  \param error_options the options, may be NULL
+ *  \param options the solver options, may be NULL */
+void gfc3d_ipm_error_options_free(SolverOptions* error_options, SolverOptions* options);
 
 /** gfc3d_compute_error of an IPM iterate on the original problem: reaction P_mu r (back from
  *  the friction-coefficient scaling), the user's M if the IPM replaced problem->M (M_original,

@@ -4053,7 +4053,7 @@ void gfc3d_IPM_FP(GlobalFrictionContactProblem* restrict problem, double* restri
         gfc3d_ipm_original_error(problem, M_original, P_mu, reaction, globalVelocity, nd, tol,
                                  error_options, norm_q, norm_b, error_r, error_u);
   free(error_r);
-  gfc3d_ipm_error_options_free(error_options);
+  gfc3d_ipm_error_options_free(error_options, options);
 
   /* ----- cleanup: restore scaling and free memory ------ */
   gfc3d_IPM_cleanup_data cd = {0};

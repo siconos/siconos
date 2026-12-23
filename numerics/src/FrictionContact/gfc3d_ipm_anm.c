@@ -1817,7 +1817,7 @@ void gfc3d_IPM_ANM(GlobalFrictionContactProblem* restrict problem, double* restr
   options->iparam[SICONOS_IPARAM_ITER_DONE] = it;
   *info = (isfinite(error) && error <= tol) ? 0 : 1;
 
-  gfc3d_ipm_error_options_free(error_options);
+  gfc3d_ipm_error_options_free(error_options, options);
   free(r_work);
   for (int k = 0; k < ANM_HISTORY; k++) free(hist.x[k]);
   free(X);

@@ -91,6 +91,24 @@ bool CSparseMatrix_is_equal(const CSparseMatrix* A, const CSparseMatrix* B, doub
   return true;
 }
 
+int CSparseMatrix_chol_symbolic_cost(const CSparseMatrix* A, double* lnz, double* flops) {
+  if (!A || A->nz >= 0 || A->m != A->n || !lnz || !flops) return 1;
+  css* S = cs_schol(1, A);
+  if (!S || !S->cp) {
+    cs_sfree(S);
+    return 1;
+  }
+  double f = 0.0;
+  for (CS_INT j = 0; j < A->n; j++) {
+    const double c = (double)(S->cp[j + 1] - S->cp[j]);
+    f += c * c;
+  }
+  *lnz = (double)S->cp[A->n];
+  *flops = f;
+  cs_sfree(S);
+  return 0;
+}
+
 bool CSparseMatrix_is_symmetric(const CSparseMatrix* A, double rtol) {
   if (!A || A->nz != -1 || A->m != A->n) return false;
   CSparseMatrix* At = cs_transpose(A, 1);

@@ -480,6 +480,46 @@ const double* globalFrictionContact_compute_error_rho_cached(
   return natural_map_error_cache_store(options, problem->M, problem->H, nc, rho_mode, rho);
 }
 
+/* Reference vector H^T M^{-1} q of the error: it is only a scale, an approximate solve is
+   enough. AUTO rule: the conjugate gradient (Jacobi preconditioner) when the Cholesky
+   factorization of M is predicted expensive (sparse symmetric M with a large factor and a
+   large fill-in: 3D finite elements), the exact direct solve otherwise (small problems, rigid
+   bodies: block-diagonal M without fill-in). The iterations are capped at about the cost of
+   the factorization, after which the direct solve is done. */
+#define GFC_ERROR_REFERENCE_CG_TOL 1e-6     /* |q - M z| <= tol |q| */
+#define GFC_ERROR_REFERENCE_CG_MIN_LNZ 1e6  /* nnz(L) */
+#define GFC_ERROR_REFERENCE_CG_MIN_FILL 4.0 /* nnz(L) / nnz(tril(M)) */
+#define GFC_ERROR_REFERENCE_CG_MIN_ITER 100
+#define GFC_ERROR_REFERENCE_CG_MAX_ITER 5000
+
+/* 0 if z = M^{-1} q was computed by the conjugate gradient, 1 if the direct solve must be
+   used (rule not met or not converged) */
+static int globalFrictionContact_compute_error_Hq_cg(NumericsMatrix* M, const double* q,
+                                                     double* z) {
+  if (M->storageType != NM_SPARSE) return 1;
+  CSparseMatrix* A = NM_csc(M);
+  if (!A || !CSparseMatrix_is_symmetric(A, 1e-12)) return 1;
+  double lnz = 0.0, flops = 0.0;
+  if (CSparseMatrix_chol_symbolic_cost(A, &lnz, &flops)) return 1;
+  const double nnz_tril = 0.5 * ((double)A->p[A->n] + (double)A->n);
+  const int use_cg = lnz >= GFC_ERROR_REFERENCE_CG_MIN_LNZ &&
+                     lnz >= GFC_ERROR_REFERENCE_CG_MIN_FILL * nnz_tril;
+  numerics_printf_verbose(2,
+                          "globalFrictionContact_compute_error_Hq: n %d, nnz(tril(M)) %.3g, "
+                          "nnz(L) %.3g (fill %.1f): %s",
+                          A->n, nnz_tril, lnz, lnz / nnz_tril, use_cg ? "CG" : "direct");
+  if (!use_cg) return 1;
+  /* about the cost of the factorization: an iteration costs about 2 nnz(M) + 10 n */
+  const double it_cost = 2.0 * (double)A->p[A->n] + 10.0 * (double)A->n;
+  const int max_iter = (int)fmin(GFC_ERROR_REFERENCE_CG_MAX_ITER,
+                                 fmax(GFC_ERROR_REFERENCE_CG_MIN_ITER, flops / it_cost));
+  int iter = 0;
+  const int info = NM_pcg_jacobi(M, q, z, GFC_ERROR_REFERENCE_CG_TOL, max_iter, &iter);
+  numerics_printf_verbose(2, "globalFrictionContact_compute_error_Hq: CG %s in %d iterations",
+                          info ? "failed" : "converged", iter);
+  return info != 0;
+}
+
 int globalFrictionContact_compute_error_Hq(GlobalFrictionContactProblem* problem, double* Hq) {
   const int n = problem->M->size0;
   const int m = problem->H->size1;
@@ -489,6 +529,14 @@ int globalFrictionContact_compute_error_Hq(GlobalFrictionContactProblem* problem
   int info = 0;
   if (problem->M_inverse) {
     NM_gemv(1.0, problem->M_inverse, problem->q, 0.0, z);
+  } else if (NM_Cholesky_factorized(problem->M) || NM_LU_factorized(problem->M)) {
+    /* the solver holds factors of M (NM_preserve + NM_Cholesky_solve or NM_LU_solve): solve
+       with them, no factorization */
+    cblas_dcopy_msan(n, problem->q, 1, z, 1);
+    info = NM_Cholesky_factorized(problem->M) ? NM_Cholesky_solve(problem->M, z, 1)
+                                              : NM_LU_solve(problem->M, z, 1);
+  } else if (!globalFrictionContact_compute_error_Hq_cg(problem->M, problem->q, z)) {
+    /* conjugate gradient (AUTO rule) */
   } else {
     /* factorization of a copy: the solver may hold a factorization or a preserved copy of M.
        Cholesky when M is symmetric (about 2 times cheaper than the LU on the FEM mass

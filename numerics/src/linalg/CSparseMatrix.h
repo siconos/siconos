@@ -225,6 +225,17 @@ bool CSparseMatrix_is_equal(const CSparseMatrix* A, const CSparseMatrix* B, doub
  */
 bool CSparseMatrix_is_symmetric(const CSparseMatrix* A, double rtol);
 
+/** predicted cost of the Cholesky factorization of a symmetric compressed-column matrix with
+ *  the ordering of CSparseMatrix_chol_factorization(1, ...) (symbolic analysis only: AMD
+ *  ordering, elimination tree and column counts, much cheaper than the factorization)
+ *  \param A the matrix (csc, square, symmetric)
+ *  \param[out] lnz number of nonzeros of the factor L
+ *  \param[out] flops sum over the columns of L of the squared counts (cost of the numerical
+ *  factorization, up to a constant)
+ *  \return 0 on success, 1 otherwise (triplet or rectangular matrix, failure)
+ */
+int CSparseMatrix_chol_symbolic_cost(const CSparseMatrix* A, double* lnz, double* flops);
+
 CSparseMatrix* CSparseMatrix_new_from_file(FILE* file);
 
 /** Add an entry to a triplet matrix only if the absolute value is

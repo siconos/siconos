@@ -2432,7 +2432,7 @@ void gfc3d_IPM_SNM(GlobalFrictionContactProblem* restrict problem, double* restr
     error = gfc3d_ipm_original_error(problem, NULL, data->P_mu->mat, reaction, globalVelocity,
                                      nd, tol, error_options, norm_q, norm_b, error_r, error_u);
   free(error_r);
-  gfc3d_ipm_error_options_free(error_options);
+  gfc3d_ipm_error_options_free(error_options, options);
   cd.hasNotConverged = hasNotConverged;
   cd.iteration = iteration;
   cd.error = error;

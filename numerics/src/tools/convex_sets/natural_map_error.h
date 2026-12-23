@@ -537,6 +537,13 @@ const double* natural_map_error_cache_store_reference(SolverOptions* options, co
                                                       const void* key2, const void* key3,
                                                       int size, const double* ref);
 
+/** Copy rho and the reference vector, with their keys, from the cache of from to the cache of
+    to (both open), for a solver that evaluates the error of the same problem with other
+    options (the IPM and its polish): the values are computed once.
+    \param to the options receiving the values (no effect without an open cache)
+    \param from the options holding the values (no effect without an open cache) */
+void natural_map_error_cache_copy(SolverOptions* to, const SolverOptions* from);
+
 /** natural_map_error_rho() through the cache of the options: computed once per driver call.
     \param options the options (may be NULL: no cache)
     \param M the matrix

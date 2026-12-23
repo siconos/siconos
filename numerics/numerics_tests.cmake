@@ -38,6 +38,7 @@ if(WITH_TESTING)
   #  tests for NumericsMatrix
 
   new_test(SOURCES NM_test.c DEPS "SuiteSparse::CXSparse;externals")
+  new_test(NAME tools_NM_pcg_jacobi SOURCES test_NM_pcg_jacobi.c DEPS "SuiteSparse::CXSparse")
 
 
   #  tests for JordanAlgebra

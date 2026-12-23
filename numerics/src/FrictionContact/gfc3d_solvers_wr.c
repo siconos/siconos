@@ -20,6 +20,7 @@
 #include "fc3d_nonsmooth_Newton_AlartCurnier.h"  // for fc3d_nonsmooth_Newto...
 #include "gfc3d_Solvers.h"                       // for gfc3d_DeSaxceFixedPo...
 #include "gfc3d_compute_error.h"
+#include "natural_map_error.h"
 #include "numerics_errors.h"
 #include "numerics_verbose.h"
 /* Solver registration system */
@@ -39,6 +40,28 @@
 
 #pragma GCC diagnostic ignored "-Wmissing-prototypes"
 
+/* The reduction gives q_W = H^T M^{-1} q + b: H^T M^{-1} q is the reference of the error
+   (globalFrictionContact_compute_error_Hq_cached()), stored in the cache of the options so
+   that gfc3d_compute_error() does not factorize M again. Taken right after the reduction and
+   stored just before the error: the fc3d solver works with the same options (and cache). */
+static double* gfc3d_wr_reference(GlobalFrictionContactProblem* problem,
+                                  FrictionContactProblem* reduced) {
+  if (!reduced || !reduced->q) return NULL;
+  const int m = problem->H->size1;
+  double* Hq = NV_alloc(m);
+  if (!Hq) return NULL;
+  for (int i = 0; i < m; i++) Hq[i] = reduced->q[i] - problem->b[i];
+  return Hq;
+}
+
+static void gfc3d_wr_store_reference(GlobalFrictionContactProblem* problem,
+                                     SolverOptions* options, double* Hq) {
+  if (!Hq) return;
+  natural_map_error_cache_store_reference(options, problem->M, problem->H, problem->q,
+                                          problem->H->size1, Hq);
+  free(Hq);
+}
+
 void gfc3d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, double* velocity,
                    double* globalVelocity, int* info, SolverOptions* options) {
   /* verbose = 1; */
@@ -54,6 +77,7 @@ void gfc3d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
 
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
     if (verbose) {
@@ -94,6 +118,7 @@ void gfc3d_nsgs_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -129,6 +154,7 @@ void gfc3d_admm_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
 
     if (verbose) {
@@ -146,6 +172,7 @@ void gfc3d_admm_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -179,6 +206,7 @@ void gfc3d_apgd_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
 
     if (verbose) {
@@ -196,6 +224,7 @@ void gfc3d_apgd_wr(GlobalFrictionContactProblem* problem, double* reaction, doub
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -230,6 +259,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier_wr(GlobalFrictionContactProblem* proble
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
 
     numerics_printf("gfc3d_nonsmooth_Newton_AlartCurnier_wr - Call to the fc3d solver ...\n");
@@ -248,6 +278,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier_wr(GlobalFrictionContactProblem* proble
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -286,6 +317,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier_reformulated_wr(GlobalFrictionContactPr
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
 
     numerics_printf(
@@ -305,6 +337,7 @@ void gfc3d_nonsmooth_Newton_AlartCurnier_reformulated_wr(GlobalFrictionContactPr
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -334,6 +367,7 @@ void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* react
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
 
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
     if (verbose) {
@@ -352,6 +386,7 @@ void gfc3d_nsgs_velocity_wr(GlobalFrictionContactProblem* problem, double* react
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -384,6 +419,7 @@ void gfc3d_proximal_wr(GlobalFrictionContactProblem* problem, double* reaction,
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
 
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
@@ -403,6 +439,7 @@ void gfc3d_proximal_wr(GlobalFrictionContactProblem* problem, double* reaction,
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -436,6 +473,7 @@ void gfc3d_DeSaxceFixedPoint_wr(GlobalFrictionContactProblem* problem, double* r
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
 
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
 
@@ -454,6 +492,7 @@ void gfc3d_DeSaxceFixedPoint_wr(GlobalFrictionContactProblem* problem, double* r
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -486,6 +525,7 @@ void gfc3d_TrescaFixedPoint_wr(GlobalFrictionContactProblem* problem, double* re
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
 
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
 
@@ -504,6 +544,7 @@ void gfc3d_TrescaFixedPoint_wr(GlobalFrictionContactProblem* problem, double* re
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;
@@ -535,6 +576,7 @@ void gfc3d_ipm_snm_wr(GlobalFrictionContactProblem* problem, double* reaction,
     GlobalFrictionContactFactors* factors = NULL;
     FrictionContactProblem* reduced_problem =
         globalFrictionContact_reduce_to_FrictionContact_with_factors(problem, &factors);
+    double* Hq = gfc3d_wr_reference(problem, reduced_problem);
     DEBUG_EXPR(frictionContactProblem_display(reduced_problem););
 
     if (verbose) {
@@ -552,6 +594,7 @@ void gfc3d_ipm_snm_wr(GlobalFrictionContactProblem* problem, double* reaction,
     double norm_b = NV_nrm2(m, problem->b);
     double error;
 
+    gfc3d_wr_store_reference(problem, options, Hq);
     gfc3d_compute_error(problem, reaction, velocity, globalVelocity,
                         options->dparam[SICONOS_DPARAM_TOL], options, norm_q, norm_b, &error);
     options->dparam[SICONOS_DPARAM_RESIDU] = error;

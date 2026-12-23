@@ -7442,3 +7442,62 @@ void NM_reset_versions(NumericsMatrix* M) {
   NM_reset_version(M, NM_SPARSE_BLOCK);
   NM_reset_version(M, NM_SPARSE);
 }
+
+int NM_pcg_jacobi(NumericsMatrix* A, const double* b, double* x, double tol, int max_iter,
+                  int* iter) {
+  if (iter) *iter = 0;
+  const int n = A->size0;
+  double* w = NV_alloc(4 * (size_t)n);
+  if (!w) return -1;
+  double* dinv = w;
+  double* r = w + n;
+  double* p = w + 2 * n;
+  double* Ap = w + 3 * n;
+  if (A->storageType == NM_SPARSE && NM_csc(A)) {
+    const CSparseMatrix* C = NM_csc(A);
+    for (int i = 0; i < n; i++) dinv[i] = 0.0;
+    for (CS_INT j = 0; j < C->n; j++)
+      for (CS_INT k = C->p[j]; k < C->p[j + 1]; k++)
+        if (C->i[k] == j) dinv[j] += C->x[k];
+  } else
+    for (int i = 0; i < n; i++) dinv[i] = NM_get_value(A, i, i);
+  for (int i = 0; i < n; i++) {
+    if (!(dinv[i] > 0.0)) {
+      free(w);
+      return -1;
+    }
+    dinv[i] = 1.0 / dinv[i];
+  }
+  const double nb = cblas_dnrm2(n, b, 1);
+  double rz = 0.0;
+  for (int i = 0; i < n; i++) {
+    x[i] = 0.0;
+    r[i] = b[i];
+    p[i] = dinv[i] * r[i];
+    rz += r[i] * p[i];
+  }
+  int info = (nb > 0.0) ? 1 : 0;
+  for (int it = 0; it < max_iter && info == 1; it++) {
+    NM_gemv(1.0, A, p, 0.0, Ap);
+    const double pAp = cblas_ddot(n, p, 1, Ap, 1);
+    if (!(pAp > 0.0)) {
+      info = -1;
+      break;
+    }
+    const double alpha = rz / pAp;
+    cblas_daxpy(n, alpha, p, 1, x, 1);
+    cblas_daxpy(n, -alpha, Ap, 1, r, 1);
+    if (iter) *iter = it + 1;
+    if (cblas_dnrm2(n, r, 1) <= tol * nb) {
+      info = 0;
+      break;
+    }
+    double rz_new = 0.0;
+    for (int i = 0; i < n; i++) rz_new += r[i] * dinv[i] * r[i];
+    const double beta = rz_new / rz;
+    rz = rz_new;
+    for (int i = 0; i < n; i++) p[i] = dinv[i] * r[i] + beta * p[i];
+  }
+  free(w);
+  return info;
+}
