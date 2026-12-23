@@ -1800,6 +1800,27 @@ Scotch is never the best ordering here: `NM_MUMPS_default_ordering` keeps METIS 
 
 `NEWTON_FACTORIZATION_MUMPS` forces MUMPS on any problem (when built with it).
 
+**FP with MUMPS: stale values of JR (fixed 2026-12-23).** Since the fixed-pattern KKT
+matrix (`gfc3d_ipm_kkt`, 2026-12-16), `gfc3d_ipm_kkt_update` writes the values of JR in its
+compressed columns, in place. The LDLᵀ of MUMPS (sym = 2) is given the half triplet of the
+matrix (`NM_half_triplet`), a storage derived from the compressed columns and rebuilt only when
+their version is newer: the version was not incremented, and MUMPS factorized the JR of the
+first iteration at every iteration (CSparse and CHOLMOD read the compressed columns and were not
+affected; SNM rewrites the triplet it gives to MUMPS). The IPM_FP iterations then went wrong
+with MUMPS: LMA_block 160-1 1000 iterations instead of 25, 544-1 diverged, Hertz3D hc 0.01
+failed. `gfc3d_ipm_kkt_update` now increments the version of the compressed columns of JR and
+Qp H (`NSM_inc_version`). Check on small matrices (CSC origin, values changed in place,
+refactorized): residual of the MUMPS LDLᵀ solve 0.96 before, 5e-16 after. Measured after the fix
+(MUMPS 5.8.2, tolerance 1e-8, one thread; same iterations for both):
+
+| problem | FP SCHUR_CHOLMOD | FP MUMPS (AUTO) |
+|---|---|---|
+| LMA_block 160-1 | 25 it, 1.07 s | 25 it, 1.33 s |
+| LMA_block 544-1 | 22 it, 6.9 s | 22 it, 9.4 s |
+| LMA_block 2112-1 | 22 it, 14.1 s | 22 it, 8.9 s |
+| Cattaneo-Mindlin hc 0.02 (FEM/native, μ = 0.3) | 22 it, 19.1 s | 22 it, 6.3 s |
+| Hertz3D hc 0.01 (FEM/native, frictionless) | 20 it, 72.1 s | 20 it, 13.6 s |
+
 *(Formerly `docs/devel/GFC3D_IPM_LINEAR_SYSTEMS.md`.)*
 
 <a id="ipm-stopping"></a>

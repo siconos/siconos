@@ -236,6 +236,11 @@ void gfc3d_ipm_kkt_update(gfc3d_ipm_kkt* kkt, NumericsMatrix* H, const double* p
   const CS_INT nz = B->p[m];
   const CS_INT* upper = kkt->upper;
   for (CS_INT p = 0; p < nz; p++) J->x[upper[p]] = B->x[p];
+  /* the compressed columns hold the new values: their version is now the latest, so that the
+     storages derived from them are built again (the half triplet given to the LDL^T of MUMPS
+     kept the values of the first iteration otherwise) */
+  NSM_inc_version(numericsSparseMatrix(kkt->QpH), NSM_CSC);
+  NSM_inc_version(numericsSparseMatrix(kkt->JR), NSM_CSC);
 }
 
 int gfc3d_ipm_kkt_factorize(gfc3d_ipm_kkt* kkt) {

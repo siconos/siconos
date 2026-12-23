@@ -329,6 +329,10 @@ if(WITH_TESTING)
   # Consistency of the 2D/3D contact-status helpers against independent references.
   new_test(NAME test_contact_status_consistency SOURCES test_contact_status_consistency.c)
 
+  # LDL^T solves (CSparse, MUMPS when built) of the fixed-pattern Newton matrix of GFC3D_IPM_FP
+  # after in-place updates of its values (MUMPS was given stale values).
+  new_test(NAME test_gfc3d_ipm_kkt_ldlt SOURCES test_gfc3d_ipm_kkt_ldlt.c)
+
   # Compare GFC2D_NSN_AC vs reduced FC2D_NSGS velocities on a large problem.
   new_test(NAME test_gfc2d_nsn_vs_fc2d_nsgs SOURCES test_gfc2d_nsn_vs_fc2d_nsgs.c)
 
