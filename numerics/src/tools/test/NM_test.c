@@ -3396,6 +3396,56 @@ static int test_NM_Cholesky_solve_vs_posv_expert(void) {
   return info;
 }
 
+/* Sparse M: LU solve with M (factors kept in M), then a Cholesky solve with NM_preserve(M)
+   (factors in the preserved copy), then an LU solve with M again. The copy made by
+   NM_preserve used to carry the LU flag of M without its factors: after the Cholesky
+   factorization of the copy, the LU solve used the Cholesky factors as LU factors (wrong
+   solution without any error; GFC3D_NSGS_WR, then GFC3D_IPM_SNM, then GFC3D_APGD_WR on one
+   problem). */
+static int test_NM_LU_solve_after_preserved_Cholesky(void) {
+  printf(
+      "========= start Numerics tests for NumericsMatrix  "
+      "(test_NM_LU_solve_after_preserved_Cholesky) ========= \n");
+  FILE* finput = fopen("./data/W_102x102.dat", "r");
+  NumericsMatrix* W = NM_new_from_file(finput);
+  fclose(finput);
+  const int n = W->size0;
+  NumericsMatrix* M = NM_copy_to_sparse(W, 0.0);
+  NumericsMatrix* Mref = NM_copy_to_sparse(W, 0.0);
+  NM_free(W);
+
+  double* b = NV_alloc(n);
+  double* x = NV_alloc(n);
+  double* xref = NV_alloc(n);
+  for (int j = 0; j < n; j++) b[j] = 1.0 + 0.01 * j;
+  NV_copy(n, b, xref);
+  int info = NM_LU_solve(Mref, xref, 1);
+
+  NV_copy(n, b, x);
+  info += NM_LU_solve(M, x, 1);
+  NV_copy(n, b, x);
+  info += NM_Cholesky_solve(NM_preserve(M), x, 1);
+  double diff_chol = 0.0;
+  for (int j = 0; j < n; j++) diff_chol = fmax(diff_chol, fabs(x[j] - xref[j]));
+  NV_copy(n, b, x);
+  info += NM_LU_solve(M, x, 1);
+  double diff = 0.0;
+  for (int j = 0; j < n; j++) diff = fmax(diff, fabs(x[j] - xref[j]));
+  const double scale = NV_norm_inf(xref, n);
+  printf("Cholesky: max diff %e, LU after: max diff %e (|x| %e)\n", diff_chol, diff, scale);
+  if (diff_chol > 1e-10 * scale || diff > 1e-10 * scale) info = 1;
+
+  NM_free(M);
+  NM_free(Mref);
+  free(b);
+  free(x);
+  free(xref);
+  printf(
+      "========= end Numerics tests for NumericsMatrix  "
+      "(test_NM_LU_solve_after_preserved_Cholesky) ========= \n");
+  return info != 0;
+}
+
 static int test_NM_LDLT_solve_unit(NumericsMatrix* M, double* b) {
   assert(M);
   int n = M->size0;
@@ -4389,6 +4439,7 @@ int main(int argc, char* argv[]) {
   info += test_NM_Cholesky_solve_matrix_rhs();
   info += test_NM_Cholesky_solve();
   info += test_NM_Cholesky_solve_vs_posv_expert();
+  info += test_NM_LU_solve_after_preserved_Cholesky();
   info += test_NM_LDLT_solve();
 
 #ifdef WITH_MA57

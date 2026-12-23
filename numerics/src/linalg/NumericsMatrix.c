@@ -655,9 +655,19 @@ void NM_internalData_copy(const NumericsMatrix* const A, NumericsMatrix* B) {
       B->internalData->dWork = NULL;
       B->internalData->dWorkSize = 0;
     }
-    B->internalData->isLUfactorized = A->internalData->isLUfactorized;
-    B->internalData->isCholeskyfactorized = A->internalData->isCholeskyfactorized;
-    B->internalData->isLDLTfactorized = A->internalData->isLDLTfactorized;
+    /* The factorization flags describe factors held by the matrix. Dense factors are stored in
+       place in the values (and ipiv in iWork), which are copied: the flags stay true. Sparse
+       factors are stored in the linear solver data, which is not copied: the copy holds no
+       factors. Copying the flags made a copy "LU factorized" without factors; after a Cholesky
+       factorization of the copy, an LU solve used the Cholesky factors as LU factors (wrong v
+       without any error: NM_preserve(M) of a problem whose M had been LU-factorized by a WR
+       solver, then a Cholesky solve with NM_preserve(M) in GFC3D_IPM_SNM). isInversed means
+       inverted in place in the values, also for NM_SPARSE_BLOCK: copied. */
+    const bool factors_in_values = B->storageType == NM_DENSE;
+    B->internalData->isLUfactorized = factors_in_values && A->internalData->isLUfactorized;
+    B->internalData->isCholeskyfactorized =
+        factors_in_values && A->internalData->isCholeskyfactorized;
+    B->internalData->isLDLTfactorized = factors_in_values && A->internalData->isLDLTfactorized;
     B->internalData->isInversed = A->internalData->isInversed;
   }
 }
@@ -4073,8 +4083,15 @@ static void NM_dense_restore_preserved_copy(NumericsMatrix* Ao, int kind) {
  * Cholesky factors, a leak, and failed an assertion in debug builds). */
 static void NM_sparse_drop_other_factorization(NumericsMatrix* A, int kind) {
   NSM_linear_solver_params* p = NSM_linearSolverParams(A);
-  if (!p || !p->linear_solver_data) return;
   NumericsMatrixInternalData* d = NM_internalData(A);
+  if (!p || !p->linear_solver_data) {
+    /* no factors: a flag left set is stale, and would make a later solve of that kind use the
+       factors computed now (an LU solve with Cholesky factors) */
+    d->isLUfactorized = false;
+    d->isCholeskyfactorized = false;
+    d->isLDLTfactorized = false;
+    return;
+  }
   const bool same = (kind == 0 && d->isLUfactorized) ||
                     (kind == 1 && d->isCholeskyfactorized) ||
                     (kind == 2 && d->isLDLTfactorized);
